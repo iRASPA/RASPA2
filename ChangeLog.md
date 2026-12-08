@@ -1,4 +1,22 @@
 
+v2.0.51 / 2026-12-08
+====================
+
+  * Bugfix: Beta was zero when 'ExternalTemperature' was not given (the output reported the default 298 K, but all Boltzmann factors were 1)
+  * Bugfix: framework charges were not counted with ChargeFromChargeEquilibration, so Ewald arrays were too small (segfault or wrong results for large frameworks)
+  * Bugfix: NaN enthalpy of adsorption for systems with cations or other fixed-number components
+  * Bugfix: input-file was not null-terminated in memory; an input without a final newline gave spurious errors (e.g. 'Creating molecules for more systems than the maximum allowed')
+  * Bugfix: segmentation fault when the output- or restart-file cannot be created (unwritable directory, or a path in FrameworkName); now exits with an error message
+  * Bugfix: error message instead of a segmentation fault when the input-file cannot be opened
+  * Bugfix: compile under C23 (prototype of CFBiasingLambda) and printf to stderr in framework.c
+  * Build: configure requests C99 with Autoconf older than 2.70 and stops with a clear message when the compiler does not accept C99
+  * Build: tidied configure.ac and simplified the build instructions to 'autoreconf -i'
+  * Bugfix: ZIF-12.cif contained Zn (copy of ZIF-11); the metal is now Co
+  * Bugfix: Tip5p.def in the water examples had the critical constants of CO2
+  * Docs: partition functions of the ReactionMC example converted to ln(A^-3) (were in m^-3; results unchanged)
+  * Docs: added minimum image convention, framework.def lookup, reaction-ensemble keywords, note on the completeness of the provided structures
+  * Version number made consistent ('simulate -v', output-file, manual)
+
 n.n.n / 2020-12-19
 ==================
 
