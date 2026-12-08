@@ -817,7 +817,7 @@ int TotalNumberOfFractionalAdsorbates();
 int TotalNumberOfFractionalCations();
 int TotalNumberOfFractionalMoleculesForSystem(int k);
 REAL CFBiasingWeight();
-REAL CFBiasingLambda();
+REAL CFBiasingLambda(int system, int comp);
 
 int IsFractionalAdsorbateMolecule(int m);
 int IsFractionalCationMolecule(int m);
