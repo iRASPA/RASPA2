@@ -3890,36 +3890,65 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   
   if(NumberOfComponents>1)
   {
-     REAL (*HeatOfAdsorptionPerComponent)[NR_BLOCKS];
-     REAL_MATRIX matrix;
+    REAL (*HeatOfAdsorptionPerComponent)[NR_BLOCKS];
+    REAL_MATRIX matrix;
+    int *ActiveComponents;
+    int NumberOfActiveComponents;
 
     HeatOfAdsorptionPerComponent=(REAL(*)[NR_BLOCKS])calloc(NumberOfComponents,sizeof(REAL[NR_BLOCKS]));
+    ActiveComponents=(int*)calloc(NumberOfComponents,sizeof(int));
+
+    // The enthalpy of adsorption follows from the fluctuations of the number of molecules. A component with a
+    // fixed number of molecules (e.g. cations, or an adsorbate without swap-moves) has a zero row and column in
+    // the matrix <N_i N_j>-<N_i><N_j>, which made the matrix singular and all the enthalpies 'nan'.
+    // Only the components whose number of molecules fluctuates during the run take part.
+    NumberOfActiveComponents=0;
+    for(int k1=0;k1<NumberOfComponents;k1++)
+    {
+      int fluctuates=FALSE;
+      for(int i=0;i<NR_BLOCKS;i++)
+      {
+        if(BlockWeightedCount[CurrentSystem][i]>0.0)
+        {
+          REAL N=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/BlockWeightedCount[CurrentSystem][i];
+          REAL NSquared=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k1][i]/BlockWeightedCount[CurrentSystem][i];
+          if(NSquared-SQR(N)>1e-10*MAX2((REAL)1.0,NSquared)) fluctuates=TRUE;
+        }
+      }
+      if(fluctuates) ActiveComponents[NumberOfActiveComponents++]=k1;
+    }
 
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      matrix=CreateRealMatrix(NumberOfComponents,NumberOfComponents);
+      if((NumberOfActiveComponents==0)||(BlockWeightedCount[CurrentSystem][i]<=0.0)) continue;
 
-      for(int k1=0;k1<NumberOfComponents;k1++)
+      matrix=CreateRealMatrix(NumberOfActiveComponents,NumberOfActiveComponents);
+
+      for(int a1=0;a1<NumberOfActiveComponents;a1++)
       {
-        for(int k2=0;k2<NumberOfComponents;k2++)
+        int k1=ActiveComponents[a1];
+        for(int a2=0;a2<NumberOfActiveComponents;a2++)
         {
-          matrix.element[k1][k2]=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k2][i]/BlockWeightedCount[CurrentSystem][i]-
+          int k2=ActiveComponents[a2];
+          matrix.element[a1][a2]=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k2][i]/BlockWeightedCount[CurrentSystem][i]-
                               ( NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/BlockWeightedCount[CurrentSystem][i])*
                               ( NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i]);
         }
       }
 
       InverseRealMatrix(matrix);
-	 
-      for(int k1=0;k1<NumberOfComponents;k1++)
+
+      for(int a1=0;a1<NumberOfActiveComponents;a1++)
       {
+        int k1=ActiveComponents[a1];
         HeatOfAdsorptionPerComponent[k1][i]=0.0;
-        for(int k2=0;k2<NumberOfComponents;k2++)
+        for(int a2=0;a2<NumberOfActiveComponents;a2++)
         {
+          int k2=ActiveComponents[a2];
           REAL UTotalTimesNcomp = TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i];
           REAL UTotal = UTotalAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
           REAL Ncomp = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i];
-          HeatOfAdsorptionPerComponent[k1][i]+=ENERGY_TO_KELVIN*((UTotalTimesNcomp-UTotal*Ncomp)*matrix.element[k2][k1]);
+          HeatOfAdsorptionPerComponent[k1][i]+=ENERGY_TO_KELVIN*((UTotalTimesNcomp-UTotal*Ncomp)*matrix.element[a2][a1]);
         }
         HeatOfAdsorptionPerComponent[k1][i]-=therm_baro_stats.ExternalTemperature[CurrentSystem];
       }
@@ -3929,9 +3958,18 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 
     for(int k1=0;k1<NumberOfComponents;k1++)
     {
+      int active=FALSE;
+      for(int a1=0;a1<NumberOfActiveComponents;a1++)
+        if(ActiveComponents[a1]==k1) active=TRUE;
+
       sum=sum_squared=0.0;
       fprintf(FilePtr,"\tEnthalpy of adsorption component %d [%s]\n",k1,Components[k1].Name);
       fprintf(FilePtr,"\t-------------------------------------------------------------\n");
+      if(!active)
+      {
+        fprintf(FilePtr,"\t\tThe number of molecules of this component does not fluctuate (no enthalpy of adsorption)\n\n");
+        continue;
+      }
       for(int i=0;i<NR_BLOCKS;i++)
       {
         if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3956,34 +3994,44 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     sum=sum_squared=0.0;
     fprintf(FilePtr,"\tTotal enthalpy of adsorption from components and measured mol-fraction\n");
     fprintf(FilePtr,"\t----------------------------------------------------------------------\n");
-    for(int i=0;i<NR_BLOCKS;i++)
+    if(NumberOfActiveComponents==0)
     {
-      if(BlockWeightedCount[CurrentSystem][i]>0.0)
-      {
-        double loading_total = 0.0;
-        for (int j=0;j<NumberOfComponents;j++)
-           loading_total += NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i];
-        double sumc=0.0;
-        for(int k1=0;k1<NumberOfComponents;k1++)
-        {
-          double loading_i = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i];
-          sumc+=(loading_i/loading_total)*HeatOfAdsorptionPerComponent[k1][i];
-        }
-        sum+=sumc;
-        sum_squared+=SQR(sumc);
-        fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,(double)sumc);
-      }
-      else
-        fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
+      fprintf(FilePtr,"\t\tNo component with a fluctuating number of molecules (no enthalpy of adsorption)\n\n");
     }
-    avg=AVERAGE(sum);
-    error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
-    fprintf(FilePtr,"\t\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\t\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
-    fprintf(FilePtr,"\t\t          %18.5lf +/- %18lf [KJ/MOL]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
-    fprintf(FilePtr,"\t\tNote: Ug should be subtracted to this value\n");
-    fprintf(FilePtr,"\t\tNote: The heat of adsorption Q=-H\n\n");
+    else
+    {
+      for(int i=0;i<NR_BLOCKS;i++)
+      {
+        if(BlockWeightedCount[CurrentSystem][i]>0.0)
+        {
+          // the mol-fractions are those of the components that are exchanged (not of e.g. the cations)
+          double loading_total = 0.0;
+          for(int a1=0;a1<NumberOfActiveComponents;a1++)
+             loading_total += NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][ActiveComponents[a1]][i];
+          double sumc=0.0;
+          for(int a1=0;a1<NumberOfActiveComponents;a1++)
+          {
+            int k1=ActiveComponents[a1];
+            double loading_i = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i];
+            sumc+=(loading_i/loading_total)*HeatOfAdsorptionPerComponent[k1][i];
+          }
+          sum+=sumc;
+          sum_squared+=SQR(sumc);
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,(double)sumc);
+        }
+        else
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
+      }
+      avg=AVERAGE(sum);
+      error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
+      fprintf(FilePtr,"\t\t------------------------------------------------------------------------------\n");
+      fprintf(FilePtr,"\t\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
+      fprintf(FilePtr,"\t\t          %18.5lf +/- %18lf [KJ/MOL]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
+      fprintf(FilePtr,"\t\tNote: Ug should be subtracted to this value\n");
+      fprintf(FilePtr,"\t\tNote: The heat of adsorption Q=-H\n\n");
+    }
 
+    free(ActiveComponents);
     free(HeatOfAdsorptionPerComponent);
   }
 
