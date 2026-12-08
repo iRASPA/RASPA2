@@ -2051,6 +2051,24 @@ these 5 types will be reduces to 2: `Si' and `O'. There are advantages and disad
   This options avoid excessive number of pseudo-atoms, which can clutter the output, and avoids having lots of different RDFs (and manually having to averages these afterwards).
 \end{itemize}
 
+\subsection{Completeness of the provided structures}
+
+The structures in the `structures' directory are provided as examples. Most of them are direct conversions of published crystal structures,
+and many are listed without charges (all charges zero). Hydrogen atoms on the inorganic nodes are usually not located in X-ray structure refinement and can
+therefore be missing; the same holds for charge-balancing anions and coordinated solvent molecules. Always inspect a structure before using it
+for production runs, in particular for simulations with charges or with polar adsorbates like water and CO$_2$. Known cases are:
+\begin{itemize}
+\item{The MIL-88 series (`MIL-88A', `MIL-88B', `MIL-88C', `MIL-88D'; `dry' and `open' forms)}\\
+  Each metal atom has a terminal oxygen atom without hydrogen atoms. The trimer M$_3$($\mu_3$-O)(O$_2$C-R)$_6$ has a net charge of $+1$,
+  so in the real material the three terminal positions per trimer are occupied by one anion (OH$^-$ or F$^-$, depending on the synthesis)
+  and two neutral ligands (water, or an open metal site after activation).
+\item{`UIO-66'}\\
+  This is the dehydroxylated form Zr$_6$O$_6$(BDC)$_6$, which is complete and neutral, but it is not the as-synthesized hydroxylated
+  form Zr$_6$O$_4$(OH)$_4$(BDC)$_6$.
+\item{`Zr-TPDC'}\\
+  The structure has the eight $\mu_3$-oxygen atoms per Zr$_6$-cluster of the hydroxylated form, but the four hydroxyl protons per cluster are missing.
+\end{itemize}
+
 
 \newpage
 \clearpage
