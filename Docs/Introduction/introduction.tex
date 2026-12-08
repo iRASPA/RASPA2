@@ -84,6 +84,12 @@ The Boltzmann's constant $k_B$ is
 with the Boltzmann constant as $1.380650324\times10^{-23}$ in units of J/K, and $k_B=0.8314464919$ in internal units.
 
 \item{Numbering is based on the C-convention, i.e. starting from zero.}
+\item{Periodic boundary conditions and the minimum image convention.}\\
+Interactions are computed between a particle and the nearest periodic image of every other particle, up to the cutoff distance.
+This requires that all perpendicular widths of the simulation cell (the distances between opposing cell faces) are at least twice
+the cutoff. For a framework, use the option `UnitCells' to replicate the unit cell until this condition is met; e.g.\ with the default
+cutoff of 12 \AA, a cubic unit cell with an edge of 20 \AA\ needs `UnitCells 2 2 2'. When the cell is too small for the cutoff, a warning is printed in the output-file (`INAPPROPRIATE NUMBER OF UNIT CELLS USED')
+and the results of such a simulation are not correct.
 \item{Files in the current directory always have preference.}\\
 Sometimes one would like to try various parameters for force field fitting for example. In order to avoid
 making a lot of directories for each force field it is more convenient to have the 

@@ -27,8 +27,10 @@ at the same time, where \verb=`force_field.def'= has precedence over \verb=`forc
 The definition of the used molecules.
 The name of the file should be equal to the one provided in \verb=`simulation.input'=, e.g.\ propane.def if \verb=`MoleculeName propane'= is listed in
 \verb=`simulation.input'=.
-\item{\verb=zframework.def'=}\\
+\item{\verb=`framework.def'=}\\
 Used for a flexible framework to define all the bonds, bends, torsions, core-shells, etc.
+The file is read from the current directory, or else from the directory `share/raspa/framework/[name]' of the RASPA installation, where [name] is given with
+the option `FrameworkDefinitions'. Examples are provided in that directory, e.g.\ `framework/Dubbeldam2007FlexibleIRMOF-1/framework.def' in the source distribution.
 \end{itemize}
 
 The format of these files will be described in the remaining sections. Chapter \ref{Examples: chapter} provides lots of examples to see everything in action.
@@ -381,6 +383,25 @@ A move specifically designed for systems with chiral molecules
 to change all $S$-molecules into $R$-molecules and vica versa.
 Note that the spacegroup needs to be set. If you have a framework that is P1 but has higher symmetry then use \verb=`CalculateSpaceGroup yes'= to
 determine the true space group of the framework. An error will be given if this move is impossible for your system (e.g.\ when the framework is chiral).
+\end{itemize}
+
+\subsection*{Reaction ensemble}
+\begin{itemize}
+\item{Reaction [list-of-int]}\\
+Defines a reaction as a list of stoichiometric coefficients: first the coefficients of all components as reactants, and then the coefficients of all
+components as products. The list therefore contains two times the number-of-components integer numbers. The option can be given multiple times,
+once for each reaction.
+\item{ProbabilityCFCRXMCLambdaChangeMove [real]}\\
+The relative probability of the reaction move (the change of the coupling parameter $\lambda$ of the fractional reactant and product molecules
+in the continuous fractional component reaction ensemble).
+\item{CFCRXMCLambdaHistogramSize [int]}\\
+The number of bins of the $\lambda$-histogram and of the biasing factors of a reaction. Default: 21.
+\item{LnPartitionFunction [real]}\\
+Component option: the natural logarithm of the ideal-gas partition function per volume, $\ln(q/V)$, with $q/V$ in units of \AA$^{-3}$.
+The ground-state energies of the molecules need to be included, with the same energy reference for all components.
+\item{PartitionFunction [real]}\\
+Component option: the ideal-gas partition function per volume $q/V$ in units of \AA$^{-3}$ (the natural logarithm is taken on input).
+The use of `LnPartitionFunction' is preferred, because the value itself easily exceeds the range of floating point numbers.
 \end{itemize}
 
 \subsection*{Component information}

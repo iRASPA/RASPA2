@@ -1580,6 +1580,9 @@ to simulate more than 512 water molecules. The tip5p models use 5 fixed charges 
 so for each step 2560 charge sites needs to be computed with Ewald. Conclusion: liquid water is computationally
 expensive to compute when done properly.
 
+Note that the input-file lists `CreateNumberOfMolecules 0': the water molecules are not created, but read from the restart-file in the directory
+`RestartInitial' that is provided with the example (`RestartFile yes'). Molecules listed with `CreateNumberOfMolecules' are created in addition to the molecules read from the restart-file.
+
 In MD-NPT the average pressure 
 $\left\langle P\right\rangle$ and average temperature $\left\langle T\right\rangle$ are imposed. The instantaneous
 values, especially for the pressure, are different. RASPA uses the Nose-Hoover chain method, and NPT-MD methods of
