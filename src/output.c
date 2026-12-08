@@ -47,6 +47,7 @@
 #include <math.h>
 #include <time.h>
 #include <unistd.h>
+#include <errno.h>
 #include "simulation.h"
 #include "ewald.h"
 #include "molecule.h"
@@ -136,6 +137,25 @@ static REAL UInversionBendConstraintsRunning,UOutOfPlaneDistanceConstraintsRunni
 
 FILE **OutputFilePtr;
 
+// Opens an output- or restart-file of a system. The result of 'fopen' was not checked: when the file could not
+// be created (the directory is not writable, a quota is exceeded, or the framework-name contains a path so that
+// the file-name contains a '/') the first write to it gave a segmentation fault right after
+// 'Shift all potentials'.
+static FILE *OpenOutputFileForWriting(const char *filename)
+{
+  FILE *FilePtr;
+
+  FilePtr=fopen(filename,"w");
+  if(!FilePtr)
+  {
+    fprintf(stderr,"Error: cannot create the file '%s' (%s)\n",filename,strerror(errno));
+    fprintf(stderr,"       Check that the directory is writable, and that 'FrameworkName' is the name of the\n");
+    fprintf(stderr,"       framework without a directory-path.\n");
+    exit(1);
+  }
+  return FilePtr;
+}
+
 void OpenOutputFile(void)
 {
   int i;
@@ -177,9 +197,10 @@ void OpenOutputFile(void)
               FileNameAppend);
 
       // limit length of file-name
-      strncpy(buffer3,buffer,256);
+      strncpy(buffer3,buffer,255);
+      buffer3[255]='\0';
       sprintf(buffer2,"%s.data",buffer3);
-      OutputFilePtr[i]=fopen(buffer2,"w");
+      OutputFilePtr[i]=OpenOutputFileForWriting(buffer2);
     }
   }
 }
@@ -7313,7 +7334,7 @@ void PrintRestartFile(void)
           (double)therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR,
           FileNameAppend);
 
-  FilePtrOut=fopen(buffer,"w");
+  FilePtrOut=OpenOutputFileForWriting(buffer);
 
   fprintf(FilePtrOut,"Cell info:\n");
   fprintf(FilePtrOut,"========================================================================\n");
@@ -7696,7 +7717,7 @@ void PrintRestartFile(void)
             (double)therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR,
             FileNameAppend);
 
-    FilePtrOut=fopen(buffer,"w");
+    FilePtrOut=OpenOutputFileForWriting(buffer);
 
     fprintf(FilePtrOut,"Cell info:\n");
     fprintf(FilePtrOut,"========================================================================\n");
@@ -7904,7 +7925,7 @@ void WriteBinaryRestartFiles(void)
 
   sprintf(buffer,"CrashRestart/binary_restart%s.dat",FileNameAppend);
 
-  FilePtr=fopen(buffer,"w");
+  FilePtr=OpenOutputFileForWriting(buffer);
 
   WriteRestartConstants(FilePtr);
   WriteRestartSimulation(FilePtr);
@@ -7971,7 +7992,8 @@ void ReadRestartOutput(FILE* FilePtr)
             FileNameAppend);
 
     // limit length of file-name
-    strncpy(buffer3,buffer,256);
+    strncpy(buffer3,buffer,255);
+    buffer3[255]='\0';
     sprintf(buffer2,"%s.data",buffer3);
 
     // check if the file exist
@@ -8015,7 +8037,7 @@ void ReadRestartOutput(FILE* FilePtr)
           fprintf(stderr,"Failed to Reposition output-file at %ld ( beyond file-length %ld)\n",pos.__pos,sz);
         #endif
           fclose(OutputFilePtr[i]);                          // close file
-          OutputFilePtr[i]=fopen(buffer2,"w");      // create new file by reopening as "w"
+          OutputFilePtr[i]=OpenOutputFileForWriting(buffer2);      // create new file by reopening as "w"
           PrintPreSimulationStatusCurrentSystem(i); // print the pre-simulation status again
         }
         else
@@ -8032,14 +8054,14 @@ void ReadRestartOutput(FILE* FilePtr)
       {
         fprintf(stderr,"Failed to reposition output-file\n");
         fclose(FilePtr);
-        OutputFilePtr[i]=fopen(buffer2,"w");        // create new file by reopening as "w"
+        OutputFilePtr[i]=OpenOutputFileForWriting(buffer2);        // create new file by reopening as "w"
         PrintPreSimulationStatusCurrentSystem(i);   // print the pre-simulation status again
       }
     }
     else // the file does not exist
     {
       fprintf(stderr,"File does not exist, recreating output-file\n");
-      OutputFilePtr[i]=fopen(buffer2,"w");      // create new file
+      OutputFilePtr[i]=OpenOutputFileForWriting(buffer2);      // create new file
       PrintPreSimulationStatusCurrentSystem(i); // print the pre-simulation status again
     }
   }
