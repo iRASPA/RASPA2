@@ -2977,7 +2977,7 @@ simulating a chosen ensemble, also ``reaction'' moves are performed:
      
      Component 0 MoleculeName             propene
                  MoleculeDefinition       ExampleDefinitions
-                 LnPartitionFunction      87.1384
+                 LnPartitionFunction      18.0608
                  TranslationProbability   35.0
                  RotationProbability      53.9
                  ReinsertionProbability   10.0
@@ -2986,7 +2986,7 @@ simulating a chosen ensemble, also ``reaction'' moves are performed:
      
      Component 1 MoleculeName             ethene
                  MoleculeDefinition       ExampleDefinitions
-                 LnPartitionFunction      82.0298
+                 LnPartitionFunction      12.9522
                  TranslationProbability   35.0
                  RotationProbability      53.9
                  ReinsertionProbability   10.0
@@ -2995,7 +2995,7 @@ simulating a chosen ensemble, also ``reaction'' moves are performed:
      
      Component 2 MoleculeName             cis-2-butene
                  MoleculeDefinition       ExampleDefinitions
-                 LnPartitionFunction      89.0386
+                 LnPartitionFunction      19.9610
                  TranslationProbability   35.0
                  RotationProbability      53.9
                  ReinsertionProbability   10.0
@@ -3004,7 +3004,7 @@ simulating a chosen ensemble, also ``reaction'' moves are performed:
      
      Component 3 MoleculeName             trans-2-butene
                  MoleculeDefinition       ExampleDefinitions
-                 LnPartitionFunction      89.4937
+                 LnPartitionFunction      20.4161
                  TranslationProbability   35.0
                  RotationProbability      53.9
                  ReinsertionProbability   10.0
@@ -3013,6 +3013,11 @@ simulating a chosen ensemble, also ``reaction'' moves are performed:
 \end{verbatim}
 \end{tiny}
 Reactions are given as a list of stoichometries for the reactants and then the products, so there should two times the number-of-components integer numbers.
+
+The option `\verb+LnPartitionFunction+' is the natural logarithm of the ideal-gas partition function per volume, $\ln(q/V)$, with $q/V$ in units of \AA$^{-3}$.
+The values of this example contain the translational, rotational, and vibrational contributions, but no ground-state (atomization) energies.
+For reactions with a significant reaction energy, the term $D_0/(k_B T)$ of each molecule must be included, with the same energy reference for all components
+(see the ammonia-synthesis example in the tutorial).
 
 In the output you will see for each PrintEvery the number of integer, fractional, and reaction molecules.
 For each reaction the biasing factors are listed.
