@@ -195,9 +195,18 @@ char* LoadFile(char *path)
   fseek(FilePtr, 0, SEEK_END);
   length = ftell(FilePtr);
   fseek(FilePtr, 0, SEEK_SET);
-  buffer = malloc(length);
+
+  // The contents are parsed as a string, so the buffer needs a terminating zero. Without it the parser read
+  // past the end of the buffer: for an input-file that does not end with a newline, whatever happened to be
+  // in memory behind the buffer became part of the last line (e.g. "Creating molecules for more systems than
+  // the maximum allowed" for a last line 'CreateNumberOfMolecules 0').
+  if(length<0) length=0;
+  buffer = malloc(length+1);
   if (buffer)
-    fread(buffer, 1, length, FilePtr);
+  {
+    size_t count = fread(buffer, 1, length, FilePtr);
+    buffer[count] = '\0';
+  }
   fclose(FilePtr);
   return buffer;
 }
@@ -206,7 +215,15 @@ char* LoadFile(char *path)
 // (Separating file reading from parsing exposes useful functionality)
 int ReadInputFile(char *filename)
 {
-  return ReadInput(LoadFile(filename));
+  char *input = LoadFile(filename);
+
+  // (the parser was called with a null-pointer when the input-file could not be opened)
+  if(!input)
+  {
+    fprintf(stderr, "Error: cannot read the input-file '%s'\n", filename);
+    exit(1);
+  }
+  return ReadInput(input);
 }
 
 // Reads the input and parses the options
