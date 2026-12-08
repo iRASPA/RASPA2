@@ -1120,6 +1120,10 @@ int ReadInput(char *input)
 
     therm_baro_stats.ExternalTemperature[i]=298.0;
 
+    // 'Beta' was only set when the keyword 'ExternalTemperature' was read: without the keyword the output
+    // reported the default temperature of 298 K, while the simulation ran with Beta=0 (all Boltzmann factors 1).
+    Beta[i]=1.0/(K_B*therm_baro_stats.ExternalTemperature[i]);
+
     therm_baro_stats.ExternalSurfaceTension[i].x=0.0;
     therm_baro_stats.ExternalSurfaceTension[i].x=0.0;
     therm_baro_stats.ExternalSurfaceTension[i].x=0.0;
