@@ -242,6 +242,25 @@ void CheckFrameworkCharges(void)
          PseudoAtoms[i].HasCharges=TRUE;
     }
   }
+
+  // Recount the number of charges of the frameworks now that the charges are final. The count made when the
+  // framework was read is based on the charges known at that time: with 'ChargeFromChargeEquilibration' these
+  // are still zero, so the framework was counted as having no charges at all. The Ewald arrays are sized from
+  // this count ('MaxNumberOfCoulombicSites'), and were too small for a framework of more than about 1024 atoms
+  // (segmentation fault in the Ewald routines). The criterion is the one the Ewald routines use for a site.
+  Framework[CurrentSystem].TotalNumberOfCharges=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    Framework[CurrentSystem].NumberOfCharges[f1]=0;
+    for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
+    {
+      type=Framework[CurrentSystem].Atoms[f1][j].Type;
+      charge=Framework[CurrentSystem].Atoms[f1][j].Charge;
+      if((fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable))
+        Framework[CurrentSystem].NumberOfCharges[f1]++;
+    }
+    Framework[CurrentSystem].TotalNumberOfCharges+=Framework[CurrentSystem].NumberOfCharges[f1];
+  }
 }
 
 void AddAsymmetricAtom(FRAMEWORK_ASYMMETRIC_ATOM atom)
