@@ -2787,8 +2787,8 @@ int Rosen(void)
       for(j=0;j<NumberOfBeadsAlreadyPlaced;j++)
         TrialPositions[iu][BeadsAlreadyPlaced[j]]=NewPosition[CurrentSystem][BeadsAlreadyPlaced[j]];
 		
-    for(j=0;j<NumberOfTrialPositionsTorsion;j++)
-      RosenbluthTorsion[j]=1.0;
+    for(iu=0;iu<NumberOfTrialPositions;iu++)
+      RosenbluthTorsion[iu]=1.0;
 
     if(NumberOfPreviousBeads==0)
       GenerateTrialOrientationsSimpleSphere(FALSE);
@@ -2876,8 +2876,8 @@ int RosenOld(void)
       for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
         TrialPositions[iu][k]=OldPosition[k];
 
-    for(j=0;j<NumberOfTrialPositionsTorsion;j++)
-      RosenbluthTorsion[j]=1.0;
+    for(iu=0;iu<NumberOfTrialPositions;iu++)
+      RosenbluthTorsion[iu]=1.0;
 
     if(NumberOfPreviousBeads==0)
       GenerateTrialOrientationsSimpleSphere(TRUE);
@@ -3857,7 +3857,7 @@ void AllocateCBMCMemory(void)
 
   MaxTrial=MAX3(MaxNumberOfTrialPositions,NumberOfTrialPositionsTorsion,MaxNumberOfTrialPositionsForTheFirstBead);
 
-  RosenbluthTorsion=(REAL*)calloc(NumberOfTrialPositionsTorsion,sizeof(REAL));
+  RosenbluthTorsion=(REAL*)calloc(MaxTrial,sizeof(REAL));
 
   BeadsToBePlaced=(int*)calloc(MaxNumberOfBeads,sizeof(int));
   BeadsAlreadyPlaced=(int*)calloc(MaxNumberOfBeads,sizeof(int));

@@ -8424,7 +8424,7 @@ void PrintAlchemicalChangeStatistics(FILE *FilePtr)
   int CurrentAlchReaction;
 
   MoveUsed=FALSE;
-  if(AlchemicalChangeAttempts[CurrentSystem][0]>0.0)
+  if((NumberAlchemicalReactions>0)&&(AlchemicalChangeAttempts[CurrentSystem][0]>0.0))
   {
 	  MoveUsed=TRUE;
   }	
@@ -8532,7 +8532,7 @@ void PrintwidomOsmostatStatistics(FILE *FilePtr)
   int CurrentAlchReaction;
 
   MoveUsed=FALSE;
-  if(WidomOsmostat[CurrentSystem][0]>0)
+  if((NumberAlchemicalReactions>0)&&(WidomOsmostat[CurrentSystem][0]>0))
   {
 	  MoveUsed=TRUE;
   }	
@@ -15199,9 +15199,7 @@ void PrintGibbsVolumeChangeStatistics(FILE *FilePtr)
 
 // Gibbs identity-change Monte-Carlo move
 // ==========================================================
-// A very efficient trial move for the simulation of mixtures is the use of identity
-// switch. In this move, a particle is reinserted in the same box at the same
-// position but with a different identity. Suppose that we have a mixture of n
+// Suppose that we have a mixture of n
 // components and that we use the following algorithm to select particles
 // for an identity switch in the Gibbs ensemble
 //   1. Out of the n components, two components i!=j are selected at random

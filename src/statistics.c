@@ -4568,7 +4568,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average osmostat calibration for alchemical transformation:\n");
   fprintf(FilePtr,"=======================================\n"); 
    
-  if(WidomOsmostat[CurrentSystem][0]>0.0)
+  if((NumberAlchemicalReactions>0)&&(WidomOsmostat[CurrentSystem][0]>0.0))
   {
 	    REAL RatioSpecies=1.00;
   
