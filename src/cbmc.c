@@ -541,10 +541,10 @@ REAL ComputeNormalizedRosenbluthWeight(REAL *BoltzmannFactors,int *Overlap,int N
   REAL SumBoltzmannFactors;
 
   SumBoltzmannFactors=0.0;
-  for(i=0;i<NumberOfTrialPositions;i++)
+  for(i=0;i<NumberOfPositions;i++)
     if(!Overlap[i])
       SumBoltzmannFactors+=exp(BoltzmannFactors[i]);
-  return SumBoltzmannFactors/(REAL)NumberOfTrialPositions;
+  return SumBoltzmannFactors/(REAL)NumberOfPositions;
 
 }
 
