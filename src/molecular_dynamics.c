@@ -110,6 +110,7 @@ void MolecularDynamicsSimulation(void)
   SampleMeanSquaredDisplacement(ALLOCATE);
   SampleVelocityAutoCorrelationFunction(ALLOCATE);
   SampleDensityProfile3DVTKGrid(ALLOCATE);
+  SampleCOMDensityProfile3DVTKGrid(ALLOCATE);
   SampleCationAndAdsorptionSites(ALLOCATE);
   SampleDcTSTConfigurationFiles(ALLOCATE);
   SamplePDBMovies(ALLOCATE,-1);
@@ -369,6 +370,7 @@ void MolecularDynamicsSimulation(void)
     SampleMeanSquaredDisplacement(INITIALIZE);
     SampleVelocityAutoCorrelationFunction(INITIALIZE);
     SampleDensityProfile3DVTKGrid(INITIALIZE);
+    SampleCOMDensityProfile3DVTKGrid(INITIALIZE);
     SampleCationAndAdsorptionSites(INITIALIZE);
     SampleDcTSTConfigurationFiles(INITIALIZE);
     SamplePDBMovies(INITIALIZE,-1);
@@ -464,6 +466,7 @@ void MolecularDynamicsSimulation(void)
       SampleMeanSquaredDisplacement(SAMPLE);
       SampleVelocityAutoCorrelationFunction(SAMPLE);
       SampleDensityProfile3DVTKGrid(SAMPLE);
+      SampleCOMDensityProfile3DVTKGrid(SAMPLE);
       SampleCationAndAdsorptionSites(SAMPLE);
       SampleDcTSTConfigurationFiles(SAMPLE);
       SamplePDBMovies(SAMPLE,-1);
@@ -501,6 +504,7 @@ void MolecularDynamicsSimulation(void)
       SampleMeanSquaredDisplacement(PRINT);
       SampleVelocityAutoCorrelationFunction(PRINT);
       SampleDensityProfile3DVTKGrid(PRINT);
+      SampleCOMDensityProfile3DVTKGrid(PRINT);
       SampleCationAndAdsorptionSites(PRINT);
       SampleDcTSTConfigurationFiles(PRINT);
       if(Movies[CurrentSystem]&&(CurrentCycle%WriteMoviesEvery[CurrentSystem]==0))
@@ -538,6 +542,7 @@ void MolecularDynamicsSimulation(void)
     SampleMeanSquaredDisplacement(FINALIZE);
     SampleVelocityAutoCorrelationFunction(FINALIZE);
     SampleDensityProfile3DVTKGrid(FINALIZE);
+    SampleCOMDensityProfile3DVTKGrid(FINALIZE);
     SampleCationAndAdsorptionSites(FINALIZE);
     SampleDcTSTConfigurationFiles(FINALIZE);
     SamplePDBMovies(FINALIZE,-1);

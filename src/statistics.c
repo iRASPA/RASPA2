@@ -4924,6 +4924,7 @@ void WriteRestartStatistics(FILE *FilePtr)
       fwrite(NumberOfIntegerMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(NumberOfFractionalMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(NumberOfExcessMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fwrite(GibbsInverseDensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(DensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       fwrite(WidomRosenbluthFactorAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
@@ -5561,6 +5562,7 @@ void ReadRestartStatistics(FILE *FilePtr)
       fread(NumberOfIntegerMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(NumberOfFractionalMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(NumberOfExcessMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fread(GibbsInverseDensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(DensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       fread(WidomRosenbluthFactorAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);

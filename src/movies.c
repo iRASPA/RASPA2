@@ -2111,8 +2111,14 @@ void ReadRestartMovies(FILE *FilePtr)
       for(j=0;j<NumberOfComponents;j++)
       {
         fread(&pos,1,sizeof(fpos_t),FilePtr);
-        sprintf(buffer,"Movies/System_%d/Component_%s_%d%s.pdb",
+        sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
                 i,
+                Framework[i].Name[0],
+                NumberOfUnitCells[i].x,
+                NumberOfUnitCells[i].y,
+                NumberOfUnitCells[i].z,
+                (double)therm_baro_stats.ExternalTemperature[i],
+                (double)(therm_baro_stats.ExternalPressure[i][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
                 Components[j].Name,
                 j,
                 FileNameAppend);
@@ -2128,7 +2134,15 @@ void ReadRestartMovies(FILE *FilePtr)
           PDBFilePtr[i][j]=fopen(buffer,"a"); // create new file
       }
 
-      sprintf(buffer,"Movies/System_%d/AllComponents%s.pdb",i,FileNameAppend);
+      sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
+                i,
+                Framework[i].Name[0],
+                NumberOfUnitCells[i].x,
+                NumberOfUnitCells[i].y,
+                NumberOfUnitCells[i].z,
+                (double)therm_baro_stats.ExternalTemperature[i],
+                (double)(therm_baro_stats.ExternalPressure[i][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
+                FileNameAppend);
       fread(&pos,1,sizeof(fpos_t),FilePtr);
       if((PDBFilePtrAll[i]=fopen(buffer,"r+")))
       {
@@ -2139,7 +2153,15 @@ void ReadRestartMovies(FILE *FilePtr)
       else
         PDBFilePtrAll[i]=fopen(buffer,"a");
 
-      sprintf(buffer,"Movies/System_%d/Frameworks%s.pdb",i,FileNameAppend);
+      sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
+                i,
+                Framework[i].Name[0],
+                NumberOfUnitCells[i].x,
+                NumberOfUnitCells[i].y,
+                NumberOfUnitCells[i].z,
+                (double)therm_baro_stats.ExternalTemperature[i],
+                (double)(therm_baro_stats.ExternalPressure[i][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
+                FileNameAppend);
       fread(&pos,1,sizeof(fpos_t),FilePtr);
       if((PDBFilePtrwork[i]=fopen(buffer,"r+")))
       {

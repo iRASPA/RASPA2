@@ -15127,8 +15127,17 @@ int GibbsVolumeMove(void)
 
   CalculateEnergy();
 
-  NumberOfMoleculesA=NumberOfAdsorbateMolecules[A]+NumberOfCationMolecules[A]-NumberOfFractionalMolecules[A];
-  NumberOfMoleculesB=NumberOfAdsorbateMolecules[B]+NumberOfCationMolecules[B]-NumberOfFractionalMolecules[B];
+  NumberOfMoleculesA=NumberOfAdsorbateMolecules[A]+NumberOfCationMolecules[A];
+  NumberOfMoleculesB=NumberOfAdsorbateMolecules[B]+NumberOfCationMolecules[B];
+
+  // With a single fractional molecule per component, the fractional molecule moves between the boxes with a factor
+  // 'V_new/V_old' in the acceptance rule, and hence it must be counted in the box where it currently resides.
+  // Otherwise, every box always has its own fractional molecules, which are excluded.
+  if(SimulationSubType!=GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE)
+  {
+    NumberOfMoleculesA-=NumberOfFractionalMolecules[A];
+    NumberOfMoleculesB-=NumberOfFractionalMolecules[B];
+  }
 
   if(RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
         ((NumberOfMoleculesA+1.0)*log(Volume[A]/StoredVolume[A]))+
@@ -31078,6 +31087,8 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
     {
       NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[CurrentComponent].Type[i]]--;
     }
+    NumberOfFractionalMolecules[CurrentSystem]--;
+    NumberOfFractionalAdsorbateMolecules[CurrentSystem]--;
 
     // delete the current fractional molecule
     CurrentAdsorbateMolecule=FractionalMolecule;
@@ -31160,6 +31171,8 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
     {
       NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[CurrentComponent].Type[i]]++;
     }
+    NumberOfFractionalMolecules[CurrentSystem]++;
+    NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
 
     InsertAdsorbateMolecule();
 
@@ -31490,7 +31503,7 @@ void ClearLambdaHistogram()
   {
     for(j=0;j<NumberOfComponents;j++)
     {
-      for(k=0;k<Components[CurrentComponent].CFLambdaHistogramSize;k++)
+      for(k=0;k<Components[j].CFLambdaHistogramSize;k++)
       {
         CFLambdaHistogram[i][j][k]=0.0;
       }
@@ -32265,6 +32278,12 @@ void WriteRestartMcMoves(FILE *FilePtr)
 
   for(i=0;i<NumberOfSystems;i++)
   {
+    fwrite(FrameworkChangeAttempts[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fwrite(FrameworkChangeAccepted[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fwrite(TotalFrameworkChangeAttempts[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fwrite(TotalFrameworkChangeAccepted[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fwrite(FrameworkMaximumTranslation[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+
     fwrite(FrameworkShiftAttempts[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);
     fwrite(FrameworkShiftAccepted[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);
     fwrite(TotalFrameworkShiftAttempts[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);
@@ -33097,6 +33116,12 @@ void ReadRestartMcMoves(FILE *FilePtr)
 
   for(i=0;i<NumberOfSystems;i++)
   {
+    fread(FrameworkChangeAttempts[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fread(FrameworkChangeAccepted[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fread(TotalFrameworkChangeAttempts[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fread(TotalFrameworkChangeAccepted[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+    fread(FrameworkMaximumTranslation[i],sizeof(REAL),NumberOfPseudoAtoms,FilePtr);
+
     fread(FrameworkShiftAttempts[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);
     fread(FrameworkShiftAccepted[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);
     fread(TotalFrameworkShiftAttempts[i],sizeof(VECTOR),Framework[i].NumberOfFrameworks,FilePtr);

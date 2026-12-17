@@ -45,6 +45,7 @@
 #include "simulation.h"
 #include "output.h"
 #include "movies.h"
+#include "sample.h"
 #include "utils.h"
 
 int *NumberOfWarnings;
@@ -99,6 +100,54 @@ void CheckForErrors(void)
         fprintf(stderr, "ERROR: parallel tempering needs systems with the same framework, and with the same box unless the\n");
         fprintf(stderr, "       volume can change (volume- or box-shape moves), but system 0 and %d are different.\n",i);
         exit(1);
+      }
+    }
+  }
+
+  // residence times are stored per molecule, and can not be followed when molecules are inserted, deleted, or exchanged
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if(ComputeResidenceTimes[j]&&(SimulationType==MONTE_CARLO))
+    {
+      int molecules_change=((NumberOfReactions>0)||(ProbabilityParallelTemperingMove>0.0)||
+                            (ProbabilityHyperParallelTemperingMove>0.0)||(ProbabilityParallelMolFractionMove>0.0));
+      for(i=0;i<NumberOfComponents;i++)
+      {
+        if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfIdentityChangeMove>0.0)||
+           (Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+           Components[i].CFMoleculePresent[j])
+          molecules_change=TRUE;
+      }
+      if(molecules_change)
+      {
+        fprintf(stderr, "ERROR: 'ComputeResidenceTimes' needs a fixed number of molecules. It can not be combined with moves\n");
+        fprintf(stderr, "       that insert, delete, or exchange molecules.\n");
+        exit(1);
+      }
+    }
+  }
+
+  // switch off properties that are not sampled in this type of simulation
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    if(SimulationType==MONTE_CARLO)
+    {
+      if(ComputeMSD[i]||ComputeMSDOrderN[i]||ComputeVACF[i]||ComputeVACFOrderN[i]||ComputeRVACFOrderN[i]||
+         ComputeMolecularOrientationOrderN[i]||ComputeBondOrientationOrderN[i]||ComputeInfraRedSpectra[i])
+      {
+        fprintf(stderr, "WARNING: mean-squared displacements, autocorrelation functions, and infra-red spectra are only\n");
+        fprintf(stderr, "         computed in molecular dynamics (switched off for system %d)\n",i);
+        ComputeMSD[i]=ComputeMSDOrderN[i]=ComputeVACF[i]=ComputeVACFOrderN[i]=ComputeRVACFOrderN[i]=FALSE;
+        ComputeMolecularOrientationOrderN[i]=ComputeBondOrientationOrderN[i]=ComputeInfraRedSpectra[i]=FALSE;
+      }
+    }
+    else if(SimulationType==MOLECULAR_DYNAMICS)
+    {
+      if(ComputePSDHistogram[i]||ComputeThermoDynamicFactor[i])
+      {
+        fprintf(stderr, "WARNING: the pore-size distribution and the thermodynamic factor are only computed in\n");
+        fprintf(stderr, "         Monte Carlo (switched off for system %d)\n",i);
+        ComputePSDHistogram[i]=ComputeThermoDynamicFactor[i]=FALSE;
       }
     }
   }

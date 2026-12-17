@@ -822,7 +822,11 @@ void ReadVDWGrid(void)
       for(i=0;i<=NumberOfVDWGridPoints.x;i++)
         for(j=0;j<=NumberOfVDWGridPoints.y;j++)
           for(k=0;k<=NumberOfVDWGridPoints.z;k++)
-            fread(&VDWGrid[GridTypeList[l]][i][j][k][m],1,sizeof(float),FilePtr);
+            if(fread(&VDWGrid[GridTypeList[l]][i][j][k][m],1,sizeof(float),FilePtr)!=sizeof(float))
+            {
+              fprintf(stderr, "Error: grid file %s is incomplete, remake the grid (SimulationType MakeGrid)\n",buffer);
+              exit(1);
+            }
 
 
     fclose(FilePtr);
@@ -983,7 +987,11 @@ void ReadCoulombGrid(void)
       for(i=0;i<=NumberOfCoulombGridPoints.x;i++)
         for(j=0;j<=NumberOfCoulombGridPoints.y;j++)
           for(k=0;k<=NumberOfCoulombGridPoints.z;k++)
-            fread(&CoulombGrid[i][j][k][m],1,sizeof(float),FilePtr);
+            if(fread(&CoulombGrid[i][j][k][m],1,sizeof(float),FilePtr)!=sizeof(float))
+            {
+              fprintf(stderr, "Error: grid file %s is incomplete, remake the grid (SimulationType MakeGrid)\n",buffer);
+              exit(1);
+            }
 
 
     fclose(FilePtr);

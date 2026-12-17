@@ -1017,6 +1017,10 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
 
         v=CrossProduct(dr1,dr2);
         length=sqrt(v.x*v.x+v.y*v.y+v.z*v.z);
+
+        // the angles are undefined for linear molecules, or when the orientation of the component is not defined
+        if(length<1e-8) continue;
+
         v.x/=length;
         v.y/=length;
         v.z/=length;
@@ -1029,9 +1033,12 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
         if(w.y<0.0) w.y+=2.0*M_PI;
         if(w.z<0.0) w.z+=2.0*M_PI;
 
-        ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.x*RAD2DEG/deltaR)].x+=1.0;
-        ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.y*RAD2DEG/deltaR)].y+=1.0;
-        ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.z*RAD2DEG/deltaR)].z+=1.0;
+        if((int)(w.x*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.x*RAD2DEG/deltaR)].x+=1.0;
+        if((int)(w.y*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.y*RAD2DEG/deltaR)].y+=1.0;
+        if((int)(w.z*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.z*RAD2DEG/deltaR)].z+=1.0;
         CountProjectedAngles[CurrentSystem][Type]++;
       }
       break;
@@ -1072,7 +1079,7 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
             (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].y*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.y)),
             (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].z*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.z)),
             (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].x*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.x*sin(angle*DEG2RAD))),
-            (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].y*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.z*sin(angle*DEG2RAD))),
+            (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].y*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.y*sin(angle*DEG2RAD))),
             (double)(ProjectedAnglesDistributionFunction[CurrentSystem][i][k].z*ProjectedAnglesHistogramSize[CurrentSystem]*2.0/(M_PI*normalization.z*sin(angle*DEG2RAD))));
 
 
@@ -1673,7 +1680,7 @@ void SamplePositionHistogram(int Switch)
                   fprintf(FilePtr,"%g %g %g\n",
                     (double)k/(REAL)PositionHistogramSize[CurrentSystem],
                     (double)(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z),
-                    (double)(F-log(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z)));
+                    (double)(-log(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z)));
                 }
                 else
                 {
@@ -1840,7 +1847,7 @@ void SamplePositionHistogram(int Switch)
                   fprintf(FilePtr,"%g %g %g\n",
                     (double)k/(REAL)PositionHistogramSize[CurrentSystem],
                     (double)(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z),
-                    (double)(F-log(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z)));
+                    (double)(-log(PositionABCHistogram[CurrentSystem][i][j][index].z/norm.z)));
                 }
                 else
                 {
@@ -3507,6 +3514,9 @@ void SamplePoreSizeDistribution(int Switch)
 
         if(Radius>LargestRadius) LargestRadius=Radius;
       }
+
+      // also skip pores larger than the range (e.g. infinite when there is no framework)
+      if((LargestRadius<0.0)||(LargestRadius>=PSDRange[CurrentSystem])) return;
 
       index=(int)(LargestRadius/deltaR);
       if((index>=0)&&(index<PSDHistogramSize[CurrentSystem]))
@@ -10649,6 +10659,7 @@ void WriteRestartSample(FILE *FilePtr)
         {
           fwrite(PositionABCHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
           fwrite(Position2DDiagonalHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
+          fwrite(Position2DDiagonalHistogram2[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
           fwrite(Position3DDiagonalHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR4),FilePtr);
         }
     }
@@ -10712,7 +10723,7 @@ void WriteRestartSample(FILE *FilePtr)
   {
     if(ComputeEnergyHistogram[i])
     {
-      for(j=0;j<4;j++)
+      for(j=0;j<6;j++)
        fwrite(EnergyHistogram[i][j],EnergyHistogramSize[i],sizeof(REAL),FilePtr);
     }
   }
@@ -10878,24 +10889,27 @@ void WriteRestartSample(FILE *FilePtr)
           fwrite(TorsionConformationHistogram[i][j][k],6,sizeof(REAL),FilePtr);
       }
 
-      for(j=0;j<Framework[i].NumberOfBondsDefinitions;j++)
-        fwrite(FrameworkBondLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
+      if(Framework[i].FrameworkModel==FLEXIBLE)
+      {
+        for(j=0;j<Framework[i].NumberOfBonds[0];j++)
+          fwrite(FrameworkBondLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfUreyBradleyDefinitions;j++)
-        fwrite(FrameworkUreyBradleyLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfUreyBradleys[0];j++)
+          fwrite(FrameworkUreyBradleyLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfBendDefinitions;j++)
-        fwrite(FrameworkBendAngleHistogram[i][j],BendAngleHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfBends[0];j++)
+          fwrite(FrameworkBendAngleHistogram[i][j],BendAngleHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfTorsionDefinitions;j++)
-        fwrite(FrameworkTorsionAngleHistogram[i][j],DihedralHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfTorsions[0];j++)
+          fwrite(FrameworkTorsionAngleHistogram[i][j],DihedralHistogramSize[i],sizeof(REAL),FilePtr);
 
-      fwrite(FrameworkAverageBondLength[i],Framework[i].NumberOfBondsDefinitions,sizeof(REAL),FilePtr);
-      fwrite(FrameworkBondLengthCount[i],Framework[i].NumberOfBondsDefinitions,sizeof(REAL),FilePtr);
-      fwrite(FrameworkAverageBendAngle[i],Framework[i].NumberOfBendDefinitions,sizeof(REAL),FilePtr);
-      fwrite(FrameworkBendAngleCount[i],Framework[i].NumberOfBendDefinitions,sizeof(REAL),FilePtr);
-      fwrite(FrameworkAverageTorsionAngle[i],Framework[i].NumberOfTorsionDefinitions,sizeof(REAL),FilePtr);
-      fwrite(FrameworkTorsionAngleCount[i],Framework[i].NumberOfTorsionDefinitions,sizeof(REAL),FilePtr);
+        fwrite(FrameworkAverageBondLength[i],Framework[i].NumberOfBonds[0],sizeof(REAL),FilePtr);
+        fwrite(FrameworkBondLengthCount[i],Framework[i].NumberOfBonds[0],sizeof(REAL),FilePtr);
+        fwrite(FrameworkAverageBendAngle[i],Framework[i].NumberOfBends[0],sizeof(REAL),FilePtr);
+        fwrite(FrameworkBendAngleCount[i],Framework[i].NumberOfBends[0],sizeof(REAL),FilePtr);
+        fwrite(FrameworkAverageTorsionAngle[i],Framework[i].NumberOfTorsions[0],sizeof(REAL),FilePtr);
+        fwrite(FrameworkTorsionAngleCount[i],Framework[i].NumberOfTorsions[0],sizeof(REAL),FilePtr);
+      }
     }
   }
 
@@ -11327,18 +11341,29 @@ void WriteRestartSample(FILE *FilePtr)
   fwrite(ComputeDensityProfile3DVTKGrid,NumberOfSystems,sizeof(int),FilePtr);
   fwrite(WriteDensityProfile3DVTKGridEvery,NumberOfSystems,sizeof(int),FilePtr);
   fwrite(&DensityProfile3DVTKGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
+  fwrite(&DensityAveragingTypeVTK,1,sizeof(DensityAveragingTypeVTK),FilePtr);
 
   for(i=0;i<NumberOfSystems;i++)
   {
     if(ComputeDensityProfile3DVTKGrid[i])
     {
       for(j=0;j<NumberOfComponents;j++)
-        fwrite(DensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
-              DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+      {
+          fwrite(DensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
+                DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+          fwrite(COMDensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
+                DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+      }
     }
   }
 
   fwrite(ComputeMolecularPressure,NumberOfSystems,sizeof(int),FilePtr);
+
+  // the cation/adsorption-sites and dcTST-snapshots options
+  fwrite(ComputeCationAndAdsorptionSites,NumberOfSystems,sizeof(int),FilePtr);
+  fwrite(WriteCationAndAdsorptionSitesEvery,NumberOfSystems,sizeof(int),FilePtr);
+  fwrite(WritedcTSTSnapShotsToFile,NumberOfSystems,sizeof(int),FilePtr);
+  fwrite(WritedcTSTSnapShotsEvery,NumberOfSystems,sizeof(int),FilePtr);
 
   Check=123456789.0;
   fwrite(&Check,1,sizeof(REAL),FilePtr);
@@ -11571,6 +11596,7 @@ void AllocateSampleMemory(void)
 
 void ReadRestartSample(FILE *FilePtr)
 {
+  int StoredCurrentSystem;
   int i,j,k,l,f1;
   int intinput1,intinput2,intinput3,intinput4;
   REAL Check;
@@ -11679,6 +11705,7 @@ void ReadRestartSample(FILE *FilePtr)
         {
           fread(PositionABCHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
           fread(Position2DDiagonalHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
+          fread(Position2DDiagonalHistogram2[i][j][k],PositionHistogramSize[i],sizeof(VECTOR),FilePtr);
           fread(Position3DDiagonalHistogram[i][j][k],PositionHistogramSize[i],sizeof(VECTOR4),FilePtr);
         }
     }
@@ -11750,7 +11777,7 @@ void ReadRestartSample(FILE *FilePtr)
   {
     if(ComputeEnergyHistogram[i])
     {
-      for(j=0;j<4;j++)
+      for(j=0;j<6;j++)
         fread(EnergyHistogram[i][j],EnergyHistogramSize[i],sizeof(REAL),FilePtr);
     }
   }
@@ -12190,24 +12217,27 @@ void ReadRestartSample(FILE *FilePtr)
           fread(TorsionConformationHistogram[i][j][k],6,sizeof(REAL),FilePtr);
       }
 
-      for(j=0;j<Framework[i].NumberOfBondsDefinitions;j++)
-        fread(FrameworkBondLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
+      if(Framework[i].FrameworkModel==FLEXIBLE)
+      {
+        for(j=0;j<Framework[i].NumberOfBonds[0];j++)
+          fread(FrameworkBondLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfUreyBradleyDefinitions;j++)
-        fread(FrameworkUreyBradleyLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfUreyBradleys[0];j++)
+          fread(FrameworkUreyBradleyLengthHistogram[i][j],BondLengthHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfBendDefinitions;j++)
-        fread(FrameworkBendAngleHistogram[i][j],BendAngleHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfBends[0];j++)
+          fread(FrameworkBendAngleHistogram[i][j],BendAngleHistogramSize[i],sizeof(REAL),FilePtr);
 
-      for(j=0;j<Framework[i].NumberOfTorsionDefinitions;j++)
-        fread(FrameworkTorsionAngleHistogram[i][j],DihedralHistogramSize[i],sizeof(REAL),FilePtr);
+        for(j=0;j<Framework[i].NumberOfTorsions[0];j++)
+          fread(FrameworkTorsionAngleHistogram[i][j],DihedralHistogramSize[i],sizeof(REAL),FilePtr);
 
-      fread(FrameworkAverageBondLength[i],Framework[i].NumberOfBondsDefinitions,sizeof(REAL),FilePtr);
-      fread(FrameworkBondLengthCount[i],Framework[i].NumberOfBondsDefinitions,sizeof(REAL),FilePtr);
-      fread(FrameworkAverageBendAngle[i],Framework[i].NumberOfBendDefinitions,sizeof(REAL),FilePtr);
-      fread(FrameworkBendAngleCount[i],Framework[i].NumberOfBendDefinitions,sizeof(REAL),FilePtr);
-      fread(FrameworkAverageTorsionAngle[i],Framework[i].NumberOfTorsionDefinitions,sizeof(REAL),FilePtr);
-      fread(FrameworkTorsionAngleCount[i],Framework[i].NumberOfTorsionDefinitions,sizeof(REAL),FilePtr);
+        fread(FrameworkAverageBondLength[i],Framework[i].NumberOfBonds[0],sizeof(REAL),FilePtr);
+        fread(FrameworkBondLengthCount[i],Framework[i].NumberOfBonds[0],sizeof(REAL),FilePtr);
+        fread(FrameworkAverageBendAngle[i],Framework[i].NumberOfBends[0],sizeof(REAL),FilePtr);
+        fread(FrameworkBendAngleCount[i],Framework[i].NumberOfBends[0],sizeof(REAL),FilePtr);
+        fread(FrameworkAverageTorsionAngle[i],Framework[i].NumberOfTorsions[0],sizeof(REAL),FilePtr);
+        fread(FrameworkTorsionAngleCount[i],Framework[i].NumberOfTorsions[0],sizeof(REAL),FilePtr);
+      }
     }
   }
 
@@ -12664,22 +12694,42 @@ void ReadRestartSample(FILE *FilePtr)
   fread(ComputeDensityProfile3DVTKGrid,NumberOfSystems,sizeof(int),FilePtr);
   fread(WriteDensityProfile3DVTKGridEvery,NumberOfSystems,sizeof(int),FilePtr);
   fread(&DensityProfile3DVTKGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
+  fread(&DensityAveragingTypeVTK,1,sizeof(DensityAveragingTypeVTK),FilePtr);
 
   SampleDensityProfile3DVTKGrid(ALLOCATE);
   SampleCOMDensityProfile3DVTKGrid(ALLOCATE);
+
+  // recompute the cell that is used for the grids
+  StoredCurrentSystem=CurrentSystem;
+  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+  {
+    SampleDensityProfile3DVTKGrid(INITIALIZE);
+    SampleCOMDensityProfile3DVTKGrid(INITIALIZE);
+  }
+  CurrentSystem=StoredCurrentSystem;
 
   for(i=0;i<NumberOfSystems;i++)
   {
     if(ComputeDensityProfile3DVTKGrid[i])
     {
       for(j=0;j<NumberOfComponents;j++)
-        fread(DensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
-              DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+      {
+          fread(DensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
+                DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+          fread(COMDensityProfile3D[i][j],DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*
+                DensityProfile3DVTKGridPoints.z,sizeof(REAL),FilePtr);
+      }
     }
   }
 
   // read the molecular-pressure data
   fread(ComputeMolecularPressure,NumberOfSystems,sizeof(int),FilePtr);
+
+  // the cation/adsorption-sites and dcTST-snapshots options
+  fread(ComputeCationAndAdsorptionSites,NumberOfSystems,sizeof(int),FilePtr);
+  fread(WriteCationAndAdsorptionSitesEvery,NumberOfSystems,sizeof(int),FilePtr);
+  fread(WritedcTSTSnapShotsToFile,NumberOfSystems,sizeof(int),FilePtr);
+  fread(WritedcTSTSnapShotsEvery,NumberOfSystems,sizeof(int),FilePtr);
 
   fread(&Check,1,sizeof(REAL),FilePtr);
   if(fabs(Check-123456789.0)>1e-10)

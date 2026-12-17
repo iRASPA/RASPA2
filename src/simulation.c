@@ -1883,7 +1883,7 @@ void ReadRestartSimulation(FILE *FilePtr)
     fread(&RXMCLambdaHistogramSize,sizeof(int),1,FilePtr);
 
     CFCRXMCLambda=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
-    RXMCBiasingFactors[i]=(REAL**)calloc(NumberOfReactions,sizeof(REAL*));
+    RXMCBiasingFactors=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
     CFRXMCWangLandauScalingFactor=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
     for(i=0;i<NumberOfSystems;i++)
     {

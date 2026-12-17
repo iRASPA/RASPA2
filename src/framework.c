@@ -12867,15 +12867,16 @@ void WriteRestartFramework(FILE *FilePtr)
 
     if(Framework[i].NumberOfAsymmetricIons>0)
     {
-      fwrite(&crystallographic_stats[i].Position,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].PositionSquared,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].Distance,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].Occupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].AverageDistance,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].RelativeOccupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].NumberOfCationSites,sizeof(int),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].Count,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fwrite(&crystallographic_stats[i].TemperatureFactor,sizeof(REAL_MATRIX3x3),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].Position,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].PositionSquared,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].Distance,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].Occupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].AverageDistance,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].RelativeOccupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].NumberOfCationSites,sizeof(int),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].Count,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(crystallographic_stats[i].TemperatureFactor,sizeof(REAL_MATRIX3x3),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fwrite(Framework[i].IonsAsymmetric,sizeof(FRAMEWORK_ASYMMETRIC_ATOM),Framework[i].NumberOfAsymmetricIons,FilePtr);
     }
     fwrite(&Framework[i].NumberOfIons,sizeof(int),1,FilePtr);
     fwrite(&Framework[i].MaxNumberOfIons,sizeof(int),1,FilePtr);
@@ -13382,15 +13383,17 @@ void ReadRestartFramework(FILE *FilePtr)
 
     if(Framework[i].NumberOfAsymmetricIons>0)
     {
-      fread(&crystallographic_stats[i].Position,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].PositionSquared,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].Distance,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].Occupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].AverageDistance,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].RelativeOccupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].NumberOfCationSites,sizeof(int),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].Count,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
-      fread(&crystallographic_stats[i].TemperatureFactor,sizeof(REAL_MATRIX3x3),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].Position,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].PositionSquared,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].Distance,sizeof(VECTOR),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].Occupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].AverageDistance,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].RelativeOccupation,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].NumberOfCationSites,sizeof(int),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].Count,sizeof(REAL),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      fread(crystallographic_stats[i].TemperatureFactor,sizeof(REAL_MATRIX3x3),Framework[i].NumberOfAsymmetricIons,FilePtr);
+      Framework[i].IonsAsymmetric=(FRAMEWORK_ASYMMETRIC_ATOM*)calloc(Framework[i].NumberOfAsymmetricIons,sizeof(FRAMEWORK_ASYMMETRIC_ATOM));
+      fread(Framework[i].IonsAsymmetric,sizeof(FRAMEWORK_ASYMMETRIC_ATOM),Framework[i].NumberOfAsymmetricIons,FilePtr);
     }
 
     fread(&Framework[i].NumberOfIons,sizeof(int),1,FilePtr);
@@ -13503,7 +13506,7 @@ void ReadRestartFramework(FILE *FilePtr)
         Framework[i].Connectivity[j]=(int*)calloc(Framework[i].NumberOfAtoms[j],sizeof(int));
         fread(Framework[i].Connectivity[j],sizeof(int),Framework[i].NumberOfAtoms[j],FilePtr);
 
-        Framework[i].Neighbours[j]=(int**)calloc(Framework[i].NumberOfAtoms[j],sizeof(int*));
+        Framework[i].Neighbours[j]=(int**)calloc(TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j],sizeof(int*));
         for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
         {
           Framework[i].Neighbours[j][k]=(int*)calloc(Framework[i].Connectivity[j][k],sizeof(int));
@@ -14182,7 +14185,7 @@ void ReadRestartFramework(FILE *FilePtr)
       MakeExclusionMatrix(i);
       // Add by Ambroise de Izarra
       //-------------------------------------------------------------------
-      //AllocateList14atomsVDWandEwald(i);
+      AllocateList14atomsVDWandEwald(i);
       //printInteractionIndexAtoms(i);
       //-------------------------------------------------------------------
       

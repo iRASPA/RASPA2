@@ -97,7 +97,8 @@ char* run(char *inputData, char *inputCrystal, char *raspaDir, bool stream)
     ReadInputFile(inputData);
 
   // write the initial positions to files
-  if (!STREAM)
+  // when continuing from a binary restart-file, keep the files with the initial structure of the original run
+  if ((!STREAM)&&(!ContinueAfterCrash))
   {
     WriteFrameworkDefinitionShell("initial");
     WriteFrameworkDefinitionCSSR("initial");
@@ -330,7 +331,7 @@ char* run(char *inputData, char *inputCrystal, char *raspaDir, bool stream)
     {
 		for(k = 0; k < Framework[i].pair14VDW_size[j]; k++)
 		{free(Framework[i].scaling_pair14VDW[j][k]);}
-		free(Framework[j].scaling_pair14VDW[j]);
+		free(Framework[i].scaling_pair14VDW[j]);
 		
 		for(k = 0; k < Framework[i].pair14ChargeCharge_size[j]; k++)
 		{free(Framework[i].scaling_pair14ChargeCharge[j][k]);}
