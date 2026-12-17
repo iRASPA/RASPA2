@@ -453,7 +453,6 @@ void ComputeQuaternionAdsorbate(int m)
   int Type,A,B,C;
   REAL_MATRIX3x3 rot,aa,bb;
   REAL rotmin,rsq;
-  REAL aq,bq,cq,dq,eq,fq,gq,hq;
   QUATERNION q;
 
   Type=Adsorbates[CurrentSystem][m].Type;
@@ -520,41 +519,10 @@ void ComputeQuaternionAdsorbate(int m)
       rot.cy=bb.ay*aa.cx+bb.by*aa.cy+bb.cy*aa.cz;
       rot.cz=bb.az*aa.cx+bb.bz*aa.cy+bb.cz*aa.cz;
 
-      // determine quaternions from rotational matrix
-      aq=rot.ax+rot.by;
-      bq=rot.ay-rot.bx;
-      cq=rot.bz-rot.cy;
-      dq=rot.ay+rot.bx;
-      eq=rot.az+rot.cx;
-      fq=rot.bz+rot.cy;
-      gq=rot.az-rot.cx;
-      hq=rot.ax-rot.by;
-
-      q.r=0.5*sqrt(aq+sqrt(aq*aq+bq*bq));
-
-      if(q.r>1.0e-4)
-      {
-        q.i=-0.25*cq/q.r;
-        q.j=0.25*gq/q.r;
-        q.k=-0.25*bq/q.r;
-      }
-      else
-      {
-        q.i=0.5*sqrt(hq+sqrt(hq*hq+dq*dq));
-        if(q.i>1.0e-4)
-        {
-          q.j=0.25*dq/q.i;
-          q.k=0.25*eq/q.i;
-        }
-        else
-        {
-          q.j=0.5*sqrt(-hq+sqrt(hq*hq+dq*dq));
-          if(q.j>1.0e-4)
-            q.k=0.25*fq/q.j;
-          else
-            q.k=1.0;
-        }
-      }
+      // determine quaternion from rotational matrix
+      // the largest component is computed first (accurate for all rotations, also close to 180 degrees)
+      q=RotationalMatrixToQuaternion(rot);
+      if(q.r<0.0) {q.r=-q.r; q.i=-q.i; q.j=-q.j; q.k=-q.k;}
 
       // normalise quaternions
       rsq=sqrt(SQR(q.r)+SQR(q.i)+SQR(q.j)+SQR(q.k));
@@ -674,7 +642,6 @@ void ComputeQuaternionCation(int m)
   int Type,A,B,C;
   REAL_MATRIX3x3 rot,aa,bb;
   REAL rotmin,rsq;
-  REAL aq,bq,cq,dq,eq,fq,gq,hq;
   QUATERNION q;
 
   Type=Cations[CurrentSystem][m].Type;
@@ -740,41 +707,10 @@ void ComputeQuaternionCation(int m)
       rot.cy=bb.ay*aa.cx+bb.by*aa.cy+bb.cy*aa.cz;
       rot.cz=bb.az*aa.cx+bb.bz*aa.cy+bb.cz*aa.cz;
 
-      // determine quaternions from rotational matrix
-      aq=rot.ax+rot.by;
-      bq=rot.ay-rot.bx;
-      cq=rot.bz-rot.cy;
-      dq=rot.ay+rot.bx;
-      eq=rot.az+rot.cx;
-      fq=rot.bz+rot.cy;
-      gq=rot.az-rot.cx;
-      hq=rot.ax-rot.by;
-
-      q.r=0.5*sqrt(aq+sqrt(aq*aq+bq*bq));
-
-      if(q.r>1.0e-4)
-      {
-        q.i=-0.25*cq/q.r;
-        q.j=0.25*gq/q.r;
-        q.k=-0.25*bq/q.r;
-      }
-      else
-      {
-        q.i=0.5*sqrt(hq+sqrt(hq*hq+dq*dq));
-        if(q.i>1.0e-4)
-        {
-          q.j=0.25*dq/q.i;
-          q.k=0.25*eq/q.i;
-        }
-        else
-        {
-          q.j=0.5*sqrt(-hq+sqrt(hq*hq+dq*dq));
-          if(q.j>1.0e-4)
-            q.k=0.25*fq/q.j;
-          else
-            q.k=1.0;
-        }
-      }
+      // determine quaternion from rotational matrix
+      // the largest component is computed first (accurate for all rotations, also close to 180 degrees)
+      q=RotationalMatrixToQuaternion(rot);
+      if(q.r<0.0) {q.r=-q.r; q.i=-q.i; q.j=-q.j; q.k=-q.k;}
 
       // normalise quaternions
       rsq=sqrt(SQR(q.r)+SQR(q.i)+SQR(q.j)+SQR(q.k));

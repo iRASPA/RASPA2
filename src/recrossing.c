@@ -388,6 +388,13 @@ void RetrievePositionsAndVelocitiesAndInvertVelocities(void)
         Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum=Adsorbates[CurrentSystem][i].Groups[l].QuaternionReferenceMomentum;
         Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassReferencePosition;
 
+        // the center-of-mass and quaternions are recomputed below from the atomic positions
+        for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
+        {
+          A=Components[Type].Groups[l].Atoms[j];
+          Adsorbates[CurrentSystem][i].Atoms[A].Position=Adsorbates[CurrentSystem][i].Atoms[A].ReferencePosition;
+        }
+
         Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x=-Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity.x;
         Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y=-Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity.y;
         Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z=-Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity.z;
@@ -423,6 +430,13 @@ void RetrievePositionsAndVelocitiesAndInvertVelocities(void)
         Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity=Cations[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity;
         Cations[CurrentSystem][i].Groups[l].QuaternionMomentum=Cations[CurrentSystem][i].Groups[l].QuaternionReferenceMomentum;
         Cations[CurrentSystem][i].Groups[l].CenterOfMassPosition=Cations[CurrentSystem][i].Groups[l].CenterOfMassReferencePosition;
+
+        // the center-of-mass and quaternions are recomputed below from the atomic positions
+        for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
+        {
+          A=Components[Type].Groups[l].Atoms[j];
+          Cations[CurrentSystem][i].Atoms[A].Position=Cations[CurrentSystem][i].Atoms[A].ReferencePosition;
+        }
 
         Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x=-Cations[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity.x;
         Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y=-Cations[CurrentSystem][i].Groups[l].CenterOfMassReferenceVelocity.y;
@@ -508,6 +522,10 @@ int BarrierRecrossing(void)
   }
 
   ReactionBead=Components[0].StartingBead;
+
+  // as for the production run of molecular dynamics: NVE, unless another ensemble is specified in the input
+  for(i=0;i<NumberOfSystems;i++)
+    Ensemble[i]=RunEnsemble[i];
 
   InitializeNoseHooverAllSystems();
 
@@ -632,6 +650,7 @@ int BarrierRecrossing(void)
 
           drift=0.0;
           DistanceAToPlaneABC=0.0;
+          DistanceAToPlaneXYZ=0.0;
           for(index=0;index<iterations[CurrentSystem];index++)
           {
             // compute the distance from the barrier
@@ -658,7 +677,8 @@ int BarrierRecrossing(void)
               drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/U0;
 
             // integrate as long as the distance is within the specified barrier-distance
-            if(fabs(DistanceAToPlaneXYZ)<MaxBarrierDistance[CurrentSystem])
+            // (trajectories are only limited by the time when the distance is not specified)
+            if((MaxBarrierDistance[CurrentSystem]<=0.0)||(fabs(DistanceAToPlaneXYZ)<MaxBarrierDistance[CurrentSystem]))
               Integration();
           }
 
@@ -683,6 +703,7 @@ int BarrierRecrossing(void)
 
           drift=0.0;
           DistanceBToPlaneABC=0.0;
+          DistanceBToPlaneXYZ=0.0;
           for(index=0;index<iterations[CurrentSystem];index++)
           {
             // compute the distance from the barrier
@@ -709,7 +730,8 @@ int BarrierRecrossing(void)
               drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/U0;
 
             // integrate as long as the distance is within the specified barrier-distance
-            if(fabs(DistanceBToPlaneXYZ)<MaxBarrierDistance[CurrentSystem])
+            // (trajectories are only limited by the time when the distance is not specified)
+            if((MaxBarrierDistance[CurrentSystem]<=0.0)||(fabs(DistanceBToPlaneXYZ)<MaxBarrierDistance[CurrentSystem]))
               Integration();
           }
 

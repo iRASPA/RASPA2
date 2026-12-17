@@ -2626,13 +2626,13 @@ int CalculateInterChargeInducedDipoleForce(void)
                 Cations[CurrentSystem][k].Atoms[l].Force.y+=chargeB*termA.y;
                 Cations[CurrentSystem][k].Atoms[l].Force.z+=chargeB*termA.z;
 
-                Adsorbates[CurrentSystem][i].Atoms[j].Force.x-=chargeA*termB.x;
-                Adsorbates[CurrentSystem][i].Atoms[j].Force.y-=chargeA*termB.y;
-                Adsorbates[CurrentSystem][i].Atoms[j].Force.z-=chargeA*termB.z;
+                Adsorbates[CurrentSystem][i].Atoms[j].Force.x+=chargeA*termB.x;
+                Adsorbates[CurrentSystem][i].Atoms[j].Force.y+=chargeA*termB.y;
+                Adsorbates[CurrentSystem][i].Atoms[j].Force.z+=chargeA*termB.z;
 
-                Cations[CurrentSystem][k].Atoms[l].Force.x+=chargeA*termB.x;
-                Cations[CurrentSystem][k].Atoms[l].Force.y+=chargeA*termB.y;
-                Cations[CurrentSystem][k].Atoms[l].Force.z+=chargeA*termB.z;
+                Cations[CurrentSystem][k].Atoms[l].Force.x-=chargeA*termB.x;
+                Cations[CurrentSystem][k].Atoms[l].Force.y-=chargeA*termB.y;
+                Cations[CurrentSystem][k].Atoms[l].Force.z-=chargeA*termB.z;
               }
             }
           }
@@ -2685,13 +2685,13 @@ int CalculateInterChargeInducedDipoleForce(void)
                   Cations[CurrentSystem][k].Atoms[l].Force.y+=chargeB*termA.y;
                   Cations[CurrentSystem][k].Atoms[l].Force.z+=chargeB*termA.z;
 
-                  Cations[CurrentSystem][i].Atoms[j].Force.x-=chargeA*termB.x;
-                  Cations[CurrentSystem][i].Atoms[j].Force.y-=chargeA*termB.y;
-                  Cations[CurrentSystem][i].Atoms[j].Force.z-=chargeA*termB.z;
+                  Cations[CurrentSystem][i].Atoms[j].Force.x+=chargeA*termB.x;
+                  Cations[CurrentSystem][i].Atoms[j].Force.y+=chargeA*termB.y;
+                  Cations[CurrentSystem][i].Atoms[j].Force.z+=chargeA*termB.z;
 
-                  Cations[CurrentSystem][k].Atoms[l].Force.x+=chargeA*termB.x;
-                  Cations[CurrentSystem][k].Atoms[l].Force.y+=chargeA*termB.y;
-                  Cations[CurrentSystem][k].Atoms[l].Force.z+=chargeA*termB.z;
+                  Cations[CurrentSystem][k].Atoms[l].Force.x-=chargeA*termB.x;
+                  Cations[CurrentSystem][k].Atoms[l].Force.y-=chargeA*termB.y;
+                  Cations[CurrentSystem][k].Atoms[l].Force.z-=chargeA*termB.z;
                 }
               }
             }

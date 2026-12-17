@@ -7664,6 +7664,13 @@ int ReadInput(char *input)
     {
       s=BarrierPosition[CurrentSystem];
 
+      // the molecule on the barrier has full interactions
+      for(j=0;j<MaxNumberOfBeads;j++)
+      {
+        CFVDWScaling[j]=1.0;
+        CFChargeScaling[j]=1.0;
+      }
+
       do
       {
         NumberOfBeadsAlreadyPlaced=0;
@@ -7759,6 +7766,18 @@ int ReadInput(char *input)
               }
             }
           }
+        }
+      }
+      else if(Restart)
+      {
+        // the reaction fractional molecules are read from the restart-file
+        for(k=0;k<NumberOfReactions;k++)
+        {
+          NumberOfReactionMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
+          if(Components[j].ExtraFrameworkMolecule)
+            NumberOfReactionCationMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
+          else
+            NumberOfReactionAdsorbateMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
         }
       }
     }
@@ -9168,6 +9187,17 @@ int ReadInput(char *input)
 }
 
 
+// whether the component has fractional molecules in any of the systems
+// (a Gibbs fractional molecule is present in only one of the boxes)
+static int ComponentHasFractionalMolecules(int comp)
+{
+  int i;
+
+  for(i=0;i<NumberOfSystems;i++)
+    if(Components[comp].CFMoleculePresent[i]||Components[comp].RXMCMoleculesPresent[i]) return TRUE;
+  return FALSE;
+}
+
 void ReadRestartFile(void)
 {
   int i,j,k;
@@ -9474,7 +9504,7 @@ void ReadRestartFile(void)
       {
         int_temp1=int_temp2=0;
         temp1=temp2=temp3=0.0;
-        if(sscanf(arguments,"component %d: %lf %lf %lf",&int_temp1,&temp1,&temp2,&temp3)==4)
+        if(sscanf(arguments,"component %d: %lf%*[ ,]%lf%*[ ,]%lf",&int_temp1,&temp1,&temp2,&temp3)==4)
         {
           MaximumTranslation[CurrentSystem][int_temp1].x=temp1;
           MaximumTranslation[CurrentSystem][int_temp1].y=temp2;
@@ -9506,7 +9536,7 @@ void ReadRestartFile(void)
       {
         int_temp1=int_temp2=0;
         temp1=temp2=temp3=0.0;
-        if(sscanf(arguments,"component %d: %lf %lf %lf",&int_temp1,&temp1,&temp2,&temp3)==4)
+        if(sscanf(arguments,"component %d: %lf%*[ ,]%lf%*[ ,]%lf",&int_temp1,&temp1,&temp2,&temp3)==4)
         {
           MaximumTranslationInPlane[CurrentSystem][int_temp1].x=temp1;
           MaximumTranslationInPlane[CurrentSystem][int_temp1].y=temp2;
@@ -9686,7 +9716,7 @@ void ReadRestartFile(void)
       {
         temp1=0.0;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
-        if(Components[CurrentComponent].CFMoleculePresent[CurrentSystem])
+        if(ComponentHasFractionalMolecules(CurrentComponent))
         {
           Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
           Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].CFChargeScalingParameter=pow(temp1,5);
@@ -9736,7 +9766,7 @@ void ReadRestartFile(void)
       {
         temp1=0.0;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
-        if(Components[CurrentComponent].CFMoleculePresent[CurrentSystem])
+        if(ComponentHasFractionalMolecules(CurrentComponent))
         {
           Cations[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
           Cations[CurrentSystem][int_temp1].Atoms[int_temp2].CFChargeScalingParameter=pow(temp1,5);
@@ -9817,6 +9847,23 @@ void ReadRestartFile(void)
         Components[i].FractionalMolecule[CurrentSystem]=-1;
         for(j=0;j<Components[i].CFLambdaHistogramSize;j++)
           Components[i].CFBiasingFactors[CurrentSystem][j]=0.0;
+      }
+    }
+    else
+    {
+      // count the fractional molecules that are read (used in the acceptance rules and the tail-corrections)
+      for(i=0;i<NumberOfComponents;i++)
+      {
+        if(ComponentHasFractionalMolecules(i)&&(FractionalMolecules[i]>=0))
+        {
+          NumberOfFractionalMolecules[CurrentSystem]++;
+          if(Components[i].ExtraFrameworkMolecule)
+            NumberOfFractionalCationMolecules[CurrentSystem]++;
+          else
+            NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
+          for(j=0;j<Components[i].NumberOfAtoms;j++)
+            NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[i].Type[j]]++;
+        }
       }
     }
     CurrentComponent=0;

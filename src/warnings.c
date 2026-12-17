@@ -129,6 +129,19 @@ void CheckForErrors(void)
       fprintf(stderr, "       Switch off these moves or 'ComputePolarization'.\n");
       exit(1);
     }
+
+    // the polarization forces are incomplete: the Fourier part of the Ewald summation, the framework-cation part,
+    // and the back-polarization of the framework are missing or inexact
+    // (hybrid MC/MD-moves remain valid, because these are accepted based on the energy)
+    if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||
+       (SimulationType==SPECTRA)||(SimulationType==PHONON_DISPERSION)||(SimulationType==BARRIER_RECROSSING)||
+       (SimulationType==BARRIER_RUIZ_MONTERO))
+    {
+      fprintf(stderr, "ERROR: polarization is only implemented for Monte Carlo simulations: the polarization forces, needed for\n");
+      fprintf(stderr, "       molecular dynamics, minimization, spectra, and barrier recrossing, are incomplete.\n");
+      fprintf(stderr, "       Use 'SimulationType MonteCarlo' or switch off 'ComputePolarization'.\n");
+      exit(1);
+    }
   }
 
   // check moves that are only implemented for adsorbates

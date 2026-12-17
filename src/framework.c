@@ -1019,6 +1019,7 @@ void ReadFrameworkDefinitionCIF(void)
           // remove spaces
           TrimStringInPlace(arg_pointer);
 
+          memset(&CurrentPseudoAtom,0,sizeof(PSEUDO_ATOM)); // also clears the flags not set below (e.g. CF, Swapable, CoreShell)
           strcpy(CurrentPseudoAtom.Name,"");
           strcpy(CurrentPseudoAtom.PrintToPDBName,"");
           strcpy(CurrentPseudoAtom.ChemicalElement,"");
@@ -1258,6 +1259,7 @@ void ReadFrameworkDefinitionCIF(void)
           // remove spaces
           TrimStringInPlace(arg_pointer);
 
+          memset(&CurrentPseudoAtom,0,sizeof(PSEUDO_ATOM)); // also clears the flags not set below (e.g. CF, Swapable, CoreShell)
           strcpy(CurrentPseudoAtom.Name,"");
           strcpy(CurrentPseudoAtom.PrintToPDBName,"");
           strcpy(CurrentPseudoAtom.ChemicalElement,"");
