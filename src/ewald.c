@@ -10093,18 +10093,18 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
           if(NumberOfCationMolecules[CurrentSystem]>0)
           {
             energy_charge_adsorbates_cations+=temp*
-              (StoreTotalChargeCations[store][nvec].re*(sum_adsorbates.re-NewTotalChargeAdsorbates[store][nvec].re)
-              +StoreTotalChargeCations[store][nvec].im*(sum_adsorbates.im-NewTotalChargeAdsorbates[store][nvec].im));
+              (StoreTotalChargeCations[CurrentSystem][nvec].re*(sum_adsorbates.re-NewTotalChargeAdsorbates[store][nvec].re)
+              +StoreTotalChargeCations[CurrentSystem][nvec].im*(sum_adsorbates.im-NewTotalChargeAdsorbates[store][nvec].im));
 
             energy_charge_bonddipole_adsorbates_cations+=temp*
-              (StoreTotalChargeCations[store][nvec].im*(sum_bonddipole_adsorbates.re-NewTotalBondDipolesAdsorbates[store][nvec].re)
-              +StoreTotalChargeCations[store][nvec].re*(NewTotalBondDipolesAdsorbates[store][nvec].im-sum_bonddipole_adsorbates.im)
-              +StoreTotalBondDipolesCations[store][nvec].re*(sum_adsorbates.im-NewTotalChargeAdsorbates[store][nvec].im)
-              +StoreTotalBondDipolesCations[store][nvec].im*(NewTotalChargeAdsorbates[store][nvec].re-sum_adsorbates.re));
+              (StoreTotalChargeCations[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.re-NewTotalBondDipolesAdsorbates[store][nvec].re)
+              +StoreTotalChargeCations[CurrentSystem][nvec].re*(NewTotalBondDipolesAdsorbates[store][nvec].im-sum_bonddipole_adsorbates.im)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].re*(sum_adsorbates.im-NewTotalChargeAdsorbates[store][nvec].im)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].im*(NewTotalChargeAdsorbates[store][nvec].re-sum_adsorbates.re));
 
             energy_bonddipole_adsorbates_cations+=temp*
-              (StoreTotalBondDipolesCations[store][nvec].re*(sum_bonddipole_adsorbates.re-NewTotalBondDipolesAdsorbates[store][nvec].re)
-              +StoreTotalBondDipolesCations[store][nvec].im*(sum_bonddipole_adsorbates.im-NewTotalBondDipolesAdsorbates[store][nvec].im));
+              (StoreTotalBondDipolesCations[CurrentSystem][nvec].re*(sum_bonddipole_adsorbates.re-NewTotalBondDipolesAdsorbates[store][nvec].re)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.im-NewTotalBondDipolesAdsorbates[store][nvec].im));
           }
 
           // store the new sums, these will be the current ones on acceptance of the mc-move
@@ -11512,18 +11512,18 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
           if(NumberOfAdsorbateMolecules[CurrentSystem]>0)
           {
             energy_charge_adsorbates_cations+=temp*
-              (NewTotalChargeAdsorbates[store][nvec].re*(sum_cations.re-NewTotalChargeCations[store][nvec].re)
-              +NewTotalChargeAdsorbates[store][nvec].im*(sum_cations.im-NewTotalChargeCations[store][nvec].im));
+              (StoreTotalChargeAdsorbates[CurrentSystem][nvec].re*(sum_cations.re-NewTotalChargeCations[store][nvec].re)
+              +StoreTotalChargeAdsorbates[CurrentSystem][nvec].im*(sum_cations.im-NewTotalChargeCations[store][nvec].im));
 
             energy_charge_bonddipole_adsorbates_cations+=temp*
-              (NewTotalChargeAdsorbates[store][nvec].im*(sum_bonddipole_cations.re-NewTotalBondDipolesCations[store][nvec].re)
-              +NewTotalChargeAdsorbates[store][nvec].re*(NewTotalBondDipolesCations[store][nvec].im-sum_bonddipole_cations.im)
-              +NewTotalBondDipolesAdsorbates[store][nvec].re*(sum_cations.im-NewTotalChargeCations[store][nvec].im)
-              +NewTotalBondDipolesAdsorbates[store][nvec].im*(NewTotalChargeCations[store][nvec].re-sum_cations.re));
+              (StoreTotalChargeAdsorbates[CurrentSystem][nvec].im*(sum_bonddipole_cations.re-NewTotalBondDipolesCations[store][nvec].re)
+              +StoreTotalChargeAdsorbates[CurrentSystem][nvec].re*(NewTotalBondDipolesCations[store][nvec].im-sum_bonddipole_cations.im)
+              +StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re*(sum_cations.im-NewTotalChargeCations[store][nvec].im)
+              +StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im*(NewTotalChargeCations[store][nvec].re-sum_cations.re));
 
             energy_bonddipole_adsorbates_cations+=temp*
-              (NewTotalBondDipolesAdsorbates[store][nvec].re*(sum_bonddipole_cations.re-NewTotalBondDipolesCations[store][nvec].re)
-              +NewTotalBondDipolesAdsorbates[store][nvec].im*(sum_bonddipole_cations.im-NewTotalBondDipolesCations[store][nvec].im));
+              (StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re*(sum_bonddipole_cations.re-NewTotalBondDipolesCations[store][nvec].re)
+              +StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im*(sum_bonddipole_cations.im-NewTotalBondDipolesCations[store][nvec].im));
           }
 
           // store the new sums, these will be the current ones on acceptance of the mc-move
@@ -14926,10 +14926,10 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
       {
         pair=Components[CurrentComponent].ExcludedIntraChargeCharge[i];
 
-        typeA=Components[CurrentSystem].Type[pair.A];
-        typeB=Components[CurrentSystem].Type[pair.B];
-        chargeA=Components[CurrentSystem].Charge[pair.A];
-        chargeB=Components[CurrentSystem].Charge[pair.B];
+        typeA=Components[CurrentComponent].Type[pair.A];
+        typeB=Components[CurrentComponent].Type[pair.B];
+        chargeA=Components[CurrentComponent].Charge[pair.A];
+        chargeB=Components[CurrentComponent].Charge[pair.B];
         posA=TrialPosition[CurrentSystem][pair.A];
         posB=TrialPosition[CurrentSystem][pair.B];
 

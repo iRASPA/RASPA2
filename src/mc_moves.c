@@ -4229,7 +4229,7 @@ int PartialReinsertionCationMove(void)
 
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentAdsorbateMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
     if(OVERLAP) return 0;
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
@@ -5088,11 +5088,11 @@ int ReinsertionInPlaceAdsorbateMove(void)
     if(OVERLAP) return 0;
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
-                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
-                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
+                       (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
+                       UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
                        UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
-                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem]+
-                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem];
+                       (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
+                       UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
     PreFactor*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
@@ -5138,12 +5138,12 @@ int ReinsertionInPlaceAdsorbateMove(void)
     UHostAdsorbateVDW[CurrentSystem]+=UHostVDWNew[CurrentSystem]-UHostVDWOld[CurrentSystem];
 
     UHostPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem];
-    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem];
-    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
+    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem];
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationNew[CurrentSystem];
-    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem];
-    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem];
 
     if(ChargeMethod!=NONE)
     {
@@ -5342,6 +5342,20 @@ int ReinsertionInPlaceCationMove(void)
         UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]));
   }
 
+  if(ComputePolarization)
+  {
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
+    if(OVERLAP) return 0;
+
+    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
+                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
+                       UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
+                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem]+
+                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem];
+    PreFactor*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
+  }
+
   ReinsertionInPlaceAccepted[CurrentSystem][CurrentComponent][0]+=1.0;
 
   if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
@@ -5367,6 +5381,14 @@ int ReinsertionInPlaceCationMove(void)
     UAdsorbateCationVDW[CurrentSystem]+=UAdsorbateVDWNew[CurrentSystem]-UAdsorbateVDWOld[CurrentSystem];
     UHostCation[CurrentSystem]+=UHostVDWNew[CurrentSystem]-UHostVDWOld[CurrentSystem];
     UHostCationVDW[CurrentSystem]+=UHostVDWNew[CurrentSystem]-UHostVDWOld[CurrentSystem];
+
+    UHostPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem];
+    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem];
+
+    UHostBackPolarization[CurrentSystem]=UHostBackPolarizationNew[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem];
 
     if(ChargeMethod!=NONE)
     {
@@ -6017,7 +6039,7 @@ int ReinsertionInPlaneCationMove(void)
   {
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     {
-      CalculateEwaldFourierAdsorbate(TRUE,TRUE,CurrentCationMolecule,0);
+      CalculateEwaldFourierCation(TRUE,TRUE,CurrentCationMolecule,0);
       PreFactor*=exp(-Beta[CurrentSystem]*(
            UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
            UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
@@ -6027,7 +6049,7 @@ int ReinsertionInPlaneCationMove(void)
 
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
     if(OVERLAP) return 0;
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
@@ -10098,7 +10120,7 @@ int CFWidomLambaCationMove(void)
 
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
           (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -11950,6 +11972,68 @@ void PrintBoxShapeChangeStatistics(FILE *FilePtr)
   else
     fprintf(FilePtr,"Box shape change move was OFF\n\n");
 }
+// the contribution of the energy and the volume to the acceptance-rule of exchanging the configurations (including
+// the box) of system A and B; the term with the volume vanishes when the volumes are equal
+static REAL TemperingEnergyAndVolumeTerm(int SystemA,int SystemB)
+{
+  return (Beta[SystemB]-Beta[SystemA])*(UTotal[SystemB]-UTotal[SystemA])+
+         (Beta[SystemB]*therm_baro_stats.ExternalPressure[SystemB][0]-Beta[SystemA]*therm_baro_stats.ExternalPressure[SystemA][0])*
+         (Volume[SystemB]-Volume[SystemA]);
+}
+
+// exchange the simulation boxes of system A and B (used when the configurations are exchanged)
+static void SwapBoxOfSystems(int SystemA,int SystemB)
+{
+  int temp_int;
+  REAL temp_real;
+  VECTOR temp_vector;
+  INT_VECTOR3 temp_int_vector;
+  REAL_MATRIX3x3 temp_matrix;
+
+  SWAP(Box[SystemA],Box[SystemB],temp_matrix);
+  SWAP(InverseBox[SystemA],InverseBox[SystemB],temp_matrix);
+  SWAP(BoxProperties[SystemA],BoxProperties[SystemB],temp_matrix);
+  SWAP(InverseBoxProperties[SystemA],InverseBoxProperties[SystemB],temp_matrix);
+  SWAP(Volume[SystemA],Volume[SystemB],temp_real);
+  SWAP(AlphaAngle[SystemA],AlphaAngle[SystemB],temp_real);
+  SWAP(BetaAngle[SystemA],BetaAngle[SystemB],temp_real);
+  SWAP(GammaAngle[SystemA],GammaAngle[SystemB],temp_real);
+  SWAP(BoundaryCondition[SystemA],BoundaryCondition[SystemB],temp_int);
+
+  SWAP(UnitCellBox[SystemA],UnitCellBox[SystemB],temp_matrix);
+  SWAP(InverseUnitCellBox[SystemA],InverseUnitCellBox[SystemB],temp_matrix);
+  SWAP(UnitCellSize[SystemA],UnitCellSize[SystemB],temp_vector);
+
+  SWAP(ReplicaBox[SystemA],ReplicaBox[SystemB],temp_matrix);
+  SWAP(InverseReplicaBox[SystemA],InverseReplicaBox[SystemB],temp_matrix);
+  SWAP(NumberOfReplicaCells[SystemA],NumberOfReplicaCells[SystemB],temp_int_vector);
+  SWAP(TotalNumberOfReplicaCells[SystemA],TotalNumberOfReplicaCells[SystemB],temp_int);
+  SWAP(UseReplicas[SystemA],UseReplicas[SystemB],temp_int);
+}
+
+// the contribution of the fugacities to the acceptance-rule of exchanging the configurations of system A and B
+// only the components for which the number of molecules fluctuates contribute
+static REAL TemperingChemicalPotentialTerm(int SystemA,int SystemB)
+{
+  int i;
+  REAL sum,FugacityA,FugacityB;
+
+  sum=0.0;
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfCFSwapLambdaMove>0.0)||
+       (Components[i].FractionOfCBCFSwapLambdaMove>0.0))
+    {
+      FugacityA=Components[i].FugacityCoefficient[SystemA]*Components[i].PartialPressure[SystemA];
+      FugacityB=Components[i].FugacityCoefficient[SystemB]*Components[i].PartialPressure[SystemB];
+      if((FugacityA>0.0)&&(FugacityB>0.0))
+        sum+=log((Beta[SystemB]*FugacityB)/(Beta[SystemA]*FugacityA))*
+             (Components[i].NumberOfMolecules[SystemB]-Components[i].NumberOfMolecules[SystemA]);
+    }
+  }
+  return sum;
+}
+
 /*********************************************************************************************************
  * Name       | ParallelTemperingMove                                                                    *
  * ----------------------------------------------------------------------------------------------------- *
@@ -11961,7 +12045,6 @@ void PrintBoxShapeChangeStatistics(FILE *FilePtr)
 int ParallelTemperingMove(void)
 {
   int i,SystemA,SystemB,f1;
-  REAL PartialFugacityA,PartialFugacityB;
   int temp_int;
   int *temp_int_pointer;
   int **temp_int_double_pointer;
@@ -11984,12 +12067,8 @@ int ParallelTemperingMove(void)
   ParallelTemperingAttempts[SystemA][SystemB]+=1.0;
   ParallelTemperingAttempts[SystemB][SystemA]+=1.0;
 
-  PartialFugacityA=Components[CurrentComponent].FugacityCoefficient[SystemA]*
-                   Components[CurrentComponent].PartialPressure[SystemA];
-  PartialFugacityB=Components[CurrentComponent].FugacityCoefficient[SystemB]*
-                   Components[CurrentComponent].PartialPressure[SystemB];
-
-  if(RandomNumber()<exp((Beta[SystemB]-Beta[SystemA])*(UTotal[SystemB]-UTotal[SystemA])))
+  // for an open system the number of molecules differs between the systems
+  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)))
   {
     ParallelTemperingAccepted[SystemA][SystemB]+=1.0;
     ParallelTemperingAccepted[SystemB][SystemA]+=1.0;
@@ -12021,14 +12100,25 @@ int ParallelTemperingMove(void)
 
       SWAP(Components[i].RXMCMoleculesPresent[SystemA],Components[i].RXMCMoleculesPresent[SystemB],temp_int);
       SWAP(Components[i].NumberOfRXMCMoleculesPresent[SystemA],Components[i].NumberOfRXMCMoleculesPresent[SystemB],temp_int);
-      SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
     }
+    SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalPseudoAtomsType[SystemA],NumberOfFractionalPseudoAtomsType[SystemB],temp_int_pointer);
+
+    // the cutoffs for the electrostatics belong to the energies and the Ewald-parameters that are swapped
+    SWAP(CutOffChargeCharge[SystemA],CutOffChargeCharge[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSquared[SystemA],CutOffChargeChargeSquared[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitch[SystemA],CutOffChargeChargeSwitch[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitchSquared[SystemA],CutOffChargeChargeSwitchSquared[SystemB],temp_real);
+    SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
       if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
+
+    // the box belongs to the configuration
+    SwapBoxOfSystems(SystemA,SystemB);
 
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
       SwapEwaldSystem(SystemA,SystemB);
@@ -12197,7 +12287,6 @@ void PrintParallelTemperingStatistics(FILE *FilePtr)
 int HyperParallelTemperingMove(void)
 {
   int i,SystemA,SystemB,f1;
-  REAL PartialFugacityA,PartialFugacityB;
   int temp_int;
   int *temp_int_pointer;
   int **temp_int_double_pointer;
@@ -12215,14 +12304,7 @@ int HyperParallelTemperingMove(void)
   HyperParallelTemperingAttempts[SystemA][SystemB]+=1.0;
   HyperParallelTemperingAttempts[SystemB][SystemA]+=1.0;
 
-  PartialFugacityA=Components[CurrentComponent].FugacityCoefficient[SystemA]*
-                   Components[CurrentComponent].PartialPressure[SystemA];
-  PartialFugacityB=Components[CurrentComponent].FugacityCoefficient[SystemB]*
-                   Components[CurrentComponent].PartialPressure[SystemB];
-
-  if(RandomNumber()<exp((Beta[SystemB]-Beta[SystemA])*(UTotal[SystemB]-UTotal[SystemA])-
-     log((Beta[SystemB]*PartialFugacityB)/(Beta[SystemA]*PartialFugacityA))*
-     (Components[CurrentComponent].NumberOfMolecules[SystemB]-Components[CurrentComponent].NumberOfMolecules[SystemA])))
+  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)))
 
   {
     HyperParallelTemperingAccepted[SystemA][SystemB]+=1.0;
@@ -12254,14 +12336,25 @@ int HyperParallelTemperingMove(void)
       SWAP(Components[i].CFMoleculePresent[SystemA],Components[i].CFMoleculePresent[SystemB],temp_int);
       SWAP(Components[i].RXMCMoleculesPresent[SystemA],Components[i].RXMCMoleculesPresent[SystemB],temp_int);
       SWAP(Components[i].NumberOfRXMCMoleculesPresent[SystemA],Components[i].NumberOfRXMCMoleculesPresent[SystemB],temp_int);
-      SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
    }
+    SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalPseudoAtomsType[SystemA],NumberOfFractionalPseudoAtomsType[SystemB],temp_int_pointer);
+
+    // the cutoffs for the electrostatics belong to the energies and the Ewald-parameters that are swapped
+    SWAP(CutOffChargeCharge[SystemA],CutOffChargeCharge[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSquared[SystemA],CutOffChargeChargeSquared[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitch[SystemA],CutOffChargeChargeSwitch[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitchSquared[SystemA],CutOffChargeChargeSwitchSquared[SystemB],temp_real);
+    SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
       if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
+
+    // the box belongs to the configuration
+    SwapBoxOfSystems(SystemA,SystemB);
 
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
       SwapEwaldSystem(SystemA,SystemB);
@@ -12456,7 +12549,9 @@ int ParallelMolFractionMove(void)
   NRA=Components[ParallelMolFractionComponentB].NumberOfMolecules[SystemA];
   NRB=Components[ParallelMolFractionComponentB].NumberOfMolecules[SystemB];
 
-  if(RandomNumber()<pow(QSA,NSB-NSA)*pow(1.0-QSA,NRB-NRA)*pow(QSB,NSA-NSB)*pow(1.0-QSB,NRA-NRB))
+  // the energy- and volume-term vanishes for systems at the same temperature and pressure
+  if(RandomNumber()<pow(QSA,NSB-NSA)*pow(1.0-QSA,NRB-NRA)*pow(QSB,NSA-NSB)*pow(1.0-QSB,NRA-NRB)*
+     exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)))
   {
     ParallelMolFractionAccepted[SystemA][SystemB]+=1.0;
     ParallelMolFractionAccepted[SystemB][SystemA]+=1.0;
@@ -12487,14 +12582,25 @@ int ParallelMolFractionMove(void)
       SWAP(Components[i].CFMoleculePresent[SystemA],Components[i].CFMoleculePresent[SystemB],temp_int);
       SWAP(Components[i].RXMCMoleculesPresent[SystemA],Components[i].RXMCMoleculesPresent[SystemB],temp_int);
       SWAP(Components[i].NumberOfRXMCMoleculesPresent[SystemA],Components[i].NumberOfRXMCMoleculesPresent[SystemB],temp_int);
-      SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
-      SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
     }
+    SWAP(NumberOfFractionalMolecules[SystemA],NumberOfFractionalMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalAdsorbateMolecules[SystemA],NumberOfFractionalAdsorbateMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalCationMolecules[SystemA],NumberOfFractionalCationMolecules[SystemB],temp_int);
+    SWAP(NumberOfFractionalPseudoAtomsType[SystemA],NumberOfFractionalPseudoAtomsType[SystemB],temp_int_pointer);
+
+    // the cutoffs for the electrostatics belong to the energies and the Ewald-parameters that are swapped
+    SWAP(CutOffChargeCharge[SystemA],CutOffChargeCharge[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSquared[SystemA],CutOffChargeChargeSquared[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitch[SystemA],CutOffChargeChargeSwitch[SystemB],temp_real);
+    SWAP(CutOffChargeChargeSwitchSquared[SystemA],CutOffChargeChargeSwitchSquared[SystemB],temp_real);
+    SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
       if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
+
+    // the box belongs to the configuration
+    SwapBoxOfSystems(SystemA,SystemB);
 
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
       SwapEwaldSystem(SystemA,SystemB);
@@ -13880,6 +13986,7 @@ int GibbsParticleTransferAdsorbateMove(void)
 {
   int i,A,B;
   REAL RosenbluthNew,UTailNew;
+  REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
   REAL NetChargeDeltaNew,NetChargeDeltaOld;
   int CurrentSystemStored;
@@ -13953,13 +14060,13 @@ int GibbsParticleTransferAdsorbateMove(void)
     ComputeNewPolarizationEnergy(TRUE,CurrentAdsorbateMolecule,-1);
     if(OVERLAP) return 0;
 
-    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+    UDeltaPolarizationNew=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
                        (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
                        UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
                        UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
                        (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
                        UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
-    RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
+    RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarizationNew);
   }
 
   // second retrace a particle of the chosen type in box B
@@ -14142,7 +14249,7 @@ int GibbsParticleTransferAdsorbateMove(void)
            UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
            UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
            UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
-           UDeltaPolarization+UTailNew;
+           UDeltaPolarizationNew+UTailNew;
 
     UTotal[CurrentSystem]+=DeltaU;
 
@@ -14254,7 +14361,7 @@ int GibbsParticleTransferAdsorbateMove(void)
     RemoveAdsorbateMolecule();
 
     DeltaU=-UBondOld[CurrentSystem]-UUreyBradleyOld[CurrentSystem]-UBendOld[CurrentSystem]-UBendBendOld[CurrentSystem]-UInversionBendOld[CurrentSystem]-UTorsionOld[CurrentSystem]
-           -UImproperTorsionOld[CurrentSystem]-UBondBondNew[CurrentSystem]-UBondBendOld[CurrentSystem]-UBondTorsionOld[CurrentSystem]-UBendTorsionOld[CurrentSystem]
+           -UImproperTorsionOld[CurrentSystem]-UBondBondOld[CurrentSystem]-UBondBendOld[CurrentSystem]-UBondTorsionOld[CurrentSystem]-UBendTorsionOld[CurrentSystem]
            -UIntraVDWOld[CurrentSystem]-UIntraChargeChargeOld[CurrentSystem]
            -UIntraChargeBondDipoleOld[CurrentSystem]-UIntraBondDipoleBondDipoleOld[CurrentSystem]
            -UAdsorbateVDWOld[CurrentSystem]-UCationVDWOld[CurrentSystem]-UHostVDWOld[CurrentSystem]
@@ -14284,6 +14391,7 @@ int GibbsParticleTransferCationMove(void)
 {
   int i,A,B;
   REAL RosenbluthNew,UTailNew;
+  REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
   REAL NetChargeDeltaNew,NetChargeDeltaOld;
   int CurrentSystemStored;
@@ -14358,13 +14466,13 @@ int GibbsParticleTransferCationMove(void)
     ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
     if(OVERLAP) return 0;
 
-    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
-                       (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
-                       UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
+    UDeltaPolarizationNew=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
+                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
                        UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
-                       (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
-                       UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
-    RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
+                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem]+
+                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem];
+    RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarizationNew);
   }
 
   // second retrace a particle of the chosen type in box B
@@ -14410,11 +14518,11 @@ int GibbsParticleTransferCationMove(void)
     if(OVERLAP) return 0;
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
-                       (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
-                       UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
+                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
+                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
                        UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
-                       (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
-                       UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
+                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem]+
+                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem];
     RosenbluthOld*=exp(Beta[CurrentSystem]*UDeltaPolarization);
   }
 
@@ -14450,12 +14558,12 @@ int GibbsParticleTransferCationMove(void)
     UHostCationVDW[CurrentSystem]+=UHostVDWNew[CurrentSystem];
 
     UHostPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem];
-    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
-    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem];
+    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationNew[CurrentSystem];
-    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
-    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
 
     UTailCorrection[CurrentSystem]+=UTailNew;
 
@@ -14542,7 +14650,7 @@ int GibbsParticleTransferCationMove(void)
            UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
            UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
            UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
-           UDeltaPolarization+UTailNew;
+           UDeltaPolarizationNew+UTailNew;
 
     UTotal[CurrentSystem]+=DeltaU;
 
@@ -14572,12 +14680,12 @@ int GibbsParticleTransferCationMove(void)
     UHostCationVDW[CurrentSystem]-=UHostVDWOld[CurrentSystem];
 
     UHostPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem];
-    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
-    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationNew[CurrentSystem];
+    UCationPolarization[CurrentSystem]=UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem];
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationNew[CurrentSystem];
-    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
-    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarizationNew[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem];
 
     UTailCorrection[CurrentSystem]-=UTailOld;
 
@@ -14755,6 +14863,8 @@ int GibbsVolumeMove(void)
   REAL StoredUCationCationChargeChargeFourier[2],StoredUCationCationCoulomb[2];
   REAL StoredUCationCationChargeBondDipoleFourier[2],StoredUCationCationBondDipoleBondDipoleFourier[2];
   REAL StoredUTotal[2],StoredUIon[2],StoredUTail[2];
+  REAL StoredUHostPolarization[2],StoredUAdsorbatePolarization[2],StoredUCationPolarization[2];
+  REAL StoredUHostBackPolarization[2],StoredUAdsorbateBackPolarization[2],StoredUCationBackPolarization[2];
   int CurrentSystemStored;
 
   CurrentSystemStored=CurrentSystem;
@@ -14775,6 +14885,12 @@ int GibbsVolumeMove(void)
   GibbsVolumeChangeAttempts[CurrentSystem]+=1.0;
 
   StoredBox[CurrentSystem]=Box[CurrentSystem];
+  StoredUHostPolarization[CurrentSystem]=UHostPolarization[CurrentSystem];
+  StoredUAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarization[CurrentSystem];
+  StoredUCationPolarization[CurrentSystem]=UCationPolarization[CurrentSystem];
+  StoredUHostBackPolarization[CurrentSystem]=UHostBackPolarization[CurrentSystem];
+  StoredUAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarization[CurrentSystem];
+  StoredUCationBackPolarization[CurrentSystem]=UCationBackPolarization[CurrentSystem];
   StoredVolume[CurrentSystem]=Volume[CurrentSystem];
 
   StoredUTotal[CurrentSystem]=UTotal[CurrentSystem];
@@ -14831,6 +14947,12 @@ int GibbsVolumeMove(void)
   GibbsVolumeChangeAttempts[CurrentSystem]+=1.0;
 
   StoredBox[CurrentSystem]=Box[CurrentSystem];
+  StoredUHostPolarization[CurrentSystem]=UHostPolarization[CurrentSystem];
+  StoredUAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarization[CurrentSystem];
+  StoredUCationPolarization[CurrentSystem]=UCationPolarization[CurrentSystem];
+  StoredUHostBackPolarization[CurrentSystem]=UHostBackPolarization[CurrentSystem];
+  StoredUAdsorbateBackPolarization[CurrentSystem]=UAdsorbateBackPolarization[CurrentSystem];
+  StoredUCationBackPolarization[CurrentSystem]=UCationBackPolarization[CurrentSystem];
   StoredUIon[CurrentSystem]=UIon[CurrentSystem];
   StoredVolume[CurrentSystem]=Volume[CurrentSystem];
 
@@ -15084,6 +15206,13 @@ int GibbsVolumeMove(void)
     UIon[CurrentSystem]=StoredUIon[CurrentSystem];
     UTailCorrection[CurrentSystem]=StoredUTail[CurrentSystem];
 
+    UHostPolarization[CurrentSystem]=StoredUHostPolarization[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=StoredUAdsorbatePolarization[CurrentSystem];
+    UCationPolarization[CurrentSystem]=StoredUCationPolarization[CurrentSystem];
+    UHostBackPolarization[CurrentSystem]=StoredUHostBackPolarization[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=StoredUAdsorbateBackPolarization[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=StoredUCationBackPolarization[CurrentSystem];
+
     Box[CurrentSystem]=StoredBox[CurrentSystem];
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
@@ -15139,6 +15268,13 @@ int GibbsVolumeMove(void)
     UTotal[CurrentSystem]=StoredUTotal[CurrentSystem];
     UIon[CurrentSystem]=StoredUIon[CurrentSystem];
     UTailCorrection[CurrentSystem]=StoredUTail[CurrentSystem];
+
+    UHostPolarization[CurrentSystem]=StoredUHostPolarization[CurrentSystem];
+    UAdsorbatePolarization[CurrentSystem]=StoredUAdsorbatePolarization[CurrentSystem];
+    UCationPolarization[CurrentSystem]=StoredUCationPolarization[CurrentSystem];
+    UHostBackPolarization[CurrentSystem]=StoredUHostBackPolarization[CurrentSystem];
+    UAdsorbateBackPolarization[CurrentSystem]=StoredUAdsorbateBackPolarization[CurrentSystem];
+    UCationBackPolarization[CurrentSystem]=StoredUCationBackPolarization[CurrentSystem];
 
     Box[CurrentSystem]=StoredBox[CurrentSystem];
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
@@ -15396,6 +15532,21 @@ int GibbsIdentityChangeAdsorbateMove(void)
        UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]));
   }
 
+  if(ComputePolarization)
+  {
+    CurrentComponent=ComponentB;
+    ComputeNewPolarizationEnergy(TRUE,CurrentAdsorbateMolecule,-1);
+    if(OVERLAP) return 0;
+
+    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
+                       UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
+                       UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
+                       (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
+                       UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
+    PreFactorA*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
+  }
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentAdsorbateMolecule=AdsorbateMoleculeB;
@@ -15430,6 +15581,21 @@ int GibbsIdentityChangeAdsorbateMove(void)
        UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
        UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
        UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]));
+  }
+
+  if(ComputePolarization)
+  {
+    CurrentComponent=ComponentA;
+    ComputeNewPolarizationEnergy(TRUE,CurrentAdsorbateMolecule,-1);
+    if(OVERLAP) return 0;
+
+    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       (UAdsorbatePolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UAdsorbatePolarization[CurrentSystem]+
+                       UCationPolarizationNew[CurrentSystem]-UCationPolarization[CurrentSystem]+
+                       UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
+                       (UAdsorbateBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UAdsorbateBackPolarization[CurrentSystem]+
+                       UCationBackPolarizationNew[CurrentSystem]-UCationBackPolarization[CurrentSystem];
+    PreFactorB*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
   GibbsIdentityChangeAccepted[BoxI][ComponentA][ComponentB][0]+=1.0;
@@ -15475,6 +15641,14 @@ int GibbsIdentityChangeAdsorbateMove(void)
     UHostAdsorbateVDW[BoxI]+=UHostVDWNew[BoxI]-UHostVDWOld[BoxI];
 
     UTailCorrection[BoxI]+=UTailCorrectionDifferenceA;
+
+    UHostPolarization[BoxI]=UHostPolarizationNew[BoxI];
+    UAdsorbatePolarization[BoxI]=UAdsorbatePolarizationNew[BoxI]+UPolarizationNew[BoxI];
+    UCationPolarization[BoxI]=UCationPolarizationNew[BoxI];
+
+    UHostBackPolarization[BoxI]=UHostBackPolarizationNew[BoxI];
+    UAdsorbateBackPolarization[BoxI]=UAdsorbateBackPolarizationNew[BoxI]+UBackPolarizationNew[BoxI];
+    UCationBackPolarization[BoxI]=UCationBackPolarizationNew[BoxI];
 
     if(ChargeMethod!=NONE)
     {
@@ -15556,6 +15730,14 @@ int GibbsIdentityChangeAdsorbateMove(void)
     UHostAdsorbateVDW[BoxII]+=UHostVDWNew[BoxII]-UHostVDWOld[BoxII];
 
     UTailCorrection[BoxII]+=UTailCorrectionDifferenceB;
+
+    UHostPolarization[BoxII]=UHostPolarizationNew[BoxII];
+    UAdsorbatePolarization[BoxII]=UAdsorbatePolarizationNew[BoxII]+UPolarizationNew[BoxII];
+    UCationPolarization[BoxII]=UCationPolarizationNew[BoxII];
+
+    UHostBackPolarization[BoxII]=UHostBackPolarizationNew[BoxII];
+    UAdsorbateBackPolarization[BoxII]=UAdsorbateBackPolarizationNew[BoxII]+UBackPolarizationNew[BoxII];
+    UCationBackPolarization[BoxII]=UCationBackPolarizationNew[BoxII];
 
    if(ChargeMethod!=NONE)
     {
@@ -15782,6 +15964,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
          UCationIntraChargeBondDipole[CurrentSystem]+UCationIntraBondDipoleBondDipole[CurrentSystem]+
          // polarization
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
+         UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
          UTailCorrection[CurrentSystem];
 
@@ -15811,6 +15994,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
          UCationIntraChargeBondDipole[CurrentSystem]+UCationIntraBondDipoleBondDipole[CurrentSystem]+
          // polarization
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
+         UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
          UTailCorrection[CurrentSystem];
   }
@@ -15973,6 +16157,21 @@ int GibbsIdentityChangeCationMove(void)
         UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]));
   }
 
+  if(ComputePolarization)
+  {
+    CurrentComponent=ComponentB;
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
+    if(OVERLAP) return 0;
+
+    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
+                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
+                       UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
+                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem]+
+                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem];
+    PreFactorA*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
+  }
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentCationMolecule=CationMoleculeB;
@@ -16006,6 +16205,21 @@ int GibbsIdentityChangeCationMove(void)
         UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
         UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
         UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]));
+  }
+
+  if(ComputePolarization)
+  {
+    CurrentComponent=ComponentA;
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
+    if(OVERLAP) return 0;
+
+    UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
+                       (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
+                       UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
+                       UHostBackPolarizationNew[CurrentSystem]-UHostBackPolarization[CurrentSystem]+
+                       (UCationBackPolarizationNew[CurrentSystem]+UBackPolarizationNew[CurrentSystem])-UCationBackPolarization[CurrentSystem]+
+                       UAdsorbateBackPolarizationNew[CurrentSystem]-UAdsorbateBackPolarization[CurrentSystem];
+    PreFactorB*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
   GibbsIdentityChangeAccepted[BoxI][ComponentA][ComponentB][0]+=1.0;
@@ -16050,6 +16264,14 @@ int GibbsIdentityChangeCationMove(void)
     UHostCationVDW[BoxI]+=UHostVDWNew[BoxI]-UHostVDWOld[BoxI];
 
     UTailCorrection[BoxI]+=UTailCorrectionDifferenceA;
+
+    UHostPolarization[BoxI]=UHostPolarizationNew[BoxI];
+    UCationPolarization[BoxI]=UCationPolarizationNew[BoxI]+UPolarizationNew[BoxI];
+    UAdsorbatePolarization[BoxI]=UAdsorbatePolarizationNew[BoxI];
+
+    UHostBackPolarization[BoxI]=UHostBackPolarizationNew[BoxI];
+    UCationBackPolarization[BoxI]=UCationBackPolarizationNew[BoxI]+UBackPolarizationNew[BoxI];
+    UAdsorbateBackPolarization[BoxI]=UAdsorbateBackPolarizationNew[BoxI];
 
     if(ChargeMethod!=NONE)
     {
@@ -16127,6 +16349,14 @@ int GibbsIdentityChangeCationMove(void)
     UHostCationVDW[BoxII]+=UHostVDWNew[BoxII]-UHostVDWOld[BoxII];
 
     UTailCorrection[BoxII]+=UTailCorrectionDifferenceB;
+
+    UHostPolarization[BoxII]=UHostPolarizationNew[BoxII];
+    UCationPolarization[BoxII]=UCationPolarizationNew[BoxII]+UPolarizationNew[BoxII];
+    UAdsorbatePolarization[BoxII]=UAdsorbatePolarizationNew[BoxII];
+
+    UHostBackPolarization[BoxII]=UHostBackPolarizationNew[BoxII];
+    UCationBackPolarization[BoxII]=UCationBackPolarizationNew[BoxII]+UBackPolarizationNew[BoxII];
+    UAdsorbateBackPolarization[BoxII]=UAdsorbateBackPolarizationNew[BoxII];
 
    if(ChargeMethod!=NONE)
     {
@@ -16352,6 +16582,7 @@ int GibbsIdentityChangeCationMove(void)
          UCationIntraChargeBondDipole[CurrentSystem]+UCationIntraBondDipoleBondDipole[CurrentSystem]+
          // polarization
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
+         UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
          UTailCorrection[CurrentSystem];
 
@@ -16381,6 +16612,7 @@ int GibbsIdentityChangeCationMove(void)
          UCationIntraChargeBondDipole[CurrentSystem]+UCationIntraBondDipoleBondDipole[CurrentSystem]+
          // polarization
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
+         UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
          UTailCorrection[CurrentSystem];
   }
@@ -19285,7 +19517,7 @@ int CFSwapLambaCationMove(void)
 
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
           (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -19422,7 +19654,7 @@ int CFSwapLambaCationMove(void)
 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -19507,7 +19739,7 @@ int CFSwapLambaCationMove(void)
 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -21204,7 +21436,7 @@ int CBCFSwapLambaCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -21388,7 +21620,7 @@ int CBCFSwapLambaCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -21574,7 +21806,7 @@ int CBCFSwapLambaCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -23931,7 +24163,7 @@ int CFGibbsParticleTransferCationMove(void)
   UDeltaPolarization=0;
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
           (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24073,7 +24305,7 @@ int CFGibbsParticleTransferCationMove(void)
   UDeltaPolarization=0;
   if(ComputePolarization)
   {
-    ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+    ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
     UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
           (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24205,7 +24437,7 @@ int CFGibbsParticleTransferCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24288,7 +24520,7 @@ int CFGibbsParticleTransferCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24384,7 +24616,7 @@ int CFGibbsParticleTransferCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24473,7 +24705,7 @@ int CFGibbsParticleTransferCationMove(void)
       UDeltaPolarization=0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -24488,7 +24720,7 @@ int CFGibbsParticleTransferCationMove(void)
                 UAdsorbateChargeChargeRealDelta[CurrentSystem]+UHostChargeBondDipoleRealDelta[CurrentSystem]+
                 UCationChargeBondDipoleRealDelta[CurrentSystem]+UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+
                 UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+UCationBondDipoleBondDipoleRealDelta[CurrentSystem]+
-                UCationBondDipoleBondDipoleRealDelta[CurrentSystem]+UHostCationChargeChargeFourierDelta[CurrentSystem]+
+                UAdsorbateBondDipoleBondDipoleRealDelta[CurrentSystem]+UHostCationChargeChargeFourierDelta[CurrentSystem]+
                 UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
                 UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
                 UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
@@ -27360,7 +27592,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0; 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -27453,7 +27685,7 @@ int CBCFGibbsParticleTransferCationMove(void)
 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
         if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
@@ -27539,7 +27771,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0; 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -27644,7 +27876,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(FALSE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(FALSE,-1,CurrentCationMolecule);
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
                            (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
                            UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
@@ -27717,7 +27949,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -27836,7 +28068,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0; 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -27933,7 +28165,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
         if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
@@ -28018,7 +28250,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0; 
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
@@ -28123,7 +28355,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(FALSE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(FALSE,-1,CurrentCationMolecule);
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
                            (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+
                            UAdsorbatePolarizationNew[CurrentSystem]-UAdsorbatePolarization[CurrentSystem]+
@@ -28195,7 +28427,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       UDeltaPolarization[CurrentSystem]=0.0;
       if(ComputePolarization)
       {
-        ComputeNewPolarizationEnergy(TRUE,CurrentCationMolecule,-1);
+        ComputeNewPolarizationEnergy(TRUE,-1,CurrentCationMolecule);
 
         UDeltaPolarization[CurrentSystem]=UHostPolarizationNew[CurrentSystem]-UHostPolarization[CurrentSystem]+
               (UCationPolarizationNew[CurrentSystem]+UPolarizationNew[CurrentSystem])-UCationPolarization[CurrentSystem]+

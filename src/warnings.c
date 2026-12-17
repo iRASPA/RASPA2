@@ -62,13 +62,13 @@ void CheckForErrors(void)
   {
     for(j=0;j<NumberOfComponents;j++)
     {
-      if((ReactantsStoichiometry[i][j]>0)&&((Components[i].ExtraFrameworkMolecule)||(Components[j].ExtraFrameworkMolecule)))
+      if((ReactantsStoichiometry[i][j]>0)&&(Components[j].ExtraFrameworkMolecule))
       {
         printf("ERROR: rxmc can only be defined for adsorbates and not for cation-components.\n");
         printf("       change your ExtraFrameworkMolecule for reaction-components from YES to NO.\n");
         exit(0);
       }
-      if((ProductsStoichiometry[i][j]>0)&&((Components[i].ExtraFrameworkMolecule)||(Components[j].ExtraFrameworkMolecule)))
+      if((ProductsStoichiometry[i][j]>0)&&(Components[j].ExtraFrameworkMolecule))
       {
         printf("ERROR: rxmc can only be defined for adsorbates and not for cation-components.\n");
         printf("       change your ExtraFrameworkMolecule for reaction-components from YES to NO.\n");
@@ -77,6 +77,76 @@ void CheckForErrors(void)
     }
   }
   
+  // check the exchange of configurations between systems
+  // The box is exchanged together with the configuration. When the volume can not change, systems with different
+  // boxes would no longer be at their own volume.
+  if((ProbabilityParallelTemperingMove>0.0)||(ProbabilityHyperParallelTemperingMove>0.0)||(ProbabilityParallelMolFractionMove>0.0))
+  {
+    for(i=1;i<NumberOfSystems;i++)
+    {
+      int variable_volume=(((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||
+                            (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0))&&
+                           ((Framework[0].FrameworkModel==NONE)||(Framework[0].FrameworkModel==FLEXIBLE)));
+      int different_box=((fabs(Box[i].ax-Box[0].ax)>1e-6)||(fabs(Box[i].bx-Box[0].bx)>1e-6)||(fabs(Box[i].cx-Box[0].cx)>1e-6)||
+                         (fabs(Box[i].ay-Box[0].ay)>1e-6)||(fabs(Box[i].by-Box[0].by)>1e-6)||(fabs(Box[i].cy-Box[0].cy)>1e-6)||
+                         (fabs(Box[i].az-Box[0].az)>1e-6)||(fabs(Box[i].bz-Box[0].bz)>1e-6)||(fabs(Box[i].cz-Box[0].cz)>1e-6));
+      int different_framework=((Framework[i].FrameworkModel!=Framework[0].FrameworkModel)||
+                               (Framework[i].NumberOfFrameworks!=Framework[0].NumberOfFrameworks)||
+                               (Framework[i].TotalNumberOfAtoms!=Framework[0].TotalNumberOfAtoms));
+
+      if((different_box&&(!variable_volume))||different_framework)
+      {
+        fprintf(stderr, "ERROR: parallel tempering needs systems with the same framework, and with the same box unless the\n");
+        fprintf(stderr, "       volume can change (volume- or box-shape moves), but system 0 and %d are different.\n",i);
+        exit(1);
+      }
+    }
+  }
+
+  // check polarization in combination with fractional molecules
+  // The electric field and the polarization energy do not depend on lambda, i.e. a fractional molecule
+  // at lambda=0 would still polarize its surroundings at full strength.
+  if(ComputePolarization)
+  {
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      for(j=0;j<NumberOfSystems;j++)
+      {
+        if((Components[i].CFMoleculePresent[j])||(Components[i].RXMCMoleculesPresent[j]))
+        {
+          fprintf(stderr, "ERROR: polarization can not be combined with fractional molecules (component '%s'):\n",Components[i].Name);
+          fprintf(stderr, "       the polarization is not scaled with lambda. Use moves without fractional molecules instead of\n");
+          fprintf(stderr, "       the CFCMC, CB/CFCMC, and reaction moves, or switch off 'ComputePolarization'.\n");
+          exit(1);
+        }
+      }
+    }
+
+    // the framework moves do not compute the change in the polarization energy
+    if((ProbabilityFrameworkChangeMove>0.0)||(ProbabilityFrameworkShiftMove>0.0))
+    {
+      fprintf(stderr, "ERROR: the framework-change and framework-shift moves can not be combined with polarization.\n");
+      fprintf(stderr, "       Switch off these moves or 'ComputePolarization'.\n");
+      exit(1);
+    }
+  }
+
+  // check moves that are only implemented for adsorbates
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    if((Components[i].ExtraFrameworkMolecule)&&
+       ((Components[i].FractionOfExchangeFractionalParticleMove>0.0)||
+        (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+        (Components[i].FractionOfCFGibbsLambdaChangeMove>0.0)||
+        (Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0)))
+    {
+      fprintf(stderr, "ERROR: component '%s' is a cation-component (ExtraFrameworkMolecule yes), but the moves\n",Components[i].Name);
+      fprintf(stderr, "       'ExchangeFractionalParticle', 'CFGibbsSwapFractionalMoleculeToOtherBox', 'CFGibbsLambdaChange' and\n");
+      fprintf(stderr, "       'CFGibbsFractionalToInteger' are only implemented for adsorbates.\n");
+      exit(1);
+    }
+  }
+
   // Added by Ambroise de Izarra
   //-------------------------------------------------------------------
   // Check the alchemical reactions

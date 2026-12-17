@@ -11908,8 +11908,9 @@ REAL TailMolecularEnergyDifferenceAdd(void)
   int nr_atoms,type;
   REAL energy;
 
+  // fractional molecules do not contribute to the tail-correction (see 'CalculateTailCorrection')
   for(i=0;i<NumberOfPseudoAtoms;i++)
-    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i];
+    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
 
   nr_atoms=Components[CurrentComponent].NumberOfAtoms;
   for(i=0;i<nr_atoms;i++)
@@ -11946,8 +11947,9 @@ REAL TailMolecularEnergyDifferenceRemove(void)
   int nr_atoms,type;
   REAL energy;
 
+  // fractional molecules do not contribute to the tail-correction (see 'CalculateTailCorrection')
   for(i=0;i<NumberOfPseudoAtoms;i++)
-    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i];
+    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
 
   nr_atoms=Components[CurrentComponent].NumberOfAtoms;
   for(i=0;i<nr_atoms;i++)
