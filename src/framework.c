@@ -6770,7 +6770,7 @@ void AddBondTypeToDefinitions(int TypeA,int TypeB,int BondType,REAL *parms)
     Framework[CurrentSystem].BondDefinitions[index].A=MIN2(TypeA,TypeB);
     Framework[CurrentSystem].BondDefinitions[index].B=MAX2(TypeA,TypeB);
     Framework[CurrentSystem].NumberOfBondsPerType[index]++;
-    BondTypes[Framework[CurrentFramework].BondDefinitionType[index]].nr_args=NumberOfArguments;
+    BondTypes[Framework[CurrentSystem].BondDefinitionType[index]].nr_args=NumberOfArguments;
     for(j=0;j<NumberOfArguments;j++)
       Framework[CurrentSystem].BondArgumentDefinitions[index][j]=parameters[j];
   }
@@ -6831,7 +6831,7 @@ void AddBondTypeToDefinitions(int TypeA,int TypeB,int BondType,REAL *parms)
       Framework[CurrentSystem].BondDefinitions[index].A=MIN2(TypeA,TypeB);
       Framework[CurrentSystem].BondDefinitions[index].B=MAX2(TypeA,TypeB);
       Framework[CurrentSystem].NumberOfBondsPerType[index]=1;
-      BondTypes[Framework[CurrentFramework].BondDefinitionType[index]].nr_args=NumberOfArguments;
+      BondTypes[Framework[CurrentSystem].BondDefinitionType[index]].nr_args=NumberOfArguments;
       for(j=0;j<NumberOfArguments;j++)
         Framework[CurrentSystem].BondArgumentDefinitions[index][j]=parameters[j];
     }
@@ -6870,7 +6870,7 @@ void AddBendTypeToDefinitions(int TypeA,int TypeB,int TypeC,int BendType,REAL *p
     Framework[CurrentSystem].BendDefinitions[index].B=TypeB;
     Framework[CurrentSystem].BendDefinitions[index].C=TypeC;
     Framework[CurrentSystem].NumberOfBendsPerType[index]++;
-    BendTypes[Framework[CurrentFramework].BendDefinitionType[index]].nr_args=NumberOfArguments;
+    BendTypes[Framework[CurrentSystem].BendDefinitionType[index]].nr_args=NumberOfArguments;
     for(j=0;j<NumberOfArguments;j++)
       Framework[CurrentSystem].BendArgumentDefinitions[index][j]=parameters[j];
   }
@@ -6934,7 +6934,7 @@ void AddBendTypeToDefinitions(int TypeA,int TypeB,int TypeC,int BendType,REAL *p
       Framework[CurrentSystem].BendDefinitions[index].B=TypeB;
       Framework[CurrentSystem].BendDefinitions[index].C=TypeC;
       Framework[CurrentSystem].NumberOfBendsPerType[index]=1;
-      BendTypes[Framework[CurrentFramework].BendDefinitionType[index]].nr_args=NumberOfArguments;
+      BendTypes[Framework[CurrentSystem].BendDefinitionType[index]].nr_args=NumberOfArguments;
       for(j=0;j<NumberOfArguments;j++)
         Framework[CurrentSystem].BendArgumentDefinitions[index][j]=parameters[j];
     }
@@ -6979,7 +6979,7 @@ void AddTorsionTypeToDefinitions(int TypeA,int TypeB,int TypeC,int TypeD,int Tor
     Framework[CurrentSystem].TorsionDefinitions[index].C=TypeC;
     Framework[CurrentSystem].TorsionDefinitions[index].D=TypeD;
     Framework[CurrentSystem].NumberOfTorsionsPerType[index]++;
-    TorsionTypes[Framework[CurrentFramework].TorsionDefinitionType[index]].nr_args=NumberOfArguments;
+    TorsionTypes[Framework[CurrentSystem].TorsionDefinitionType[index]].nr_args=NumberOfArguments;
     for(j=0;j<NumberOfArguments;j++)
       Framework[CurrentSystem].TorsionArgumentDefinitions[index][j]=parameters[j];
   }
@@ -7044,7 +7044,7 @@ void AddTorsionTypeToDefinitions(int TypeA,int TypeB,int TypeC,int TypeD,int Tor
       Framework[CurrentSystem].TorsionDefinitions[index].C=TypeC;
       Framework[CurrentSystem].TorsionDefinitions[index].D=TypeD;
       Framework[CurrentSystem].NumberOfTorsionsPerType[index]=1;
-      TorsionTypes[Framework[CurrentFramework].TorsionDefinitionType[index]].nr_args=NumberOfArguments;
+      TorsionTypes[Framework[CurrentSystem].TorsionDefinitionType[index]].nr_args=NumberOfArguments;
       for(j=0;j<NumberOfArguments;j++)
         Framework[CurrentSystem].TorsionArgumentDefinitions[index][j]=parameters[j];
     }
@@ -7089,7 +7089,7 @@ void AddImproperTorsionTypeToDefinitions(int TypeA,int TypeB,int TypeC,int TypeD
     Framework[CurrentSystem].ImproperTorsionDefinitions[index].C=TypeC;
     Framework[CurrentSystem].ImproperTorsionDefinitions[index].D=TypeD;
     Framework[CurrentSystem].NumberOfImproperTorsionsPerType[index]++;
-    ImproperTorsionTypes[Framework[CurrentFramework].ImproperTorsionDefinitionType[index]].nr_args=NumberOfArguments;
+    ImproperTorsionTypes[Framework[CurrentSystem].ImproperTorsionDefinitionType[index]].nr_args=NumberOfArguments;
     for(j=0;j<NumberOfArguments;j++)
       Framework[CurrentSystem].ImproperTorsionArgumentDefinitions[index][j]=parameters[j];
   }
@@ -7154,7 +7154,7 @@ void AddImproperTorsionTypeToDefinitions(int TypeA,int TypeB,int TypeC,int TypeD
       Framework[CurrentSystem].ImproperTorsionDefinitions[index].C=TypeC;
       Framework[CurrentSystem].ImproperTorsionDefinitions[index].D=TypeD;
       Framework[CurrentSystem].NumberOfImproperTorsionsPerType[index]=1;
-      ImproperTorsionTypes[Framework[CurrentFramework].ImproperTorsionDefinitionType[index]].nr_args=NumberOfArguments;
+      ImproperTorsionTypes[Framework[CurrentSystem].ImproperTorsionDefinitionType[index]].nr_args=NumberOfArguments;
       for(j=0;j<NumberOfArguments;j++)
         Framework[CurrentSystem].ImproperTorsionArgumentDefinitions[index][j]=parameters[j];
     }

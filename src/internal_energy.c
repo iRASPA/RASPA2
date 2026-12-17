@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 #include "potentials.h"
 #include "molecule.h"
 #include "cbmc.h"
@@ -45,10 +46,61 @@
 #include "minimization.h"
 
 // Generate bondlength using the acceptence/rejection scheme
+// number of points used to find the minimum energy of a bond-potential in 'GenerateBondlength'
+#define BOND_SAMPLING_GRID 500
+
+// the energy of the bond-potentials that are sampled by rejection in 'GenerateBondlength'
+static REAL BondEnergyAtDistance(int type,REAL *parms,REAL r)
+{
+  REAL temp,temp2,r1;
+
+  switch(type)
+  {
+    case MORSE_BOND:
+      // p_0*[(1.0-{exp(-p_1*(r-p_2))})^2-1.0]
+      return parms[0]*(SQR(1.0-exp(-parms[1]*(r-parms[2])))-1.0);
+    case LJ_12_6_BOND:
+      // A/r_ij^12-B/r_ij^6
+      temp=CUBE(1.0/SQR(r));
+      return parms[0]*SQR(temp)-parms[1]*temp;
+    case LENNARD_JONES_BOND:
+      // 4*p_0*((p_1/r)^12-(p_1/r)^6)
+      temp=CUBE(parms[1]/SQR(r));
+      return 4.0*parms[0]*(temp*(temp-1.0));
+    case BUCKINGHAM_BOND:
+      // p_0*exp(-p_1 r)-p_2/r^6
+      return parms[0]*exp(-parms[1]*r)-parms[2]*CUBE(1.0/SQR(r));
+    case RESTRAINED_HARMONIC_BOND:
+      // 0.5*p_0*(r-p_1)^2                   |r-p_1|<=p_2
+      // 0.5*p_0*p_2^2+p_0*p_2*(|r-p_1|-p_2) |r-p_1|>p_2
+      r1=r-parms[1];
+      return 0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))+parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
+    case QUARTIC_BOND:
+      // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
+      temp=r-parms[1];
+      temp2=SQR(temp);
+      return 0.5*parms[0]*temp2+(1.0/3.0)*parms[2]*temp*temp2+0.25*parms[3]*SQR(temp2);
+    case CFF_QUARTIC_BOND:
+      // p_0*(r-p_1)^2+p_2*(r-p_1)^3+p_3*(r-p_1)^4
+      temp=r-parms[1];
+      temp2=SQR(temp);
+      return parms[0]*temp2+parms[2]*temp*temp2+parms[3]*SQR(temp2);
+    case MM3_BOND:
+      // p_0*(r-p_1)^2*(1.0-2.55*(r-p_1)+(7.0/12.0)*2.55^2*(r-p_1)^2)
+      temp=r-parms[1];
+      temp2=SQR(temp);
+      return parms[0]*temp2*(1.0-2.55*temp+(7.0/12.0)*SQR(2.55)*temp2);
+    default:
+      fprintf(stderr, "Undefined Bond potential in routine 'BondEnergyAtDistance' ('internal_energy.c')\n");
+      exit(0);
+  }
+}
+
 REAL GenerateBondlength(int i)
 {
-  REAL BondLength,r1,ran1,ran2,*parms,temp,temp2;
-  REAL energy,exp_term;
+  int k;
+  REAL BondLength,ran1,ran2,*parms;
+  REAL energy,minimum_energy,minimum_distance,maximum_distance;
 
   parms=Components[CurrentComponent].BondArguments[i];
   switch(Components[CurrentComponent].BondType[i])
@@ -70,112 +122,30 @@ REAL GenerateBondlength(int i)
       while((RandomNumber()>(SQR(BondLength)*ran2))||(BondLength<=0.0));
       break;
     case MORSE_BOND:
-      // p_0*[(1.0-{exp(-p_1*(r-p_2))})^2-1.0]
-      // ===============================================
-      // p_0/k_B [K]       force constant
-      // p_1     [A^-1]    parameter
-      // p_2     [A]       reference bond distance
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        energy=parms[0]*(SQR(1.0-exp(-parms[1]*(BondLength-parms[2])))-1.0);
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case LJ_12_6_BOND:
-      // A/r_ij^12-B/r_ij^6
-      // ===============================================
-      // p_0/k_B [K A^12]
-      // p_1/k_B [K A^6]
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        temp=CUBE(1.0/SQR(BondLength));
-        energy=parms[0]*SQR(temp)-parms[1]*temp;
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case LENNARD_JONES_BOND:
-      // 4*p_0*((p_1/r)^12-(p_1/r)^6)
-      // ===============================================
-      // p_0/k_B [K]
-      // p_1     [A]
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        temp=CUBE(parms[1]/SQR(BondLength));
-        energy=4.0*parms[0]*(temp*(temp-1.0));
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case BUCKINGHAM_BOND:
-      // p_0*exp(-p_1 r)-p_2/r^6
-      // ===============================================
-      // p_0/k_B [K]
-      // p_1     [A^-1]
-      // p_2/k_B [K A^6]
-      do
-      {
-        BondLength=RandomNumber()*3.0+0.8;
-        temp=parms[2]*CUBE(1.0/SQR(BondLength));
-        exp_term=parms[0]*exp(-parms[1]*BondLength);
-        energy=exp_term-temp;
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case RESTRAINED_HARMONIC_BOND:
-      // 0.5*p_0*(r-p_1)^2                   |r-p_1|<=p_2
-      // 0.5*p_0*p_2^2+p_0*p_2*(|r-p_1|-p_2) |r-p_1|>p_2
-      // ===============================================
-      // p_0/k_B [K/A^2]
-      // p_1     [A]
-      // p_2     [A]
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        r1=BondLength-parms[1];
-        energy=0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))
-                +parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case QUARTIC_BOND:
-      // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
-      // ===========================================================
-      // p_0/k_B [K/A^2]
-      // p_1     [A]
-      // p_2/k_B [K/A^3]
-      // p_3/k_B [K/A^4]
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        temp=BondLength-parms[1];
-        temp2=SQR(temp);
-        energy=0.5*parms[0]*temp2+(1.0/3.0)*parms[2]*temp*temp2+0.25*parms[3]*SQR(temp2);
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-      break;
     case CFF_QUARTIC_BOND:
-      // p_0*(r-p_1)^2+p_2*(r-p_1)^3+p_3*(r-p_1)^4
-      // ===============================================
-      // p_0/k_B [K/A^2]
-      // p_1     [A]
-      // p_2/k_B [K/A^3]
-      // p_3/k_B [K/A^4]
-      do
-      {
-        BondLength=RandomNumber()*3.0;
-        temp=BondLength-parms[1];
-        temp2=SQR(temp);
-        energy=parms[0]*temp2+parms[2]*temp*temp2+parms[3]*SQR(temp2);
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
-
     case MM3_BOND:
-      // p_0*(r-p_1)^2*(1.0-2.55*(r-p_1)+(7.0/12.0)*2.55^2*(r-p_1)^2)
-      // =================================================================
-      // p_0     [mdyne/A molecule]
-      // p_1     [A]
+      // rejection sampling of r^2*exp(-beta*U(r)) on a finite interval
+      // the acceptance probability (r/r_max)^2*exp(-beta*(U(r)-U_min)) must not be larger than unity, therefore
+      // the maximum distance and the minimum energy on the interval are used for the normalization
+      minimum_distance=(Components[CurrentComponent].BondType[i]==BUCKINGHAM_BOND)?0.8:0.0;
+      maximum_distance=minimum_distance+3.0;
+      minimum_energy=DBL_MAX;
+      for(k=1;k<=BOND_SAMPLING_GRID;k++)
+      {
+        BondLength=minimum_distance+k*(maximum_distance-minimum_distance)/BOND_SAMPLING_GRID;
+        energy=BondEnergyAtDistance(Components[CurrentComponent].BondType[i],parms,BondLength);
+        if(energy<minimum_energy) minimum_energy=energy;
+      }
       do
       {
-        BondLength=RandomNumber()*3.0;
-        temp=BondLength-parms[1];
-        temp2=SQR(BondLength-parms[1]);
-        energy=parms[0]*temp2*(1.0-2.55*temp+(7.0/12.0)*SQR(2.55)*temp2);
-      }while(RandomNumber()>SQR(BondLength)*exp(-Beta[CurrentSystem]*energy));
+        BondLength=minimum_distance+RandomNumber()*(maximum_distance-minimum_distance);
+        energy=BondEnergyAtDistance(Components[CurrentComponent].BondType[i],parms,BondLength);
+      }while(RandomNumber()>SQR(BondLength/maximum_distance)*exp(-Beta[CurrentSystem]*(energy-minimum_energy)));
       break;
     case RIGID_BOND:
       BondLength=parms[0];

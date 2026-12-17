@@ -1739,7 +1739,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // =================================================================================================
   // p_0/k_B [K]    strength parameter epsilon
   // p_1     [A]    size parameter sigma
-  if((strcasecmp(PotentialName,"LENNARD_JONES_SHIFTED_FORCE2")==0)||(strcasecmp(PotentialName,"LENNARD_JONES_SHIFTED_FORCE2")==0))
+  if((strcasecmp(PotentialName,"LENNARD_JONES_SHIFTED_FORCE2")==0)||(strcasecmp(PotentialName,"LENNARD-JONES-SHIFTED-FORCE2")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -2634,7 +2634,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   {
     PotentialType[i][j]=HYDRATED_ION_WATER;
     PotentialType[j][i]=HYDRATED_ION_WATER;
-    sscanf(Arguments,"%lf %lf %lf",&arg1,&arg2,&arg3);
+    sscanf(Arguments,"%lf %lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4,&arg5);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[j][i][1]=arg2;
@@ -2661,7 +2661,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
     PotentialType[i][j]=HYDRATED_ION_WATER_SMOOTHED3;
     PotentialType[j][i]=HYDRATED_ION_WATER_SMOOTHED3;
-    sscanf(Arguments,"%lf %lf %lf",&arg1,&arg2,&arg3);
+    sscanf(Arguments,"%lf %lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4,&arg5);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[j][i][1]=arg2;
@@ -2688,7 +2688,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
     PotentialType[i][j]=HYDRATED_ION_WATER_SMOOTHED5;
     PotentialType[j][i]=HYDRATED_ION_WATER_SMOOTHED5;
-    sscanf(Arguments,"%lf %lf %lf",&arg1,&arg2,&arg3);
+    sscanf(Arguments,"%lf %lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4,&arg5);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[j][i][1]=arg2;
@@ -2731,7 +2731,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // p_1/k_B [K A^p_2]
   // p_2     [-]
   // p_3     [-]
-  if((strcasecmp(PotentialName,"MIE_SMOOTHED3")==0)||(strcasecmp(PotentialName,"MIE_SMOOTHED3")==0))
+  if((strcasecmp(PotentialName,"MIE_SMOOTHED3")==0)||(strcasecmp(PotentialName,"MIE-SMOOTHED3")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -2749,13 +2749,13 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     PotentialParms[j][i][4]=(REAL)0.0;
     PotentialParms[i][j][4]=(REAL)0.0;
   }
-  // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+  // {p_0/r^p_1-p_2/r^p_3}*S(r)
   // ======================================================================================
-  // p_0/k_B [K]
-  // p_1/k_B [K A^p_2]
-  // p_2     [-]
+  // p_0/k_B [K A^p_1]
+  // p_1     [-]
+  // p_2/k_B [K A^p_3]
   // p_3     [-]
-  if((strcasecmp(PotentialName,"MIE_SMOOTHED5")==0)||(strcasecmp(PotentialName,"MIE_SMOOTHED5")==0))
+  if((strcasecmp(PotentialName,"MIE_SMOOTHED5")==0)||(strcasecmp(PotentialName,"MIE-SMOOTHED5")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -2764,10 +2764,10 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     sscanf(Arguments,"%lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
-    PotentialParms[j][i][1]=arg2*KELVIN_TO_ENERGY;
-    PotentialParms[i][j][1]=arg2*KELVIN_TO_ENERGY;
-    PotentialParms[j][i][2]=arg3;
-    PotentialParms[i][j][2]=arg3;
+    PotentialParms[j][i][1]=arg2;
+    PotentialParms[i][j][1]=arg2;
+    PotentialParms[j][i][2]=arg3*KELVIN_TO_ENERGY;
+    PotentialParms[i][j][2]=arg3*KELVIN_TO_ENERGY;
     PotentialParms[j][i][3]=arg4;
     PotentialParms[i][j][3]=arg4;
     PotentialParms[j][i][4]=(REAL)0.0;
@@ -2826,11 +2826,11 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     PotentialParms[j][i][5]=(REAL)0.0;
     PotentialParms[i][j][5]=(REAL)0.0;
   }
-  // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+  // {p_0/r^p_1-p_2/r^p_3}*S(r)
   // ======================================================================================
-  // p_0/k_B [K]
-  // p_1/k_B [K A^p_2]
-  // p_2     [-]
+  // p_0/k_B [K A^p_1]
+  // p_1     [-]
+  // p_2/k_B [K A^p_3]
   // p_3     [-]
   if((strcasecmp(PotentialName,"MIE_SMOOTHED5_CUTOFF")==0)||(strcasecmp(PotentialName,"MIE-SMOOTHED5-CUTOFF")==0))
   {
@@ -2841,10 +2841,10 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
     sscanf(Arguments,"%lf %lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4,&arg5);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
-    PotentialParms[j][i][1]=arg2*KELVIN_TO_ENERGY;
-    PotentialParms[i][j][1]=arg2*KELVIN_TO_ENERGY;
-    PotentialParms[j][i][2]=arg3;
-    PotentialParms[i][j][2]=arg3;
+    PotentialParms[j][i][1]=arg2;
+    PotentialParms[i][j][1]=arg2;
+    PotentialParms[j][i][2]=arg3*KELVIN_TO_ENERGY;
+    PotentialParms[i][j][2]=arg3*KELVIN_TO_ENERGY;
     PotentialParms[j][i][3]=arg4;
     PotentialParms[i][j][3]=arg4;
     PotentialParms[j][i][4]=arg5;
@@ -2953,7 +2953,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // ======================================================================================
   // p_0/k_B [K A^12]
   // p_1/k_B [K A^10]
-  if((strcasecmp(PotentialName,"HYDROGEN_SMOOTHED3")==0)||(strcasecmp(PotentialName,"HYDROGEN_SMOOTHED3")==0))
+  if((strcasecmp(PotentialName,"HYDROGEN_SMOOTHED3")==0)||(strcasecmp(PotentialName,"HYDROGEN-SMOOTHED3")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -2971,7 +2971,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // ======================================================================================
   // p_0/k_B [K A^12]
   // p_1/k_B [K A^10]
-  if((strcasecmp(PotentialName,"HYDROGEN_SMOOTHED5")==0)||(strcasecmp(PotentialName,"HYDROGEN_SMOOTHED5")==0))
+  if((strcasecmp(PotentialName,"HYDROGEN_SMOOTHED5")==0)||(strcasecmp(PotentialName,"HYDROGEN-SMOOTHED5")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -12494,7 +12494,7 @@ REAL PotentialValueCoulombic(REAL chargeA,REAL chargeB,REAL r)
       break;
     case WOLFS_METHOD_DAMPED:
       return COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(erfc(Alpha[CurrentSystem]*r)/r
-                  -erfc(Alpha[CurrentSystem]*CutOffChargeChargeSquared[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]);
+                  -erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]);
       break;
     case SMOOTHED_COULOMB:
       energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-2.0/(CutOffChargeChargeSwitch[CurrentSystem]+CutOffChargeCharge[CurrentSystem]));

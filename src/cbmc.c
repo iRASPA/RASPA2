@@ -1259,6 +1259,9 @@ int ComputeExternalEnergies(void)
       posB=TrialPositions[Itrial][B];
       Magnitude=Components[CurrentComponent].BondDipoleMagnitude[BondDipoles[j]];
 
+      EnergyAdsorbateChargeBondDipole=EnergyAdsorbateBondDipoleBondDipole=0.0;
+      EnergyCationChargeBondDipole=EnergyCationBondDipoleBondDipole=0.0;
+
       CalculateFrameworkBondDipoleEnergyAtPosition(posA,posB,Magnitude,&EnergyHostChargeBondDipole,&EnergyHostBondDipoleBondDipole);
       if(EnergyHostChargeBondDipole>=EnergyOverlapCriteria||EnergyHostBondDipoleBondDipole>=EnergyOverlapCriteria)
       {
@@ -3899,7 +3902,7 @@ void AllocateCBMCMemory(void)
     TrialPositions[i]=(VECTOR*)calloc(MaxNumberOfBeads,sizeof(VECTOR));
 
   BoltzmannFactors=(REAL*)calloc(MaxTrial,sizeof(REAL));
-  Overlap=(int*)calloc(MaxTrial,sizeof(REAL));
+  Overlap=(int*)calloc(MaxTrial,sizeof(int));
   ShiftedBoltzmannFactors=(REAL*)calloc(MaxTrial,sizeof(REAL));
 
   Trial=(VECTOR*)calloc(MaxTrial,sizeof(VECTOR));

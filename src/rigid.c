@@ -6302,7 +6302,8 @@ void CalculateConstraintsExclusionEnergy(void)
            energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
            break;
         case SMOOTHED_COULOMB:
-           break;
+          PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
+          break;
         case EWALD:
         default:
           energy=COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*
@@ -6353,6 +6354,7 @@ void CalculateConstraintsExclusionForce(void)
 
       UExclusionConstraints[CurrentSystem]-=energy;
 
+      // the interaction is excluded, therefore minus the force of the interaction
       f.x=force_factor*dr.x;
       f.y=force_factor*dr.y;
       f.z=force_factor*dr.z;
@@ -6408,13 +6410,14 @@ void CalculateConstraintsExclusionForce(void)
           break;
         case SHIFTED_COULOMB:
           energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
-          force_factor=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
+          force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
           break;
         case TRUNCATED_COULOMB:
           energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
-          force_factor=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
+          force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
           break;
         case SMOOTHED_COULOMB:
+          PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
           break;
         case EWALD:
         default:
@@ -6430,7 +6433,7 @@ void CalculateConstraintsExclusionForce(void)
             energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
                              chargeA*chargeB/r;
 
-            force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+            force_factor-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
                 (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
                (r*rr);
           }
@@ -6439,9 +6442,10 @@ void CalculateConstraintsExclusionForce(void)
 
       UExclusionConstraints[CurrentSystem]-=energy;
 
-      f.x=-force_factor*dr.x;
-      f.y=-force_factor*dr.y;
-      f.z=-force_factor*dr.z;
+      // the interaction is excluded, therefore minus the force of the interaction
+      f.x=force_factor*dr.x;
+      f.y=force_factor*dr.y;
+      f.z=force_factor*dr.z;
 
       DistanceConstraints[CurrentSystem][m][0]->Force.x+=f.x;
       DistanceConstraints[CurrentSystem][m][0]->Force.y+=f.y;

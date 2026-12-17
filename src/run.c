@@ -159,6 +159,7 @@ char* run(char *inputData, char *inputCrystal, char *raspaDir, bool stream)
       MakeASCIGrid();
       PrintPostSimulationStatus();
       CloseOutputFile();
+      break;
     case VISUALIZATION:
       OpenOutputFile();
       PrintPreSimulationStatus();

@@ -9589,7 +9589,7 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
       {
         if((ComputeDensityProfile3DVTKGrid[i]))
         {
-          COMDensityProfile3D[i]=(REAL**)calloc(NumberOfSystems,sizeof(REAL**));
+          COMDensityProfile3D[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
           for(j=0;j<NumberOfComponents;j++)
               COMDensityProfile3D[i][j]=(REAL*)calloc(size,sizeof(REAL));
         }
@@ -9675,8 +9675,8 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
                 y=(int)((s.y)*(REAL)DensityProfile3DVTKGridPoints.y);
                 z=(int)((s.z)*(REAL)DensityProfile3DVTKGridPoints.z);
                 
-                index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-                if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+                index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+                if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
                     COMDensityProfile3D[CurrentSystem][Type][index]+=1.0;
               }
         }
@@ -9700,8 +9700,8 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           y=(int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y);
           z=(int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z);
           
-          index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-          if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+          index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+          if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
               COMDensityProfile3D[CurrentSystem][Type][index]+=1.0;
         }
       }
@@ -9740,7 +9740,7 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
-              index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+              index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
               if((COMDensityProfile3D[CurrentSystem][i][index]>max_value)&&(COMDensityProfile3D[CurrentSystem][i][index]>0.0))
                 max_value=COMDensityProfile3D[CurrentSystem][i][index];
               if((COMDensityProfile3D[CurrentSystem][i][index]<min_value)&&(COMDensityProfile3D[CurrentSystem][i][index]>=0.0))
@@ -9750,7 +9750,7 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
-              index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+              index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
               if(COMDensityProfile3D[CurrentSystem][i][index]>0.0)
                 fprintf(FilePtr,"%g\n",(REAL)((COMDensityProfile3D[CurrentSystem][i][index]-min_value)/(fabs(max_value-min_value))));
               else
@@ -9869,8 +9869,8 @@ void SampleDensityProfile3DVTKGrid(int Switch)
                   y=(int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y);
                   z=(int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z);
 
-                  index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-                  if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+                  index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+                  if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
                     DensityProfile3D[CurrentSystem][Type][index]+=1.0;
                 }
           }
@@ -9891,8 +9891,8 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             y=(int)(t.y*(REAL)DensityProfile3DVTKGridPoints.y);
             z=(int)(t.z*(REAL)DensityProfile3DVTKGridPoints.z);
 
-            index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-            if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+            index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+            if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
               DensityProfile3D[CurrentSystem][Type][index]+=1.0;
           }
         }
@@ -9932,8 +9932,8 @@ void SampleDensityProfile3DVTKGrid(int Switch)
                   y=(int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y);
                   z=(int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z);
 
-                  index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-                  if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+                  index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+                  if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
                     DensityProfile3D[CurrentSystem][Type][index]+=1.0;
                 }
           }
@@ -9954,8 +9954,8 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             y=(int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y);
             z=(int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z);
 
-            index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-            if((index>0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
+            index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+            if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
               DensityProfile3D[CurrentSystem][Type][index]+=1.0;
           }
         }
@@ -9995,7 +9995,7 @@ void SampleDensityProfile3DVTKGrid(int Switch)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
-              index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+              index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
               if((DensityProfile3D[CurrentSystem][i][index]>max_value)&&(DensityProfile3D[CurrentSystem][i][index]>0.0))
                 max_value=DensityProfile3D[CurrentSystem][i][index];
               if((DensityProfile3D[CurrentSystem][i][index]<min_value)&&(DensityProfile3D[CurrentSystem][i][index]>=0.0))
@@ -10005,7 +10005,7 @@ void SampleDensityProfile3DVTKGrid(int Switch)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
-              index=x+y*DensityProfile3DVTKGridPoints.y+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
+              index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
               if(DensityProfile3D[CurrentSystem][i][index]>0.0)
                 fprintf(FilePtr,"%g\n",(REAL)((DensityProfile3D[CurrentSystem][i][index]-min_value)/(fabs(max_value-min_value))));
               else
@@ -10272,7 +10272,7 @@ void SampleDcTSTConfigurationFiles(int Choice)
       }
       if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       {
-        for(CurrentFramework=0;CurrentFramework<Framework[CurrentFramework].NumberOfFrameworks;CurrentFramework++)
+        for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
         {
           for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];i++)
           {
@@ -10725,7 +10725,7 @@ void WriteRestartSample(FILE *FilePtr)
   {
     if(ComputeThermoDynamicFactor[i])
     {
-      fwrite(ThermoDynamicFactorNumberOfSamples,NumberOfComponents,sizeof(REAL),FilePtr);
+      fwrite(ThermoDynamicFactorNumberOfSamples,NumberOfSystems,sizeof(REAL),FilePtr);
       fwrite(ThermoDynamicFactorNumberOfMolecules[i],NumberOfComponents,sizeof(REAL),FilePtr);
       for(k=0;k<NumberOfComponents;k++)
         fwrite(ThermoDynamicFactorNumberOfMoleculesCrossTerm[i][k],NumberOfComponents,sizeof(REAL),FilePtr);
@@ -11765,7 +11765,7 @@ void ReadRestartSample(FILE *FilePtr)
   {
     if(ComputeThermoDynamicFactor[i])
     {
-      fread(ThermoDynamicFactorNumberOfSamples,NumberOfComponents,sizeof(REAL),FilePtr);
+      fread(ThermoDynamicFactorNumberOfSamples,NumberOfSystems,sizeof(REAL),FilePtr);
       fread(ThermoDynamicFactorNumberOfMolecules[i],NumberOfComponents,sizeof(REAL),FilePtr);
       for(k=0;k<NumberOfComponents;k++)
         fread(ThermoDynamicFactorNumberOfMoleculesCrossTerm[i][k],NumberOfComponents,sizeof(REAL),FilePtr);

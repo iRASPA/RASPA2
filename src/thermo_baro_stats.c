@@ -885,7 +885,7 @@ void ComputeNoseHooverEnergySystem(void)
       UNoseHoover[CurrentSystem]=ExtPressure*Volume[CurrentSystem]+
                0.5*LnVolumeMass[CurrentSystem]*SQR(LnVolumeVelocity[CurrentSystem]);
 
-      for(i=0;i<M;i++)
+      for(i=0;i<N;i++)
           UNoseHoover[CurrentSystem]+=0.5*SQR(BarostatVelocity[CurrentSystem][i])*BarostatMass[CurrentSystem][i]+
                  K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*BarostatPosition[CurrentSystem][i];
       // fall through

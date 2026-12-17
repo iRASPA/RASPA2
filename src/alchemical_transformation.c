@@ -1272,7 +1272,7 @@ void InitializeVDWTransientMoities(int NumberOldComponent)
 	}
     // Compute the mixing rule with interpolated non-bonded vdw parameters.
     
-    if(GeneralMixingRule=LORENTZ_BERTHELOT)
+    if(GeneralMixingRule==LORENTZ_BERTHELOT)
     {
 		for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
 		{
@@ -1292,7 +1292,7 @@ void InitializeVDWTransientMoities(int NumberOldComponent)
 		  }
 		}
       }
-	  else if(GeneralMixingRule=JORGENSEN)
+	  else if(GeneralMixingRule==JORGENSEN)
 	  {
 		for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
 		  for(j=i+1;j<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;j++)
@@ -1365,7 +1365,7 @@ void UpdateMixingRuleVDWInterpolationAlchemicalTransformation(int NumberOldCompo
 		}
 	}
     // Compute the mixing rule with interpolated non-bonded vdw parameters.
-    if(GeneralMixingRule=LORENTZ_BERTHELOT)
+    if(GeneralMixingRule==LORENTZ_BERTHELOT)
     {
 		for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
 		{
@@ -1385,7 +1385,7 @@ void UpdateMixingRuleVDWInterpolationAlchemicalTransformation(int NumberOldCompo
 		  }
 		}
       }
-	  else if(GeneralMixingRule=JORGENSEN)
+	  else if(GeneralMixingRule==JORGENSEN)
 	  {
 		for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
 		  for(j=i+1;j<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;j++)
@@ -2896,7 +2896,7 @@ void AllocateTransientComponentMemory(void)
 			// Attribute bend-type	
 			Components[comp].BendType[j]=Components[SolventIndex].BendType[j];
 
-			for(k=0;j<BendTypes[Components[comp].BendType[j]].nr_args;j++)
+			for(k=0;k<BendTypes[Components[comp].BendType[j]].nr_args;k++)
 			{
 				Components[comp].BendArguments[j][k]=Components[SolventIndex].BendArguments[j][k];
 			}
@@ -3218,9 +3218,10 @@ void AllocateTransientComponentMemory(void)
 				  // p_0     [kcal/mol]
 				  // p_1     [kcal/mol]
 				  // p_2     [kcal/mol]
-				  Components[comp].TorsionArguments[j][0]*=Components[SolventIndex].TorsionArguments[j][0];
-				  Components[comp].TorsionArguments[j][1]*=Components[SolventIndex].TorsionArguments[j][1];
-				  Components[comp].TorsionArguments[j][2]*=Components[SolventIndex].TorsionArguments[j][2];
+				  Components[comp].TorsionArguments[j][0]=Components[SolventIndex].TorsionArguments[j][0];
+				  Components[comp].TorsionArguments[j][1]=Components[SolventIndex].TorsionArguments[j][1];
+				  Components[comp].TorsionArguments[j][2]=Components[SolventIndex].TorsionArguments[j][2];
+				  break;
 				case CVFF_BLOCKED_DIHEDRAL:
 				  // 
 				  // ========================================================================
@@ -3426,6 +3427,7 @@ void AllocateTransientComponentMemory(void)
 			  Components[comp].ImproperTorsionArguments[j][0]=Components[SolventIndex].ImproperTorsionArguments[j][0];
 			  Components[comp].ImproperTorsionArguments[j][1]=Components[SolventIndex].ImproperTorsionArguments[j][1];
 			  Components[comp].ImproperTorsionArguments[j][2]=Components[SolventIndex].ImproperTorsionArguments[j][2];
+			  break;
 			case CFF_IMPROPER_DIHEDRAL:
 			  // p_0*(1-cos(phi))+p_1*(1-cos(2*phi))+p_2*(1-cos(3*phi))
 			  // ======================================================
@@ -3712,6 +3714,8 @@ void AllocateTransientComponentMemory(void)
           // p_2     [degrees]
           Components[comp].BendBendArguments[j][0]=Components[SolventIndex].BendBendArguments[j][0];
           Components[comp].BendBendArguments[j][1]=Components[SolventIndex].BendBendArguments[j][1];
+          Components[comp].BendBendArguments[j][2]=Components[SolventIndex].BendBendArguments[j][2];
+          break;
         case MM3_BEND_BEND_CROSS:
           // -p_0*(Theta1-p_1)*(Theta2-p_2)
           // ===================================

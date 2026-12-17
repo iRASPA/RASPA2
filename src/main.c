@@ -55,7 +55,11 @@ int main(int argc, char **argv)
   input_crystal = strdup("");
 
   // set default RASPA_DIR
-  raspa_dir = getenv("HOME");
+  // (allocate a new string, the memory returned by 'getenv' can not be extended)
+  char *home_dir = getenv("HOME");
+  if(home_dir==NULL) home_dir = "";
+  raspa_dir = (char*)calloc(strlen(home_dir)+strlen("/RASPA/simulations")+1,sizeof(char));
+  strcpy(raspa_dir,home_dir);
   strcat(raspa_dir,"/RASPA/simulations");
 
   // get the raspa install directory from environement if defined

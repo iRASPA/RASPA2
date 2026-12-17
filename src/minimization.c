@@ -5780,30 +5780,31 @@ void AllocateMinimizationLocalMemory(void)
     if(total>max) max=total;
   }
 
-  DVecX=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DVecY=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DVecZ=(VECTOR*)calloc(max,sizeof(VECTOR));
+  // the index of atoms that do not belong to a rigid unit is -1; element [-1] is a valid, zero vector
+  DVecX=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DVecY=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DVecZ=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
 
-  DDVecAX=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DDVecBY=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DDVecCZ=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DDVecAY=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DDVecAZ=(VECTOR*)calloc(max,sizeof(VECTOR));
-  DDVecBZ=(VECTOR*)calloc(max,sizeof(VECTOR));
+  DDVecAX=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DDVecBY=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DDVecCZ=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DDVecAY=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DDVecAZ=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
+  DDVecBZ=(VECTOR*)calloc(max+1,sizeof(VECTOR))+1;
 }
 
 void FreeMinimizationLocalMemory(void)
 {
-  free(DVecX);
-  free(DVecY);
-  free(DVecZ);
+  free(DVecX-1);
+  free(DVecY-1);
+  free(DVecZ-1);
 
-  free(DDVecAX);
-  free(DDVecBY);
-  free(DDVecCZ);
-  free(DDVecAY);
-  free(DDVecAZ);
-  free(DDVecBZ);
+  free(DDVecAX-1);
+  free(DDVecBY-1);
+  free(DDVecCZ-1);
+  free(DDVecAY-1);
+  free(DDVecAZ-1);
+  free(DDVecBZ-1);
 }
 
 

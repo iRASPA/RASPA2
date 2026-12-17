@@ -571,7 +571,12 @@ void CalculateFrameworkBendForce(void)
         posA=Framework[CurrentSystem].Atoms[f1][A].Position;
         posB=Framework[CurrentSystem].Atoms[f1][B].Position;
         posC=Framework[CurrentSystem].Atoms[f1][C].Position;
-        posD=Framework[CurrentSystem].Atoms[f1][D].Position;
+
+        // atom D is only defined for in-plane bends
+        if(Framework[CurrentSystem].BendType[f1][i]==MM3_IN_PLANE_BEND)
+          posD=Framework[CurrentSystem].Atoms[f1][D].Position;
+        else
+          posD=posB;
 
         switch(Framework[CurrentSystem].BendType[f1][i])
         {

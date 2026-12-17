@@ -10641,6 +10641,31 @@ void PrintCFGibbsWidomStatistics(FILE *FilePtr)
 
 }
 
+// the displacement of a position in a volume-move that keeps the fractional position constant
+// 'VolumeChangeDirection' can restrict the change to some of the box-vectors, therefore only for the isotropic
+// case (7) the displacement is a scaling in all directions
+static VECTOR VolumeMoveDisplacement(VECTOR pos,REAL scale,REAL_MATRIX3x3 OldInverseBox)
+{
+  VECTOR s,d;
+
+  if(VolumeChangeDirection==7)
+  {
+    d.x=pos.x*(scale-1.0);
+    d.y=pos.y*(scale-1.0);
+    d.z=pos.z*(scale-1.0);
+    return d;
+  }
+
+  s.x=OldInverseBox.ax*pos.x+OldInverseBox.bx*pos.y+OldInverseBox.cx*pos.z;
+  s.y=OldInverseBox.ay*pos.x+OldInverseBox.by*pos.y+OldInverseBox.cy*pos.z;
+  s.z=OldInverseBox.az*pos.x+OldInverseBox.bz*pos.y+OldInverseBox.cz*pos.z;
+
+  d.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z-pos.x;
+  d.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z-pos.y;
+  d.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z-pos.z;
+  return d;
+}
+
 /*********************************************************************************************************
  * Name       | VolumeMove                                                                               *
  * ----------------------------------------------------------------------------------------------------- *
@@ -10654,7 +10679,7 @@ int VolumeMove(void)
   int i,j,f1;
   int NumberOfMolecules;
   REAL vol,det,scale;
-  REAL_MATRIX3x3 StoredBox,StoredUnitCellBox;
+  REAL_MATRIX3x3 StoredBox,StoredInverseBox,StoredUnitCellBox;
   VECTOR StoredUnitCellSize;
   REAL Pressure,StoredVolume;
   VECTOR com,d;
@@ -10718,6 +10743,7 @@ int VolumeMove(void)
   VolumeChangeAttempts[CurrentSystem]+=1.0;
 
   StoredBox=Box[CurrentSystem];
+  StoredInverseBox=InverseBox[CurrentSystem];
   StoredVolume=Volume[CurrentSystem];
   StoredUnitCellBox=UnitCellBox[CurrentSystem];
   StoredUnitCellSize=UnitCellSize[CurrentSystem];
@@ -11009,18 +11035,17 @@ int VolumeMove(void)
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
-      Framework[CurrentSystem].Atoms[f1][i].Position.x*=scale;
-      Framework[CurrentSystem].Atoms[f1][i].Position.y*=scale;
-      Framework[CurrentSystem].Atoms[f1][i].Position.z*=scale;
+      d=VolumeMoveDisplacement(Framework[CurrentSystem].Atoms[f1][i].Position,scale,StoredInverseBox);
+      Framework[CurrentSystem].Atoms[f1][i].Position.x+=d.x;
+      Framework[CurrentSystem].Atoms[f1][i].Position.y+=d.y;
+      Framework[CurrentSystem].Atoms[f1][i].Position.z+=d.z;
     }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
     com=GetAdsorbateCenterOfMass(i);
 
-    d.x=com.x*(scale-1.0);
-    d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d=VolumeMoveDisplacement(com,scale,StoredInverseBox);
 
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -11034,9 +11059,7 @@ int VolumeMove(void)
   {
     com=GetCationCenterOfMass(i);
 
-    d.x=com.x*(scale-1.0);
-    d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d=VolumeMoveDisplacement(com,scale,StoredInverseBox);
 
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -11610,9 +11633,9 @@ int BoxShapeChangeMove(void)
       pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
       pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
 
-      d.x=com.x-pos.x;
-      d.y=com.y-pos.y;
-      d.z=com.z-pos.z;
+      d.x=pos.x-com.x;
+      d.y=pos.y-com.y;
+      d.z=pos.z-com.z;
 
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
@@ -11637,9 +11660,9 @@ int BoxShapeChangeMove(void)
     pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
     pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
 
-    d.x=com.x-pos.x;
-    d.y=com.y-pos.y;
-    d.z=com.z-pos.z;
+    d.x=pos.x-com.x;
+    d.y=pos.y-com.y;
+    d.z=pos.z-com.z;
 
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -11663,9 +11686,9 @@ int BoxShapeChangeMove(void)
     pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
     pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
 
-    d.x=com.x-pos.x;
-    d.y=com.y-pos.y;
-    d.z=com.z-pos.z;
+    d.x=pos.x-com.x;
+    d.y=pos.y-com.y;
+    d.z=pos.z-com.z;
 
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {

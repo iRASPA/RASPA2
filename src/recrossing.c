@@ -189,6 +189,7 @@ void SetBarierNormal(void)
       s.x=0.0;
       s.y=M_SQRT1_2;
       s.z=-M_SQRT1_2;
+      break;
     case MAP_O_AB_DIAGONAL:
       s.x=M_SQRT1_2;
       s.y=M_SQRT1_2;
@@ -475,7 +476,7 @@ void RetrievePositionsAndVelocitiesAndInvertVelocities(void)
 
 int BarrierRecrossing(void)
 {
-  int i,j,k,count[CurrentSystem],index,*iterations;
+  int i,j,k,count[NumberOfSystems],index,*iterations;
   static FILE **FilePtr;
   FILE *FilePtrOut;
   VECTOR ra,rb,velA;

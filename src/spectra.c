@@ -825,6 +825,7 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
           Transform.ax=1.0+temp; Transform.bx=0.0;      Transform.cx=0.0;
           Transform.ay=0.0;      Transform.by=1.0+temp; Transform.cy=0.0;
           Transform.az=0.0;      Transform.bz=0.0;      Transform.cz=1.0+temp;
+          break;
         case ANISOTROPIC:
           Transform.ax=1.0+displacement[n];  Transform.bx=0.0;                   Transform.cx=0.0;
           Transform.ay=0.0;                  Transform.by=1.0+displacement[n+1]; Transform.cy=0.0;

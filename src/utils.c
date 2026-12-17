@@ -2216,24 +2216,22 @@ void TrimStringInPlace(char *s)
 {
     // Trim spaces and tabs from beginning:
     int i=0,j;
-    while(isspace(s[i])) {
+    while(isspace((unsigned char)s[i])) {
         i++;
     }
     if(i>0) {
-        for(j=0;j<strlen(s);j++) {
+        for(j=0;s[j+i]!='\0';j++) {
             s[j]=s[j+i];
         }
-    s[j]='\0';
+        s[j]='\0';
     }
 
     // Trim spaces and tabs from end:
-    i=strlen(s)-1;
-    while(isspace(s[i])) {
+    i=(int)strlen(s)-1;
+    while((i>=0)&&isspace((unsigned char)s[i])) {
         i--;
     }
-    if(i<(strlen(s)-1)) {
-        s[i+1]='\0';
-    }
+    s[i+1]='\0';
 }
 
 // Another set of functions using the && operator:

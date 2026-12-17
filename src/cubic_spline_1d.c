@@ -65,7 +65,8 @@ REAL EvaluateCubicSplineFast(CUBIC_SPLINE spline,REAL r)
   n=spline.n;
   x=spline.x;
 
-  if (r<x[i]||r>=x[i+1])
+  // 'i' is remembered from the previous call, which could have been for a smaller or larger spline
+  if((i>=n)||(r<x[i])||(r>=x[i+1]))
     i=Interval(n,r,x);
   r-=x[i];
 
@@ -79,7 +80,8 @@ REAL EvaluateCubicSpline(CUBIC_SPLINE spline,int n,REAL r,
   static int i=0;
   REAL tmp1,tmp2,tmp3;
 
-  if (r<x[i]||r>=x[i+1])
+  // 'i' is remembered from the previous call, which could have been for a smaller or larger spline
+  if((i>=n)||(r<x[i])||(r>=x[i+1]))
     i=Interval(n,r,x);
 
   r-=x[i];
@@ -903,15 +905,16 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
 
 
   spline.n=n;
-  spline.a=(REAL*)calloc(n,sizeof(REAL));
-  spline.b=(REAL*)calloc(n,sizeof(REAL));
-  spline.c=(REAL*)calloc(n,sizeof(REAL));
-  spline.d=(REAL*)calloc(n,sizeof(REAL));
+  spline.a=(REAL*)calloc(n+1,sizeof(REAL));
+  spline.b=(REAL*)calloc(n+1,sizeof(REAL));
+  spline.c=(REAL*)calloc(n+1,sizeof(REAL));
+  spline.d=(REAL*)calloc(n+1,sizeof(REAL));
 
-  spline.x=(REAL*)calloc(n,sizeof(REAL));
-  spline.y=(REAL*)calloc(n,sizeof(REAL));
+  spline.x=(REAL*)calloc(n+1,sizeof(REAL));
+  spline.y=(REAL*)calloc(n+1,sizeof(REAL));
 
-  for(i=0;i<n;i++)
+  // the spline consists of 'n' intervals, i.e. 'n+1' points
+  for(i=0;i<=n;i++)
   {
     spline.x[i]=xn[i];
     spline.y[i]=fn[i];
@@ -924,12 +927,12 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
     case FIRST_DERIVATIVE:
     case SECOND_DERIVATIVE:
     case THIRD_DERIVATIVE:
-      h=(REAL*)calloc(n,sizeof(REAL));
-      h1=(REAL*)calloc(n,sizeof(REAL));
-      h2=(REAL*)calloc(n,sizeof(REAL));
-      md=(REAL*)calloc(n,sizeof(REAL));
-      ud1=(REAL*)calloc(n,sizeof(REAL));
-      ud2=(REAL*)calloc(n,sizeof(REAL));
+      h=(REAL*)calloc(n+1,sizeof(REAL));
+      h1=(REAL*)calloc(n+1,sizeof(REAL));
+      h2=(REAL*)calloc(n+1,sizeof(REAL));
+      md=(REAL*)calloc(n+1,sizeof(REAL));
+      ud1=(REAL*)calloc(n+1,sizeof(REAL));
+      ud2=(REAL*)calloc(n+1,sizeof(REAL));
       break;
     case PERIODIC_SPLINE:
       h=(REAL*)calloc(n+1,sizeof(REAL));

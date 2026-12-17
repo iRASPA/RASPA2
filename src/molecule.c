@@ -423,7 +423,8 @@ void SelectRandomMoleculeAlchemicalTransformation(int * OldComponent, int Number
 	if(NumberSpecies == 1)
 	{
 		do{
-			
+			SameIndexPicked = 0;
+
 			// pick the index of water required
 			for(i=0;i<NumberTransientMoities[CurrentAlchemicalReaction];i++)
 			{
@@ -496,15 +497,17 @@ void SelectRandomMoleculeAlchemicalTransformation(int * OldComponent, int Number
 			else
 			{
 				// Test if all molecule index are differents within cation and anions.
-				for(species=0; species<NumberSpecies; species++)
+				SameIndexPicked = 0;
+				int species_offset = 0;
+				for(species=0; species<NumberSpecies; species_offset+=MultiplicitySalt[CurrentAlchemicalReaction][species], species++)
 				{
 					for(i=0;i<MultiplicitySalt[CurrentAlchemicalReaction][species];i++)
 					{
-						index1++;
+						index1 = species_offset + i;
 						
 						for(j=0;j<MultiplicitySalt[CurrentAlchemicalReaction][species];j++)
 						{
-							index2++;
+							index2 = species_offset + j;
 				
 							if(index1!=index2)
 							{
@@ -2121,7 +2124,7 @@ void ReadComponentDefinition(int comp)
           // p_1     [-]
           // p_2     [degrees]
           Components[comp].BendArguments[i][0]/=ENERGY_TO_KELVIN;
-          Components[comp].BendArguments[i][2]*=RAD2DEG;
+          Components[comp].BendArguments[i][2]*=DEG2RAD;
           break;
         case TAFIPOLSKY_BEND:
           // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -2136,7 +2139,7 @@ void ReadComponentDefinition(int comp)
           // p_0/k_B [mdyne A/rad^2]
           // p_1     [degrees]
           Components[comp].BendArguments[i][0]*=0.021914*KCAL_PER_MOL_TO_ENERGY;
-          Components[comp].BendArguments[i][1]*=RAD2DEG;
+          Components[comp].BendArguments[i][1]*=DEG2RAD;
           break;
         case FIXED_BEND:
           Components[comp].BendArguments[i][0]*=DEG2RAD;
@@ -2326,6 +2329,7 @@ void ReadComponentDefinition(int comp)
           // p_0/k_B [mdyne A/rad^2]
           // p_1     [degrees]
           Components[comp].InversionBendArguments[i][0]*=0.02191418*KCAL_PER_MOL_TO_ENERGY;
+          Components[comp].InversionBendArguments[i][1]*=DEG2RAD;
           break;
         case FIXED_INVERSION_BEND:
           Components[comp].InversionBendArguments[i][0]*=DEG2RAD;
@@ -2403,6 +2407,7 @@ void ReadComponentDefinition(int comp)
           Components[comp].TorsionArguments[i][0]*=KCAL_PER_MOL_TO_ENERGY;
           Components[comp].TorsionArguments[i][1]*=KCAL_PER_MOL_TO_ENERGY;
           Components[comp].TorsionArguments[i][2]*=KCAL_PER_MOL_TO_ENERGY;
+          break;
         case CVFF_BLOCKED_DIHEDRAL:
           // 
           // ========================================================================
@@ -2617,6 +2622,7 @@ void ReadComponentDefinition(int comp)
           Components[comp].ImproperTorsionArguments[i][0]*=KCAL_PER_MOL_TO_ENERGY;
           Components[comp].ImproperTorsionArguments[i][1]*=KCAL_PER_MOL_TO_ENERGY;
           Components[comp].ImproperTorsionArguments[i][2]*=KCAL_PER_MOL_TO_ENERGY;
+          break;
         case CFF_IMPROPER_DIHEDRAL:
           // p_0*(1-cos(phi))+p_1*(1-cos(2*phi))+p_2*(1-cos(3*phi))
           // ======================================================
@@ -2924,6 +2930,8 @@ void ReadComponentDefinition(int comp)
           // p_2     [degrees]
           Components[comp].BendBendArguments[i][0]/=ENERGY_TO_KELVIN;
           Components[comp].BendBendArguments[i][1]*=DEG2RAD;
+          Components[comp].BendBendArguments[i][2]*=DEG2RAD;
+          break;
         case MM3_BEND_BEND_CROSS:
           // -p_0*(Theta1-p_1)*(Theta2-p_2)
           // ===================================

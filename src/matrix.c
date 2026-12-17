@@ -685,7 +685,7 @@ INT_MATRIX CreateIntMatrix(int m,int n)
 
   c.m=m;
   c.n=n;
-  c.element=(int**)calloc(m,sizeof(int*));
+  c.element=(int**)calloc(MAX2(m,1),sizeof(int*));  // also valid for matrices without rows
   c.element[0]=(int*)calloc(m*n,sizeof(int));
 
   for(i=1;i<m;i++)
@@ -708,7 +708,7 @@ REAL_MATRIX CreateRealMatrix(int m,int n)
 
   c.m=m;
   c.n=n;
-  c.element=(REAL**)calloc(m,sizeof(REAL*));
+  c.element=(REAL**)calloc(MAX2(m,1),sizeof(REAL*));  // also valid for matrices without rows
   c.element[0]=(REAL*)calloc(m*n,sizeof(REAL));
 
   for(i=1;i<m;i++)
@@ -745,7 +745,7 @@ COMPLEX_MATRIX CreateComplexMatrix(int m,int n)
 
   c.m=m;
   c.n=n;
-  c.element=(Complex**)calloc(m,sizeof(Complex*));
+  c.element=(Complex**)calloc(MAX2(m,1),sizeof(Complex*));  // also valid for matrices without rows
   c.element[0]=(Complex*)calloc(m*n,sizeof(Complex));
 
   for(i=1;i<m;i++)
@@ -767,7 +767,7 @@ POINT_MATRIX CreatePointMatrix(int m,int n)
 
   c.m=m;
   c.n=n;
-  c.element=(POINT**)calloc(m,sizeof(POINT*));
+  c.element=(POINT**)calloc(MAX2(m,1),sizeof(POINT*));  // also valid for matrices without rows
   c.element[0]=(POINT*)calloc(m*n,sizeof(POINT));
 
   for(i=1;i<m;i++)

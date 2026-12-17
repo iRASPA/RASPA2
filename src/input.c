@@ -9439,7 +9439,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"component %d: %d",&int_temp1,&int_temp2)==2)
         {
-          if(temp2!=Components[int_temp1].CFLambdaHistogramSize)
+          if(int_temp2!=Components[int_temp1].CFLambdaHistogramSize)
           {
             Components[int_temp1].CFLambdaHistogramSize=int_temp2;
 
