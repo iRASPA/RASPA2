@@ -6591,15 +6591,16 @@ int ReadInput(char *input)
   for(i=0;i<NumberOfSystems;i++)
   {
     MaximumVolumeChange[i]=0.025;
-    MaximumBoxShapeChange[i].ax=0.1;
-    MaximumBoxShapeChange[i].ay=0.1;
-    MaximumBoxShapeChange[i].az=0.1;
-    MaximumBoxShapeChange[i].bx=0.1;
-    MaximumBoxShapeChange[i].by=0.1;
-    MaximumBoxShapeChange[i].bz=0.1;
-    MaximumBoxShapeChange[i].cx=0.1;
-    MaximumBoxShapeChange[i].cy=0.1;
-    MaximumBoxShapeChange[i].cz=0.1;
+    // relative changes of the lattice vectors (dimensionless)
+    MaximumBoxShapeChange[i].ax=0.005;
+    MaximumBoxShapeChange[i].ay=0.005;
+    MaximumBoxShapeChange[i].az=0.005;
+    MaximumBoxShapeChange[i].bx=0.005;
+    MaximumBoxShapeChange[i].by=0.005;
+    MaximumBoxShapeChange[i].bz=0.005;
+    MaximumBoxShapeChange[i].cx=0.005;
+    MaximumBoxShapeChange[i].cy=0.005;
+    MaximumBoxShapeChange[i].cz=0.005;
     MaximumGibbsVolumeChange[i]=0.1;
 
     for(j=0;j<NumberOfReactions;j++)

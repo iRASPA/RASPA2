@@ -9159,8 +9159,9 @@ int ReadFrameworkDefinition(void)
                         // ===============================================
                         // p_0/k_B [K]
                         // p_1     [degrees]
+                        // the angle is taken from the structure when p_1 is zero
                         theta=cos(DEG2RAD*Framework[CurrentSystem].BendArguments[CurrentFramework][index][1]);
-                        if(fabs(theta)<1e-5)
+                        if(fabs(DEG2RAD*Framework[CurrentSystem].BendArguments[CurrentFramework][index][1])<1e-5)
                         {
                           Rab.x=Framework[CurrentSystem].Atoms[CurrentFramework][A].Position.x-
                                 Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.x;
@@ -9197,37 +9198,8 @@ int ReadFrameworkDefinition(void)
                         // p_0/k_B [K]
                         // p_1     [-]
                         // p_2     [degrees]
-                        theta=DEG2RAD*Framework[CurrentSystem].BendArguments[CurrentFramework][index][2];
-                        if(fabs(theta)<1e-5)
-                        {
-                          Rab.x=Framework[CurrentSystem].Atoms[CurrentFramework][A].Position.x-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.x;
-                          Rab.y=Framework[CurrentSystem].Atoms[CurrentFramework][A].Position.y-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.y;
-                          Rab.z=Framework[CurrentSystem].Atoms[CurrentFramework][A].Position.z-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.z;
-                          Rab=ApplyBoundaryCondition(Rab);
-                          rab=sqrt(SQR(Rab.x)+SQR(Rab.y)+SQR(Rab.z));
-                          Rab.x/=rab;
-                          Rab.y/=rab;
-                          Rab.z/=rab;
-
-                          Rbc.x=Framework[CurrentSystem].Atoms[CurrentFramework][C].Position.x-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.x;
-                          Rbc.y=Framework[CurrentSystem].Atoms[CurrentFramework][C].Position.y-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.y;
-                          Rbc.z=Framework[CurrentSystem].Atoms[CurrentFramework][C].Position.z-
-                                Framework[CurrentSystem].Atoms[CurrentFramework][B].Position.z;
-                          Rbc=ApplyBoundaryCondition(Rbc);
-                          rbc=sqrt(SQR(Rbc.x)+SQR(Rbc.y)+SQR(Rbc.z));
-                          Rbc.x/=rbc;
-                          Rbc.y/=rbc;
-                          Rbc.z/=rbc;
-
-                          theta=Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z;
-                        }
                         Framework[CurrentSystem].BendArguments[CurrentFramework][index][0]*=KELVIN_TO_ENERGY;
-                        Framework[CurrentSystem].BendArguments[CurrentFramework][index][2]=theta;
+                        Framework[CurrentSystem].BendArguments[CurrentFramework][index][2]*=DEG2RAD;
                         break;
                       case TAFIPOLSKY_BEND:
                         // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))

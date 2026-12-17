@@ -11327,7 +11327,7 @@ int BoxShapeChangeMove(void)
 {
   int i,j,f1;
   int NumberOfMolecules,ShapeChange;
-  REAL det;
+  REAL det,change;
   REAL_MATRIX3x3 StoredBox,StoredInverseBox,StoredUnitCellBox;
   REAL StoredAlphaAngle,StoredBetaAngle,StoredGammaAngle;
   VECTOR StoredUnitCellSize;
@@ -11538,36 +11538,55 @@ int BoxShapeChangeMove(void)
     SaveCurrentKVectors(0,CurrentSystem);
   }
 
-  // choose which index to alter
-    ShapeChange=(int)((REAL)6.0*RandomNumber());
-
-
+  // The lattice vectors a, b, and c are the columns of the box-matrix. The length of a vector is changed
+  // logarithmically, and the box is sheared by adding a fraction of vector a or b to another vector.
+  // For these changes V^(N+1) is the proper factor in the acceptance rule (as for the volume move).
+  // The maximum changes are therefore dimensionless.
+  ShapeChange=(int)((REAL)6.0*RandomNumber());
 
   switch(ShapeChange)
   {
     case 0:
+      // change the length of a
       BoxShapeChangeAttempts[CurrentSystem].ax+=1.0;
-      Box[CurrentSystem].ax+=MaximumBoxShapeChange[CurrentSystem].ax*(2.0*RandomNumber()-1.0);
+      change=exp(MaximumBoxShapeChange[CurrentSystem].ax*(2.0*RandomNumber()-1.0));
+      Box[CurrentSystem].ax*=change; Box[CurrentSystem].ay*=change; Box[CurrentSystem].az*=change;
       break;
     case 1:
+      // shear b along a
       BoxShapeChangeAttempts[CurrentSystem].bx+=1.0;
-      Box[CurrentSystem].bx+=MaximumBoxShapeChange[CurrentSystem].bx*(2.0*RandomNumber()-1.0);
+      change=MaximumBoxShapeChange[CurrentSystem].bx*(2.0*RandomNumber()-1.0);
+      Box[CurrentSystem].bx+=change*Box[CurrentSystem].ax;
+      Box[CurrentSystem].by+=change*Box[CurrentSystem].ay;
+      Box[CurrentSystem].bz+=change*Box[CurrentSystem].az;
       break;
     case 2:
+      // change the length of b
       BoxShapeChangeAttempts[CurrentSystem].by+=1.0;
-      Box[CurrentSystem].by+=MaximumBoxShapeChange[CurrentSystem].by*(2.0*RandomNumber()-1.0);
+      change=exp(MaximumBoxShapeChange[CurrentSystem].by*(2.0*RandomNumber()-1.0));
+      Box[CurrentSystem].bx*=change; Box[CurrentSystem].by*=change; Box[CurrentSystem].bz*=change;
       break;
     case 3:
+      // shear c along a
       BoxShapeChangeAttempts[CurrentSystem].cx+=1.0;
-      Box[CurrentSystem].cx+=MaximumBoxShapeChange[CurrentSystem].cx*(2.0*RandomNumber()-1.0);
+      change=MaximumBoxShapeChange[CurrentSystem].cx*(2.0*RandomNumber()-1.0);
+      Box[CurrentSystem].cx+=change*Box[CurrentSystem].ax;
+      Box[CurrentSystem].cy+=change*Box[CurrentSystem].ay;
+      Box[CurrentSystem].cz+=change*Box[CurrentSystem].az;
       break;
     case 4:
+      // shear c along b
       BoxShapeChangeAttempts[CurrentSystem].cy+=1.0;
-      Box[CurrentSystem].cy+=MaximumBoxShapeChange[CurrentSystem].cy*(2.0*RandomNumber()-1.0);
+      change=MaximumBoxShapeChange[CurrentSystem].cy*(2.0*RandomNumber()-1.0);
+      Box[CurrentSystem].cx+=change*Box[CurrentSystem].bx;
+      Box[CurrentSystem].cy+=change*Box[CurrentSystem].by;
+      Box[CurrentSystem].cz+=change*Box[CurrentSystem].bz;
       break;
     case 5:
+      // change the length of c
       BoxShapeChangeAttempts[CurrentSystem].cz+=1.0;
-      Box[CurrentSystem].cz+=MaximumBoxShapeChange[CurrentSystem].cz*(2.0*RandomNumber()-1.0);
+      change=exp(MaximumBoxShapeChange[CurrentSystem].cz*(2.0*RandomNumber()-1.0));
+      Box[CurrentSystem].cx*=change; Box[CurrentSystem].cy*=change; Box[CurrentSystem].cz*=change;
       break;
   }
 
@@ -11933,39 +11952,39 @@ void PrintBoxShapeChangeStatistics(FILE *FilePtr)
           (double)BoxShapeChangeAccepted[CurrentSystem].ax,
           (double)(BoxShapeChangeAttempts[CurrentSystem].ax>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].ax/BoxShapeChangeAttempts[CurrentSystem].ax:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].ax);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].ax);
 
        fprintf(FilePtr,"Box[bx] total tried: %lf accepted: %lf (%lf [%%])\n",
           (double)BoxShapeChangeAttempts[CurrentSystem].bx,
           (double)BoxShapeChangeAccepted[CurrentSystem].bx,
           (double)(BoxShapeChangeAttempts[CurrentSystem].bx>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].bx/BoxShapeChangeAttempts[CurrentSystem].bx:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].bx);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].bx);
        fprintf(FilePtr,"Box[by] total tried: %lf accepted: %lf (%lf [%%])\n",
           (double)BoxShapeChangeAttempts[CurrentSystem].by,
           (double)BoxShapeChangeAccepted[CurrentSystem].by,
           (double)(BoxShapeChangeAttempts[CurrentSystem].by>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].by/BoxShapeChangeAttempts[CurrentSystem].by:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].by);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].by);
 
        fprintf(FilePtr,"Box[cx] total tried: %lf accepted: %lf (%lf [%%])\n",
           (double)BoxShapeChangeAttempts[CurrentSystem].cx,
           (double)BoxShapeChangeAccepted[CurrentSystem].cx,
           (double)(BoxShapeChangeAttempts[CurrentSystem].cx>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].cx/BoxShapeChangeAttempts[CurrentSystem].cx:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cx);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cx);
        fprintf(FilePtr,"Box[cy] total tried: %lf accepted: %lf (%lf [%%])\n",
           (double)BoxShapeChangeAttempts[CurrentSystem].cy,
           (double)BoxShapeChangeAccepted[CurrentSystem].cy,
           (double)(BoxShapeChangeAttempts[CurrentSystem].cy>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].cy/BoxShapeChangeAttempts[CurrentSystem].cy:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cy);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cy);
        fprintf(FilePtr,"Box[cz] total tried: %lf accepted: %lf (%lf [%%])\n",
           (double)BoxShapeChangeAttempts[CurrentSystem].cz,
           (double)BoxShapeChangeAccepted[CurrentSystem].cz,
           (double)(BoxShapeChangeAttempts[CurrentSystem].cz>(REAL)0.0?
             100.0*BoxShapeChangeAccepted[CurrentSystem].cz/BoxShapeChangeAttempts[CurrentSystem].cz:(REAL)0.0));
-       fprintf(FilePtr,"\tmaximum volume change %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cz);
+       fprintf(FilePtr,"\tmaximum change (relative) %lf\n",(double)MaximumBoxShapeChange[CurrentSystem].cz);
     }
     fprintf(FilePtr,"\n");
   }
