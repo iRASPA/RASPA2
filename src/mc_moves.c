@@ -6987,7 +6987,7 @@ int AlchemicalChangeAdsorbateMove(void)
       UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 	  
       UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-      UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+      UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
       UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 	  
       UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -7003,7 +7003,7 @@ int AlchemicalChangeAdsorbateMove(void)
           Framework[CurrentSystem].Atoms[f1][i].Position=Framework[CurrentSystem].Atoms[f1][i].ReferencePosition;
 	  
 	  // Restore the NumberOfPseudoAtom pointer.
-	  for(i=0;i<NumberOfPseudoAtoms;i++)
+	  for(i=0;i<InitialPseudoAtoms;i++)
 	  {
 		NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsReferenceTypeNew[i];
 		NumberOfPseudoAtomsTypeOld[i]=NumberOfPseudoAtomsReferenceTypeOld[i];
@@ -7655,7 +7655,7 @@ int WidomOsmostatCalculation(void)
   UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 	
   UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-  UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+  UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
   UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 	
   UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -7671,7 +7671,7 @@ int WidomOsmostatCalculation(void)
       Framework[CurrentSystem].Atoms[f1][i].Position=Framework[CurrentSystem].Atoms[f1][i].ReferencePosition;
 	
 	// Restore the NumberOfPseudoAtom pointer.
-	for(i=0;i<NumberOfPseudoAtoms;i++)
+	for(i=0;i<InitialPseudoAtoms;i++)
 	{
 	NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsReferenceTypeNew[i];
 	NumberOfPseudoAtomsTypeOld[i]=NumberOfPseudoAtomsReferenceTypeOld[i];
@@ -11194,7 +11194,7 @@ int VolumeMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -11837,7 +11837,7 @@ int BoxShapeChangeMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -13065,7 +13065,7 @@ int ChiralInversionMove(void)
     UCationCationCoulomb[CurrentSystem]=StoredUCationCationCoulomb;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -16909,7 +16909,7 @@ void HybridNVEMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -17453,7 +17453,7 @@ void HybridNPHMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;
@@ -18005,7 +18005,7 @@ void HybridNPHPRMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
-    UAdsorbatePolarization[CurrentSystem]=UHostPolarizationStored;
+    UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
     UCationPolarization[CurrentSystem]=UCationPolarizationStored;
 
     UHostBackPolarization[CurrentSystem]=UHostBackPolarizationStored;

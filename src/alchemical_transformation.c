@@ -1181,6 +1181,13 @@ void InitializeVectorforMixingRule(void)
 	 int Species,i;
 	 
 	 int type;
+
+	 // The cross terms of the transient molecules can only be computed with a general mixing rule.
+	 if((GeneralMixingRule!=LORENTZ_BERTHELOT)&&(GeneralMixingRule!=JORGENSEN))
+	 {
+		 fprintf(stderr,"Error: Alchemical transformation needs a general mixing rule (Lorentz-Berthelot or Jorgensen) in 'force_field_mixing_rules.def'.\n");
+		 exit(1);
+	 }
 											
 	 VectorforMixingRuleAlchemicalTransformation = (REAL(**)[2])calloc(3,sizeof(REAL(*)[2]));
 
