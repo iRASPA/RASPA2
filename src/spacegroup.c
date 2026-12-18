@@ -29315,7 +29315,7 @@ VECTOR ChiralInversion(int sg,VECTOR pos)
       newpos.x=pos.x+1.0/2.0; newpos.y=-pos.y; newpos.z=pos.z; // Mirror plane
       break;
     case 43: // [9] C 1 n 1 unique -b axis: cell choice 2 (C -2yac)
-      newpos.x=pos.x+1.0/2.0; newpos.y=-pos.y; newpos.z=pos.z; // Mirror plane
+      newpos.x=pos.x+1.0/2.0; newpos.y=-pos.y; newpos.z=pos.z+1.0/2.0; // Mirror plane
       break;
     case 44: // [9] I 1 c 1 unique -b axis: cell choice 3 (I -2yc)
       newpos.x=pos.x; newpos.y=-pos.y; newpos.z=pos.z+1.0/2.0; // Mirror plane
@@ -29719,7 +29719,7 @@ VECTOR ChiralInversion(int sg,VECTOR pos)
       newpos.x=-pos.x; newpos.y=pos.y; newpos.z=pos.z; // Mirror plane
       break;
     case 187: // [38] B 2 m m (B -2 2)
-      newpos.x=-pos.x; newpos.y=pos.y; newpos.z=pos.z; // Mirror plane
+      newpos.x=pos.x; newpos.y=-pos.y; newpos.z=pos.z; // Mirror plane
       break;
     case 188: // [38] C 2 m m (C -2 2)
       newpos.x=pos.x; newpos.y=pos.y; newpos.z=-pos.z; // Mirror plane
@@ -30262,7 +30262,7 @@ VECTOR ChiralInversion(int sg,VECTOR pos)
       fprintf(OutputFilePtr[CurrentSystem],"No chiral inversion possible in space group: %d\n",sg); exit(0);
       break;
     case 376: // [99] P 4 m m (P 4 -2)
-      newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=pos.z; // Mirror plane
+      newpos.x=-pos.x; newpos.y=pos.y; newpos.z=pos.z; // Mirror plane
       break;
     case 377: // [100] P 4 b m (P 4 -2ab)
       newpos.x=-pos.x+1.0/2.0; newpos.y=pos.y+1.0/2.0; newpos.z=pos.z; // Mirror plane
@@ -30475,10 +30475,10 @@ VECTOR ChiralInversion(int sg,VECTOR pos)
       newpos.x=-pos.y; newpos.y=-pos.x; newpos.z=pos.z+1.0/2.0; // Mirror plane
       break;
     case 453: // [161] R 3 c Rhombohedral axes (P 3* -2n)
-      newpos.x=-pos.y; newpos.y=-pos.x; newpos.z=pos.z+1.0/2.0; // Mirror plane
+      newpos.x=pos.y+1.0/2.0; newpos.y=pos.x+1.0/2.0; newpos.z=pos.z+1.0/2.0; // Mirror plane
       break;
     case 454: // [162] P -3 1 m (-P 3 2)
-      newpos.x=pos.x+1.0/2.0; newpos.y=pos.x+1.0/2.0; newpos.z=pos.z+1.0/2.0; // Inversion center
+      newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=-pos.z; // Inversion center
       break;
     case 455: // [163] P -3 1 c (-P 3 2c)
       newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=-pos.z; // Inversion center
@@ -30599,7 +30599,7 @@ VECTOR ChiralInversion(int sg,VECTOR pos)
       newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=-pos.z; // Inversion center
       break;
     case 501: // [205] P a -3 (-P 2ac 2ab 3)
-      newpos.x=-pos.x+1.0/2.0; newpos.y=-pos.y+1.0/2.0; newpos.z=-pos.z+1.0/2.0; // Inversion center
+      newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=-pos.z; // Inversion center
       break;
     case 502: // [206] I a -3 (-I 2b 2c 3)
       newpos.x=-pos.x; newpos.y=-pos.y; newpos.z=-pos.z; // Inversion center

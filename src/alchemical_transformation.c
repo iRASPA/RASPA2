@@ -1413,6 +1413,18 @@ void UpdateMixingRuleVDWInterpolationAlchemicalTransformation(int NumberOldCompo
 			}
 		  }
 	  }
+
+	  // The shift of the potential at the cutoff depends on the interpolated parameters too.
+	  for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
+		for(j=MAX2(i,InitialPseudoAtoms);j<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;j++)
+		{
+			if(PotentialType[i][j]==LENNARD_JONES)
+			{
+				PotentialParms[i][j][2]=PotentialParms[j][i][2]=0.0;
+				if(ShiftPotential[i][j])
+					PotentialParms[i][j][2]=PotentialParms[j][i][2]=PotentialValue(i,j,CutOffVDWSquared,1.0);
+			}
+		}
 }
 
 /*********************************************************************************************************

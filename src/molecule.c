@@ -3973,7 +3973,7 @@ void RescaleComponentProbabilities(void)
     Components[i].ProbabilityAlchemicalTransformationMove=ProbabilityAlchemicalTransformationMove+Components[i].ProbabilityHybridNVEMove;
     Components[i].ProbabilityWidomOsmostatCalculationMove=ProbabilityWidomOsmostatCalculationMove+Components[i].ProbabilityAlchemicalTransformationMove;
     //-------------------------------------------------------------------
-    Components[i].ProbabilityHybridNPHMove=ProbabilityHybridNPHMove+Components[i].ProbabilityHybridNVEMove;
+    Components[i].ProbabilityHybridNPHMove=ProbabilityHybridNPHMove+Components[i].ProbabilityWidomOsmostatCalculationMove;
     Components[i].ProbabilityHybridNPHPRMove=ProbabilityHybridNPHPRMove+Components[i].ProbabilityHybridNPHMove;
     Components[i].ProbabilityVolumeChangeMove=ProbabilityVolumeChangeMove+Components[i].ProbabilityHybridNPHPRMove;
     Components[i].ProbabilityBoxShapeChangeMove=ProbabilityBoxShapeChangeMove+Components[i].ProbabilityVolumeChangeMove;
@@ -4063,7 +4063,7 @@ void RescaleComponentProbabilities(void)
     Components[i].FractionOfParallelMolFractionMove=Components[i].ProbabilityParallelMolFractionMove-Components[i].ProbabilityHyperParallelTemperingMove;
     Components[i].FractionOfChiralInversionMove=Components[i].ProbabilityChiralInversionMove-Components[i].ProbabilityParallelMolFractionMove;
     Components[i].FractionOfHybridNVEMove=Components[i].ProbabilityHybridNVEMove-Components[i].ProbabilityChiralInversionMove;
-    Components[i].FractionOfHybridNPHMove=Components[i].ProbabilityHybridNPHMove-Components[i].ProbabilityHybridNVEMove;
+    Components[i].FractionOfHybridNPHMove=Components[i].ProbabilityHybridNPHMove-Components[i].ProbabilityWidomOsmostatCalculationMove;
     Components[i].FractionOfHybridNPHPRMove=Components[i].ProbabilityHybridNPHPRMove-Components[i].ProbabilityHybridNPHMove;
     Components[i].FractionOfVolumeChangeMove=Components[i].ProbabilityVolumeChangeMove-Components[i].ProbabilityHybridNPHPRMove;
     Components[i].FractionOfBoxShapeChangeMove=Components[i].ProbabilityBoxShapeChangeMove-Components[i].ProbabilityVolumeChangeMove;

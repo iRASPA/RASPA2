@@ -296,6 +296,8 @@ void MonteCarloSimulation(void)
             ChiralInversionMove();
           else if(ran<Components[CurrentComponent].ProbabilityHybridNVEMove)
             HybridNVEMove();
+          else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
+            ; // the alchemical and osmostat moves are only done in the production run
           else if(ran<Components[CurrentComponent].ProbabilityHybridNPHMove)
             HybridNPHMove();
           else if(ran<Components[CurrentComponent].ProbabilityHybridNPHPRMove)
@@ -493,6 +495,8 @@ void MonteCarloSimulation(void)
               ChiralInversionMove();
             else if(ran<Components[CurrentComponent].ProbabilityHybridNVEMove)
               HybridNVEMove();
+            else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
+              ; // the alchemical and osmostat moves are only done in the production run
             else if(ran<Components[CurrentComponent].ProbabilityHybridNPHMove)
               HybridNPHMove();
             else if(ran<Components[CurrentComponent].ProbabilityHybridNPHPRMove)
@@ -882,20 +886,6 @@ void MonteCarloSimulation(void)
             cpu_after=get_cpu_time();
             CpuTimeChiralInversionMove[CurrentSystem]+=(cpu_after-cpu_before);
           }
-          // Added by Ambroise de Izarra
-          //-------------------------------------------------------------------
-          else if(ran<Components[CurrentComponent].ProbabilityAlchemicalTransformationMove)
-            AlchemicalChangeAdsorbateMove();
-          else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
-            WidomOsmostatCalculation();
-          //-------------------------------------------------------------------
-		  else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
-		  {
-			cpu_before=get_cpu_time();
-			WidomOsmostatCalculation();
-			cpu_after=get_cpu_time();
-			CpuTimeWidomOsmostatChangeMove[CurrentSystem]+=(cpu_after-cpu_before);
-		  }
           else if(ran<Components[CurrentComponent].ProbabilityHybridNVEMove) 
           {
             cpu_before=get_cpu_time();
@@ -903,6 +893,24 @@ void MonteCarloSimulation(void)
             cpu_after=get_cpu_time();
             CpuTimeHybridNVEMove[CurrentSystem]+=(cpu_after-cpu_before);
           }
+          // Added by Ambroise de Izarra
+          // note: the order must be the same as the order in which the probabilities are accumulated (after the hybrid NVE-move)
+          //-------------------------------------------------------------------
+          else if(ran<Components[CurrentComponent].ProbabilityAlchemicalTransformationMove)
+          {
+            cpu_before=get_cpu_time();
+            AlchemicalChangeAdsorbateMove();
+            cpu_after=get_cpu_time();
+            CpuTimeAlchemicalChangeMove[CurrentSystem]+=(cpu_after-cpu_before);
+          }
+          else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
+          {
+            cpu_before=get_cpu_time();
+            WidomOsmostatCalculation();
+            cpu_after=get_cpu_time();
+            CpuTimeWidomOsmostatChangeMove[CurrentSystem]+=(cpu_after-cpu_before);
+          }
+          //-------------------------------------------------------------------
           else if(ran<Components[CurrentComponent].ProbabilityHybridNPHMove) 
           {
             cpu_before=get_cpu_time();

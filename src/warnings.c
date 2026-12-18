@@ -83,6 +83,12 @@ void CheckForErrors(void)
   // boxes would no longer be at their own volume.
   if((ProbabilityParallelTemperingMove>0.0)||(ProbabilityHyperParallelTemperingMove>0.0)||(ProbabilityParallelMolFractionMove>0.0))
   {
+    if(NumberOfReactions>0)
+    {
+      fprintf(stderr, "ERROR: parallel tempering can not be combined with reactions.\n");
+      exit(1);
+    }
+
     for(i=1;i<NumberOfSystems;i++)
     {
       int variable_volume=(((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||
@@ -241,6 +247,18 @@ void CheckForErrors(void)
 }
 
 
+// add a warning for the current system (every warning is listed once)
+void AddWarning(int warning)
+{
+  int k;
+
+  for(k=0;k<NumberOfWarnings[CurrentSystem];k++)
+    if(Warnings[CurrentSystem][k]==warning) return;
+
+  if(NumberOfWarnings[CurrentSystem]<MAX_NUMBER_OF_WARNINGS)
+    Warnings[CurrentSystem][NumberOfWarnings[CurrentSystem]++]=warning;
+}
+
 void CreateWarnings(void)
 {
   int i,j,k,l,m,f1;
@@ -260,9 +278,9 @@ void CreateWarnings(void)
     }
 
     // check for appropriate use of unit cells
-    if((double)CutOffVDW*2 > NumberOfReplicaCells[CurrentSystem].x*(double)BoxProperties[k].cx || 
-       (double)CutOffVDW*2 > NumberOfReplicaCells[CurrentSystem].y*(double)BoxProperties[k].cy || 
-       (double)CutOffVDW*2 > NumberOfReplicaCells[CurrentSystem].z*(double)BoxProperties[k].cz)
+    if((double)CutOffVDW*2 > NumberOfReplicaCells[k].x*(double)BoxProperties[k].cx || 
+       (double)CutOffVDW*2 > NumberOfReplicaCells[k].y*(double)BoxProperties[k].cy || 
+       (double)CutOffVDW*2 > NumberOfReplicaCells[k].z*(double)BoxProperties[k].cz)
     {
       if(NumberOfWarnings[k]<MAX_NUMBER_OF_WARNINGS)
       {
@@ -396,6 +414,9 @@ void PrintWarningStatus(void)
         break;
       case LOWENSTEIN_RULE_NOT_OBEYED:
         fprintf(FilePtr,"WARNING: THE LOWENSTEIN RULE IS NOT OBEYED\n");
+        break;
+      case GIBBS_BOX_TOO_SMALL:
+        fprintf(FilePtr,"WARNING: THE BOX BECAME SMALLER THAN TWICE THE CUTOFF DURING THE GIBBS SIMULATION (THE ENERGIES ARE WRONG, USE A LARGER SYSTEM)\n");
         break;
       case UNIT_CELL:
         fprintf(FilePtr,"WARNING: INAPPROPRIATE NUMBER OF UNIT CELLS USED\n");

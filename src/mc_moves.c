@@ -46,6 +46,7 @@
 #include "cbmc.h"
 #include "ewald.h"
 #include "utils.h"
+#include "warnings.h"
 #include "mc_moves.h"
 #include "inter_energy.h"
 #include "inter_force.h"
@@ -6800,6 +6801,9 @@ int AlchemicalChangeAdsorbateMove(void)
 		// update the drift in the energy
 		Drift+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy)/ReferenceEnergy);
 	}
+
+	// the integration error is part of the work (as in the hybrid NVE-move), this makes the move exact for any time-step
+	AlchemicalWork += ConservedEnergy[CurrentSystem]-ReferenceEnergy;
   }
   
   // Calculate acceptance depending on water of ions has been chosen.
@@ -6839,8 +6843,28 @@ int AlchemicalChangeAdsorbateMove(void)
   }
   
 
+  // Correct for the probability of selecting the direction of the transformation: it is 1/2 when both directions are possible,
+  // and 1 when there are no ions (only insertion of ions) or no water (only removal of ions).
+  {
+    int FinalSaltIons,FinalWater,change;
+
+    change=MultiplicitySalt[CurrentAlchemicalReaction][0]+MultiplicitySalt[CurrentAlchemicalReaction][1];
+    if(NumberOldComponent==1)
+    {
+      FinalSaltIons=InitialSaltIons+change;
+      FinalWater=InitialWater-change;
+    }
+    else
+    {
+      FinalSaltIons=InitialSaltIons-change;
+      FinalWater=InitialWater+change;
+    }
+    Acceptance*=(((FinalSaltIons==0)||(FinalWater==0))?1.0:0.5)/(((InitialSaltIons==0)||(InitialWater==0))?1.0:0.5);
+  }
+
   //Manage acceptation or rejection of the step.
-  if(RandomNumber() < Acceptance)
+  // (an integration that failed is rejected)
+  if((isfinite(Drift))&&(RandomNumber() < Acceptance))
   {  
 	   if(NumberOldComponent==1)
 			AlchemicalChangeAccepted[CurrentSystem][CurrentAlchemicalReaction][0]+=1.0;
@@ -7516,6 +7540,9 @@ int WidomOsmostatCalculation(void)
 		// update the drift in the energy
 		Drift+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy)/ReferenceEnergy);
 	}
+
+	// the integration error is part of the work
+	AlchemicalWork += ConservedEnergy[CurrentSystem]-ReferenceEnergy;
 	
   }
   
@@ -7794,6 +7821,7 @@ int WidomOsmostatCalculation(void)
 
 int IdentityChangeAdsorbateMove(void)
 {
+  REAL NumberOfMoleculesFactor;
   int i,d;
   int OldComponent,NewComponent;
   int StartingBeadOld,StartingBeadNew;
@@ -7951,10 +7979,15 @@ int IdentityChangeAdsorbateMove(void)
 
   // acceptance-rule
  
-  if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*
-                    (REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
-                   ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld*
-                    ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0))))
+  // a component listed as its own target only regrows the molecule: the number of molecules does not change
+  if(OldComponent==NewComponent)
+    NumberOfMoleculesFactor=1.0;
+  else
+    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
+                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0);
+
+  if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
+                              ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
   {
     // register an succesfull growth/retrace after acceptance
     IdentityChangeAccepted[CurrentSystem][OldComponent][NewComponent][1]+=1.0;
@@ -8104,6 +8137,7 @@ int IdentityChangeAdsorbateMove(void)
 
 int IdentityChangeCationMove(void)
 {
+  REAL NumberOfMoleculesFactor;
   int i,d;
   int OldComponent,NewComponent;
   int StartingBeadOld,StartingBeadNew;
@@ -8235,10 +8269,15 @@ int IdentityChangeCationMove(void)
   PartialFugacityOld=Components[OldComponent].FugacityCoefficient[CurrentSystem]*Components[OldComponent].PartialPressure[CurrentSystem];
 
   // acceptance-rule
-  if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*
-                               (REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
-                              ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld*
-                               ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0))))
+  // a component listed as its own target only regrows the molecule: the number of molecules does not change
+  if(OldComponent==NewComponent)
+    NumberOfMoleculesFactor=1.0;
+  else
+    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
+                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0);
+
+  if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
+                              ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
   {
     // register an succesfull growth/retrace after acceptance
     IdentityChangeAccepted[CurrentSystem][OldComponent][NewComponent][1]+=1.0;
@@ -12030,6 +12069,13 @@ static void SwapBoxOfSystems(int SystemA,int SystemB)
   SWAP(UseReplicas[SystemA],UseReplicas[SystemB],temp_int);
 }
 
+// whether the number of molecules of the component is controlled by a fugacity
+static int ComponentIsInsertedAndDeleted(int comp)
+{
+  return ((Components[comp].FractionOfSwapMove>0.0)||(Components[comp].FractionOfCFSwapLambdaMove>0.0)||
+          (Components[comp].FractionOfCBCFSwapLambdaMove>0.0));
+}
+
 // the contribution of the fugacities to the acceptance-rule of exchanging the configurations of system A and B
 // only the components for which the number of molecules fluctuates contribute
 static REAL TemperingChemicalPotentialTerm(int SystemA,int SystemB)
@@ -12040,8 +12086,7 @@ static REAL TemperingChemicalPotentialTerm(int SystemA,int SystemB)
   sum=0.0;
   for(i=0;i<NumberOfComponents;i++)
   {
-    if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfCFSwapLambdaMove>0.0)||
-       (Components[i].FractionOfCBCFSwapLambdaMove>0.0))
+    if(ComponentIsInsertedAndDeleted(i))
     {
       FugacityA=Components[i].FugacityCoefficient[SystemA]*Components[i].PartialPressure[SystemA];
       FugacityB=Components[i].FugacityCoefficient[SystemB]*Components[i].PartialPressure[SystemB];
@@ -12051,6 +12096,49 @@ static REAL TemperingChemicalPotentialTerm(int SystemA,int SystemB)
     }
   }
   return sum;
+}
+
+// the biasing factor (used in the sampling of system 'BiasSystem') for the value of lambda of the fractional molecule of
+// component 'comp' that is present in system 'System'
+static REAL FractionalMoleculeBias(int BiasSystem,int comp,int System,int LambdaComponent)
+{
+  int index,molecule;
+  REAL Lambda;
+
+  molecule=Components[LambdaComponent].FractionalMolecule[System];
+  if(Components[LambdaComponent].ExtraFrameworkMolecule)
+    Lambda=Cations[System][molecule].Atoms[0].CFVDWScalingParameter;
+  else
+    Lambda=Adsorbates[System][molecule].Atoms[0].CFVDWScalingParameter;
+
+  index=(int)(Components[comp].CFLambdaHistogramSize*Lambda);
+  if(index>=Components[comp].CFLambdaHistogramSize) index=Components[comp].CFLambdaHistogramSize-1;
+  if(index<0) index=0;
+  return Components[comp].CFBiasingFactors[BiasSystem][index];
+}
+
+// the contribution of the biasing of lambda to the acceptance-rule of exchanging the configurations of system A and B
+// (each system has its own biasing factors, and the values of lambda are exchanged)
+static REAL TemperingBiasTerm(int SystemA,int SystemB)
+{
+  int i;
+  REAL sum;
+
+  sum=0.0;
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    if((Components[i].CFMoleculePresent[SystemA])&&(Components[i].CFMoleculePresent[SystemB]))
+      sum+=FractionalMoleculeBias(SystemA,i,SystemB,i)+FractionalMoleculeBias(SystemB,i,SystemA,i)
+          -FractionalMoleculeBias(SystemA,i,SystemA,i)-FractionalMoleculeBias(SystemB,i,SystemB,i);
+  }
+  return sum;
+}
+
+// n*log(x), with the limit x^0=1
+static REAL LogPower(REAL x,int n)
+{
+  if(n==0) return 0.0;
+  return (REAL)n*log(x);
 }
 
 /*********************************************************************************************************
@@ -12087,7 +12175,8 @@ int ParallelTemperingMove(void)
   ParallelTemperingAttempts[SystemB][SystemA]+=1.0;
 
   // for an open system the number of molecules differs between the systems
-  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)))
+  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)
+                        +TemperingBiasTerm(SystemA,SystemB)))
   {
     ParallelTemperingAccepted[SystemA][SystemB]+=1.0;
     ParallelTemperingAccepted[SystemB][SystemA]+=1.0;
@@ -12323,7 +12412,8 @@ int HyperParallelTemperingMove(void)
   HyperParallelTemperingAttempts[SystemA][SystemB]+=1.0;
   HyperParallelTemperingAttempts[SystemB][SystemA]+=1.0;
 
-  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)))
+  if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)
+                        +TemperingBiasTerm(SystemA,SystemB)))
 
   {
     HyperParallelTemperingAccepted[SystemA][SystemB]+=1.0;
@@ -12547,7 +12637,7 @@ int ParallelMolFractionMove(void)
   CATION_MOLECULE *cation_pointer;
   ADSORBATE_MOLECULE *adsorbate_pointer;
   ATOM *temp_framework_pointer;
-  REAL QSA,QSB;
+  REAL QSA,QSB,QRA,QRB,arg;
   int NRA,NRB,NSA,NSB;
   REAL cpu_before,cpu_after;
 
@@ -12568,9 +12658,18 @@ int ParallelMolFractionMove(void)
   NRA=Components[ParallelMolFractionComponentB].NumberOfMolecules[SystemA];
   NRB=Components[ParallelMolFractionComponentB].NumberOfMolecules[SystemB];
 
+  QRA=Components[ParallelMolFractionComponentB].MolFraction[SystemA];
+  QRB=Components[ParallelMolFractionComponentB].MolFraction[SystemB];
+
+  // the composition is imposed by the fugacities for components that are inserted and deleted, and by the mol-fractions otherwise
   // the energy- and volume-term vanishes for systems at the same temperature and pressure
-  if(RandomNumber()<pow(QSA,NSB-NSA)*pow(1.0-QSA,NRB-NRA)*pow(QSB,NSA-NSB)*pow(1.0-QSB,NRA-NRB)*
-     exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)))
+  arg=TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)+TemperingBiasTerm(SystemA,SystemB);
+  if(!ComponentIsInsertedAndDeleted(ParallelMolFractionComponentA))
+    arg+=LogPower(QSA,NSB-NSA)+LogPower(QSB,NSA-NSB);
+  if(!ComponentIsInsertedAndDeleted(ParallelMolFractionComponentB))
+    arg+=LogPower(QRA,NRB-NRA)+LogPower(QRB,NRA-NRB);
+
+  if(RandomNumber()<exp(arg))
   {
     ParallelMolFractionAccepted[SystemA][SystemB]+=1.0;
     ParallelMolFractionAccepted[SystemB][SystemA]+=1.0;
@@ -12794,6 +12893,12 @@ void PrintParallelMolFractionStatistics(FILE *FilePtr)
 }
 
 
+// the space group operation is defined in fractional coordinates of the unit cell
+static VECTOR ChiralInversionCartesian(VECTOR pos)
+{
+  return ConvertFromABCtoXYZUnitCell(ChiralInversion(Framework[CurrentSystem].SpaceGroupIdentifier[0],ConvertFromXYZtoABCUnitCell(pos)));
+}
+
 /*********************************************************************************************************
  * Name       | ChiralInversionMove                                                                      *
  * ----------------------------------------------------------------------------------------------------- *
@@ -12809,7 +12914,7 @@ int ChiralInversionMove(void)
   int NumberOfMolecules;
   VECTOR pos;
   int NS,NR;
-  REAL QS,QR;
+  REAL QS,QR,bias;
   int temp_int;
 
   REAL StoredUHostBond,StoredUHostUreyBradley,StoredUHostBend,StoredUHostInversionBend;
@@ -12991,13 +13096,13 @@ int ChiralInversionMove(void)
     for(i=0;i<Components[Type].NumberOfGroups;i++)
     {
       Adsorbates[CurrentSystem][m].Groups[i].CenterOfMassReferencePosition=Adsorbates[CurrentSystem][m].Groups[i].CenterOfMassPosition;
-      pos=ChiralInversion(Framework[CurrentSystem].SpaceGroupIdentifier[0],Adsorbates[CurrentSystem][m].Groups[i].CenterOfMassPosition);
+      pos=ChiralInversionCartesian(Adsorbates[CurrentSystem][m].Groups[i].CenterOfMassPosition);
       Adsorbates[CurrentSystem][m].Groups[i].CenterOfMassPosition=pos;
     }
     for(j=0;j<Adsorbates[CurrentSystem][m].NumberOfAtoms;j++)
     {
       Adsorbates[CurrentSystem][m].Atoms[j].ReferencePosition=Adsorbates[CurrentSystem][m].Atoms[j].Position;
-      pos=ChiralInversion(Framework[CurrentSystem].SpaceGroupIdentifier[0],Adsorbates[CurrentSystem][m].Atoms[j].Position);
+      pos=ChiralInversionCartesian(Adsorbates[CurrentSystem][m].Atoms[j].Position);
       Adsorbates[CurrentSystem][m].Atoms[j].Position=pos;
     }
   }
@@ -13008,13 +13113,13 @@ int ChiralInversionMove(void)
     for(i=0;i<Components[Type].NumberOfGroups;i++)
     {
       Cations[CurrentSystem][m].Groups[i].CenterOfMassReferencePosition=Cations[CurrentSystem][m].Groups[i].CenterOfMassPosition;
-      pos=ChiralInversion(Framework[CurrentSystem].SpaceGroupIdentifier[0],Cations[CurrentSystem][m].Groups[i].CenterOfMassPosition);
+      pos=ChiralInversionCartesian(Cations[CurrentSystem][m].Groups[i].CenterOfMassPosition);
       Cations[CurrentSystem][m].Groups[i].CenterOfMassPosition=pos;
     }
     for(j=0;j<Cations[CurrentSystem][m].NumberOfAtoms;j++)
     {
       Cations[CurrentSystem][m].Atoms[j].ReferencePosition=Cations[CurrentSystem][m].Atoms[j].Position;
-      pos=ChiralInversion(Framework[CurrentSystem].SpaceGroupIdentifier[0],Cations[CurrentSystem][m].Atoms[j].Position);
+      pos=ChiralInversionCartesian(Cations[CurrentSystem][m].Atoms[j].Position);
       Cations[CurrentSystem][m].Atoms[j].Position=pos;
     }
   }
@@ -13022,7 +13127,7 @@ int ChiralInversionMove(void)
   // NOTE: CalculateEnergy does not recompute the positions from the center-of-mass and orientation (otherwise the type needs to be switched too).
   CalculateEnergy();
 
-  if(fabs(StoredUTotal-UTotal[CurrentSystem])>1e-6)
+  if(fabs(StoredUTotal-UTotal[CurrentSystem])>1e-6*MAX2(1.0,fabs(StoredUTotal)))
   {
     for(i=0;i<NumberOfSystems;i++)
     {
@@ -13038,7 +13143,16 @@ int ChiralInversionMove(void)
   NS=Components[ParallelMolFractionComponentA].NumberOfMolecules[CurrentSystem];
   NR=Components[ParallelMolFractionComponentB].NumberOfMolecules[CurrentSystem];
 
-  if(RandomNumber()<pow(QS,NR)*pow(QR,NS)/(pow(QS,NS)*pow(QR,NR)))
+  // the fractional molecules change type too
+  bias=0.0;
+  if((Components[ParallelMolFractionComponentA].CFMoleculePresent[CurrentSystem])&&(Components[ParallelMolFractionComponentB].CFMoleculePresent[CurrentSystem]))
+    bias=FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentA,CurrentSystem,ParallelMolFractionComponentB)
+        +FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentB,CurrentSystem,ParallelMolFractionComponentA)
+        -FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentA,CurrentSystem,ParallelMolFractionComponentA)
+        -FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentB,CurrentSystem,ParallelMolFractionComponentB);
+
+  // use logarithms, the powers themselves become too small for large numbers of molecules
+  if(RandomNumber()<exp(LogPower(QS,NR-NS)+LogPower(QR,NS-NR)+bias))
   {
     ChiralInversionAccepted[CurrentSystem]+=1.0;
 
@@ -15147,21 +15261,9 @@ int GibbsVolumeMove(void)
     GibbsVolumeChangeAccepted[B]+=1.0;
 
     CurrentSystem=A;
-/*
-    if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-            BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
-    {
-      for(i=0;i<NumberOfSystems;i++)
-      {
-        fprintf(OutputFilePtr[i],"\n");
-        fprintf(OutputFilePtr[i],"Gibbs ERROR 1: (System %d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
-        fprintf(OutputFilePtr[i],"       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
-                 (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
-        fflush(OutputFilePtr[i]);
-      }
-      exit(0);
-    }
-*/
+    if((!UseReplicas[CurrentSystem])&&(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
+            BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW))
+      AddWarning(GIBBS_BOX_TOO_SMALL);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
       UpdateGroupCenterOfMassAdsorbate(i);
@@ -15172,21 +15274,9 @@ int GibbsVolumeMove(void)
     EwaldEnergyIon();
 
     CurrentSystem=B;
-/*
-    if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-            BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
-    {
-      for(i=0;i<NumberOfSystems;i++)
-      {
-        fprintf(OutputFilePtr[i],"\n");
-        fprintf(OutputFilePtr[i],"Gibbs ERROR 2: (System %d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
-        fprintf(OutputFilePtr[i],"       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
-                (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
-        fflush(OutputFilePtr[i]);
-      }
-      exit(0);
-    }
-*/
+    if((!UseReplicas[CurrentSystem])&&(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
+            BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW))
+      AddWarning(GIBBS_BOX_TOO_SMALL);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
       UpdateGroupCenterOfMassAdsorbate(i);
@@ -15417,6 +15507,7 @@ void PrintGibbsVolumeChangeStatistics(FILE *FilePtr)
 
 int GibbsIdentityChangeAdsorbateMove(void)
 {
+  REAL NumberOfMoleculesFactor;
   int i,BoxI,BoxII,d,nr_atoms,type;
   int ComponentA,ComponentB;
   int StartingBeadOld,StartingBeadNew;
@@ -15636,9 +15727,15 @@ int GibbsIdentityChangeAdsorbateMove(void)
 
 
   // acceptance-rule
+  // a component listed as its own target only regrows both molecules: the numbers of molecules do not change
+  if(ComponentA==ComponentB)
+    NumberOfMoleculesFactor=1.0;
+  else
+    NumberOfMoleculesFactor=((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
+                            (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0));
+
   if(RandomNumber()<((PreFactorA*PreFactorB*RosenbluthNewA*RosenbluthNewB/(RosenbluthIdealNew*RosenbluthIdealOld*RosenbluthOldA*RosenbluthOldB))*
-                    ((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
-                    (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0))))
+                    NumberOfMoleculesFactor))
   {
     // register an succesfull growth/retrace after acceptance
     GibbsIdentityChangeAccepted[BoxI][ComponentA][ComponentB][1]+=1.0;
@@ -16033,6 +16130,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
 
 int GibbsIdentityChangeCationMove(void)
 {
+  REAL NumberOfMoleculesFactor;
   int i,BoxI,BoxII,d,count,nr_atoms,type;
   int ComponentA,ComponentB;
   int StartingBeadOld,StartingBeadNew;
@@ -16259,9 +16357,15 @@ int GibbsIdentityChangeCationMove(void)
   RosenbluthIdealNew=RosenbluthIdealOld=1.0;
 
   // acceptance-rule
+  // a component listed as its own target only regrows both molecules: the numbers of molecules do not change
+  if(ComponentA==ComponentB)
+    NumberOfMoleculesFactor=1.0;
+  else
+    NumberOfMoleculesFactor=((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
+                            (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0));
+
   if(RandomNumber()<((PreFactorA*PreFactorB*RosenbluthNewA*RosenbluthNewB/(RosenbluthIdealNew*RosenbluthIdealOld*RosenbluthOldA*RosenbluthOldB))*
-                    ((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
-                    (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0))))
+                    NumberOfMoleculesFactor))
   {
     // register an succesfull growth/retrace after acceptance
     GibbsIdentityChangeAccepted[BoxI][ComponentA][ComponentB][1]+=1.0;
@@ -16699,6 +16803,26 @@ void PrintGibbsIdentityChangeStatistics(FILE *FilePtr)
   }
   else
     fprintf(FilePtr,"Gibbs identity change move was OFF for all components\n\n");
+}
+
+// stop when the box has become too small for the cutoff (after the box changed in a hybrid MC/MD-move)
+static void CheckBoxSizeForCutOff(void)
+{
+  int i;
+
+  if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
+  {
+    for(i=0;i<NumberOfSystems;i++)
+    {
+      fprintf(OutputFilePtr[i],"\n");
+      fprintf(OutputFilePtr[i],"ERROR: (System (%d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
+      fprintf(OutputFilePtr[i],"       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
+              (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
+      fflush(OutputFilePtr[i]);
+    }
+    fprintf(stderr,"ERROR: (System (%d) Cutoff smaller than half of one of the perpendicular boxlengths\n",CurrentSystem);
+    exit(0);
+  }
 }
 
 /*********************************************************************************************************
@@ -17481,9 +17605,9 @@ void HybridNPHMove(void)
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     InitializeFrameworkVelocities();
 
-  InitializeForces();
+  // draws the velocity of the cell, needed before the reference energy is computed in 'InitializeForces'
   InitializeNoseHooverCurrentSystem();
-  InitializeBoxVelocities();
+  InitializeForces();
 
   StoredCellTemperature=GetCellTemperature();
   StoredUKinetic=UKinetic[CurrentSystem];
@@ -17512,6 +17636,8 @@ void HybridNPHMove(void)
   if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHAccepted[CurrentSystem]+=1.0;
+
+    CheckBoxSizeForCutOff();
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
       UpdateGroupCenterOfMassAdsorbate(i);
@@ -17884,6 +18010,7 @@ void HybridNPHPRMove(void)
   REAL StoredUKinetic,StoredUHostKinetic,StoredUAdsorbateTranslationalKinetic;
   REAL StoredUCationTranslationalKinetic,StoredUAdsorbateRotationalKinetic;
   REAL StoredUCationRotationalKinetic,StoredUAdsorbateKinetic,StoredUCationKinetic;
+  REAL CellFactor;
   REAL StoredCellTemperature;
 
   REAL StoredVolume;
@@ -18061,9 +18188,27 @@ void HybridNPHPRMove(void)
     Drift+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy)/ReferenceEnergy);
   }
 
-  if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy))*SQR(Volume[CurrentSystem]/StoredVolume))&&(isfinite(Drift)))
+  // the equations of motion generate the constant-pressure ensemble when the conserved energy is constant, and no additional
+  // volume-terms are needed. For the upper-triangular cells the rotation of the box has been removed, which gives an additional
+  // factor (the ratio of the right- and left-invariant measures of upper-triangular matrices).
+  switch(NPTPRCellType[CurrentSystem])
+  {
+    case REGULAR_UPPER_TRIANGLE:
+      CellFactor=SQR((Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.cz/Box[CurrentSystem].cz));
+      break;
+    case MONOCLINIC_UPPER_TRIANGLE:
+      CellFactor=(Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.cz/Box[CurrentSystem].cz);
+      break;
+    default:
+      CellFactor=1.0;
+      break;
+  }
+
+  if((RandomNumber()<CellFactor*exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHPRAccepted[CurrentSystem]+=1.0;
+
+    CheckBoxSizeForCutOff();
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
       UpdateGroupCenterOfMassAdsorbate(i);
@@ -29458,8 +29603,8 @@ void CFCRXMCLambdaChangeMove(void)
 
   // lambda is the reaction lambe of the reactants
   LambdaOld=CFCRXMCLambda[CurrentSystem][CurrentReaction];
-  index_old=(int)(Components[CurrentComponent].CFLambdaHistogramSize*LambdaOld);
-  if(index_old==Components[CurrentComponent].CFLambdaHistogramSize) index_old--;
+  index_old=(int)(RXMCLambdaHistogramSize*LambdaOld);
+  if(index_old==RXMCLambdaHistogramSize) index_old--;
   BiasOld=RXMCBiasingFactors[CurrentSystem][CurrentReaction][index_old];
 
   RXMCLambdaHistogram[CurrentSystem][CurrentReaction][index_old]+=1.0;
@@ -29497,8 +29642,8 @@ void CFCRXMCLambdaChangeMove(void)
     MoveType=CF_MOVE;
   }
 
-  index_new=(int)(Components[CurrentComponent].CFLambdaHistogramSize*LambdaNew);
-  if(index_new==Components[CurrentComponent].CFLambdaHistogramSize) index_new--;
+  index_new=(int)(RXMCLambdaHistogramSize*LambdaNew);
+  if(index_new==RXMCLambdaHistogramSize) index_new--;
   BiasNew=RXMCBiasingFactors[CurrentSystem][CurrentReaction][index_new];
 
   if(MoveType==CF_MOVE)
@@ -29725,7 +29870,7 @@ void CFCRXMCLambdaChangeMove(void)
     switch(MoveType)
     {
       case CF_INSERT_MOVE:
-        N=Components[i].NumberOfMolecules[CurrentSystem]-numberOfReactionMoleculesForComponent(i);
+        N=Components[i].NumberOfMolecules[CurrentSystem]-(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)-numberOfReactionMoleculesForComponent(i);
         if(ReactantsStoichiometry[CurrentReaction][i]>0)
         {
           for(j=0;j<ReactantsStoichiometry[CurrentReaction][i];j++)
@@ -29734,13 +29879,14 @@ void CFCRXMCLambdaChangeMove(void)
         }
         if(ProductsStoichiometry[CurrentReaction][i]>0)
         {
+          // (the component can be a reactant as well as a product)
           for(j=0;j<ProductsStoichiometry[CurrentReaction][i];j++)
-            term-=log(N+j+1);
+            term-=log(N-ReactantsStoichiometry[CurrentReaction][i]+j+1);
           term+=ProductsStoichiometry[CurrentReaction][i]*((Components[i].PartitionFunction)+log(Volume[CurrentSystem]));
         }
         break;
       case CF_DELETE_MOVE:
-        N=Components[i].NumberOfMolecules[CurrentSystem]-numberOfReactionMoleculesForComponent(i);
+        N=Components[i].NumberOfMolecules[CurrentSystem]-(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)-numberOfReactionMoleculesForComponent(i);
         if(ProductsStoichiometry[CurrentReaction][i]>0)
         {
           for(j=0;j<ProductsStoichiometry[CurrentReaction][i];j++)
@@ -29750,7 +29896,7 @@ void CFCRXMCLambdaChangeMove(void)
         if(ReactantsStoichiometry[CurrentReaction][i]>0)
         {
           for(j=0;j<ReactantsStoichiometry[CurrentReaction][i];j++)
-            term-=log(N+j+1);
+            term-=log(N-ProductsStoichiometry[CurrentReaction][i]+j+1);
           term+=ReactantsStoichiometry[CurrentReaction][i]*((Components[i].PartitionFunction)+log(Volume[CurrentSystem]));
         }
         break;

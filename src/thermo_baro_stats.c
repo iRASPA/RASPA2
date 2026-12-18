@@ -380,23 +380,108 @@ void AdjustCoreShellVelocities(void)
 }
 
 
+// set the weights of the Yoshida-Suzuki integration-steps (needed for molecular dynamics and the hybrid MC/MD-moves)
+static void InitializeYoshidaSuzukiWeights(void)
+{
+  switch(therm_baro_stats.NumberOfYoshidaSuzukiSteps)
+  {
+    case 1:
+      w[0]=1.0;
+      break;
+    case 3:
+      w[0]=1.0/(2.0-pow(2.0,1.0/3.0));
+      //w[1]=-pow(2.0,1.0/3.0)/(2.0-pow(2.0,1.0/3.0));
+      w[1]=1.0-2.0*w[0];
+      w[2]=w[0];
+      break;
+    case 5:
+      w[0]=1.0/(4.0-pow(4.0,1.0/3.0));
+      w[1]=w[0];
+      w[2]=1.0-4.0*w[0];
+      w[3]=w[0];
+      w[4]=w[0];
+      break;
+    case 7:
+      w[0]=0.784513610477560;
+      w[1]=0.235573213359357;
+      w[2]=-1.17767998417887;
+      w[3]=1.0-2.0*(w[0]+w[1]+w[2]);
+      w[4]=-1.17767998417887;
+      w[5]=0.235573213359357;
+      w[6]=0.784513610477560;
+      break;
+    case 9:
+      w[0]=0.192;
+      w[1]=0.554910818409783619692725006662999;
+      w[2]=0.124659619941888644216504240951585;
+      w[3]=-0.843182063596933505315033808282941;
+      w[4]=1.0-2.0*(w[0]+w[1]+w[2]+w[3]);
+      w[5]=-0.843182063596933505315033808282941;
+      w[6]=0.124659619941888644216504240951585;
+      w[7]=0.554910818409783619692725006662999;
+      w[8]=0.192;
+      break;
+    default:
+      fprintf(stderr, "Error: Yoshida-Suzuki-steps should be: 1,3,5,7 or 9\n");
+      exit(0);
+      break;
+  }
+}
+
+// draw the velocities of the box from the Maxwell-Boltzmann distribution
+// the velocities must have the same symmetry as the forces on the box, and hence depend on the cell-type
+// (the kinetic energy is 0.5*CellMass*(sum of the squares of all nine elements))
 void InitializeBoxVelocities(void)
 {
+  REAL sigma;
+  REAL_MATRIX3x3 v;
+
   switch(Ensemble[CurrentSystem])
   {
+    case NPT:
+    case MuPT:
     case NPH:
       LnVolumeVelocity[CurrentSystem]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/LnVolumeMass[CurrentSystem]);
       break;
+    case NPTPR:
+    case MuPTPR:
     case NPHPR:
-      CellVelocity[CurrentSystem].ax=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].ay=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].az=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].bx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].by=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].bz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cy=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
+      sigma=sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
+      v.ax=v.bx=v.cx=0.0;
+      v.ay=v.by=v.cy=0.0;
+      v.az=v.bz=v.cz=0.0;
+      if(NPTPRCellType[CurrentSystem]==ISOTROPIC)
+        v.ax=v.by=v.cz=RandomGaussianNumber()*sigma/sqrt(3.0);
+      else
+      {
+        v.ax=RandomGaussianNumber()*sigma;
+        v.by=RandomGaussianNumber()*sigma;
+        v.cz=RandomGaussianNumber()*sigma;
+      }
+      switch(NPTPRCellType[CurrentSystem])
+      {
+        case ISOTROPIC:
+        case ANISOTROPIC:
+          break;
+        case MONOCLINIC:
+          v.az=v.cx=RandomGaussianNumber()*sigma/sqrt(2.0);
+          break;
+        case MONOCLINIC_UPPER_TRIANGLE:
+          v.cx=RandomGaussianNumber()*sigma;
+          break;
+        case REGULAR_UPPER_TRIANGLE:
+          v.bx=RandomGaussianNumber()*sigma;
+          v.cx=RandomGaussianNumber()*sigma;
+          v.cy=RandomGaussianNumber()*sigma;
+          break;
+        case REGULAR:
+        default:
+          v.ay=v.bx=RandomGaussianNumber()*sigma/sqrt(2.0);
+          v.az=v.cx=RandomGaussianNumber()*sigma/sqrt(2.0);
+          v.bz=v.cy=RandomGaussianNumber()*sigma/sqrt(2.0);
+          break;
+      }
+      CellVelocity[CurrentSystem]=v;
       break;
     default:
       break;
@@ -412,6 +497,8 @@ void InitializeNoseHooverCurrentSystem(void)
 
   M=therm_baro_stats.ThermostatChainLength;
   N=therm_baro_stats.BarostatChainLength;
+
+  InitializeYoshidaSuzukiWeights();
 
   CellMass[CurrentSystem]=((DegreesOfFreedomTranslation[CurrentSystem]+3.0)/3.0)*K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*
                           SQR(therm_baro_stats.time_scale_parameter_barostat);
@@ -529,26 +616,8 @@ void InitializeNoseHooverCurrentSystem(void)
   }
 
   // initialize the cell velocities
-  switch(Ensemble[CurrentSystem])
-  {
-    case NPH:
-      LnVolumeVelocity[CurrentSystem]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/LnVolumeMass[CurrentSystem]);
-      break;
-    case NPTPR:
-    case MuPTPR:
-    case NPHPR:
-      CellVelocity[CurrentSystem].ax=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].ay=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].az=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].bx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].by=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].bz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cy=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-      CellVelocity[CurrentSystem].cz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-    default:
-      break;
-  }
+  if((Ensemble[CurrentSystem]!=NPT)&&(Ensemble[CurrentSystem]!=MuPT))
+    InitializeBoxVelocities();
 
 }
 
@@ -557,7 +626,6 @@ void InitializeNoseHooverAllSystems(void)
   int i,k;
   int M,N;
   REAL UKineticCell;
-  REAL avg;
 
   M=therm_baro_stats.ThermostatChainLength;
   N=therm_baro_stats.BarostatChainLength;
@@ -588,49 +656,7 @@ void InitializeNoseHooverAllSystems(void)
     exit(0);
   }
 
-  switch(therm_baro_stats.NumberOfYoshidaSuzukiSteps)
-  {
-    case 1:
-      w[0]=1.0;
-      break;
-    case 3:
-      w[0]=1.0/(2.0-pow(2.0,1.0/3.0));
-      //w[1]=-pow(2.0,1.0/3.0)/(2.0-pow(2.0,1.0/3.0));
-      w[1]=1.0-2.0*w[0];
-      w[2]=w[0];
-      break;
-    case 5:
-      w[0]=1.0/(4.0-pow(4.0,1.0/3.0));
-      w[1]=w[0];
-      w[2]=1.0-4.0*w[0];
-      w[3]=w[0];
-      w[4]=w[0];
-      break;
-    case 7:
-      w[0]=0.784513610477560;
-      w[1]=0.235573213359357;
-      w[2]=-1.17767998417887;
-      w[3]=1.0-2.0*(w[0]+w[1]+w[2]);
-      w[4]=-1.17767998417887;
-      w[5]=0.235573213359357;
-      w[6]=0.784513610477560;
-      break;
-    case 9:
-      w[0]=0.192;
-      w[1]=0.554910818409783619692725006662999;
-      w[2]=0.124659619941888644216504240951585;
-      w[3]=-0.843182063596933505315033808282941;
-      w[4]=1.0-2.0*(w[0]+w[1]+w[2]+w[3]);
-      w[5]=-0.843182063596933505315033808282941;
-      w[6]=0.124659619941888644216504240951585;
-      w[7]=0.554910818409783619692725006662999;
-      w[8]=0.192;
-      break;
-    default:
-      fprintf(stderr, "Error: Yoshida-Suzuki-steps should be: 1,3,5,7 or 9\n");
-      exit(0);
-      break;
-  }
+  InitializeYoshidaSuzukiWeights();
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
@@ -790,48 +816,13 @@ void InitializeNoseHooverAllSystems(void)
 
 
     // initialize the cell velocities
+    InitializeBoxVelocities();
+
     switch(Ensemble[CurrentSystem])
     {
-      case NPT:
-      case MuPT:
-      case NPH:
-        LnVolumeVelocity[CurrentSystem]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/LnVolumeMass[CurrentSystem]);
-        break;
       case NPTPR:
       case MuPTPR:
       case NPHPR:
-        switch(NPTPRCellType[CurrentSystem])
-        {
-          case ISOTROPIC:
-            CellVelocity[CurrentSystem].ay=CellVelocity[CurrentSystem].az=CellVelocity[CurrentSystem].bx=0.0;
-            CellVelocity[CurrentSystem].bz=CellVelocity[CurrentSystem].cx=CellVelocity[CurrentSystem].cz=0.0;
-            CellVelocity[CurrentSystem].ax=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].by=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].cz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            avg=(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/3.0;
-            CellVelocity[CurrentSystem].ax=avg;
-            CellVelocity[CurrentSystem].by=avg;
-            CellVelocity[CurrentSystem].cz=avg;
-            break;
-          case ANISOTROPIC:
-            CellVelocity[CurrentSystem].ax=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].by=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].cz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            break;
-          case REGULAR:
-          default:
-            CellVelocity[CurrentSystem].ax=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].ay=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].az=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].bx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].by=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].bz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].cx=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].cy=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            CellVelocity[CurrentSystem].cz=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/CellMass[CurrentSystem]);
-            break;
-        }
-
         ThermostatForceTranslationFramework[CurrentSystem][0]=
              (2.0*GetTranslationKineticEnergyFramework()-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                     ThermostatMassTranslationFramework[CurrentSystem][0];
@@ -1635,7 +1626,7 @@ REAL GetCellTemperature(void)
         default:
         case REGULAR:
           // 6 degrees of freedom for a fully flexible box
-          T=2.0*UKineticCell/(9.0*K_B);
+          T=2.0*UKineticCell/(6.0*K_B);
           break;
         case REGULAR_UPPER_TRIANGLE:
           // 6 degrees of freedom for a fully flexible box
@@ -1652,7 +1643,7 @@ REAL GetCellTemperature(void)
           break;
         case ISOTROPIC:
           // 1 degree of freedom for an isotropic box
-          T=2.0*UKineticCell/(3.0*K_B);
+          T=2.0*UKineticCell/K_B;
           break;
       }
       break;
@@ -2259,7 +2250,7 @@ void NoseHooverNPTPR(void)
       // update the particle velocities
       vtemps=CellVelocity[CurrentSystem];
       trace=(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
-      vtemps.ax+=trace; vtemps.by+=trace; vtemps.bz+=trace;
+      vtemps.ax+=trace; vtemps.by+=trace; vtemps.cz+=trace;
 
       switch(NPTPRCellType[CurrentSystem])
       {
@@ -2339,7 +2330,6 @@ void NoseHooverNPTPR(void)
                   {
                     A=Components[Type].Groups[l].Atoms[m];
                     vel=Cations[CurrentSystem][k].Atoms[A].Velocity;
-                    vel=Adsorbates[CurrentSystem][k].Atoms[A].Velocity;
                     vel.x=vel.x*vexpdt.x-CellVelocity[CurrentSystem].cx*vel.z*(vexpdt.x+vexpdt.z)*w[j]*DeltaT/(4.0*nc)
                           -CellVelocity[CurrentSystem].bx*vel.y*(vexpdt.x+vexpdt.y)*w[j]*DeltaT/(4.0*nc)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
@@ -2685,8 +2675,6 @@ void UpdatePositionsVelocitiesNPTPR(void)
   REAL gamma11,gamma22,gamma33;
   REAL sinh11,sinh22,sinh33;
   REAL ax,ay,az,bx,by,bz;
-  REAL vg15,vg59,vg19,sindt;
-  REAL_MATRIX3x3 OldBox;
 
 
   E2=1.0/6.0;
@@ -2875,51 +2863,23 @@ void UpdatePositionsVelocitiesNPTPR(void)
         }
       }
 
-      // Evolve the cell matrix
-      nres     = 5;
-      dt_res   = dt/((double)nres);
-      dt24_res = dt24/((double)(nres*nres));
-
+      // Evolve the cell matrix with exactly the same transformation as the positions (without the particle velocities),
+      // such that the relative positions of the particles in the box are properly maintained
       for(ires=1;ires<=nres;ires++)
       {
-        // Evolve the matrix from 0 to dt2 with exp(iL_correction*dt2)
+        Box[CurrentSystem].cx+=(CellVelocity[CurrentSystem].bx*Box[CurrentSystem].cy*dt2_res+0.5*vg48*dt24_res*Box[CurrentSystem].cz
+                +CellVelocity[CurrentSystem].cx*Box[CurrentSystem].cz*dt2_res);
+        Box[CurrentSystem].cy+=CellVelocity[CurrentSystem].cy*Box[CurrentSystem].cz*dt2_res;
+        Box[CurrentSystem].bx+=CellVelocity[CurrentSystem].bx*Box[CurrentSystem].by*dt2_res;
 
-        Box[CurrentSystem].cx+=(CellVelocity[CurrentSystem].bx*Box[CurrentSystem].cy*dt_res);
+        Box[CurrentSystem].ax*=bx;
+        Box[CurrentSystem].bx*=bx; Box[CurrentSystem].by*=by;
+        Box[CurrentSystem].cx*=bx; Box[CurrentSystem].cy*=by; Box[CurrentSystem].cz*=bz;
 
-        // Save the old h-matrix
-        OldBox=Box[CurrentSystem];
-
-        // Evolve the matrix from 0 to dt with exp(iL_reference*dt)
-        Box[CurrentSystem].ax=OldBox.ax*exp(CellVelocity[CurrentSystem].ax*dt_res);
-        Box[CurrentSystem].by=OldBox.by*exp(CellVelocity[CurrentSystem].by*dt_res);
-        Box[CurrentSystem].cz=OldBox.cz*exp(CellVelocity[CurrentSystem].cz*dt_res);
-
-        vg15=(CellVelocity[CurrentSystem].ax-CellVelocity[CurrentSystem].by)*dt_res/2.0;
-        arg2=vg15*vg15;
-        sindt=(((e8*arg2+e6)*arg2+e4)*arg2+e2)*arg2+1.0;
-
-        Box[CurrentSystem].bx=OldBox.bx*exp(CellVelocity[CurrentSystem].ax*dt_res)
-                +OldBox.by*CellVelocity[CurrentSystem].bx*dt_res
-                *exp((CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by)*dt_res/2.0)*sindt;
-
-        vg59=(CellVelocity[CurrentSystem].by-CellVelocity[CurrentSystem].cz)*dt_res/2.0;
-        arg2=vg59*vg59;
-        sindt=(((e8*arg2+e6)*arg2+e4)*arg2+e2)*arg2+1.0;
-
-        Box[CurrentSystem].cy=OldBox.cy*exp(CellVelocity[CurrentSystem].by*dt_res)
-                +OldBox.cz*CellVelocity[CurrentSystem].cy*dt_res
-                *exp((CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)*dt_res/2.0)*sindt;
-
-        vg19=(CellVelocity[CurrentSystem].ax-CellVelocity[CurrentSystem].cz)*dt_res;
-        arg2=vg19*vg19;
-        sindt=(((e8*arg2+e6)*arg2+e4)*arg2+e2)*arg2+1.0;
-
-        Box[CurrentSystem].cx=OldBox.cx*exp(CellVelocity[CurrentSystem].ax*dt_res)
-                +OldBox.cz*CellVelocity[CurrentSystem].cx*dt_res
-                *exp((CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].cz)*dt_res)*sindt;
-
-        // Evolve the matrix from dt2 to dt with exp(iL_correction*dt)
-        Box[CurrentSystem].cx += CellVelocity[CurrentSystem].bx*Box[CurrentSystem].cy*dt_res;
+        Box[CurrentSystem].cx+=(CellVelocity[CurrentSystem].bx*Box[CurrentSystem].cy*dt2_res+0.5*vg48*dt24_res*Box[CurrentSystem].cz
+                +CellVelocity[CurrentSystem].cx*Box[CurrentSystem].cz*dt2_res);
+        Box[CurrentSystem].cy+=CellVelocity[CurrentSystem].cy*Box[CurrentSystem].cz*dt2_res;
+        Box[CurrentSystem].bx+=CellVelocity[CurrentSystem].bx*Box[CurrentSystem].by*dt2_res;
       }
       break;
     case REGULAR:
@@ -3200,7 +3160,7 @@ void NoseHooverNPHPR(void)
       // update the particle velocities
       vtemps=CellVelocity[CurrentSystem];
       trace=(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
-      vtemps.ax+=trace; vtemps.by+=trace; vtemps.bz+=trace;
+      vtemps.ax+=trace; vtemps.by+=trace; vtemps.cz+=trace;
 
       switch(NPTPRCellType[CurrentSystem])
       {
@@ -3279,7 +3239,6 @@ void NoseHooverNPHPR(void)
                   {
                     A=Components[Type].Groups[l].Atoms[m];
                     vel=Cations[CurrentSystem][k].Atoms[A].Velocity;
-                    vel=Adsorbates[CurrentSystem][k].Atoms[A].Velocity;
                     vel.x=vel.x*vexpdt.x-CellVelocity[CurrentSystem].cx*vel.z*(vexpdt.x+vexpdt.z)*w[j]*DeltaT/(4.0*nc)
                           -CellVelocity[CurrentSystem].bx*vel.y*(vexpdt.x+vexpdt.y)*w[j]*DeltaT/(4.0*nc)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));

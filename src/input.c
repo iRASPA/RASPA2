@@ -2909,7 +2909,13 @@ int ReadInput(char *input)
     if(strcasecmp("NumberOfHybridNPHSteps",keyword)==0) sscanf(arguments,"%d",&NumberOfHybridNPHSteps);
     if(strcasecmp("NumberOfHybridNPHPRSteps",keyword)==0) sscanf(arguments,"%d",&NumberOfHybridNPHPRSteps);
     if(strcasecmp("ReinsertionInPlaneProbability",keyword)==0) sscanf(arguments,"%lf",&Components[CurrentComponent].ProbabilityReinsertionInPlaneMove);
-    if(strcasecmp("IdentityChangeProbability",keyword)==0) sscanf(arguments,"%lf",&Components[CurrentComponent].ProbabilityIdentityChangeMove);
+    if(strcasecmp("IdentityChangeProbability",keyword)==0)
+    {
+      sscanf(arguments,"%lf",&Components[CurrentComponent].ProbabilityIdentityChangeMove);
+      // the acceptance rule uses the partial fugacities, these are only computed for 'Swapable' components
+      if(Components[CurrentComponent].ProbabilityIdentityChangeMove>0.0)
+        Components[CurrentComponent].Swapable=TRUE;
+    }
     if(strcasecmp("NumberOfIdentityChanges",keyword)==0) sscanf(arguments,"%d",&Components[CurrentComponent].NumberOfIdentityChanges);
     if(strcasecmp("IdentityChangesList",keyword)==0)
       for(j=0;j<Components[CurrentComponent].NumberOfIdentityChanges;j++)
@@ -6866,8 +6872,11 @@ int ReadInput(char *input)
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    if(Ensemble[CurrentSystem]==NPTPR) BoundaryCondition[CurrentSystem]=TRICLINIC;
-    if(ProbabilityBoxShapeChangeMove>0.0) BoundaryCondition[CurrentSystem]=TRICLINIC;
+    // the angles of the box can change
+    if((InitEnsemble[CurrentSystem]==NPTPR)||(InitEnsemble[CurrentSystem]==MuPTPR)||(InitEnsemble[CurrentSystem]==NPHPR)||
+       (RunEnsemble[CurrentSystem]==NPTPR)||(RunEnsemble[CurrentSystem]==MuPTPR)||(RunEnsemble[CurrentSystem]==NPHPR))
+      BoundaryCondition[CurrentSystem]=TRICLINIC;
+    if((ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) BoundaryCondition[CurrentSystem]=TRICLINIC;
   }
 
 

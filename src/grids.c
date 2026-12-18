@@ -1620,7 +1620,7 @@ void TestForceGrid(FILE *FilePtr)
           if(Warnings[CurrentSystem][k]==GRID_ERROR_ENERGY) already_present=TRUE;
         if((!ContinueAfterCrash)&&(!already_present))
         {
-          if(NumberOfWarnings[k]<MAX_NUMBER_OF_WARNINGS)
+          if(NumberOfWarnings[CurrentSystem]<MAX_NUMBER_OF_WARNINGS)
           {
             Warnings[CurrentSystem][NumberOfWarnings[CurrentSystem]]=GRID_ERROR_ENERGY;
             NumberOfWarnings[CurrentSystem]++;
@@ -1679,7 +1679,7 @@ void TestForceGrid(FILE *FilePtr)
           if(Warnings[CurrentSystem][k]==GRID_ERROR_FORCE) already_present=TRUE;
         if((!ContinueAfterCrash)&&(!already_present))
         {
-          if(NumberOfWarnings[k]<MAX_NUMBER_OF_WARNINGS)
+          if(NumberOfWarnings[CurrentSystem]<MAX_NUMBER_OF_WARNINGS)
           {
             Warnings[CurrentSystem][NumberOfWarnings[CurrentSystem]]=GRID_ERROR_FORCE;
             NumberOfWarnings[CurrentSystem]++;

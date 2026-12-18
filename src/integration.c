@@ -1084,12 +1084,17 @@ void CalculateForce(void)
   StrainDerivativeTensor[CurrentSystem].cz+=StrainDerivativeTailCorrection[CurrentSystem];
 
   // symmetrize strain-derivative (asymmetry originates from torque induced by rigid units and bond-dipoles)
-  temp=0.5*(StrainDerivativeTensor[CurrentSystem].ay+StrainDerivativeTensor[CurrentSystem].bx);
-  StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].bx=temp;
-  temp=0.5*(StrainDerivativeTensor[CurrentSystem].az+StrainDerivativeTensor[CurrentSystem].cx);
-  StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].cx=temp;
-  temp=0.5*(StrainDerivativeTensor[CurrentSystem].bz+StrainDerivativeTensor[CurrentSystem].cy);
-  StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cy=temp;
+  // (not for the upper-triangular cells, these need the elements of the upper triangle itself)
+  if(!(((Ensemble[CurrentSystem]==NPTPR)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==NPHPR))&&
+       ((NPTPRCellType[CurrentSystem]==REGULAR_UPPER_TRIANGLE)||(NPTPRCellType[CurrentSystem]==MONOCLINIC_UPPER_TRIANGLE))))
+  {
+    temp=0.5*(StrainDerivativeTensor[CurrentSystem].ay+StrainDerivativeTensor[CurrentSystem].bx);
+    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].bx=temp;
+    temp=0.5*(StrainDerivativeTensor[CurrentSystem].az+StrainDerivativeTensor[CurrentSystem].cx);
+    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].cx=temp;
+    temp=0.5*(StrainDerivativeTensor[CurrentSystem].bz+StrainDerivativeTensor[CurrentSystem].cy);
+    StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cy=temp;
+  }
 
 
   // correct the second strain-derivative for tail-corrections

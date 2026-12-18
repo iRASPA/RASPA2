@@ -197,6 +197,8 @@ void MolecularDynamicsSimulation(void)
           ChiralInversionMove();
         else if(ran<Components[CurrentComponent].ProbabilityHybridNVEMove)
           HybridNVEMove();
+        else if(ran<Components[CurrentComponent].ProbabilityWidomOsmostatCalculationMove)
+          ; // the alchemical and osmostat moves are only done in the production run
         else if(ran<Components[CurrentComponent].ProbabilityHybridNPHMove)
           HybridNPHMove();
         else if(ran<Components[CurrentComponent].ProbabilityHybridNPHPRMove)
