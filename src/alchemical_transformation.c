@@ -528,6 +528,7 @@ void GrowTransient(int NumberOldComponent)
     UHostBondDipoleBondDipoleNew[CurrentSystem]=0.0;
 
     NumberOfBeadsAlreadyPlaced=1;
+    BeadsAlreadyPlaced[0]=start;
   }
 
   if(Components[CurrentComponent].NumberOfAtoms>1)
@@ -545,8 +546,12 @@ void GrowTransient(int NumberOldComponent)
   // calculate anisotropic sites
   CalculateAnisotropicTrialPositions(CurrentComponent,TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem]);
   UVDWCorrectionFramework=CalculateFrameworkVDWEnergyCorrection(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CFVDWScaling);
-  UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentAdsorbateMolecule);
-  UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentCationMolecule);
+  // the anisotropic-site correction is only applied to the VDW interactions that are taken into account during the growth
+  UVDWCorrectionAdsorbate=UVDWCorrectionCation=0.0;
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
+    UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentAdsorbateMolecule);
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
+    UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentCationMolecule);
   RosenbluthNew*=exp(-Beta[CurrentSystem]*(UVDWCorrectionFramework+UVDWCorrectionAdsorbate+UVDWCorrectionCation));
 
   UHostVDWNew[CurrentSystem]+=UVDWCorrectionFramework;
@@ -646,7 +651,11 @@ void MakeInitialTransient(int NumberOldComponent)
 		    for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
 		    {
 			  if(BlockedPocket(TrialPosition[CurrentSystem][j]))
-			  return;
+			  {
+			    NumberOfTrialPositions=StoredNumberOfTrialPositions;
+			    NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
+			    return;
+			  }
 		    }
 
 		    UTailNew=TailMolecularEnergyDifferenceAdd();
@@ -779,6 +788,9 @@ void MakeInitialTransient(int NumberOldComponent)
 				   UTotal[CurrentSystem]+=DeltaU;
   		}
   }
+
+  NumberOfTrialPositions=StoredNumberOfTrialPositions;
+  NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
   return;
 }
@@ -985,9 +997,9 @@ void InitializeVectorCharge(void)
 	 
 	 int type;
 											
-	 VectorChargeAlchemicalTransformation = (REAL(**))calloc(3,sizeof(REAL(*)));
+	 VectorChargeAlchemicalTransformation = (REAL(**))calloc(NumberOfComponents,sizeof(REAL(*)));
 
-	 for(Species=0; Species<3; Species++)
+	 for(Species=0; Species<NumberOfComponents; Species++)
 	 {	 
 		 VectorChargeAlchemicalTransformation[Species] = (REAL(*))calloc(TransientMoleculeNbAtoms,sizeof(REAL));
 		 
@@ -1189,9 +1201,9 @@ void InitializeVectorforMixingRule(void)
 		 exit(1);
 	 }
 											
-	 VectorforMixingRuleAlchemicalTransformation = (REAL(**)[2])calloc(3,sizeof(REAL(*)[2]));
+	 VectorforMixingRuleAlchemicalTransformation = (REAL(**)[2])calloc(NumberOfComponents,sizeof(REAL(*)[2]));
 
-	 for(Species=0; Species<3; Species++)
+	 for(Species=0; Species<NumberOfComponents; Species++)
 	 {
 		 VectorforMixingRuleAlchemicalTransformation[Species] = (REAL(*)[2])calloc(TransientMoleculeNbAtoms,sizeof(REAL[2]));
 		 
@@ -1485,6 +1497,11 @@ void DeleteChosenMoities(void)
   REAL DeltaU,UTailOld,RosenbluthOld;
   int LastMolecule;
   int ComponentLastMolecule;
+  int StoredNumberOfTrialPositions;
+  int StoredNumberOfTrialPositionsFirstBead;
+
+  StoredNumberOfTrialPositions=NumberOfTrialPositions;
+  StoredNumberOfTrialPositionsFirstBead=NumberOfTrialPositionsForTheFirstBead;
  
   for(i=0;i<NumberTransientMoities[CurrentAlchemicalReaction];i++)
   {
@@ -1654,6 +1671,9 @@ void DeleteChosenMoities(void)
 	
 		UTotal[CurrentSystem]+=DeltaU;
   }	
+
+  NumberOfTrialPositions=StoredNumberOfTrialPositions;
+  NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 }
 
 /*********************************************************************************************************
@@ -1813,8 +1833,8 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 			// Update number of atoms and so one (remove atoms and moities of transient component).				
 			nr_atoms=Components[IndexExtraComponent[Comp]].NumberOfAtoms;
 			NumberOfAtomsPerSystem[CurrentSystem]-=nr_atoms;
-			NumberOfChargesPerSystem[CurrentSystem]-=Components[CurrentComponent].NumberOfCharges;
-			NumberOfBondDipolesPerSystem[CurrentSystem]-=Components[CurrentComponent].NumberOfBondDipoles;
+			NumberOfChargesPerSystem[CurrentSystem]-=Components[IndexExtraComponent[Comp]].NumberOfCharges;
+			NumberOfBondDipolesPerSystem[CurrentSystem]-=Components[IndexExtraComponent[Comp]].NumberOfBondDipoles;
 			
 			Components[IndexExtraComponent[Comp]].NumberOfMolecules[CurrentSystem]--;
 			
@@ -1860,10 +1880,10 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 		InitializeNoseHooverCurrentSystem();
 	 }
  
-	 for(i=0;i<NumberTransientMoities[0];i++)
+	 for(i=0;i<NumberTransientMoities[CurrentAlchemicalReaction];i++)
 	 {
-			AdsorbatesTransientMoities[i].Atoms = NULL;
-			AdsorbatesTransientMoities[i].Groups = NULL;
+			free(AdsorbatesTransientMoities[i].Atoms);
+			free(AdsorbatesTransientMoities[i].Groups);
 	 }
 	
 	 free(AdsorbatesTransientMoities);
@@ -2341,7 +2361,7 @@ void AllocateTransientComponentMemory(void)
    int comp,i,j,k,n,nr;
    int A,B,C,D,temp;
    int A1,A2,B1,B2,C1,C2;
-   char index_salt_store[2];
+   char index_salt_store[32];
    VECTOR dr;
 	
    // Reallocate memory to store the transient molecule: two type of transient molecules corresponding to cation/water and anion/water.  
@@ -4167,19 +4187,19 @@ void ManageFirstBead(int start)
   CalculateFrameworkChargeEnergyAtPosition(posA,type,&EnergyHostChargeCharge,&EnergyHostChargeBondDipole,CFChargeScaling[start]);
 
   // compute VDW energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-  if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateVDWInteractions))
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
     EnergyAdsorbateVDW=CalculateInterVDWEnergyAdsorbateAtPosition(posA,type,CurrentAdsorbateMolecule,CFVDWScaling[start]);
 
   // compute Coulomb energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-  if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateCoulombInteractions))
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationCoulombInteractions):(!OmitAdsorbateAdsorbateCoulombInteractions))
     CalculateInterChargeEnergyAdsorbateAtPosition(posA,type,&EnergyAdsorbateChargeCharge,&EnergyAdsorbateChargeBondDipole,CurrentAdsorbateMolecule,CFChargeScaling[start] * PseudoAtoms[type].Charge1);
 
   // compute VDW energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-  if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationVDWInteractions))
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
     EnergyCationVDW=CalculateInterVDWEnergyCationAtPosition(posA,type,CurrentCationMolecule,CFVDWScaling[start]);
 
   // compute Coulomb energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-  if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationCoulombInteractions))
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
     CalculateInterChargeEnergyCationAtPosition(posA,type,&EnergyCationChargeCharge,&EnergyCationChargeBondDipole,CurrentCationMolecule,CFChargeScaling[start] * PseudoAtoms[type].Charge1);
 
     EnergyHostVDWFirstBead=EnergyHostVDW;
@@ -4219,6 +4239,12 @@ void ManageRemainingBeads(int NumberOldComponent)
 		  // The new position to be inserted are in fact the old one (we do this to match raspa function.
 		  TrialPositions[0][k]=NewPosition[CurrentSystem][k];
 		}
+
+		// no trial orientations are generated here, so the bonded trial energies are not computed:
+		// set them to zero (the transient molecule is rigid) instead of using values left by a previous CBMC move
+		UBondTrial[0]=UUreyBradleyTrial[0]=UBendTrial[0]=UBendBendTrial[0]=UInversionBendTrial[0]=0.0;
+		UTorsionTrial[0]=UImproperTorsionTrial[0]=UBondBondTrial[0]=UBondBendTrial[0]=0.0;
+		UBondTorsionTrial[0]=UBendTorsionTrial[0]=0.0;
 
 		ComputeExternalEnergies();
 			
@@ -4346,6 +4372,17 @@ void RemoveExtraPseudoAtoms(void)
  *********************************************************************************************************/
 void DeallocateTransientComponentMemory(void)
 {
+	int comp;
+
+	// undo the increments of 'AllocateTransientComponentMemory'
+	for(comp=NumberOfComponents;comp<NumberOfComponents+NumberExtraComponents;comp++)
+	{
+		if(Components[comp].ExtraFrameworkMolecule)
+			NumberOfCationComponents--;
+		else
+			NumberOfAdsorbateComponents--;
+	}
+
 	Components=(COMPONENT*)realloc(Components,(NumberOfComponents)*sizeof(COMPONENT));
 }
 
@@ -4359,6 +4396,16 @@ void DeallocateTransientComponentMemory(void)
 void DeallocateMemoryParameterTab(void)
 {
 	int i;
+
+	 // free the rows of the extra pseudo-atoms (allocated in 'ReallocateMemoryParameterTab') before the tables are shrunk
+	 for(i = InitialPseudoAtoms; i < InitialPseudoAtoms+NumberExtraPseudoAtoms; i++)
+	 {
+		  free(PotentialParms[i]);
+		  free(PotentialType[i]);
+		  free(TailCorrection[i]);
+		  free(ShiftPotential[i]);
+	 }
+
 	 //-----------------------------------------------
 	 // reallocate extra memory in PotentialParms, updated at each alchemical transformation step.
 	 PotentialParms=(REAL(**)[MAX_NUMBER_OF_POTENTIAL_ARGUMENTS])realloc(PotentialParms,

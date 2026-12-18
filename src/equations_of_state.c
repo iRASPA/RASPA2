@@ -106,9 +106,14 @@ void RescaleMolarFractions(void)
     }
     else
     {
+      // divide equally over the swapable components (the only ones that have a mol-fraction)
+      int NumberOfSwapableComponents=0;
       for(i=0;i<NumberOfComponents;i++)
         if(Components[i].Swapable)
-          Components[i].MolFraction[j]=1.0/NumberOfComponents;
+          NumberOfSwapableComponents++;
+      for(i=0;i<NumberOfComponents;i++)
+        if(Components[i].Swapable)
+          Components[i].MolFraction[j]=1.0/NumberOfSwapableComponents;
     }
   }
 }
@@ -118,6 +123,7 @@ void ComputeGasPropertiesForAllSystems(void)
   int i,j,k;
   REAL alpha,w,kappa,Tc,Pc,Tr;
   REAL Amix,Bmix;
+  REAL GibbsVapour,GibbsLiquid;
   REAL excess_volume,Pressure,Temperature,FrameworkMass;
   int NumberOfSolutions;
   REAL Coefficients[4];
@@ -201,6 +207,13 @@ void ComputeGasPropertiesForAllSystems(void)
         Tc=Components[i].CriticalTemperature;
         Pc=Components[i].CriticalPressure;
         w=Components[i].AcentricFactor;
+        if((Tc<1e-10)||(Pc<1e-10))
+        {
+          // no critical constants (the fugacity coefficient is given by the user, checked above):
+          // the component does not contribute to the mixture parameters (avoids nan/inf for all components)
+          a[i]=b[i]=A[i]=B[i]=0.0;
+          continue;
+        }
         Tr=Temperature/Tc;
         switch(EquationOfState)
         {
@@ -360,10 +373,36 @@ void ComputeGasPropertiesForAllSystems(void)
         break;
     }
 
+    // zero (or unset, negative) pressure, or no equation-of-state parameters at all: the expressions above are 0/0,
+    // use the ideal-gas limit (compressibility and fugacity coefficients of one)
+    if((!(Pressure>0.0))||(!(Bmix>0.0)))
+    {
+      NumberOfSolutions=1;
+      Compressibility[0]=1.0;
+      Compressibility[1]=Compressibility[2]=0.0;
+      for(i=0;i<NumberOfComponents;i++)
+        FugacityCoefficients[i][0]=FugacityCoefficients[i][1]=FugacityCoefficients[i][2]=1.0;
+    }
+
     if(ExcessVolume[CurrentSystem]>0.0)
       excess_volume=ExcessVolume[CurrentSystem]*HeliumVoidFraction[CurrentSystem];
     else
       excess_volume=Volume[CurrentSystem]*HeliumVoidFraction[CurrentSystem];
+
+    // the stable root is the one with the lowest Gibbs energy of the mixture (sum_i x_i ln(phi_i)); the same root is
+    // used for all components (selecting the root per component would mix two different phases in one state)
+    GibbsVapour=GibbsLiquid=0.0;
+    if((NumberOfSolutions>1)&&(Compressibility[2]>Bmix))
+    {
+      for(i=0;i<NumberOfComponents;i++)
+      {
+        if((Components[i].Swapable)&&(Components[i].MolFraction[CurrentSystem]>0.0))
+        {
+          GibbsVapour+=Components[i].MolFraction[CurrentSystem]*log(FugacityCoefficients[i][0]);
+          GibbsLiquid+=Components[i].MolFraction[CurrentSystem]*log(FugacityCoefficients[i][2]);
+        }
+      }
+    }
 
     // get the gas-phase fugacity coefficient
     for(i=0;i<NumberOfComponents;i++)
@@ -390,9 +429,10 @@ void ComputeGasPropertiesForAllSystems(void)
         }
         else
         {
-          if(Compressibility[2]>0.0)
+          // a liquid root exists only above the co-volume (log(Z-B) is undefined otherwise)
+          if(Compressibility[2]>Bmix)
           {
-            if(FugacityCoefficients[i][0]<FugacityCoefficients[i][2])
+            if(GibbsVapour<GibbsLiquid)
             {
               // vapour (stable) and liquid (metastable)
               FluidState[CurrentSystem]=VAPOUR_STABLE;
@@ -404,7 +444,7 @@ void ComputeGasPropertiesForAllSystems(void)
                                                             Components[i].Mass/1000.0;
               Components[i].Compressibility[CurrentSystem]=Compressibility[0];
             }
-            else if(FugacityCoefficients[i][0]>FugacityCoefficients[i][2])
+            else if(GibbsVapour>GibbsLiquid)
             {
               // vapour (metastable) and liquid (stable)
               FluidState[CurrentSystem]=LIQUID_STABLE;

@@ -80,6 +80,7 @@ void MonteCarloSimulation(void)
   int SelectedSystem;
   double cpu_start,cpu_end;
   double cpu_before,cpu_after;
+  REAL ChemicalPotentialAlchemicalInput=0.0;
   REAL ran;
 
 
@@ -163,6 +164,13 @@ void MonteCarloSimulation(void)
 	//-------------------------------------------------------------------
 	if(NumberAlchemicalReactions>0)
     {
+	  // 'InitializeIndexManagingTransientMoities' converts the chemical potential to internal units:
+	  // start every isotherm-pressure from the value of the input (in kJ/mol)
+	  if(CurrentIsothermPressure==0)
+	    ChemicalPotentialAlchemicalInput=ChemicalPotentialAlchemical;
+	  else
+	    ChemicalPotentialAlchemical=ChemicalPotentialAlchemicalInput;
+
 	  // Read the multiplicity of salt (e.g. take into account of ion ratio).
 	  SetUpNumberMoitiesExchangedAlchemicalReaction(); 
 	  // Set up vdW parameters to be evolve during Alchemical transformation.
@@ -220,7 +228,7 @@ void MonteCarloSimulation(void)
         {
           NumberOfParticleMoves=MAX2(NumberOfParticleMoves,NumberOfAdsorbateMolecules[j]+NumberOfCationMolecules[j]);
         }
-        NumberOfSteps=NumberOfParticleMoves*(NumberOfComponents==0?1:NumberOfComponents);
+        NumberOfSteps=NumberOfParticleMoves*NumberOfComponents; // no particle moves without components (all moves are selected per component)
 
         for(j=0;j<NumberOfSteps;j++)
         {
@@ -398,7 +406,7 @@ void MonteCarloSimulation(void)
           {
             NumberOfParticleMoves=MAX2(NumberOfParticleMoves,NumberOfAdsorbateMolecules[j]+NumberOfCationMolecules[j]);
           }
-          NumberOfSteps=NumberOfParticleMoves*(NumberOfComponents==0?1:NumberOfComponents);
+          NumberOfSteps=NumberOfParticleMoves*NumberOfComponents; // no particle moves without components (all moves are selected per component)
 
           for(j=0;j<NumberOfSteps;j++)
           {
@@ -661,7 +669,7 @@ void MonteCarloSimulation(void)
         {
           NumberOfParticleMoves=MAX2(NumberOfParticleMoves,NumberOfAdsorbateMolecules[j]+NumberOfCationMolecules[j]);
         }
-        NumberOfSteps=NumberOfParticleMoves*(NumberOfComponents==0?1:NumberOfComponents);
+        NumberOfSteps=NumberOfParticleMoves*NumberOfComponents; // no particle moves without components (all moves are selected per component)
 
         // loop over the MC 'steps' per MC 'cycle' (21 for alchemical)
         for(j=0;j<NumberOfSteps;j++)
@@ -847,7 +855,7 @@ void MonteCarloSimulation(void)
             CFGibbsSwapFractionalMoleculeToOtherBoxMove();
             cpu_after=get_cpu_time();
             Components[CurrentComponent].CpuTimeCFGibbsSwapFractionalMoleculeToOtherBoxMove[0]+=0.5*(cpu_after-cpu_before);
-            Components[CurrentComponent].CpuTimeCFGibbsSwapFractionalMoleculeToOtherBoxMove[0]+=0.5*(cpu_after-cpu_before);
+            Components[CurrentComponent].CpuTimeCFGibbsSwapFractionalMoleculeToOtherBoxMove[1]+=0.5*(cpu_after-cpu_before);
           }
           else if(ran<Components[CurrentComponent].ProbabilityCFGibbsLambdaChangeMove)
           {

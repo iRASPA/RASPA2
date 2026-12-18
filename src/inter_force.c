@@ -2221,6 +2221,7 @@ int CalculateInterElectricFieldFromInducedDipoles(void)
         }
       }
 
+      if(!OmitAdsorbateCationPolarization)
       for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
       {
         TypeB=Cations[CurrentSystem][k].Type;
@@ -2355,8 +2356,10 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
               }
             }
           }
+        }
 
-          if(!OmitAdsorbateCationPolarization)
+        if(!OmitAdsorbateCationPolarization)
+        {
           {
             for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
             {
@@ -2597,6 +2600,7 @@ int CalculateInterChargeInducedDipoleForce(void)
           }
         }
 
+        if(!OmitAdsorbateCationPolarization)
         for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
         {
           for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
@@ -2755,6 +2759,7 @@ int CalculateInterInducedDipoleInducedDipoleForce(void)
         }
       }
 
+      if(!OmitAdsorbateCationPolarization)
       for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
       {
         for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
@@ -2842,6 +2847,8 @@ int CalculateTotalInterReplicaVDWForce(void)
   UAdsorbateAdsorbateVDW[CurrentSystem]=0.0;
   UAdsorbateCationVDW[CurrentSystem]=0.0;
   UCationCationVDW[CurrentSystem]=0.0;
+
+  if(OmitInterMolecularInteractions) return 0;
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
@@ -2960,6 +2967,7 @@ int CalculateTotalInterReplicaVDWForce(void)
       }
 
       ncell=0;
+      if(!OmitAdsorbateCationVDWInteractions)
       for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
         for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
           for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
@@ -3039,6 +3047,7 @@ int CalculateTotalInterReplicaVDWForce(void)
     }
   }
 
+  if(!OmitCationCationVDWInteractions)
   for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
   {
     TypeMolA=Cations[CurrentSystem][i].Type;
@@ -3168,12 +3177,14 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
   REAL force_factor,energy;
   VECTOR posA,posB,dr,f;
   int ncell,k1,k2,k3,start;
+  REAL UWolfCorrection,NetchargeB;
 
   UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]=0.0;
   UAdsorbateCationChargeChargeReal[CurrentSystem]=0.0;
   UCationCationChargeChargeReal[CurrentSystem]=0.0;
 
   if(ChargeMethod==NONE) return 0;
+  if(OmitInterMolecularInteractions) return 0;
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
@@ -3276,6 +3287,7 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
       }
 
       ncell=0;
+      if(!OmitAdsorbateCationCoulombInteractions)
       for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
         for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
           for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
@@ -3338,6 +3350,7 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
     }
   }
 
+  if(!OmitCationCationCoulombInteractions)
   for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
   {
     for(k=0;k<Cations[CurrentSystem][i].NumberOfAtoms;k++)
@@ -3433,5 +3446,75 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
           }
     }
   }
+
+  switch(ChargeMethod)
+  {
+    case WOLFS_METHOD:
+      UWolfCorrection=0.0;
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      {
+        NetchargeB=0.0;
+        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
+        {
+          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
+          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
+          NetchargeB+=chargeA;
+        }
+        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
+      }
+      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+
+      UWolfCorrection=0.0;
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      {
+        NetchargeB=0.0;
+        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
+        {
+          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
+          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
+          NetchargeB+=chargeA;
+        }
+        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
+      }
+      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+      break;
+    case WOLFS_METHOD_DAMPED:
+    case WOLFS_METHOD_DAMPED_FG:
+      UWolfCorrection=0.0;
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      {
+        NetchargeB=0.0;
+        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
+        {
+          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
+          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
+          NetchargeB+=chargeA;
+        }
+        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
+             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
+              Alpha[CurrentSystem]*M_1_SQRTPI);
+      }
+      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+
+      UWolfCorrection=0.0;
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      {
+        NetchargeB=0.0;
+        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
+        {
+          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
+          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
+          NetchargeB+=chargeA;
+        }
+        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
+             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
+              Alpha[CurrentSystem]*M_1_SQRTPI);
+      }
+      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+      break;
+    default:
+      break;
+  }
+
   return 0;
 }

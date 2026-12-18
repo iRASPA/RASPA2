@@ -51,6 +51,35 @@
 // DF=D[U[r],r]/r
 // DDF=D[D[U[r],r]/r,r]/r
 
+// Only the upper triangle of the Hessian matrix is used. The position of a block is therefore
+// determined by the order of the Hessian indices (and not by the order of the atoms in the molecule,
+// which can differ when the groups of a molecule are not listed in atom-order).
+#define HessianOrderKey(index) (MAX3((index).x,(index).y,(index).z))
+
+static inline int AdsorbateAtomHessianOrderKey(int m,int A)
+{
+  int Type,grp;
+  INT_VECTOR3 index;
+
+  Type=Adsorbates[CurrentSystem][m].Type;
+  grp=Components[Type].group[A];
+  if(Components[Type].Groups[grp].Rigid) index=Adsorbates[CurrentSystem][m].Groups[grp].HessianIndex;
+  else index=Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex;
+  return HessianOrderKey(index);
+}
+
+static inline int CationAtomHessianOrderKey(int m,int A)
+{
+  int Type,grp;
+  INT_VECTOR3 index;
+
+  Type=Cations[CurrentSystem][m].Type;
+  grp=Components[Type].group[A];
+  if(Components[Type].Groups[grp].Rigid) index=Cations[CurrentSystem][m].Groups[grp].HessianIndex;
+  else index=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+  return HessianOrderKey(index);
+}
+
 static inline void HessianAtomicPositionStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT_VECTOR3 index_j,REAL f1,REAL f2,VECTOR dr)
 {
   int n;
@@ -4121,6 +4150,7 @@ void CalculateAdsorbateBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
     {
       A=MIN2(Components[Type].Bonds[i].A,Components[Type].Bonds[i].B);
       B=MAX2(Components[Type].Bonds[i].A,Components[Type].Bonds[i].B);
+      if(AdsorbateAtomHessianOrderKey(m,A)>AdsorbateAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
 
       comA=posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
       comB=posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -4321,17 +4351,17 @@ void CalculateAdsorbateBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
       }
 
       // add contribution to the strain derivative tensor
-      StrainDerivativeTensor->ax+=dr.x*DF*dr.x;
-      StrainDerivativeTensor->bx+=dr.y*DF*dr.x;
-      StrainDerivativeTensor->cx+=dr.z*DF*dr.x;
+      StrainDerivative->ax+=dr.x*DF*dr.x;
+      StrainDerivative->bx+=dr.y*DF*dr.x;
+      StrainDerivative->cx+=dr.z*DF*dr.x;
 
-      StrainDerivativeTensor->ay+=dr.x*DF*dr.y;
-      StrainDerivativeTensor->by+=dr.y*DF*dr.y;
-      StrainDerivativeTensor->cy+=dr.z*DF*dr.y;
+      StrainDerivative->ay+=dr.x*DF*dr.y;
+      StrainDerivative->by+=dr.y*DF*dr.y;
+      StrainDerivative->cy+=dr.z*DF*dr.y;
 
-      StrainDerivativeTensor->az+=dr.x*DF*dr.z;
-      StrainDerivativeTensor->bz+=dr.y*DF*dr.z;
-      StrainDerivativeTensor->cz+=dr.z*DF*dr.z;
+      StrainDerivative->az+=dr.x*DF*dr.z;
+      StrainDerivative->bz+=dr.y*DF*dr.z;
+      StrainDerivative->cz+=dr.z*DF*dr.z;
 
       if(ComputeHessian)
       {
@@ -4368,6 +4398,7 @@ void CalculateCationBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
     {
       A=MIN2(Components[Type].Bonds[i].A,Components[Type].Bonds[i].B);
       B=MAX2(Components[Type].Bonds[i].A,Components[Type].Bonds[i].B);
+      if(CationAtomHessianOrderKey(m,A)>CationAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
 
       comA=posA=Cations[CurrentSystem][m].Atoms[A].Position;
       comB=posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -4568,17 +4599,17 @@ void CalculateCationBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
 
 
       // add contribution to the strain derivative tensor
-      StrainDerivativeTensor->ax+=dr.x*DF*dr.x;
-      StrainDerivativeTensor->bx+=dr.y*DF*dr.x;
-      StrainDerivativeTensor->cx+=dr.z*DF*dr.x;
+      StrainDerivative->ax+=dr.x*DF*dr.x;
+      StrainDerivative->bx+=dr.y*DF*dr.x;
+      StrainDerivative->cx+=dr.z*DF*dr.x;
 
-      StrainDerivativeTensor->ay+=dr.x*DF*dr.y;
-      StrainDerivativeTensor->by+=dr.y*DF*dr.y;
-      StrainDerivativeTensor->cy+=dr.z*DF*dr.y;
+      StrainDerivative->ay+=dr.x*DF*dr.y;
+      StrainDerivative->by+=dr.y*DF*dr.y;
+      StrainDerivative->cy+=dr.z*DF*dr.y;
 
-      StrainDerivativeTensor->az+=dr.x*DF*dr.z;
-      StrainDerivativeTensor->bz+=dr.y*DF*dr.z;
-      StrainDerivativeTensor->cz+=dr.z*DF*dr.z;
+      StrainDerivative->az+=dr.x*DF*dr.z;
+      StrainDerivative->bz+=dr.y*DF*dr.z;
+      StrainDerivative->cz+=dr.z*DF*dr.z;
 
       if(ComputeHessian)
       {
@@ -4719,6 +4750,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
       Rac.z/=rac;
 
       CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+      CosTheta=MAX2(MIN2(CosTheta,(REAL)1.0),-1.0);
       Theta=acos(CosTheta);
       SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
       DTDX=-1.0/SinTheta;
@@ -4970,7 +5002,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
         if((index_k.z>=0)&&(index_k.z>=0)) HessianMatrix.element[index_k.z][index_k.z]+=DDF*dtC.z*dtC.z+D2K.cz;
 
         // Calculate the AB-block of the Hessian
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x-D2I.ax-D2IK.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y-D2I.ay-D2IK.ay;
@@ -4996,7 +5028,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
         }
 
         // Calculate the AC-block of the Hessian
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -5022,7 +5054,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
         }
 
         // Calculate the BC-block of the Hessian
-        if(index3<index2)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_j))
         {
           if((index_k.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_k.x][index_j.x]+=DDF*dtC.x*dtB.x-D2K.ax-D2IK.ax;
           if((index_k.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_k.x][index_j.y]+=DDF*dtC.x*dtB.y-D2K.ay-D2IK.bx;
@@ -5167,6 +5199,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
       Rac.z/=rac;
 
       CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+      CosTheta=MAX2(MIN2(CosTheta,(REAL)1.0),-1.0);
       Theta=acos(CosTheta);
       SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
       DTDX=-1.0/SinTheta;
@@ -5418,7 +5451,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
         if((index_k.z>=0)&&(index_k.z>=0)) HessianMatrix.element[index_k.z][index_k.z]+=DDF*dtC.z*dtC.z+D2K.cz;
 
         // Calculate the AB-block of the Hessian
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x-D2I.ax-D2IK.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y-D2I.ay-D2IK.ay;
@@ -5444,7 +5477,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
         }
 
         // Calculate the AC-block of the Hessian
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -5470,7 +5503,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
         }
 
         // Calculate the BC-block of the Hessian
-        if(index3<index2)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_j))
         {
           if((index_k.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_k.x][index_j.x]+=DDF*dtC.x*dtB.x-D2K.ax-D2IK.ax;
           if((index_k.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_k.x][index_j.y]+=DDF*dtC.x*dtB.y-D2K.ay-D2IK.bx;
@@ -6168,7 +6201,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -6193,7 +6226,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -6218,7 +6251,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -6243,7 +6276,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -6268,7 +6301,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -6293,7 +6326,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;
@@ -6991,7 +7024,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -7016,7 +7049,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -7041,7 +7074,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -7066,7 +7099,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -7091,7 +7124,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -7116,7 +7149,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;
@@ -7773,7 +7806,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -7798,7 +7831,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -7823,7 +7856,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -7848,7 +7881,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -7873,7 +7906,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -7898,7 +7931,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;
@@ -8555,7 +8588,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -8580,7 +8613,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -8605,7 +8638,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -8630,7 +8663,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -8655,7 +8688,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -8680,7 +8713,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(HessianOrderKey(index_k)<HessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;
@@ -8808,34 +8841,34 @@ void CalculateAdsorbateBondBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
       // add contribution to the first derivatives
       if(ComputeGradient)
       {
-        Gradient[index_i.x]+=DFA*Rab.x;
-        Gradient[index_i.y]+=DFA*Rab.y;
-        Gradient[index_i.z]+=DFA*Rab.z;
+        if(index_i.x>=0) Gradient[index_i.x]+=DFA*Rab.x;
+        if(index_i.y>=0) Gradient[index_i.y]+=DFA*Rab.y;
+        if(index_i.z>=0) Gradient[index_i.z]+=DFA*Rab.z;
 
-        Gradient[index_j.x]-=DFA*Rab.x+DFC*Rbc.x;
-        Gradient[index_j.y]-=DFA*Rab.y+DFC*Rbc.y;
-        Gradient[index_j.z]-=DFA*Rab.z+DFC*Rbc.z;
+        if(index_j.x>=0) Gradient[index_j.x]-=DFA*Rab.x+DFC*Rbc.x;
+        if(index_j.y>=0) Gradient[index_j.y]-=DFA*Rab.y+DFC*Rbc.y;
+        if(index_j.z>=0) Gradient[index_j.z]-=DFA*Rab.z+DFC*Rbc.z;
 
-        Gradient[index_k.x]+=DFC*Rbc.x;
-        Gradient[index_k.y]+=DFC*Rbc.y;
-        Gradient[index_k.z]+=DFC*Rbc.z;
+        if(index_k.x>=0) Gradient[index_k.x]+=DFC*Rbc.x;
+        if(index_k.y>=0) Gradient[index_k.y]+=DFC*Rbc.y;
+        if(index_k.z>=0) Gradient[index_k.z]+=DFC*Rbc.z;
 
         GradientStrain(Gradient,DFA,Rab);
         GradientStrain(Gradient,DFC,Rbc);
       }
 
       // add contribution to the strain derivative tensor
-      StrainDerivativeTensor->ax-=DFA*Rab.x*Rab.x+DFC*Rbc.x*Rbc.x;
-      StrainDerivativeTensor->bx-=DFA*Rab.y*Rab.x+DFC*Rbc.y*Rbc.x;
-      StrainDerivativeTensor->cx-=DFA*Rab.z*Rab.x+DFC*Rbc.z*Rbc.x;
+      StrainDerivative->ax+=DFA*Rab.x*Rab.x+DFC*Rbc.x*Rbc.x;
+      StrainDerivative->bx+=DFA*Rab.y*Rab.x+DFC*Rbc.y*Rbc.x;
+      StrainDerivative->cx+=DFA*Rab.z*Rab.x+DFC*Rbc.z*Rbc.x;
 
-      StrainDerivativeTensor->ay-=DFA*Rab.x*Rab.y+DFC*Rbc.x*Rbc.y;
-      StrainDerivativeTensor->by-=DFA*Rab.y*Rab.y+DFC*Rbc.y*Rbc.y;
-      StrainDerivativeTensor->cy-=DFA*Rab.z*Rab.y+DFC*Rbc.z*Rbc.y;
+      StrainDerivative->ay+=DFA*Rab.x*Rab.y+DFC*Rbc.x*Rbc.y;
+      StrainDerivative->by+=DFA*Rab.y*Rab.y+DFC*Rbc.y*Rbc.y;
+      StrainDerivative->cy+=DFA*Rab.z*Rab.y+DFC*Rbc.z*Rbc.y;
 
-      StrainDerivativeTensor->az-=DFA*Rab.x*Rab.z+DFC*Rbc.x*Rbc.z;
-      StrainDerivativeTensor->bz-=DFA*Rab.y*Rab.z+DFC*Rbc.y*Rbc.z;
-      StrainDerivativeTensor->cz-=DFA*Rab.z*Rab.z+DFC*Rbc.z*Rbc.z;
+      StrainDerivative->az+=DFA*Rab.x*Rab.z+DFC*Rbc.x*Rbc.z;
+      StrainDerivative->bz+=DFA*Rab.y*Rab.z+DFC*Rbc.y*Rbc.z;
+      StrainDerivative->cz+=DFA*Rab.z*Rab.z+DFC*Rbc.z*Rbc.z;
 
 
       if(ComputeHessian)
@@ -8886,7 +8919,7 @@ void CalculateAdsorbateBondBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
         if((index_k.y>=0)&&(index_k.z>=0)) HessianMatrix.element[index_k.y][index_k.z]+=Hessian2.bz;
         if((index_k.z>=0)&&(index_k.z>=0)) HessianMatrix.element[index_k.z][index_k.z]+=Hessian2.cz;
 
-        if(index1<index2)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]-=Hessian1.ax+Hessian3.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]-=Hessian1.ay+Hessian3.ay;
@@ -8911,7 +8944,7 @@ void CalculateAdsorbateBondBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]-=Hessian1.cz+Hessian3.cz;
         }
 
-        if(index1<index3)
+        if(HessianOrderKey(index_i)<HessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=Hessian3.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=Hessian3.ay;
@@ -8936,7 +8969,7 @@ void CalculateAdsorbateBondBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=Hessian3.cz;
         }
 
-        if(index2<index3)
+        if(HessianOrderKey(index_j)<HessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]-=Hessian2.ax+Hessian3.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]-=Hessian2.ay+Hessian3.ay;
@@ -8993,6 +9026,7 @@ void CalculateAdsorbateIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
     {
       A=MIN2(Components[Type].IntraVDW[i].A,Components[Type].IntraVDW[i].B);
       B=MAX2(Components[Type].IntraVDW[i].A,Components[Type].IntraVDW[i].B);
+      if(AdsorbateAtomHessianOrderKey(m,A)>AdsorbateAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
       Scaling=Components[Type].IntraVDWScaling[i];
       posA=comA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
       posB=comB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -9080,17 +9114,17 @@ void CalculateAdsorbateIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
         }
 
         // add contribution to the strain derivative tensor
-        StrainDerivativeTensor->ax+=DF*dr.x*dr.x;
-        StrainDerivativeTensor->bx+=DF*dr.y*dr.x;
-        StrainDerivativeTensor->cx+=DF*dr.z*dr.x;
+        StrainDerivative->ax+=DF*dr.x*dr.x;
+        StrainDerivative->bx+=DF*dr.y*dr.x;
+        StrainDerivative->cx+=DF*dr.z*dr.x;
 
-        StrainDerivativeTensor->ay+=DF*dr.x*dr.y;
-        StrainDerivativeTensor->by+=DF*dr.y*dr.y;
-        StrainDerivativeTensor->cy+=DF*dr.z*dr.y;
+        StrainDerivative->ay+=DF*dr.x*dr.y;
+        StrainDerivative->by+=DF*dr.y*dr.y;
+        StrainDerivative->cy+=DF*dr.z*dr.y;
 
-        StrainDerivativeTensor->az+=DF*dr.x*dr.z;
-        StrainDerivativeTensor->bz+=DF*dr.y*dr.z;
-        StrainDerivativeTensor->cz+=DF*dr.z*dr.z;
+        StrainDerivative->az+=DF*dr.x*dr.z;
+        StrainDerivative->bz+=DF*dr.y*dr.z;
+        StrainDerivative->cz+=DF*dr.z*dr.z;
 
 
         if(ComputeHessian)
@@ -9130,6 +9164,7 @@ void CalculateCationIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
     {
       A=MIN2(Components[Type].IntraVDW[i].A,Components[Type].IntraVDW[i].B);
       B=MAX2(Components[Type].IntraVDW[i].A,Components[Type].IntraVDW[i].B);
+      if(CationAtomHessianOrderKey(m,A)>CationAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
       Scaling=Components[Type].IntraVDWScaling[i];
       posA=comA=Cations[CurrentSystem][m].Atoms[A].Position;
       posB=comB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -9217,17 +9252,17 @@ void CalculateCationIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
         }
 
         // add contribution to the strain derivative tensor
-        StrainDerivativeTensor->ax+=DF*dr.x*dr.x;
-        StrainDerivativeTensor->bx+=DF*dr.y*dr.x;
-        StrainDerivativeTensor->cx+=DF*dr.z*dr.x;
+        StrainDerivative->ax+=DF*dr.x*dr.x;
+        StrainDerivative->bx+=DF*dr.y*dr.x;
+        StrainDerivative->cx+=DF*dr.z*dr.x;
 
-        StrainDerivativeTensor->ay+=DF*dr.x*dr.y;
-        StrainDerivativeTensor->by+=DF*dr.y*dr.y;
-        StrainDerivativeTensor->cy+=DF*dr.z*dr.y;
+        StrainDerivative->ay+=DF*dr.x*dr.y;
+        StrainDerivative->by+=DF*dr.y*dr.y;
+        StrainDerivative->cy+=DF*dr.z*dr.y;
 
-        StrainDerivativeTensor->az+=DF*dr.x*dr.z;
-        StrainDerivativeTensor->bz+=DF*dr.y*dr.z;
-        StrainDerivativeTensor->cz+=DF*dr.z*dr.z;
+        StrainDerivative->az+=DF*dr.x*dr.z;
+        StrainDerivative->bz+=DF*dr.y*dr.z;
+        StrainDerivative->cz+=DF*dr.z*dr.z;
 
         if(ComputeHessian)
         {
@@ -9267,6 +9302,7 @@ void CalculateAdsorbateIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATR
     {
       A=MIN2(Components[Type].IntraChargeCharge[i].A,Components[Type].IntraChargeCharge[i].B);
       B=MAX2(Components[Type].IntraChargeCharge[i].A,Components[Type].IntraChargeCharge[i].B);
+      if(AdsorbateAtomHessianOrderKey(m,A)>AdsorbateAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
       Scaling=Components[Type].IntraChargeChargeScaling[i];
 
       posA=comA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
@@ -9365,17 +9401,17 @@ void CalculateAdsorbateIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATR
       }
 
       // add contribution to the strain derivative tensor
-      StrainDerivativeTensor->ax+=DF*dr.x*dr.x;
-      StrainDerivativeTensor->bx+=DF*dr.y*dr.x;
-      StrainDerivativeTensor->cx+=DF*dr.z*dr.x;
+      StrainDerivative->ax+=DF*dr.x*dr.x;
+      StrainDerivative->bx+=DF*dr.y*dr.x;
+      StrainDerivative->cx+=DF*dr.z*dr.x;
 
-      StrainDerivativeTensor->ay+=DF*dr.x*dr.y;
-      StrainDerivativeTensor->by+=DF*dr.y*dr.y;
-      StrainDerivativeTensor->cy+=DF*dr.z*dr.y;
+      StrainDerivative->ay+=DF*dr.x*dr.y;
+      StrainDerivative->by+=DF*dr.y*dr.y;
+      StrainDerivative->cy+=DF*dr.z*dr.y;
 
-      StrainDerivativeTensor->az+=DF*dr.x*dr.z;
-      StrainDerivativeTensor->bz+=DF*dr.y*dr.z;
-      StrainDerivativeTensor->cz+=DF*dr.z*dr.z;
+      StrainDerivative->az+=DF*dr.x*dr.z;
+      StrainDerivative->bz+=DF*dr.y*dr.z;
+      StrainDerivative->cz+=DF*dr.z*dr.z;
 
       if(ComputeHessian)
       {
@@ -9414,6 +9450,7 @@ void CalculateCationIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
     {
       A=MIN2(Components[Type].IntraChargeCharge[i].A,Components[Type].IntraChargeCharge[i].B);
       B=MAX2(Components[Type].IntraChargeCharge[i].A,Components[Type].IntraChargeCharge[i].B);
+      if(CationAtomHessianOrderKey(m,A)>CationAtomHessianOrderKey(m,B)) {int temp=A; A=B; B=temp;}
       Scaling=Components[Type].IntraChargeChargeScaling[i];
 
       typeA=Cations[CurrentSystem][m].Atoms[A].Type;
@@ -9512,17 +9549,17 @@ void CalculateCationIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
       }
 
       // add contribution to the strain derivative tensor
-      StrainDerivativeTensor->ax+=DF*dr.x*dr.x;
-      StrainDerivativeTensor->bx+=DF*dr.y*dr.x;
-      StrainDerivativeTensor->cx+=DF*dr.z*dr.x;
+      StrainDerivative->ax+=DF*dr.x*dr.x;
+      StrainDerivative->bx+=DF*dr.y*dr.x;
+      StrainDerivative->cx+=DF*dr.z*dr.x;
 
-      StrainDerivativeTensor->ay+=DF*dr.x*dr.y;
-      StrainDerivativeTensor->by+=DF*dr.y*dr.y;
-      StrainDerivativeTensor->cy+=DF*dr.z*dr.y;
+      StrainDerivative->ay+=DF*dr.x*dr.y;
+      StrainDerivative->by+=DF*dr.y*dr.y;
+      StrainDerivative->cy+=DF*dr.z*dr.y;
 
-      StrainDerivativeTensor->az+=DF*dr.x*dr.z;
-      StrainDerivativeTensor->bz+=DF*dr.y*dr.z;
-      StrainDerivativeTensor->cz+=DF*dr.z*dr.z;
+      StrainDerivative->az+=DF*dr.x*dr.z;
+      StrainDerivative->bz+=DF*dr.y*dr.z;
+      StrainDerivative->cz+=DF*dr.z*dr.z;
 
       if(ComputeHessian)
       {
@@ -9734,17 +9771,17 @@ void CalculateAdsorbateInversionBendForces(int m,int i,VECTOR posA,VECTOR posB,V
     fb->z=-(fa->z+fc->z+fd->z);
 
   // add contribution to the stress tensor
-  strain_derivative->ax=Rab.x*fa->x+Rbc.x*fc->x+Rbd.x*fd->x;
-  strain_derivative->ay=Rab.x*fa->y+Rbc.x*fc->y+Rbd.x*fd->y;
-  strain_derivative->az=Rab.x*fa->z+Rbc.x*fc->z+Rbd.x*fd->z;
+  strain_derivative->ax=-(Rab.x*fa->x+Rbc.x*fc->x+Rbd.x*fd->x);
+  strain_derivative->ay=-(Rab.x*fa->y+Rbc.x*fc->y+Rbd.x*fd->y);
+  strain_derivative->az=-(Rab.x*fa->z+Rbc.x*fc->z+Rbd.x*fd->z);
 
-  strain_derivative->bx=Rab.y*fa->x+Rbc.y*fc->x+Rbd.y*fd->x;
-  strain_derivative->by=Rab.y*fa->y+Rbc.y*fc->y+Rbd.y*fd->y;
-  strain_derivative->bz=Rab.y*fa->z+Rbc.y*fc->z+Rbd.y*fd->z;
+  strain_derivative->bx=-(Rab.y*fa->x+Rbc.y*fc->x+Rbd.y*fd->x);
+  strain_derivative->by=-(Rab.y*fa->y+Rbc.y*fc->y+Rbd.y*fd->y);
+  strain_derivative->bz=-(Rab.y*fa->z+Rbc.y*fc->z+Rbd.y*fd->z);
 
-  strain_derivative->cx=Rab.z*fa->x+Rbc.z*fc->x+Rbd.z*fd->x;
-  strain_derivative->cy=Rab.z*fa->y+Rbc.z*fc->y+Rbd.z*fd->y;
-  strain_derivative->cz=Rab.z*fa->z+Rbc.z*fc->z+Rbd.z*fd->z;
+  strain_derivative->cx=-(Rab.z*fa->x+Rbc.z*fc->x+Rbd.z*fd->x);
+  strain_derivative->cy=-(Rab.z*fa->y+Rbc.z*fc->y+Rbd.z*fd->y);
+  strain_derivative->cz=-(Rab.z*fa->z+Rbc.z*fc->z+Rbd.z*fd->z);
 
 }
 
@@ -9812,12 +9849,14 @@ void CalculateAdsorbateInversionBendHessian(REAL *Energy,REAL* Gradient,REAL_MAT
         if(index_j.z>=0) Gradient[index_j.z]-=fb0.z;
 
         if(index_k.x>=0) Gradient[index_k.x]-=fc0.x;
-        if(index_k.x>=0) Gradient[index_k.y]-=fc0.y;
-        if(index_k.x>=0) Gradient[index_k.z]-=fc0.z;
+        if(index_k.y>=0) Gradient[index_k.y]-=fc0.y;
+        if(index_k.z>=0) Gradient[index_k.z]-=fc0.z;
 
         if(index_l.x>=0) Gradient[index_l.x]-=fd0.x;
         if(index_l.y>=0) Gradient[index_l.y]-=fd0.y;
         if(index_l.z>=0) Gradient[index_l.z]-=fd0.z;
+
+        GradientStrainBend(Gradient,strain_derivative);
       }
 
       if(ComputeHessian)
@@ -10433,32 +10472,32 @@ void CalculateCationInversionBendForces(int m,int i,VECTOR posA,VECTOR posB,VECT
   deedid.y=Rbc.z*Rab.x-Rbc.x*Rab.z;
   deedid.z=Rbc.x*Rab.y-Rbc.y*Rab.x;
 
-  fa->x=dedcos*(dccdia.x+deedia.x);
-  fa->y=dedcos*(dccdia.y+deedia.y);
-  fa->z=dedcos*(dccdia.z+deedia.z);
-  fc->x=dedcos*(dccdic.x+deedic.x);
-  fc->y=dedcos*(dccdic.y+deedic.y);
-  fc->z=dedcos*(dccdic.z+deedic.z);
-  fd->x=dedcos*(dccdid.x+deedid.x);
-  fd->y=dedcos*(dccdid.y+deedid.y);
-  fd->z=dedcos*(dccdid.z+deedid.z);
+  fa->x=-dedcos*(dccdia.x+deedia.x);
+  fa->y=-dedcos*(dccdia.y+deedia.y);
+  fa->z=-dedcos*(dccdia.z+deedia.z);
+  fc->x=-dedcos*(dccdic.x+deedic.x);
+  fc->y=-dedcos*(dccdic.y+deedic.y);
+  fc->z=-dedcos*(dccdic.z+deedic.z);
+  fd->x=-dedcos*(dccdid.x+deedid.x);
+  fd->y=-dedcos*(dccdid.y+deedid.y);
+  fd->z=-dedcos*(dccdid.z+deedid.z);
 
   fb->x=-(fa->x+fc->x+fd->x);
   fb->y=-(fa->y+fc->y+fd->y);
   fb->z=-(fa->z+fc->z+fd->z);
 
   // add contribution to the stress tensor
-  strain_derivative->ax=Rab.x*fa->x+Rbc.x*fc->x+Rbd.x*fd->x;
-  strain_derivative->ay=Rab.x*fa->y+Rbc.x*fc->y+Rbd.x*fd->y;
-  strain_derivative->az=Rab.x*fa->z+Rbc.x*fc->z+Rbd.x*fd->z;
+  strain_derivative->ax=-(Rab.x*fa->x+Rbc.x*fc->x+Rbd.x*fd->x);
+  strain_derivative->ay=-(Rab.x*fa->y+Rbc.x*fc->y+Rbd.x*fd->y);
+  strain_derivative->az=-(Rab.x*fa->z+Rbc.x*fc->z+Rbd.x*fd->z);
 
-  strain_derivative->bx=Rab.y*fa->x+Rbc.y*fc->x+Rbd.y*fd->x;
-  strain_derivative->by=Rab.y*fa->y+Rbc.y*fc->y+Rbd.y*fd->y;
-  strain_derivative->bz=Rab.y*fa->z+Rbc.y*fc->z+Rbd.y*fd->z;
+  strain_derivative->bx=-(Rab.y*fa->x+Rbc.y*fc->x+Rbd.y*fd->x);
+  strain_derivative->by=-(Rab.y*fa->y+Rbc.y*fc->y+Rbd.y*fd->y);
+  strain_derivative->bz=-(Rab.y*fa->z+Rbc.y*fc->z+Rbd.y*fd->z);
 
-  strain_derivative->cx=Rab.z*fa->x+Rbc.z*fc->x+Rbd.z*fd->x;
-  strain_derivative->cy=Rab.z*fa->y+Rbc.z*fc->y+Rbd.z*fd->y;
-  strain_derivative->cz=Rab.z*fa->z+Rbc.z*fc->z+Rbd.z*fd->z;
+  strain_derivative->cx=-(Rab.z*fa->x+Rbc.z*fc->x+Rbd.z*fd->x);
+  strain_derivative->cy=-(Rab.z*fa->y+Rbc.z*fc->y+Rbd.z*fd->y);
+  strain_derivative->cz=-(Rab.z*fa->z+Rbc.z*fc->z+Rbd.z*fd->z);
 }
 
 
@@ -10525,12 +10564,14 @@ void CalculateCationInversionBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX
         if(index_j.z>=0) Gradient[index_j.z]-=fb0.z;
 
         if(index_k.x>=0) Gradient[index_k.x]-=fc0.x;
-        if(index_k.x>=0) Gradient[index_k.y]-=fc0.y;
-        if(index_k.x>=0) Gradient[index_k.z]-=fc0.z;
+        if(index_k.y>=0) Gradient[index_k.y]-=fc0.y;
+        if(index_k.z>=0) Gradient[index_k.z]-=fc0.z;
 
         if(index_l.x>=0) Gradient[index_l.x]-=fd0.x;
         if(index_l.y>=0) Gradient[index_l.y]-=fd0.y;
         if(index_l.z>=0) Gradient[index_l.z]-=fd0.z;
+
+        GradientStrainBend(Gradient,strain_derivative);
       }
 
       if(ComputeHessian)
@@ -11022,17 +11063,17 @@ void CalculateHarmonicBondConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     }
 
     // add contribution to the strain derivative tensor
-    StrainDerivativeTensor->ax+=dr.x*DF*dr.x;
-    StrainDerivativeTensor->bx+=dr.y*DF*dr.x;
-    StrainDerivativeTensor->cx+=dr.z*DF*dr.x;
+    StrainDerivative->ax+=dr.x*DF*dr.x;
+    StrainDerivative->bx+=dr.y*DF*dr.x;
+    StrainDerivative->cx+=dr.z*DF*dr.x;
 
-    StrainDerivativeTensor->ay+=dr.x*DF*dr.y;
-    StrainDerivativeTensor->by+=dr.y*DF*dr.y;
-    StrainDerivativeTensor->cy+=dr.z*DF*dr.y;
+    StrainDerivative->ay+=dr.x*DF*dr.y;
+    StrainDerivative->by+=dr.y*DF*dr.y;
+    StrainDerivative->cy+=dr.z*DF*dr.y;
 
-    StrainDerivativeTensor->az+=dr.x*DF*dr.z;
-    StrainDerivativeTensor->bz+=dr.y*DF*dr.z;
-    StrainDerivativeTensor->cz+=dr.z*DF*dr.z;
+    StrainDerivative->az+=dr.x*DF*dr.z;
+    StrainDerivative->bz+=dr.y*DF*dr.z;
+    StrainDerivative->cz+=dr.z*DF*dr.z;
 
     if(ComputeHessian)
     {
@@ -11059,13 +11100,13 @@ void CalculateHarmonicBondConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
       if((index_j.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_j.z][index_j.z]+=Hessian.cz;
 
       if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.x)][MAX2(index_i.x,index_j.x)]-=Hessian.ax;
-      if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.y)][MAX2(index_i.x,index_j.y)]-=Hessian.ay;
-      if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.z)][MAX2(index_i.x,index_j.z)]-=Hessian.az;
-      if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.x)][MAX2(index_i.y,index_j.x)]-=Hessian.ay;
+      if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.y)][MAX2(index_i.x,index_j.y)]-=Hessian.ay;
+      if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.z)][MAX2(index_i.x,index_j.z)]-=Hessian.az;
+      if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.x)][MAX2(index_i.y,index_j.x)]-=Hessian.ay;
       if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.y)][MAX2(index_i.y,index_j.y)]-=Hessian.by;
-      if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.z)][MAX2(index_i.y,index_j.z)]-=Hessian.bz;
-      if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.x)][MAX2(index_i.z,index_j.x)]-=Hessian.az;
-      if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.y)][MAX2(index_i.z,index_j.y)]-=Hessian.bz;
+      if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.z)][MAX2(index_i.y,index_j.z)]-=Hessian.bz;
+      if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.x)][MAX2(index_i.z,index_j.x)]-=Hessian.az;
+      if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.y)][MAX2(index_i.z,index_j.y)]-=Hessian.bz;
       if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.z)][MAX2(index_i.z,index_j.z)]-=Hessian.cz;
 
       // add contribution to the cross term
@@ -11136,6 +11177,7 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     Rac.z/=rac;
 
     CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+    CosTheta=MAX2(MIN2(CosTheta,(REAL)1.0),-1.0);
     Theta=acos(CosTheta);
     SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
     DTDX=-1.0/SinTheta;
@@ -11281,15 +11323,15 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
       if((index_i.z>=0)&&(index_k.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_k.z)][MAX2(index_i.z,index_k.z)]+=DDF*dtA.z*dtC.z+D2IK.cz;
 
       // Calculate the BC-block of the Hessian
-      if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[MIN2(index_j.x,index_k.x)][MAX2(index_j.x,index_k.x)]+=DDF*dtC.x*dtB.x-D2K.ax-D2IK.ax;
-      if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[MIN2(index_j.x,index_k.y)][MAX2(index_j.x,index_k.y)]+=DDF*dtC.x*dtB.y-D2K.ay-D2IK.bx;
-      if((index_j.x>=0)&&(index_k.z>=0)) HessianMatrix.element[MIN2(index_j.x,index_k.z)][MAX2(index_j.x,index_k.z)]+=DDF*dtC.x*dtB.z-D2K.az-D2IK.cx;
-      if((index_j.y>=0)&&(index_k.x>=0)) HessianMatrix.element[MIN2(index_j.y,index_k.x)][MAX2(index_j.y,index_k.x)]+=DDF*dtC.y*dtB.x-D2K.ay-D2IK.ay;
-      if((index_j.y>=0)&&(index_k.y>=0)) HessianMatrix.element[MIN2(index_j.y,index_k.y)][MAX2(index_j.y,index_k.y)]+=DDF*dtC.y*dtB.y-D2K.by-D2IK.by;
-      if((index_j.y>=0)&&(index_k.z>=0)) HessianMatrix.element[MIN2(index_j.y,index_k.z)][MAX2(index_j.y,index_k.z)]+=DDF*dtC.y*dtB.z-D2K.bz-D2IK.cy;
-      if((index_j.z>=0)&&(index_k.x>=0)) HessianMatrix.element[MIN2(index_j.z,index_k.x)][MAX2(index_j.z,index_k.x)]+=DDF*dtC.z*dtB.x-D2K.az-D2IK.az;
-      if((index_j.z>=0)&&(index_k.y>=0)) HessianMatrix.element[MIN2(index_j.z,index_k.y)][MAX2(index_j.z,index_k.y)]+=DDF*dtC.z*dtB.y-D2K.bz-D2IK.bz;
-      if((index_j.z>=0)&&(index_k.z>=0)) HessianMatrix.element[MIN2(index_j.z,index_k.z)][MAX2(index_j.z,index_k.z)]+=DDF*dtC.z*dtB.z-D2K.cz-D2IK.cz;
+      if((index_k.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_k.x,index_j.x)][MAX2(index_k.x,index_j.x)]+=DDF*dtC.x*dtB.x-D2K.ax-D2IK.ax;
+      if((index_k.x>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_k.x,index_j.y)][MAX2(index_k.x,index_j.y)]+=DDF*dtC.x*dtB.y-D2K.ay-D2IK.bx;
+      if((index_k.x>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_k.x,index_j.z)][MAX2(index_k.x,index_j.z)]+=DDF*dtC.x*dtB.z-D2K.az-D2IK.cx;
+      if((index_k.y>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_k.y,index_j.x)][MAX2(index_k.y,index_j.x)]+=DDF*dtC.y*dtB.x-D2K.ay-D2IK.ay;
+      if((index_k.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_k.y,index_j.y)][MAX2(index_k.y,index_j.y)]+=DDF*dtC.y*dtB.y-D2K.by-D2IK.by;
+      if((index_k.y>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_k.y,index_j.z)][MAX2(index_k.y,index_j.z)]+=DDF*dtC.y*dtB.z-D2K.bz-D2IK.cy;
+      if((index_k.z>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_k.z,index_j.x)][MAX2(index_k.z,index_j.x)]+=DDF*dtC.z*dtB.x-D2K.az-D2IK.az;
+      if((index_k.z>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_k.z,index_j.y)][MAX2(index_k.z,index_j.y)]+=DDF*dtC.z*dtB.y-D2K.bz-D2IK.bz;
+      if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_k.z,index_j.z)][MAX2(index_k.z,index_j.z)]+=DDF*dtC.z*dtB.z-D2K.cz-D2IK.cz;
 
       HessianBendStrainPosition(index_i,index_j,index_k,HessianMatrix,vec_u,vec_v,u,v,
                                 rab,rbc,Rab,Rbc,dtA,dtC,DF,DDF,S,CosTheta);

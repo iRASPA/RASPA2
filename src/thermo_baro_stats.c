@@ -324,7 +324,11 @@ REAL GetCoreShellTemperature(void)
       }
     }
   }
-  return CoreShellKineticEnergy/total_nr_core_shells;
+  // no core-shells: avoid a division by zero
+  if(total_nr_core_shells==0) return 0.0;
+
+  // temperature of the relative core-shell motion (3 degrees of freedom per core-shell pair)
+  return 2.0*CoreShellKineticEnergy/(3.0*K_B*total_nr_core_shells);
 }
 
 void AdjustCoreShellVelocities(void)
@@ -358,6 +362,8 @@ void AdjustCoreShellVelocities(void)
           DeltaV.x=VelB.x-VelA.x;
           DeltaV.y=VelB.y-VelA.y;
           DeltaV.z=VelB.z-VelA.z;
+          // no relative velocity: nothing to scale (avoids a division by zero)
+          if((SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))<=0.0) continue;
           scale=sqrt(pke/(rmu*(SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))));
 
           comv.x=(MassA*VelA.x+MassB*VelB.x)/(MassA+MassB);
@@ -621,6 +627,19 @@ void InitializeNoseHooverCurrentSystem(void)
 
 }
 
+// called when the ensemble of the current system is switched during a molecular dynamics run
+// (e.g. from 'InitEnsemble' to 'RunEnsemble'): the degrees of freedom and masses of the barostat
+// (and the box-velocities for the Parrinello-Rahman ensembles) depend on the ensemble.
+// The mass of the volume is kept as set in 'InitializeNoseHooverAllSystems'.
+void SwitchEnsembleNoseHooverCurrentSystem(void)
+{
+  REAL StoredLnVolumeMass;
+
+  StoredLnVolumeMass=LnVolumeMass[CurrentSystem];
+  InitializeNoseHooverCurrentSystem();
+  LnVolumeMass[CurrentSystem]=StoredLnVolumeMass;
+}
+
 void InitializeNoseHooverAllSystems(void)
 {
   int i,k;
@@ -783,21 +802,21 @@ void InitializeNoseHooverAllSystems(void)
 
     for(k=0;k<M;k++)
     {
-      ThermostatForce[CurrentSystem][0]=0.0;
-      ThermostatVelocity[CurrentSystem][0]=0.0;
-      ThermostatPosition[CurrentSystem][0]=0.0;
-      ThermostatForceTranslation[CurrentSystem][0]=0.0;
-      ThermostatForceRotation[CurrentSystem][0]=0.0;
-      ThermostatVelocityTranslation[CurrentSystem][0]=0.0;
-      ThermostatVelocityRotation[CurrentSystem][0]=0.0;
-      ThermostatPositionTranslation[CurrentSystem][0]=0.0;
-      ThermostatPositionRotation[CurrentSystem][0]=0.0;
+      ThermostatForce[CurrentSystem][k]=0.0;
+      ThermostatVelocity[CurrentSystem][k]=0.0;
+      ThermostatPosition[CurrentSystem][k]=0.0;
+      ThermostatForceTranslation[CurrentSystem][k]=0.0;
+      ThermostatForceRotation[CurrentSystem][k]=0.0;
+      ThermostatVelocityTranslation[CurrentSystem][k]=0.0;
+      ThermostatVelocityRotation[CurrentSystem][k]=0.0;
+      ThermostatPositionTranslation[CurrentSystem][k]=0.0;
+      ThermostatPositionRotation[CurrentSystem][k]=0.0;
     }
     for(k=0;k<N;k++)
     {
-      BarostatForce[CurrentSystem][0]=0.0;
-      BarostatVelocity[CurrentSystem][0]=0.0;
-      BarostatPosition[CurrentSystem][0]=0.0;
+      BarostatForce[CurrentSystem][k]=0.0;
+      BarostatVelocity[CurrentSystem][k]=0.0;
+      BarostatPosition[CurrentSystem][k]=0.0;
     }
 
     for(k=0;k<M;k++)
@@ -810,6 +829,18 @@ void InitializeNoseHooverAllSystems(void)
       ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][k]/ThermostatMassTranslationAdsorbates[CurrentSystem][k]);
       ThermostatVelocityTranslationCations[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][k]/ThermostatMassTranslationCations[CurrentSystem][k]);
     }
+
+    // a thermostat without degrees of freedom has a zero mass: avoid 0/0 (the first element of the chain is not used)
+    if(!(ThermostatMass[CurrentSystem][0]>0.0)) ThermostatVelocity[CurrentSystem][0]=0.0;
+    if(!(ThermostatMassTranslation[CurrentSystem][0]>0.0))
+    {
+      ThermostatVelocityTranslation[CurrentSystem][0]=0.0;
+      for(k=0;k<M;k++)
+        if(!isfinite(ThermostatVelocityRotation[CurrentSystem][k])) ThermostatVelocityRotation[CurrentSystem][k]=0.0;
+    }
+    if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationFramework[CurrentSystem][0]=0.0;
+    if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationAdsorbates[CurrentSystem][0]=0.0;
+    if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationCations[CurrentSystem][0]=0.0;
 
     for(k=0;k<N;k++)
       BarostatVelocity[CurrentSystem][k]=RandomGaussianNumber()*sqrt(BarostatDegreesOfFreedom[CurrentSystem][k]/BarostatMass[CurrentSystem][k]);
@@ -826,6 +857,7 @@ void InitializeNoseHooverAllSystems(void)
         ThermostatForceTranslationFramework[CurrentSystem][0]=
              (2.0*GetTranslationKineticEnergyFramework()-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                     ThermostatMassTranslationFramework[CurrentSystem][0];
+        if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
         for(k=0;k<M-1;k++)
         {
           ThermostatForceTranslationFramework[CurrentSystem][k+1]=
@@ -835,6 +867,7 @@ void InitializeNoseHooverAllSystems(void)
         ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
              (2.0*GetTranslationKineticEnergyAdsorbates()-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
                     ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+        if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
         for(k=0;k<M-1;k++)
         {
           ThermostatForceTranslationAdsorbates[CurrentSystem][k+1]=
@@ -1684,6 +1717,7 @@ void NoseHooverNVTFramework(void)
   ThermostatForceTranslationFramework[CurrentSystem][0]=
         (UKineticTranslationFramework-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                 ThermostatMassTranslationFramework[CurrentSystem][0];
+  if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
 
   for(i=0;i<nc;i++)
     for(j=0;j<nyosh;j++)
@@ -1701,6 +1735,7 @@ void NoseHooverNVTFramework(void)
       ThermostatForceTranslationFramework[CurrentSystem][0]=(SQR(ScaleTranslationFramework)*UKineticTranslationFramework-
             ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                                         ThermostatMassTranslationFramework[CurrentSystem][0];
+      if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
 
       for(k=0;k<M;k++)
         ThermostatPositionTranslationFramework[CurrentSystem][k]+=ThermostatVelocityTranslationFramework[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
@@ -1760,6 +1795,7 @@ void NoseHooverNVTAdsorbates(void)
   ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
         (UKineticTranslationAdsorbates-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
                 ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+  if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
 
   for(i=0;i<nc;i++)
   {
@@ -1779,6 +1815,7 @@ void NoseHooverNVTAdsorbates(void)
       ThermostatForceTranslationAdsorbates[CurrentSystem][0]=(SQR(ScaleTranslationAdsorbates)*UKineticTranslationAdsorbates-
               ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
                                           ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+      if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
 
       for(k=0;k<M;k++)
         ThermostatPositionTranslationAdsorbates[CurrentSystem][k]+=ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
@@ -1852,6 +1889,7 @@ void NoseHooverNVTCations(void)
   ThermostatForceTranslationCations[CurrentSystem][0]=
         (UKineticTranslationCations-ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][0])/
                 ThermostatMassTranslationCations[CurrentSystem][0];
+  if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatForceTranslationCations[CurrentSystem][0]=0.0;
 
   for(i=0;i<nc;i++)
     for(j=0;j<nyosh;j++)
@@ -1870,6 +1908,7 @@ void NoseHooverNVTCations(void)
       ThermostatForceTranslationCations[CurrentSystem][0]=(SQR(ScaleTranslationCations)*UKineticTranslationCations-
             ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][0])/
                                         ThermostatMassTranslationCations[CurrentSystem][0];
+      if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatForceTranslationCations[CurrentSystem][0]=0.0;
 
       for(k=0;k<M;k++)
         ThermostatPositionTranslationCations[CurrentSystem][k]+=ThermostatVelocityTranslationCations[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
@@ -2048,18 +2087,21 @@ void NoseHooverNPTPR(void)
   ThermostatForceTranslationFramework[CurrentSystem][0]=
         (UKineticTranslationFramework-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                 ThermostatMassTranslationFramework[CurrentSystem][0];
+  if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
 
   // thermostat force on the adsorbates
   UKineticTranslationAdsorbates=2.0*GetTranslationKineticEnergyAdsorbates();
   ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
         (UKineticTranslationAdsorbates-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
                 ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+  if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
 
   // thermostat force on the cations
   UKineticTranslationCations=2.0*GetTranslationKineticEnergyCations();
   ThermostatForceTranslationCations[CurrentSystem][0]=
         (UKineticTranslationCations-ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][0])/
                 ThermostatMassTranslationCations[CurrentSystem][0];
+  if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatForceTranslationCations[CurrentSystem][0]=0.0;
 
 
   BarostatForce[CurrentSystem][0]=(UKineticCell-BarostatDegreesOfFreedom[CurrentSystem][0])/BarostatMass[CurrentSystem][0];
@@ -2461,9 +2503,10 @@ void NoseHooverNPTPR(void)
       {
         for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
         {
-          Framework[CurrentSystem].Atoms[f1][k].Velocity.x*=AA;
-          Framework[CurrentSystem].Atoms[f1][k].Velocity.y*=AA;
-          Framework[CurrentSystem].Atoms[f1][k].Velocity.z*=AA;
+          Fixed=Framework[CurrentSystem].Atoms[f1][k].Fixed;
+          if(!Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x*=AA;
+          if(!Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y*=AA;
+          if(!Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z*=AA;
         }
       }
 
@@ -2600,18 +2643,21 @@ void NoseHooverNPTPR(void)
       ThermostatForceTranslationFramework[CurrentSystem][0]=
             (UKineticTranslationFramework-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
                    ThermostatMassTranslationFramework[CurrentSystem][0];
+      if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
 
       // update the force on the first adsorbate thermostat
       UKineticTranslationAdsorbates=2.0*GetTranslationKineticEnergyAdsorbates();
       ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
              (UKineticTranslationAdsorbates-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
                      ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+      if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
 
       // update the force on the first cation thermostat
       UKineticTranslationCations=2.0*GetTranslationKineticEnergyCations();
       ThermostatForceTranslationCations[CurrentSystem][0]=
             (UKineticTranslationCations-ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][0])/
                     ThermostatMassTranslationCations[CurrentSystem][0];
+      if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatForceTranslationCations[CurrentSystem][0]=0.0;
 
       BarostatForce[CurrentSystem][0]=(UKineticCell-BarostatDegreesOfFreedom[CurrentSystem][0])/BarostatMass[CurrentSystem][0];
 

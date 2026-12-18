@@ -7229,6 +7229,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveAdsorbateMolecules[i];k++)
     {
       A1=ActiveAdsorbateMolecules[i][k];
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
 
       Type=Adsorbates[i][A1].Type;
       for(l=0;l<Components[Type].NumberOfGroups;l++)
@@ -7256,6 +7262,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateMolecules[i];k++)
     {
       A1=FixedAdsorbateMolecules[i][k];
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
 
       Type=Adsorbates[i][A1].Type;
       for(l=0;l<Components[Type].NumberOfGroups;l++)
@@ -7283,6 +7295,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveAdsorbateAtoms[i];k++)
     {
       A1=ActiveAdsorbateAtoms[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateAtoms[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.x=FALSE;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=FALSE;
@@ -7291,24 +7309,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveAdsorbateAtomsX[i];k++)
     {
       A1=ActiveAdsorbateAtomsX[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateAtomsX[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.x=FALSE;
     }
     for(k=0;k<NumberOfActiveAdsorbateAtomsY[i];k++)
     {
       A1=ActiveAdsorbateAtomsY[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateAtomsY[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=FALSE;
     }
     for(k=0;k<NumberOfActiveAdsorbateAtomsZ[i];k++)
     {
       A1=ActiveAdsorbateAtomsZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateAtomsZ[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.z=FALSE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtoms[i];k++)
     {
       A1=FixedAdsorbateAtoms[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateAtoms[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.x=TRUE;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=TRUE;
@@ -7317,24 +7359,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateAtomsX[i];k++)
     {
       A1=FixedAdsorbateAtomsX[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateAtomsX[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtomsY[i];k++)
     {
       A1=FixedAdsorbateAtomsY[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateAtomsY[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtomsZ[i];k++)
     {
       A1=FixedAdsorbateAtomsZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateAtomsZ[i][k].B;
       Adsorbates[i][A1].Atoms[B1].Fixed.z=TRUE;
     }
     for(k=0;k<NumberOfActiveAdsorbateGroups[i];k++)
     {
       A1=ActiveAdsorbateGroups[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateGroups[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
@@ -7346,6 +7412,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateGroups[i];k++)
     {
       A1=FixedAdsorbateGroups[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroups[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
@@ -7357,6 +7429,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveAdsorbateGroupsCenterOfMass[i];k++)
     {
       A1=ActiveAdsorbateGroupsCenterOfMass[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateGroupsCenterOfMass[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
@@ -7365,6 +7443,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMass[i];k++)
     {
       A1=FixedAdsorbateGroupsCenterOfMass[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsCenterOfMass[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
@@ -7373,24 +7457,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMassX[i];k++)
     {
       A1=FixedAdsorbateGroupsCenterOfMassX[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsCenterOfMassX[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMassY[i];k++)
     {
       A1=FixedAdsorbateGroupsCenterOfMassY[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsCenterOfMassY[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMassZ[i];k++)
     {
       A1=FixedAdsorbateGroupsCenterOfMassZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsCenterOfMassZ[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
     }
     for(k=0;k<NumberOfActiveAdsorbateGroupsOrientation[i];k++)
     {
       A1=ActiveAdsorbateGroupsOrientation[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveAdsorbateGroupsOrientation[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=FALSE;
@@ -7399,6 +7507,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientation[i];k++)
     {
       A1=FixedAdsorbateGroupsOrientation[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsOrientation[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=TRUE;
@@ -7407,18 +7521,36 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientationX[i];k++)
     {
       A1=FixedAdsorbateGroupsOrientationX[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsOrientationX[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientationY[i];k++)
     {
       A1=FixedAdsorbateGroupsOrientationY[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsOrientationY[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientationZ[i];k++)
     {
       A1=FixedAdsorbateGroupsOrientationZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfAdsorbateMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedAdsorbateGroupsOrientationZ[i][k].B;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.z=TRUE;
     }
@@ -7427,6 +7559,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationMolecules[i];k++)
     {
       A1=ActiveCationMolecules[i][k];
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
 
       Type=Cations[i][A1].Type;
       for(l=0;l<Components[Type].NumberOfGroups;l++)
@@ -7454,6 +7592,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedCationMolecules[i];k++)
     {
       A1=FixedCationMolecules[i][k];
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
 
       Type=Cations[i][A1].Type;
       for(l=0;l<Components[Type].NumberOfGroups;l++)
@@ -7481,6 +7625,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationAtoms[i];k++)
     {
       A1=ActiveCationAtoms[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationAtoms[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.x=FALSE;
       Cations[i][A1].Atoms[B1].Fixed.y=FALSE;
@@ -7489,24 +7639,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationAtomsX[i];k++)
     {
       A1=ActiveCationAtomsX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationAtomsX[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationAtomsY[i];k++)
     {
       A1=ActiveCationAtomsY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationAtomsY[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationAtomsZ[i];k++)
     {
       A1=ActiveCationAtomsZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationAtomsZ[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationAtoms[i];k++)
     {
       A1=FixedCationAtoms[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationAtoms[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.x=TRUE;
       Cations[i][A1].Atoms[B1].Fixed.y=TRUE;
@@ -7515,24 +7689,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedCationAtomsX[i];k++)
     {
       A1=FixedCationAtomsX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationAtomsX[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationAtomsY[i];k++)
     {
       A1=FixedCationAtomsY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationAtomsY[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationAtomsZ[i];k++)
     {
       A1=FixedCationAtomsZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationAtomsZ[i][k].B;
       Cations[i][A1].Atoms[B1].Fixed.z=TRUE;
     }
     for(k=0;k<NumberOfActiveCationGroups[i];k++)
     {
       A1=ActiveCationGroups[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroups[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
@@ -7544,6 +7742,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedCationGroups[i];k++)
     {
       A1=FixedCationGroups[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroups[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
@@ -7555,6 +7759,12 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMass[i];k++)
     {
       A1=ActiveCationGroupsCenterOfMass[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsCenterOfMass[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
@@ -7563,24 +7773,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMassX[i];k++)
     {
       A1=ActiveCationGroupsCenterOfMassX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsCenterOfMassX[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMassY[i];k++)
     {
       A1=ActiveCationGroupsCenterOfMassY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsCenterOfMassY[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMassZ[i];k++)
     {
       A1=ActiveCationGroupsCenterOfMassZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsCenterOfMassZ[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMass[i];k++)
     {
       A1=FixedCationGroupsCenterOfMass[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsCenterOfMass[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
@@ -7589,24 +7823,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMassX[i];k++)
     {
       A1=FixedCationGroupsCenterOfMassX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsCenterOfMassX[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMassY[i];k++)
     {
       A1=FixedCationGroupsCenterOfMassY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsCenterOfMassY[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMassZ[i];k++)
     {
       A1=FixedCationGroupsCenterOfMassZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsCenterOfMassZ[i][k].B;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientation[i];k++)
     {
       A1=ActiveCationGroupsOrientation[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsOrientation[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.x=FALSE;
       Cations[i][A1].Groups[B1].FixedOrientation.y=FALSE;
@@ -7615,24 +7873,48 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfActiveCationGroupsOrientationX[i];k++)
     {
       A1=ActiveCationGroupsOrientationX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsOrientationX[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientationY[i];k++)
     {
       A1=ActiveCationGroupsOrientationY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsOrientationY[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientationZ[i];k++)
     {
       A1=ActiveCationGroupsOrientationZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=ActiveCationGroupsOrientationZ[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientation[i];k++)
     {
       A1=FixedCationGroupsOrientation[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsOrientation[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.x=TRUE;
       Cations[i][A1].Groups[B1].FixedOrientation.y=TRUE;
@@ -7641,18 +7923,36 @@ int ReadInput(char *input)
     for(k=0;k<NumberOfFixedCationGroupsOrientationX[i];k++)
     {
       A1=FixedCationGroupsOrientationX[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsOrientationX[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientationY[i];k++)
     {
       A1=FixedCationGroupsOrientationY[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsOrientationY[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientationZ[i];k++)
     {
       A1=FixedCationGroupsOrientationZ[i][k].A;
+      if((A1<0)||(A1>=NumberOfCationMolecules[i]))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation molecule %d does not exist in system %d (such molecules have to be present at\n"
+                       "       the start, i.e. read from a restart-file; they can not refer to molecules that are still to be created)\n",A1,i);
+        exit(1);
+      }
       B1=FixedCationGroupsOrientationZ[i][k].B;
       Cations[i][A1].Groups[B1].FixedOrientation.z=TRUE;
     }

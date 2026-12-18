@@ -153,6 +153,11 @@ REAL ComputeTorsionAngleFramework(int index)
   Rcd.y=posC.y-posD.y;
   Rcd.z=posC.z-posD.z;
 
+  // framework atoms are not kept together as a molecule: use the nearest image (as for the framework bond and bend)
+  Rab=ApplyBoundaryCondition(Rab);
+  Rbc=ApplyBoundaryCondition(Rbc);
+  Rcd=ApplyBoundaryCondition(Rcd);
+
   rrbc=1.0/sqrt(Rbc.x*Rbc.x+Rbc.y*Rbc.y+Rbc.z*Rbc.z);
 
   // construct first dihedral vector
@@ -299,7 +304,8 @@ REAL ComputeBendAngleAdsorbate(int m,int index)
   Rbc.y/=rbc;
   Rbc.z/=rbc;
 
-  theta=acos(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+  theta=Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z;
+  theta=acos(SIGN(MIN2(fabs(theta),(REAL)1.0),theta));
   return (RAD2DEG*theta);
 }
 
@@ -337,7 +343,8 @@ REAL ComputeBendAngleCation(int m,int index)
   Rbc.y/=rbc;
   Rbc.z/=rbc;
 
-  theta=acos(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+  theta=Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z;
+  theta=acos(SIGN(MIN2(fabs(theta),(REAL)1.0),theta));
   return theta*180.0/M_PI;
 }
 

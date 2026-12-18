@@ -953,14 +953,16 @@ void CalculateForce(void)
       ComputeInducedDipolesForcesEwald();
   }
 
-  CreateQuaternionAndComForces();
-
   CalculateTailCorrection();
 
   CalculateHarmonicBondConstraintForce();
   CalculateHarmonicAngleConstraintForce();
   CalculateHarmonicDihedralConstraintForce();
   CalculateConstraintsExclusionForce();
+
+  // convert the atomic forces to center-of-mass forces and torques for rigid units
+  // (after all the atomic forces, including the constraint- and exclusion-forces, have been computed)
+  CreateQuaternionAndComForces();
 
 
   UAdsorbateAdsorbateCoulomb[CurrentSystem]=
@@ -1079,9 +1081,11 @@ void CalculateForce(void)
   StrainDerivativeTensor[CurrentSystem].cz+=StrainDerivativeRigidCorrection[CurrentSystem].cz;
 
   // correct the first strain-derivative for tail-corrections
-  StrainDerivativeTensor[CurrentSystem].ax+=StrainDerivativeTailCorrection[CurrentSystem];
-  StrainDerivativeTensor[CurrentSystem].by+=StrainDerivativeTailCorrection[CurrentSystem];
-  StrainDerivativeTensor[CurrentSystem].cz+=StrainDerivativeTailCorrection[CurrentSystem];
+  // 'StrainDerivativeTailCorrection' is P_tail*V (see 'CalculateTailCorrection'), the strain-derivative is -P_tail*V
+  // (the stress is minus the strain-derivative divided by the volume)
+  StrainDerivativeTensor[CurrentSystem].ax-=StrainDerivativeTailCorrection[CurrentSystem];
+  StrainDerivativeTensor[CurrentSystem].by-=StrainDerivativeTailCorrection[CurrentSystem];
+  StrainDerivativeTensor[CurrentSystem].cz-=StrainDerivativeTailCorrection[CurrentSystem];
 
   // symmetrize strain-derivative (asymmetry originates from torque induced by rigid units and bond-dipoles)
   // (not for the upper-triangular cells, these need the elements of the upper triangle itself)
@@ -1098,17 +1102,18 @@ void CalculateForce(void)
 
 
   // correct the second strain-derivative for tail-corrections
+  // (the derivative of -P_tail*V, which scales as 1/V, with respect to the strain is +P_tail*V)
   if(ComputeBornTerm)
   {
-    BornTerm[CurrentSystem].xxxx-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].yyxx-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].zzxx-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].xxyy-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].yyyy-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].zzyy-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].xxzz-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].yyzz-=StrainDerivativeTailCorrection[CurrentSystem];
-    BornTerm[CurrentSystem].zzzz-=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].xxxx+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].yyxx+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].zzxx+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].xxyy+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].yyyy+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].zzyy+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].xxzz+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].yyzz+=StrainDerivativeTailCorrection[CurrentSystem];
+    BornTerm[CurrentSystem].zzzz+=StrainDerivativeTailCorrection[CurrentSystem];
   }
 
   // compute the stress-tensor from the strain-derivative tensor
@@ -1123,9 +1128,6 @@ void CalculateForce(void)
   ConfigurationalStressTensor[CurrentSystem].az=-StrainDerivativeTensor[CurrentSystem].az/Volume[CurrentSystem];
   ConfigurationalStressTensor[CurrentSystem].bz=-StrainDerivativeTensor[CurrentSystem].bz/Volume[CurrentSystem];
   ConfigurationalStressTensor[CurrentSystem].cz=-StrainDerivativeTensor[CurrentSystem].cz/Volume[CurrentSystem];
-
-  // compute the pressure arising from interactions from the trace of the stress tensor
-  Pressure[CurrentSystem]=(StressTensor[CurrentSystem].ax+StressTensor[CurrentSystem].by+StressTensor[CurrentSystem].cz)/3.0;
 
   KineticStressTensor[CurrentSystem]=GetKineticStressTensor();
 
@@ -1150,6 +1152,9 @@ void CalculateForce(void)
   StressTensor[CurrentSystem].cx=ConfigurationalStressTensor[CurrentSystem].cx+KineticStressTensor[CurrentSystem].cx;
   StressTensor[CurrentSystem].cy=ConfigurationalStressTensor[CurrentSystem].cy+KineticStressTensor[CurrentSystem].cy;
   StressTensor[CurrentSystem].cz=ConfigurationalStressTensor[CurrentSystem].cz+KineticStressTensor[CurrentSystem].cz;
+
+  // compute the pressure from the trace of the stress tensor
+  Pressure[CurrentSystem]=(StressTensor[CurrentSystem].ax+StressTensor[CurrentSystem].by+StressTensor[CurrentSystem].cz)/3.0;
 
   UTotal[CurrentSystem]=
          // inter
@@ -1299,6 +1304,11 @@ void Integration(void)
       // evolve the part of rigid bodies involving free rotation
       NoSquishFreeRotorOrderTwo();
 
+      // the box has changed: recompute the Ewald energy of a single ion (net-charge correction)
+      // (the k-vectors are already updated in 'UpdatePositionsVelocitiesNPTPR')
+      if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+        EwaldEnergyIon();
+
       // compute the forces on all the atoms
       CalculateForce();
 
@@ -1371,7 +1381,7 @@ void Integration(void)
       // integrate the fictive velocities another half a timestep
       NoseHooverNPT();
 
-      if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+      if((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&(DegreesOfFreedomFramework[CurrentSystem]>0))
         NoseHooverNVTFramework();
 
       if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
@@ -1395,6 +1405,11 @@ void Integration(void)
       // evolve the part of rigid bodies involving free rotation
       NoSquishFreeRotorOrderTwo();
 
+      // the box has changed: recompute the Ewald energy of a single ion (net-charge correction)
+      // (the k-vectors are already updated in 'UpdatePositions')
+      if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+        EwaldEnergyIon();
+
       // compute the forces on all the atoms
       CalculateForce();
 
@@ -1406,7 +1421,7 @@ void Integration(void)
 
       // apply thermo/barostats for temperature, volume, and/or box-shape control
       // integrate the fictive velocities another half a timestep
-      if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+      if((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&(DegreesOfFreedomFramework[CurrentSystem]>0))
         NoseHooverNVTFramework();
 
       if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
@@ -1422,7 +1437,7 @@ void Integration(void)
       break;
     case NVT:
     case MuVT:
-      if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+      if((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&(DegreesOfFreedomFramework[CurrentSystem]>0))
         NoseHooverNVTFramework();
 
       if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
@@ -1457,7 +1472,7 @@ void Integration(void)
 
       // apply thermo/barostats for temperature, volume, and/or box-shape control
       // integrate the fictive velocities another half a timestep
-      if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+      if((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&(DegreesOfFreedomFramework[CurrentSystem]>0))
         NoseHooverNVTFramework();
 
       if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)

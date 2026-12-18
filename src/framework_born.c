@@ -450,7 +450,7 @@ void CalculateFrameworkBendBornTerm(void)
   VECTOR dtA,dtB,dtC;
   REAL_MATRIX3x3 S,T;
   VECTOR vec_u,vec_v;
-  REAL u,v;
+  REAL u,v,dot_uv;
 
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
@@ -497,6 +497,7 @@ void CalculateFrameworkBendBornTerm(void)
       Rac.z/=rac;
 
       CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+      CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
       Theta=acos(CosTheta);
       SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
       DTDX=-1.0/SinTheta;
@@ -678,105 +679,114 @@ void CalculateFrameworkBendBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].bz+=S.bz;
       StrainDerivativeTensor[CurrentSystem].cz+=S.cz;
 
-      T.ax=(vec_u.x*vec_v.x+vec_v.x*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.x)/SQR(u)+(vec_v.x*vec_v.x)/SQR(v));
-      T.ay=(vec_u.x*vec_v.y+vec_v.x*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.y)/SQR(u)+(vec_v.x*vec_v.y)/SQR(v));
-      T.az=(vec_u.x*vec_v.z+vec_v.x*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.z)/SQR(u)+(vec_v.x*vec_v.z)/SQR(v));
+      // remove the 0/0 singularity of the expressions below at Theta=90 degrees (CosTheta=0)
+      // note: dot_uv=CosTheta*u*v; the values are not modified when |CosTheta|>=1e-8
+      dot_uv=vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z;
+      if(fabs(CosTheta)<1.0e-8)
+      {
+        CosTheta=(CosTheta<0.0)?-1.0e-8:1.0e-8;
+        dot_uv=CosTheta*u*v;
+      }
 
-      T.bx=(vec_u.y*vec_v.x+vec_v.y*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.x)/SQR(u)+(vec_v.y*vec_v.x)/SQR(v));
-      T.by=(vec_u.y*vec_v.y+vec_v.y*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.y)/SQR(u)+(vec_v.y*vec_v.y)/SQR(v));
-      T.bz=(vec_u.y*vec_v.z+vec_v.y*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.z)/SQR(u)+(vec_v.y*vec_v.z)/SQR(v));
+      T.ax=(vec_u.x*vec_v.x+vec_v.x*vec_u.x)/dot_uv-((vec_u.x*vec_u.x)/SQR(u)+(vec_v.x*vec_v.x)/SQR(v));
+      T.ay=(vec_u.x*vec_v.y+vec_v.x*vec_u.y)/dot_uv-((vec_u.x*vec_u.y)/SQR(u)+(vec_v.x*vec_v.y)/SQR(v));
+      T.az=(vec_u.x*vec_v.z+vec_v.x*vec_u.z)/dot_uv-((vec_u.x*vec_u.z)/SQR(u)+(vec_v.x*vec_v.z)/SQR(v));
 
-      T.cx=(vec_u.z*vec_v.x+vec_v.z*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.x)/SQR(u)+(vec_v.z*vec_v.x)/SQR(v));
-      T.cy=(vec_u.z*vec_v.y+vec_v.z*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.y)/SQR(u)+(vec_v.z*vec_v.y)/SQR(v));
-      T.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v));
+      T.bx=(vec_u.y*vec_v.x+vec_v.y*vec_u.x)/dot_uv-((vec_u.y*vec_u.x)/SQR(u)+(vec_v.y*vec_v.x)/SQR(v));
+      T.by=(vec_u.y*vec_v.y+vec_v.y*vec_u.y)/dot_uv-((vec_u.y*vec_u.y)/SQR(u)+(vec_v.y*vec_v.y)/SQR(v));
+      T.bz=(vec_u.y*vec_v.z+vec_v.y*vec_u.z)/dot_uv-((vec_u.y*vec_u.z)/SQR(u)+(vec_v.y*vec_v.z)/SQR(v));
+
+      T.cx=(vec_u.z*vec_v.x+vec_v.z*vec_u.x)/dot_uv-((vec_u.z*vec_u.x)/SQR(u)+(vec_v.z*vec_v.x)/SQR(v));
+      T.cy=(vec_u.z*vec_v.y+vec_v.z*vec_u.y)/dot_uv-((vec_u.z*vec_u.y)/SQR(u)+(vec_v.z*vec_v.y)/SQR(v));
+      T.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/dot_uv-((vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v));
 
       BornTerm[CurrentSystem].xxxx+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
                                     +T.ax*T.ax)+2.0*S.ax;
       BornTerm[CurrentSystem].xxyy+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
                                     +T.ax*T.by);
       BornTerm[CurrentSystem].xxzz+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
                                     +T.ax*T.cz);
       BornTerm[CurrentSystem].xxyz+=DDF*CosTheta*T.ax*CosTheta*T.bz+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
                                     +T.ax*T.bz);
       BornTerm[CurrentSystem].xxzx+=DDF*CosTheta*T.ax*CosTheta*T.cx+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.x)/SQR(SQR(v)))
                                     +T.ax*T.cx)+S.az;
       BornTerm[CurrentSystem].xxxy+=DDF*CosTheta*T.ax*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.ax*T.ay)+S.ay;
 
       BornTerm[CurrentSystem].yyyy+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
                                     +T.by*T.by)+2.0*S.by;
       BornTerm[CurrentSystem].yyzz+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
                                     +T.by*T.cz);
       BornTerm[CurrentSystem].yyyz+=DDF*CosTheta*T.by*CosTheta*T.bz+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
                                     +T.by*T.bz)+S.bz;
       BornTerm[CurrentSystem].yyzx+=DDF*CosTheta*T.by*CosTheta*T.cx+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.x)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.x)/SQR(SQR(v)))
                                     +T.by*T.cx);
       BornTerm[CurrentSystem].yyxy+=DDF*CosTheta*T.by*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.by*T.ay)+S.bx;
 
       BornTerm[CurrentSystem].zzzz+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
                                     +T.cz*T.cz)+2.0*S.cz;
       BornTerm[CurrentSystem].zzyz+=DDF*CosTheta*T.cz*CosTheta*T.bz+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
                                     +T.cz*T.bz)+S.cy;
       BornTerm[CurrentSystem].zzzx+=DDF*CosTheta*T.cz*CosTheta*T.cx+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.x)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.x)/SQR(SQR(v)))
                                     +T.cz*T.cx)+S.cx;
       BornTerm[CurrentSystem].zzxy+=DDF*CosTheta*T.cz*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.z*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.cz*T.ay);
 
       BornTerm[CurrentSystem].yzyz+=DDF*CosTheta*T.bz*CosTheta*T.bz+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
                                     +T.bz*T.bz)+0.5*(S.by+S.cz);
       BornTerm[CurrentSystem].yzzx+=DDF*CosTheta*T.bz*CosTheta*T.cx+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.x)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.x)/SQR(SQR(v)))
                                     +T.bz*T.cx)+0.5*S.bx;
       BornTerm[CurrentSystem].yzxy+=DDF*CosTheta*T.bz*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.y*vec_u.z*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.bz*T.ay)+0.5*S.az;
 
       BornTerm[CurrentSystem].zxzx+=DDF*CosTheta*T.cx*CosTheta*T.cx+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.x+vec_u.z*vec_v.x)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.x+vec_u.z*vec_v.x)*(vec_v.z*vec_u.x+vec_u.z*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.x*vec_u.z*vec_u.x)/SQR(SQR(u))+(vec_v.z*vec_v.x*vec_v.z*vec_v.x)/SQR(SQR(v)))
                                     +T.cx*T.cx)+0.5*(S.cz+S.ax);
       BornTerm[CurrentSystem].zxxy+=DDF*CosTheta*T.cx*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.z*vec_u.x+vec_u.z*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.z*vec_u.x+vec_u.z*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.z*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.z*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.cx*T.ay)+0.5*S.cy;
 
       BornTerm[CurrentSystem].xyxy+=DDF*CosTheta*T.ay*CosTheta*T.ay+DF*CosTheta*(
-                                    -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
+                                    -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.ay*T.ay)+0.5*(S.ax+S.by);
     }
@@ -1051,7 +1061,7 @@ void CalculateFrameworkTorsionBornTerm(void)
           if(fabs(SinPhi)<1.0e-8)
           {
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
-            DF=parms[0]*parms[1]*cos(parms[2])*SIGN(parms[1],sin(parms[1]*Phi)*Phi)+parms[0]*parms[1]*cos(parms[1]*Phi)*sin(parms[2])/SinPhi;
+            DF=parms[0]*parms[1]*cos(parms[2])*SIGN(parms[1],sin(parms[1]*Phi)*Phi)-parms[0]*parms[1]*cos(parms[1]*Phi)*sin(parms[2])/SinPhi;
           }
           else
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
@@ -1103,6 +1113,9 @@ void CalculateFrameworkTorsionBornTerm(void)
              CosPhi*(-2.0*parms[1]+parms[3]*(16.0*CosPhi2-8.0)+parms[5]*(18.0-96.0*CosPhi2+96.0*SQR(CosPhi2)));
           DDF=-2.0*parms[1]+12.0*parms[2]*CosPhi+parms[3]*(48.0*CosPhi2-8.0)+parms[4]*CosPhi*(160.0*CosPhi2-60.0)
               +parms[5]*(18.0-288.0*CosPhi2+480.0*SQR(CosPhi2));
+          break;
+        case FIXED_DIHEDRAL:
+          U=DF=DDF=0.0;
           break;
         default:
           fprintf(stderr, "Undefined Torsion potential in 'framework_born.c'\n");
@@ -1264,6 +1277,14 @@ void CalculateFrameworkTorsionBornTerm(void)
       n2=SQR(vec_n.x)+SQR(vec_n.y)+SQR(vec_n.z);
 
       dot_mn=(vec_m.x*vec_n.x+vec_m.y*vec_n.y+vec_m.z*vec_n.z);
+
+      // remove the 0/0 singularity of the expressions below at Phi=90 degrees (CosPhi=0)
+      // note: CosPhi=-dot_mn/sqrt(m2*n2); the values are not modified when |CosPhi|>=1e-8
+      if(fabs(CosPhi)<1.0e-8)
+      {
+        CosPhi=(CosPhi<0.0)?-1.0e-8:1.0e-8;
+        dot_mn=-CosPhi*sqrt(m2*n2);
+      }
 
       T.ax=0.5*CosPhi*(2.0*dmn.ax/dot_mn-dme.ax/m2-dne.ax/n2);
       T.ay=0.5*CosPhi*(2.0*dmn.ay/dot_mn-dme.ay/m2-dne.ay/n2);
@@ -1794,6 +1815,9 @@ void CalculateFrameworkImproperTorsionBornTerm(void)
           DDF=-2.0*parms[1]+12.0*parms[2]*CosPhi+parms[3]*(48.0*CosPhi2-8.0)+parms[4]*CosPhi*(160.0*CosPhi2-60.0)
               +parms[5]*(18.0-288.0*CosPhi2+480.0*SQR(CosPhi2));
           break;
+        case FIXED_IMPROPER_DIHEDRAL:
+          U=DF=DDF=0.0;
+          break;
         default:
           fprintf(stderr, "Undefined Improper Torsion potential\n");
           U=DF=DDF=0.0;
@@ -1956,6 +1980,14 @@ void CalculateFrameworkImproperTorsionBornTerm(void)
       n2=SQR(vec_n.x)+SQR(vec_n.y)+SQR(vec_n.z);
 
       dot_mn=(vec_m.x*vec_n.x+vec_m.y*vec_n.y+vec_m.z*vec_n.z);
+
+      // remove the 0/0 singularity of the expressions below at Phi=90 degrees (CosPhi=0)
+      // note: CosPhi=-dot_mn/sqrt(m2*n2); the values are not modified when |CosPhi|>=1e-8
+      if(fabs(CosPhi)<1.0e-8)
+      {
+        CosPhi=(CosPhi<0.0)?-1.0e-8:1.0e-8;
+        dot_mn=-CosPhi*sqrt(m2*n2);
+      }
 
       T.ax=0.5*CosPhi*(2.0*dmn.ax/dot_mn-dme.ax/m2-dne.ax/n2);
       T.ay=0.5*CosPhi*(2.0*dmn.ay/dot_mn-dme.ay/m2-dne.ay/n2);
@@ -2313,9 +2345,9 @@ int CalculateFrameworkIntraVDWBornTerm(void)
             posA=Framework[CurrentSystem].Atoms[f1][A].Position;
             chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
 
-            typeB=Framework[CurrentSystem].Atoms[f2][B].Type;
-            posB=Framework[CurrentSystem].Atoms[f2][B].Position;
-            chargeB=Framework[CurrentSystem].Atoms[f2][B].Charge;
+            typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+            chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
 
             dr.x=posA.x-posB.x;
             dr.y=posA.y-posB.y;
@@ -2323,7 +2355,7 @@ int CalculateFrameworkIntraVDWBornTerm(void)
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffVDWSquared)
+            // note: no cutoff used here (same as in the energy and force routines)
             {
               PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,1.0);
 
@@ -2341,9 +2373,9 @@ int CalculateFrameworkIntraVDWBornTerm(void)
               Framework[CurrentSystem].Atoms[f1][A].Force.y-=f.y;
               Framework[CurrentSystem].Atoms[f1][A].Force.z-=f.z;
 
-              Framework[CurrentSystem].Atoms[f2][B].Force.x+=f.x;
-              Framework[CurrentSystem].Atoms[f2][B].Force.y+=f.y;
-              Framework[CurrentSystem].Atoms[f2][B].Force.z+=f.z;
+              Framework[CurrentSystem].Atoms[f1][B].Force.x+=f.x;
+              Framework[CurrentSystem].Atoms[f1][B].Force.y+=f.y;
+              Framework[CurrentSystem].Atoms[f1][B].Force.z+=f.z;
 
               // add contribution to the strain derivative tensor
               StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
@@ -2461,7 +2493,7 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
       {
         parms=Framework[CurrentSystem].TorsionArguments[f1][i];
 
-        if(fabs(parms[6])>1e-8)
+        if(fabs(parms[7])>1e-8)
         {
           A=MIN2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
           B=MAX2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
@@ -2472,9 +2504,9 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
             posA=Framework[CurrentSystem].Atoms[f1][A].Position;
             chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
 
-            typeB=Framework[CurrentSystem].Atoms[f2][B].Type;
-            posB=Framework[CurrentSystem].Atoms[f2][B].Position;
-            chargeB=Framework[CurrentSystem].Atoms[f2][B].Charge;
+            typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+            chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
 
             dr.x=posA.x-posB.x;
             dr.y=posA.y-posB.y;
@@ -2482,13 +2514,11 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            // note: no cutoff used here, bare Coulomb (same as in the energy and force routines)
             {
-              PotentialSecondDerivativeCoulombic(chargeA,chargeB,rr,&energy,&DF,&DDF);
-
-              energy*=parms[7];
-              DF*=parms[7];
-              DDF*=parms[7];
+              energy=parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/sqrt(rr);
+              DF=-parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*sqrt(rr));
+              DDF=3.0*parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(SQR(rr)*sqrt(rr));
 
               UHostHostChargeChargeReal[CurrentSystem]+=energy;
 
@@ -2502,9 +2532,9 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
               Framework[CurrentSystem].Atoms[f1][A].Force.y-=f.y;
               Framework[CurrentSystem].Atoms[f1][A].Force.z-=f.z;
 
-              Framework[CurrentSystem].Atoms[f2][B].Force.x+=f.x;
-              Framework[CurrentSystem].Atoms[f2][B].Force.y+=f.y;
-              Framework[CurrentSystem].Atoms[f2][B].Force.z+=f.z;
+              Framework[CurrentSystem].Atoms[f1][B].Force.x+=f.x;
+              Framework[CurrentSystem].Atoms[f1][B].Force.y+=f.y;
+              Framework[CurrentSystem].Atoms[f1][B].Force.z+=f.z;
 
               // add contribution to the strain derivative tensor
               StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
@@ -2532,8 +2562,65 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
   return 0;
 }
 
+// Born-term contribution of a framework-atom/molecule-atom pair when the molecule-atom is part of a rigid group.
+// The strain acts on the center-of-mass of the rigid group, not on the atom itself (same expressions as in 'inter_born.c'
+// with the framework atom as its own center-of-mass); 'dJI' is minus the position of the atom relative to the center-of-mass.
+static void AddRigidContributionToBornTerm(REAL DDF,REAL DF,VECTOR dr,VECTOR dJI)
+{
+  VECTOR drJI;
+
+  drJI.x=dr.x+dJI.x;
+  drJI.y=dr.y+dJI.y;
+  drJI.z=dr.z+dJI.z;
+
+  BornTerm[CurrentSystem].xxxx+=DDF*drJI.x*dr.x*drJI.x*dr.x+DF*drJI.x*dr.x+DF*drJI.x*drJI.x;
+  BornTerm[CurrentSystem].xxyy+=DDF*drJI.x*dr.x*drJI.y*dr.y;
+  BornTerm[CurrentSystem].xxzz+=DDF*drJI.x*dr.x*drJI.z*dr.z;
+  BornTerm[CurrentSystem].xxyz+=0.5*DDF*drJI.x*dr.x*(drJI.y*dr.z+drJI.z*dr.y);
+  BornTerm[CurrentSystem].xxzx+=0.5*DDF*drJI.x*dr.x*(drJI.x*dr.z+drJI.z*dr.x)+0.5*DF*(drJI.x*dJI.z)+DF*(drJI.x*dr.z);
+  BornTerm[CurrentSystem].xxxy+=0.5*DDF*drJI.x*dr.x*(drJI.x*dr.y+drJI.y*dr.x)+0.5*DF*(drJI.x*dJI.y)+DF*drJI.x*dr.y;
+
+  BornTerm[CurrentSystem].yyyy+=DDF*drJI.y*dr.y*dr.y*dr.y+2.0*DF*drJI.y*dr.y+DDF*drJI.y*dr.y*dJI.y*dr.y+DF*drJI.y*dJI.y;
+  BornTerm[CurrentSystem].yyzz+=0.5*DDF*(drJI.y*dr.y*dr.z*dr.z+dr.y*drJI.y*dr.z*dr.z)+0.5*DDF*drJI.y*dr.y*(dJI.z*dr.z+dJI.z*dr.z);
+  BornTerm[CurrentSystem].yyyz+=0.5*DDF*(drJI.y*dr.y*dr.y*dr.z+dr.y*drJI.y*dr.y*dr.z)+DF*(drJI.y*dr.z)+0.5*DDF*drJI.y*dr.y*(dJI.y*dr.z+dJI.z*dr.y)+0.5*DF*(drJI.y*dJI.z);
+  BornTerm[CurrentSystem].yyzx+=0.5*DDF*(drJI.x*dr.z*dr.y*dr.y+dr.x*drJI.z*dr.y*dr.y)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.y*dr.y+dJI.y*dr.y);
+  BornTerm[CurrentSystem].yyxy+=0.5*DDF*(drJI.x*dr.y*dr.y*dr.y+dr.x*drJI.y*dr.y*dr.y)+DF*(drJI.x*dr.y)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.y*dr.y+dJI.y*dr.y)+0.5*DF*(drJI.x*dJI.y);
+
+  BornTerm[CurrentSystem].zzzz+=DDF*drJI.z*dr.z*dr.z*dr.z+2.0*DF*drJI.z*dr.z+DDF*drJI.z*dr.z*dJI.z*dr.z+DF*drJI.z*dJI.z;
+  BornTerm[CurrentSystem].zzyz+=0.5*DDF*(drJI.y*dr.z*dr.z*dr.z+dr.y*drJI.z*dr.z*dr.z)+DF*(drJI.y*dr.z)+0.25*DDF*(drJI.y*dr.z+drJI.z*dr.y)*(dJI.z*dr.z+dJI.z*dr.z)+0.5*DF*(drJI.y*dJI.z);
+  BornTerm[CurrentSystem].zzzx+=0.5*DDF*(drJI.x*dr.z*dr.z*dr.z+dr.x*drJI.z*dr.z*dr.z)+DF*(drJI.x*dr.z)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.z*dr.z+dJI.z*dr.z)+0.5*DF*(drJI.x*dJI.z);
+  BornTerm[CurrentSystem].zzxy+=0.5*DDF*(drJI.x*dr.y*dr.z*dr.z+dr.x*drJI.y*dr.z*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.z*dr.z+dJI.z*dr.z);
+
+  BornTerm[CurrentSystem].yzyz+=0.5*DDF*(drJI.y*dr.z*dr.y*dr.z+dr.y*drJI.z*dr.y*dr.z)+0.5*DF*(drJI.z*dr.z+drJI.y*dr.y)+0.25*DDF*(drJI.y*dr.z+drJI.z*dr.y)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.z*dJI.z+drJI.y*dJI.y);
+  BornTerm[CurrentSystem].yzzx+=0.5*DDF*(drJI.x*dr.z*dr.y*dr.z+dr.x*drJI.z*dr.y*dr.z)+0.5*DF*(drJI.x*dr.y)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.x*dJI.y);
+  BornTerm[CurrentSystem].yzxy+=0.5*DDF*(drJI.x*dr.y*dr.y*dr.z+dr.x*drJI.y*dr.y*dr.z)+0.5*DF*(drJI.x*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.x*dJI.z);
+
+  BornTerm[CurrentSystem].zxzx+=0.5*DDF*(drJI.x*dr.z*dr.x*dr.z+dr.x*drJI.z*dr.x*dr.z)+0.5*DF*(drJI.z*dr.z+drJI.x*dr.x)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.x*dr.z+dJI.z*dr.x)+0.25*DF*(drJI.z*dJI.z+drJI.x*dJI.x);
+  BornTerm[CurrentSystem].zxxy+=0.5*DDF*(drJI.x*dr.y*dr.x*dr.z+dr.x*drJI.y*dr.x*dr.z)+0.5*DF*(drJI.y*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.x*dr.z+dJI.z*dr.x)+0.25*DF*(drJI.y*dJI.z);
+
+  BornTerm[CurrentSystem].xyxy+=0.5*DDF*(drJI.x*dr.y*dr.x*dr.y+dr.x*drJI.y*dr.x*dr.y)+0.5*DF*(drJI.y*dr.y+drJI.x*dr.x)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.x*dr.y+dJI.y*dr.x)+0.25*DF*(drJI.y*dJI.y+drJI.x*dJI.x);
+}
+
+// returns TRUE when atom 'j' of adsorbate/cation 'i' is part of a rigid group, and then sets 'dJI'
+static int RigidGroupOffset(int IsCation,int i,int j,VECTOR posA,VECTOR *dJI)
+{
+  int Type,g;
+  VECTOR com;
+
+  Type=IsCation?Cations[CurrentSystem][i].Type:Adsorbates[CurrentSystem][i].Type;
+  g=Components[Type].group[j];
+  if(!Components[Type].Groups[g].Rigid) return FALSE;
+  com=IsCation?Cations[CurrentSystem][i].Groups[g].CenterOfMassPosition:Adsorbates[CurrentSystem][i].Groups[g].CenterOfMassPosition;
+  dJI->x=-(posA.x-com.x);
+  dJI->y=-(posA.y-com.y);
+  dJI->z=-(posA.z-com.z);
+  return TRUE;
+}
+
 void FrameworkAdsorbateVDWBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   REAL rr;
@@ -2548,6 +2635,7 @@ void FrameworkAdsorbateVDWBornTerm(void)
     {
       typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
       posA=Adsorbates[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(FALSE,i,j,posA,&dJI);
       scalingA=Adsorbates[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
       // energy
@@ -2600,7 +2688,10 @@ void FrameworkAdsorbateVDWBornTerm(void)
             StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
             // add contribution to the born term
-            AddContributionToBornTerm(DDF,DF,dr);
+            if(RigidA)
+              AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+            else
+              AddContributionToBornTerm(DDF,DF,dr);
           }
         }
       }
@@ -2610,6 +2701,8 @@ void FrameworkAdsorbateVDWBornTerm(void)
 
 void FrameworkCationVDWBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   REAL rr;
@@ -2624,6 +2717,7 @@ void FrameworkCationVDWBornTerm(void)
     {
       typeA=Cations[CurrentSystem][i].Atoms[j].Type;
       posA=Cations[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(TRUE,i,j,posA,&dJI);
       scalingA=Cations[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
       // energy
@@ -2676,7 +2770,10 @@ void FrameworkCationVDWBornTerm(void)
             StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
             // add contribution to the born term
-            AddContributionToBornTerm(DDF,DF,dr);
+            if(RigidA)
+              AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+            else
+              AddContributionToBornTerm(DDF,DF,dr);
           }
         }
       }
@@ -2686,6 +2783,8 @@ void FrameworkCationVDWBornTerm(void)
 
 void FrameworkAdsorbateChargeChargeBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   REAL rr;
@@ -2699,8 +2798,9 @@ void FrameworkAdsorbateChargeChargeBornTerm(void)
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-      chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
+      chargeA=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][i].Atoms[j].Charge;
       posA=Adsorbates[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(FALSE,i,j,posA,&dJI);
 
       // energy
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -2752,7 +2852,10 @@ void FrameworkAdsorbateChargeChargeBornTerm(void)
             StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
             // add contribution to the born term
-            AddContributionToBornTerm(DDF,DF,dr);
+            if(RigidA)
+              AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+            else
+              AddContributionToBornTerm(DDF,DF,dr);
           }
         }
       }
@@ -2762,6 +2865,8 @@ void FrameworkAdsorbateChargeChargeBornTerm(void)
 
 void FrameworkCationChargeChargeBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   REAL rr;
@@ -2775,8 +2880,9 @@ void FrameworkCationChargeChargeBornTerm(void)
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-      chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
+      chargeA=Cations[CurrentSystem][i].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][i].Atoms[j].Charge;
       posA=Cations[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(TRUE,i,j,posA,&dJI);
 
       // energy
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -2828,7 +2934,10 @@ void FrameworkCationChargeChargeBornTerm(void)
             StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
             // add contribution to the born term
-            AddContributionToBornTerm(DDF,DF,dr);
+            if(RigidA)
+              AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+            else
+              AddContributionToBornTerm(DDF,DF,dr);
           }
         }
       }
@@ -2844,6 +2953,8 @@ int CalculateFrameworkIntraReplicaVDWBornTerm(void)
   VECTOR posA,posB,dr,f;
   int ncell,k1,k2,k3,index_j;
   int f1,f2;
+  int A,B;
+  REAL *parms;
 
   // Framework-Framework energy
   UHostHostVDW[CurrentSystem]=0.0;
@@ -2890,7 +3001,7 @@ int CalculateFrameworkIntraReplicaVDWBornTerm(void)
                   {
                     PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,1.0);
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                       UHostHostVDW[CurrentSystem]+=energy;
                     else
                       UHostHostVDW[CurrentSystem]+=0.5*energy;
@@ -2903,7 +3014,7 @@ int CalculateFrameworkIntraReplicaVDWBornTerm(void)
                     Framework[CurrentSystem].Atoms[f1][i].Force.y-=f.y;
                     Framework[CurrentSystem].Atoms[f1][i].Force.z-=f.z;
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                     {
                       Framework[CurrentSystem].Atoms[f2][j].Force.x+=f.x;
                       Framework[CurrentSystem].Atoms[f2][j].Force.y+=f.y;
@@ -2951,6 +3062,82 @@ int CalculateFrameworkIntraReplicaVDWBornTerm(void)
       }
     }
   }
+
+  // contributions from interactions 1-4 torsions
+  // TODO: fix to handle anisotropic sites
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+    {
+      for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[f1];i++)
+      {
+        parms=Framework[CurrentSystem].TorsionArguments[f1][i];
+
+        if(fabs(parms[6])>1e-8)
+        {
+          A=MIN2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
+          B=MAX2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
+
+          if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7))
+          {
+            typeA=Framework[CurrentSystem].Atoms[f1][A].Type;
+            posA=Framework[CurrentSystem].Atoms[f1][A].Position;
+            chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
+
+            typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+            chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
+
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            // note: no cutoff used here (same as in the energy and force routines)
+            {
+              PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,1.0);
+
+              energy*=parms[6];
+              DF*=parms[6];
+              DDF*=parms[6];
+
+              UHostHostVDW[CurrentSystem]+=energy;
+
+              f.x=DF*dr.x;
+              f.y=DF*dr.y;
+              f.z=DF*dr.z;
+
+              Framework[CurrentSystem].Atoms[f1][A].Force.x-=f.x;
+              Framework[CurrentSystem].Atoms[f1][A].Force.y-=f.y;
+              Framework[CurrentSystem].Atoms[f1][A].Force.z-=f.z;
+
+              Framework[CurrentSystem].Atoms[f1][B].Force.x+=f.x;
+              Framework[CurrentSystem].Atoms[f1][B].Force.y+=f.y;
+              Framework[CurrentSystem].Atoms[f1][B].Force.z+=f.z;
+
+              // add contribution to the strain derivative tensor
+              StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
+              StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;
+              StrainDerivativeTensor[CurrentSystem].cx+=f.z*dr.x;
+
+              StrainDerivativeTensor[CurrentSystem].ay+=f.x*dr.y;
+              StrainDerivativeTensor[CurrentSystem].by+=f.y*dr.y;
+              StrainDerivativeTensor[CurrentSystem].cy+=f.z*dr.y;
+
+              StrainDerivativeTensor[CurrentSystem].az+=f.x*dr.z;
+              StrainDerivativeTensor[CurrentSystem].bz+=f.y*dr.z;
+              StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
+
+              // add contribution to the born term
+              AddContributionToBornTerm(DDF,DF,dr);
+            }
+          }
+        }
+      }
+    }
+  }
+
   return 0;
 }
 
@@ -2961,6 +3148,8 @@ int CalculateFrameworkIntraReplicaChargeChargeBornTerm(void)
   REAL rr;
   VECTOR posA,posB,dr,f;
   int f1,f2,ncell,k1,k2,k3,index_j;
+  int A,B;
+  REAL *parms;
 
   // Framework-Adsorbate energy
   UHostHostChargeChargeReal[CurrentSystem]=0.0;
@@ -3007,7 +3196,7 @@ int CalculateFrameworkIntraReplicaChargeChargeBornTerm(void)
                   {
                     PotentialSecondDerivativeCoulombic(chargeA,chargeB,rr,&energy,&DF,&DDF);
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                       UHostHostChargeChargeReal[CurrentSystem]+=energy;
                     else
                       UHostHostChargeChargeReal[CurrentSystem]+=0.5*energy;
@@ -3022,7 +3211,7 @@ int CalculateFrameworkIntraReplicaChargeChargeBornTerm(void)
                     Framework[CurrentSystem].Atoms[f1][i].Force.y-=f.y;
                     Framework[CurrentSystem].Atoms[f1][i].Force.z-=f.z;
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                     {
                       Framework[CurrentSystem].Atoms[f2][j].Force.x+=f.x;
                       Framework[CurrentSystem].Atoms[f2][j].Force.y+=f.y;
@@ -3070,12 +3259,90 @@ int CalculateFrameworkIntraReplicaChargeChargeBornTerm(void)
       }
     }
   }
+
+  // contributions from interactions 1-4 torsions
+  // TODO: fix to handle anisotropic sites
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+    {
+      for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[f1];i++)
+      {
+        parms=Framework[CurrentSystem].TorsionArguments[f1][i];
+
+        if(fabs(parms[7])>1e-8)
+        {
+          A=MIN2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
+          B=MAX2(Framework[CurrentSystem].Torsions[f1][i].A,Framework[CurrentSystem].Torsions[f1][i].D);
+
+          if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7))
+          {
+            typeA=Framework[CurrentSystem].Atoms[f1][A].Type;
+            posA=Framework[CurrentSystem].Atoms[f1][A].Position;
+            chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
+
+            typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+            chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
+
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            // note: no cutoff used here, bare Coulomb (same as in the energy and force routines)
+            {
+              energy=parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/sqrt(rr);
+              DF=-parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*sqrt(rr));
+              DDF=3.0*parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(SQR(rr)*sqrt(rr));
+
+              UHostHostChargeChargeReal[CurrentSystem]+=energy;
+
+              // add contribution to the energy
+              f.x=DF*dr.x;
+              f.y=DF*dr.y;
+              f.z=DF*dr.z;
+
+              // forces
+              Framework[CurrentSystem].Atoms[f1][A].Force.x-=f.x;
+              Framework[CurrentSystem].Atoms[f1][A].Force.y-=f.y;
+              Framework[CurrentSystem].Atoms[f1][A].Force.z-=f.z;
+
+              Framework[CurrentSystem].Atoms[f1][B].Force.x+=f.x;
+              Framework[CurrentSystem].Atoms[f1][B].Force.y+=f.y;
+              Framework[CurrentSystem].Atoms[f1][B].Force.z+=f.z;
+
+              // add contribution to the strain derivative tensor
+              StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
+              StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;
+              StrainDerivativeTensor[CurrentSystem].cx+=f.z*dr.x;
+
+              StrainDerivativeTensor[CurrentSystem].ay+=f.x*dr.y;
+              StrainDerivativeTensor[CurrentSystem].by+=f.y*dr.y;
+              StrainDerivativeTensor[CurrentSystem].cy+=f.z*dr.y;
+
+              StrainDerivativeTensor[CurrentSystem].az+=f.x*dr.z;
+              StrainDerivativeTensor[CurrentSystem].bz+=f.y*dr.z;
+              StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
+
+              // add contribution to the born term
+              AddContributionToBornTerm(DDF,DF,dr);
+            }
+          }
+        }
+      }
+    }
+  }
+
   return 0;
 }
 
 
 void FrameworkAdsorbateReplicaVDWBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   int ncell,k1,k2,k3;
@@ -3091,6 +3358,7 @@ void FrameworkAdsorbateReplicaVDWBornTerm(void)
     {
       typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
       posA=Adsorbates[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(FALSE,i,j,posA,&dJI);
       scalingA=Adsorbates[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
       // energy
@@ -3152,7 +3420,10 @@ void FrameworkAdsorbateReplicaVDWBornTerm(void)
                   StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
                   // add contribution to the born term
-                  AddContributionToBornTerm(DDF,DF,dr);
+                  if(RigidA)
+                    AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+                  else
+                    AddContributionToBornTerm(DDF,DF,dr);
                 }
               }
             }
@@ -3164,6 +3435,8 @@ void FrameworkAdsorbateReplicaVDWBornTerm(void)
 
 void FrameworkCationReplicaVDWBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   int ncell,k1,k2,k3;
@@ -3179,6 +3452,7 @@ void FrameworkCationReplicaVDWBornTerm(void)
     {
       typeA=Cations[CurrentSystem][i].Atoms[j].Type;
       posA=Cations[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(TRUE,i,j,posA,&dJI);
       scalingA=Cations[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
       // energy
@@ -3240,7 +3514,10 @@ void FrameworkCationReplicaVDWBornTerm(void)
                   StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
                   // add contribution to the born term
-                  AddContributionToBornTerm(DDF,DF,dr);
+                  if(RigidA)
+                    AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+                  else
+                    AddContributionToBornTerm(DDF,DF,dr);
                 }
               }
             }
@@ -3252,6 +3529,8 @@ void FrameworkCationReplicaVDWBornTerm(void)
 
 void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   int ncell,k1,k2,k3;
@@ -3266,8 +3545,9 @@ void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-      chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
+      chargeA=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][i].Atoms[j].Charge;
       posA=Adsorbates[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(FALSE,i,j,posA,&dJI);
 
       ncell=0;
       for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
@@ -3329,7 +3609,10 @@ void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
                   StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
                   // add contribution to the born term
-                  AddContributionToBornTerm(DDF,DF,dr);
+                  if(RigidA)
+                    AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+                  else
+                    AddContributionToBornTerm(DDF,DF,dr);
                 }
               }
             }
@@ -3341,6 +3624,8 @@ void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
 
 void FrameworkCationReplicaChargeChargeBornTerm(void)
 {
+  int RigidA;
+  VECTOR dJI;
   int i,j,k,f1;
   int typeA,typeB;
   int ncell,k1,k2,k3;
@@ -3355,8 +3640,9 @@ void FrameworkCationReplicaChargeChargeBornTerm(void)
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-      chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
+      chargeA=Cations[CurrentSystem][i].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][i].Atoms[j].Charge;
       posA=Cations[CurrentSystem][i].Atoms[j].Position;
+      RigidA=RigidGroupOffset(TRUE,i,j,posA,&dJI);
 
       ncell=0;
       for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
@@ -3417,7 +3703,10 @@ void FrameworkCationReplicaChargeChargeBornTerm(void)
                   StrainDerivativeTensor[CurrentSystem].cz+=f.z*dr.z;
 
                   // add contribution to the born term
-                  AddContributionToBornTerm(DDF,DF,dr);
+                  if(RigidA)
+                    AddRigidContributionToBornTerm(DDF,DF,dr,dJI);
+                  else
+                    AddContributionToBornTerm(DDF,DF,dr);
                 }
               }
             }

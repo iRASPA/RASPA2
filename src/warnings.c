@@ -185,6 +185,12 @@ void CheckForErrors(void)
   // at lambda=0 would still polarize its surroundings at full strength.
   if(ComputePolarization)
   {
+    if(!OmitIntraFrameworkPolarization)
+    {
+      fprintf(stderr, "\nERROR: 'OmitIntraFrameworkPolarization no' is not supported: the real-space part of the electric field of\n");
+      fprintf(stderr, "       the framework on its own atoms is not implemented. Use 'OmitIntraFrameworkPolarization yes' (the default).\n");
+      exit(1);
+    }
     for(i=0;i<NumberOfComponents;i++)
     {
       for(j=0;j<NumberOfSystems;j++)

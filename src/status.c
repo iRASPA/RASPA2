@@ -1797,7 +1797,7 @@ REAL PrintBondTorsionEnergyStatus(int nr,char *string,int BondTorsionType,REAL *
       // p_2     [kcal/A mole]
       // p_3     [A]
       temp=(rbc-parms[3]);
-      U=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
+      U=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
       fprintf(OutputFilePtr[CurrentSystem],"%4d MM3_BOND_TORSION_CROSS %s, p_0=%8.5f [kcal/A mole], p_1=%8.5f [kcal/A mole], p_2=%8.5f [kcal/A mole], "
                                            "p_3=%8.5f [kcal/A mole], Phi: %8.5f [degrees], Distance %8.5f [A], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,

@@ -292,8 +292,8 @@ int CheckIfPointIsInUnitCell(VECTOR pos)
 
 VECTOR MapZToBox(VECTOR pos)
 {
-  pos.z-=Box[0].cz*NINT(pos.z/Box[0].cz);
-  if(pos.z<0.0) pos.z+=Box[0].cz;
+  pos.z-=Box[CurrentSystem].cz*NINT(pos.z/Box[CurrentSystem].cz);
+  if(pos.z<0.0) pos.z+=Box[CurrentSystem].cz;
   return pos;
 }
 
@@ -316,7 +316,7 @@ void MakeASCIGrid(void)
 
   CurrentSystem=0;
   if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-          BoxProperties[CurrentSystem].cz)<CutOffVDW)
+          BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
   {
      fprintf(stderr, "ERROR:  Cutoff smaller than half of one of the perpendicular boxlengths !!!\n");
      fprintf(stderr, "        (Cutoff: %lf perpendicular boxlengths: %lf %lf %lf)\n",(double)CutOffVDW,
@@ -441,7 +441,7 @@ void MakeGrid(void)
   REAL smallest_r;
 
   if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-          BoxProperties[CurrentSystem].cz)<CutOffVDW)
+          BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
   {
      fprintf(stderr, "ERROR:  Cutoff smaller than half of one of the perpendicular boxlengths !!!\n");
      fprintf(stderr, "        (Cutoff: %lf perpendicular boxlengths: %lf %lf %lf)\n",(double)CutOffVDW,
@@ -1058,6 +1058,14 @@ REAL InterpolateVDWGrid(int typeA,VECTOR pos)
   y0=(int)s.y;
   z0=(int)s.z;
 
+  // a position that is (through rounding) exactly on the upper boundary belongs to the last cell
+  if(x0<0) x0=0;
+  if(y0<0) y0=0;
+  if(z0<0) z0=0;
+  if(x0>=NumberOfVDWGridPoints.x) x0=NumberOfVDWGridPoints.x-1;
+  if(y0>=NumberOfVDWGridPoints.y) y0=NumberOfVDWGridPoints.y-1;
+  if(z0>=NumberOfVDWGridPoints.z) z0=NumberOfVDWGridPoints.z-1;
+
   // determine upper boundary, apply periodic boundary condition
   x1=x0+1;
   y1=y0+1;
@@ -1081,9 +1089,9 @@ REAL InterpolateVDWGrid(int typeA,VECTOR pos)
     X[7+i*8]=VDWGrid[typeA][x1][y1][z1][i];
   }
 
-  // cap values to avoid a negative interpolation result
+  // a cell with a capped energy at one of its corners is an overlap (the interpolation of capped values is meaningless)
   for(i=0;i<8;i++)
-    if(X[i]>1e10) return 1e8;
+    if(X[i]>EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria;
 
   for (i=0;i<64;i++)
   {
@@ -1159,6 +1167,14 @@ REAL InterpolateVDWForceGrid(int typeA,VECTOR pos,VECTOR *Force)
   y0=(int)s.y;
   z0=(int)s.z;
 
+  // a position that is (through rounding) exactly on the upper boundary belongs to the last cell
+  if(x0<0) x0=0;
+  if(y0<0) y0=0;
+  if(z0<0) z0=0;
+  if(x0>=NumberOfVDWGridPoints.x) x0=NumberOfVDWGridPoints.x-1;
+  if(y0>=NumberOfVDWGridPoints.y) y0=NumberOfVDWGridPoints.y-1;
+  if(z0>=NumberOfVDWGridPoints.z) z0=NumberOfVDWGridPoints.z-1;
+
   // determine upper boundary, apply periodic boundary condition
   x1=x0+1;
   y1=y0+1;
@@ -1182,9 +1198,13 @@ REAL InterpolateVDWForceGrid(int typeA,VECTOR pos,VECTOR *Force)
     X[7+i*8]=VDWGrid[typeA][x1][y1][z1][i];
   }
 
-  // cap values to avoid a negative interpolation result
+  // a cell with a capped energy at one of its corners is an overlap (the interpolation of capped values is meaningless)
   for(i=0;i<8;i++)
-    if(X[i]>1e10) return 1e8;
+    if(X[i]>EnergyOverlapCriteria)
+    {
+      Force->x=Force->y=Force->z=0.0;
+      return 2.0*EnergyOverlapCriteria;
+    }
 
   for (i=0;i<64;i++)
   {
@@ -1282,6 +1302,14 @@ REAL InterpolateCoulombGrid(int typeA,VECTOR pos)
   y0=(int)s.y;
   z0=(int)s.z;
 
+  // a position that is (through rounding) exactly on the upper boundary belongs to the last cell
+  if(x0<0) x0=0;
+  if(y0<0) y0=0;
+  if(z0<0) z0=0;
+  if(x0>=NumberOfCoulombGridPoints.x) x0=NumberOfCoulombGridPoints.x-1;
+  if(y0>=NumberOfCoulombGridPoints.y) y0=NumberOfCoulombGridPoints.y-1;
+  if(z0>=NumberOfCoulombGridPoints.z) z0=NumberOfCoulombGridPoints.z-1;
+
   // determine upper boundary, apply periodic boundary condition
   x1=x0+1;
   y1=y0+1;
@@ -1304,6 +1332,11 @@ REAL InterpolateCoulombGrid(int typeA,VECTOR pos)
     X[6+i*8]=CoulombGrid[x0][y1][z1][i];
     X[7+i*8]=CoulombGrid[x1][y1][z1][i];
   }
+
+  // a cell with a capped potential at one of its corners is too close to a framework atom: repulsive for
+  // either sign of the charge (the capped value times a negative charge would be a deep attractive well)
+  for(i=0;i<8;i++)
+    if(X[i]>EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
 
   for (i=0;i<64;i++)
   {
@@ -1379,6 +1412,14 @@ REAL InterpolateCoulombForceGrid(int typeA,VECTOR pos,VECTOR *Force)
   y0=(int)s.y;
   z0=(int)s.z;
 
+  // a position that is (through rounding) exactly on the upper boundary belongs to the last cell
+  if(x0<0) x0=0;
+  if(y0<0) y0=0;
+  if(z0<0) z0=0;
+  if(x0>=NumberOfCoulombGridPoints.x) x0=NumberOfCoulombGridPoints.x-1;
+  if(y0>=NumberOfCoulombGridPoints.y) y0=NumberOfCoulombGridPoints.y-1;
+  if(z0>=NumberOfCoulombGridPoints.z) z0=NumberOfCoulombGridPoints.z-1;
+
   // determine upper boundary, apply periodic boundary condition
   x1=x0+1;
   y1=y0+1;
@@ -1401,6 +1442,13 @@ REAL InterpolateCoulombForceGrid(int typeA,VECTOR pos,VECTOR *Force)
     X[6+i*8]=CoulombGrid[x0][y1][z1][i];
     X[7+i*8]=CoulombGrid[x1][y1][z1][i];
   }
+
+  for(i=0;i<8;i++)
+    if(X[i]>EnergyOverlapCriteria)
+    {
+      Force->x=Force->y=Force->z=0.0;
+      return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
+    }
 
   for (i=0;i<64;i++)
   {
@@ -1832,7 +1880,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
 
       // handle periodic boundaries x
       index=w+1;
-      if(index>NumberOfVDWGridPoints.x)
+      if(e>NumberOfVDWGridPoints.x)
       {
         index=0;
         if(BlockingGrid[index][j][k]==0)
@@ -1844,7 +1892,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         }
       }
       index=w-1;
-      if(index<0)
+      if(w<0)
       {
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==0)
@@ -2088,7 +2136,7 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
 
       // handle periodic boundaries x
       index=w+1;
-      if(index>NumberOfVDWGridPoints.x)
+      if(e>NumberOfVDWGridPoints.x)
       {
         index=0;
         if(BlockingGrid[index][j][k]==PocketID)
@@ -2100,7 +2148,7 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
         }
       }
       index=w-1;
-      if(index<0)
+      if(w<0)
       {
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==PocketID)
@@ -2210,7 +2258,7 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
 
       // handle periodic boundaries x
       index=w+1;
-      if(index>NumberOfVDWGridPoints.x)
+      if(e>NumberOfVDWGridPoints.x)
       {
         index=0;
         if(BlockingGrid[index][j][k]==PocketID)
@@ -2222,7 +2270,7 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
         }
       }
       index=w-1;
-      if(index<0)
+      if(w<0)
       {
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==PocketID)
@@ -2331,9 +2379,9 @@ void ClassifyPockets(void)
     }
     else
     {
-       FinalCenters[j].x+=DoubleCenters[j].x+dr.x;
-       FinalCenters[j].y+=DoubleCenters[j].y+dr.y;
-       FinalCenters[j].z+=DoubleCenters[j].z+dr.z;
+       FinalCenters[j].x+=StoredCenters[j].x+dr.x;
+       FinalCenters[j].y+=StoredCenters[j].y+dr.y;
+       FinalCenters[j].z+=StoredCenters[j].z+dr.z;
        CountFinalCenters[j]++;
     }
   }

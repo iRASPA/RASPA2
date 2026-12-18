@@ -3161,6 +3161,12 @@ void ReadForceFieldDefinitionsMixingRules(void)
           PotentialParms[i][j][0]=PotentialParms[j][j][0];
           PotentialParms[j][i][0]=PotentialParms[j][j][0];
         }
+        if((PotentialType[i][i]==HARD_SPHERE)&&(PotentialType[j][j]==HARD_SPHERE))
+        {
+          // two hard spheres: the contact distance follows from the diameters of both species
+          PotentialParms[i][j][0]=0.5*(PotentialParms[i][i][0]+PotentialParms[j][j][0]);
+          PotentialParms[j][i][0]=0.5*(PotentialParms[i][i][0]+PotentialParms[j][j][0]);
+        }
         if((PotentialType[i][i]==LENNARD_JONES)&&(PotentialType[j][j]==LENNARD_JONES))
         {
           PotentialType[i][j]=LENNARD_JONES;
@@ -3749,6 +3755,12 @@ void ReadForceFieldDefinitionsMixingRules(void)
           PotentialType[j][i]=HARD_SPHERE;
           PotentialParms[i][j][0]=PotentialParms[j][j][0];
           PotentialParms[j][i][0]=PotentialParms[j][j][0];
+        }
+        if((PotentialType[i][i]==HARD_SPHERE)&&(PotentialType[j][j]==HARD_SPHERE))
+        {
+          // two hard spheres: the contact distance follows from the diameters of both species
+          PotentialParms[i][j][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]);
+          PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]);
         }
         if((PotentialType[i][i]==LENNARD_JONES)&&(PotentialType[j][j]==LENNARD_JONES))
         {
@@ -4466,8 +4478,8 @@ void ReadForceFieldDefinitions(void)
         case HARD_SPHERE:
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
-          PotentialParms[i][j][0]=PotentialParms[i][i][0];
-          PotentialParms[j][i][0]=PotentialParms[i][i][0];
+          PotentialParms[i][j][0]=0.5*(PotentialParms[i][i][0]+PotentialParms[j][j][0]);
+          PotentialParms[j][i][0]=0.5*(PotentialParms[i][i][0]+PotentialParms[j][j][0]);
           break;
         case LENNARD_JONES:
           PotentialType[i][j]=LENNARD_JONES;
@@ -4532,8 +4544,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3;
@@ -4542,8 +4554,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5;
@@ -4552,8 +4564,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2;
@@ -4562,8 +4574,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3;
@@ -4572,8 +4584,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5;
@@ -4582,8 +4594,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ij=(p_1^i+p_1^j)/2
           PotentialParms[j][i][1]=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]); // p_1^ji=(p_1^j+p_1^i)/2
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case LENNARD_JONES_SHIFTED_FORCE:
           PotentialType[i][j]=LENNARD_JONES_SHIFTED_FORCE;
@@ -4869,8 +4881,8 @@ void ReadForceFieldDefinitions(void)
         case HARD_SPHERE:
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
-          PotentialParms[i][j][0]=PotentialParms[i][i][0];
-          PotentialParms[j][i][0]=PotentialParms[i][i][0];
+          PotentialParms[i][j][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]);
+          PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]);
           break;
         case LENNARD_JONES:
           PotentialType[i][j]=LENNARD_JONES;
@@ -4935,8 +4947,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3;
@@ -4945,8 +4957,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5;
@@ -4955,8 +4967,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=2.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2;
@@ -4965,8 +4977,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3;
@@ -4975,8 +4987,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5:
           PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5;
@@ -4985,8 +4997,8 @@ void ReadForceFieldDefinitions(void)
           PotentialParms[j][i][0]=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]); // p_0^ji=sqrt(p_0^j*p_0^i)
           PotentialParms[i][j][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ij=sqrt(p_1^i*p_1^j)
           PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
-          PotentialParms[i][j][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
-          PotentialParms[j][i][2]=1.0/(1.0/PotentialParms[i][i][2]+1.0/PotentialParms[j][j][2]);
+          PotentialParms[i][j][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
+          PotentialParms[j][i][2]=0.5*(PotentialParms[i][i][2]+PotentialParms[j][j][2]);
           break;
         case LENNARD_JONES_SHIFTED_FORCE:
           PotentialType[i][j]=LENNARD_JONES_SHIFTED_FORCE;
@@ -5275,6 +5287,7 @@ void ComputePotentialShifts(void)
         case ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL:
         case HARD_SPHERE:
           TailCorrection[i][j]=FALSE;
+          TailCorrection[j][i]=FALSE;
           break;
         case LENNARD_JONES:
         case LENNARD_JONES_CONTINUOUS_FRACTIONAL:
@@ -5500,8 +5513,12 @@ void ComputePotentialShifts(void)
         case MIE_SMOOTHED5:
           break;
         case MIE_CUTOFF:
+          // the potential is truncated at the smallest of its own cutoff p_4 and the VDW cutoff: shift it there
           if(ShiftPotential[i][j])
-            arg6=PotentialValue(i,j,CutOffVDWSquared,1.0);
+          {
+            REAL rc=MIN2(PotentialParms[i][j][4],CutOffVDW);
+            arg6=PotentialParms[i][j][0]/pow(rc,PotentialParms[i][j][1])-PotentialParms[i][j][2]/pow(rc,PotentialParms[i][j][3]);
+          }
           else
             arg6=(REAL)0.0;
           PotentialParms[j][i][5]=arg6;
@@ -8958,6 +8975,7 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
 
 void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *factor1,REAL *factor2,REAL scaling)
 {
+  REAL rri5=0.0;
   REAL fcVal1,fcVal2,r,r3,r4,r5,U,rri3,ri6,ri9,rri3_2;
   REAL arg1,arg2,arg3,arg4,arg5,arg6,arg7;
   REAL exp_term,P;
@@ -9070,7 +9088,7 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       U=scaling*(4.0*arg1*(rri3*(rri3-1.0))-arg3);
       term1=0.5*SQR(scaling-1.0)*pow(arg2,3);
       fcVal1=(24*arg1*scaling*SQR(rr)*pow(arg2,3)*(pow(rr,3)+(term1-2.0*pow(arg2,3))))/pow(pow(rr,3)+term1,3);
-      fcVal2=0.0;
+      fcVal2=(48.0*arg1*scaling/SQR(arg2))*(rr/arg2)*SQR(rri3)*(2.0*(1.0-2.0*rri3)-6.0*CUBE(rr/arg2)*rri3*(1.0-3.0*rri3));
       if(rr<OverlapDistanceSquared) U=2.0*EnergyOverlapCriteria;
       break;
     case LENNARD_JONES_CONTINUOUS_FRACTIONAL_SMOOTHED3:
@@ -9084,15 +9102,16 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       U=scaling*4.0*arg1*(rri3*(rri3-1.0));
       term1=0.5*SQR(scaling-1.0)*pow(arg2,3);
       fcVal1=(24*arg1*scaling*SQR(rr)*pow(arg2,3)*(pow(rr,3)+(term1-2.0*pow(arg2,3))))/pow(pow(rr,3)+term1,3);
-      fcVal2=0.0;
+      fcVal2=(48.0*arg1*scaling/SQR(arg2))*(rr/arg2)*SQR(rri3)*(2.0*(1.0-2.0*rri3)-6.0*CUBE(rr/arg2)*rri3*(1.0-3.0*rri3));
       if(rr>CutOffVDWSwitchSquared)
       {
         r=sqrt(rr);
         SwitchingValue=(SwitchingVDWFactors3[3]*(rr*r)+SwitchingVDWFactors3[2]*rr+
                         SwitchingVDWFactors3[1]*r+SwitchingVDWFactors3[0]);
         SwitchingValueDerivative=(3.0*SwitchingVDWFactors3[3]*rr+2.0*SwitchingVDWFactors3[2]*r+SwitchingVDWFactors3[1]);
+        SwitchingValueDerivative2=6.0*SwitchingVDWFactors3[3]*r+2.0*SwitchingVDWFactors3[2];
+        fcVal2=U*(SwitchingValueDerivative2-SwitchingValueDerivative/r)/rr+2.0*fcVal1*SwitchingValueDerivative/r+fcVal2*SwitchingValue;
         fcVal1=U*SwitchingValueDerivative/r+fcVal1*SwitchingValue;
-        fcVal2=0.0;
         U*=SwitchingValue;
       }
       if(rr<OverlapDistanceSquared) U=2.0*EnergyOverlapCriteria;
@@ -9108,7 +9127,7 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       U=scaling*4.0*arg1*(rri3*(rri3-1.0));
       term1=0.5*SQR(scaling-1.0)*pow(arg2,3);
       fcVal1=(24*arg1*scaling*SQR(rr)*pow(arg2,3)*(pow(rr,3)+(term1-2.0*pow(arg2,3))))/pow(pow(rr,3)+term1,3);
-      fcVal2=0.0;
+      fcVal2=(48.0*arg1*scaling/SQR(arg2))*(rr/arg2)*SQR(rri3)*(2.0*(1.0-2.0*rri3)-6.0*CUBE(rr/arg2)*rri3*(1.0-3.0*rri3));
       if(rr>CutOffVDWSwitchSquared)
       {
         r=sqrt(rr);
@@ -9116,8 +9135,9 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
                        SwitchingVDWFactors5[2]*rr+SwitchingVDWFactors5[1]*r+SwitchingVDWFactors5[0];
         SwitchingValueDerivative=5.0*SwitchingVDWFactors5[5]*rr*rr+4.0*SwitchingVDWFactors5[4]*rr*r+3.0*SwitchingVDWFactors5[3]*rr+
                                  2.0*SwitchingVDWFactors5[2]*r+SwitchingVDWFactors5[1];
+        SwitchingValueDerivative2=20.0*SwitchingVDWFactors5[5]*rr*r+12.0*SwitchingVDWFactors5[4]*rr+6.0*SwitchingVDWFactors5[3]*r+2.0*SwitchingVDWFactors5[2];
+        fcVal2=U*(SwitchingValueDerivative2-SwitchingValueDerivative/r)/rr+2.0*fcVal1*SwitchingValueDerivative/r+fcVal2*SwitchingValue;
         fcVal1=U*SwitchingValueDerivative/r+fcVal1*SwitchingValue;
-        fcVal2=0.0;
         U*=SwitchingValue;
       }
       if(rr<OverlapDistanceSquared) U=2.0*EnergyOverlapCriteria;
@@ -9998,6 +10018,36 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       }
       break;
     case DZUBAK2012:
+      // if(r<p_4) 1e10 else p_0*exp(-p_1*r)-p_2/r^5-p_3/r^6
+      // ======================================================================================
+      // p_0/k_B [K]
+      // p_1     [A^-1]
+      // p_2/k_B [K A^5]
+      // p_3/k_B [K A^6]
+      // p_4     [A]
+      // p_5/k_B [K]  (non-zero for a shifted potential)
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=PotentialParms[typeA][typeB][3];
+      arg5=PotentialParms[typeA][typeB][4];
+      arg6=PotentialParms[typeA][typeB][5];
+      r=sqrt(rr);
+      if(r<arg5)
+      {
+        U=1e10;
+        fcVal1=0.0;
+        fcVal2=0.0;
+      }
+      else
+      {
+        rri5=arg3*SQR(1.0/rr)/r;
+        rri6=arg4*CUBE(1.0/rr);
+        exp_term=arg1*exp(-arg2*r);
+        U=exp_term-rri5-rri6-arg6;
+        fcVal1=-(arg2*exp_term/r-(5.0/rr)*rri5-(6.0/rr)*rri6);
+        fcVal2=arg2*exp_term*(1.0+arg2*r)/(rr*r)-35.0*rri5/SQR(rr)-48.0*rri6/SQR(rr);
+      }
       break;
     case MM3_VDW:
     case MM3_HYDROGEN_VDW:
@@ -10991,7 +11041,7 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       U=4.0*arg1*(rri3*(rri3-1.0))-arg3;
       fcVal1=24.0*arg1*(rri3*(1.0-2.0*rri3))/rr;
       fcVal2=96.0*arg1*(rri3*(7.0*rri3-2.0))/SQR(rr);
-      fcVal3=384.0*arg1*(rri3*(5.0-28.0*rri3))/SQR(SQR(rr));
+      fcVal3=384.0*arg1*(rri3*(5.0-28.0*rri3))/CUBE(rr);
       break;
 // Ambar/Hanjun edit
     case MORSE2:
@@ -11056,13 +11106,27 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       fcVal1=-arg2*exp_term/r+(6.0/rr)*rri3;
       fcVal2=-48.0*rri3/(rr*rr)+arg2*exp_term*(1.0+arg2*r)/(rr*r);
       fcVal3=-(3*arg1*SQR(arg2)*r6*rr - 480*arg3*exp(arg2*r) + arg1*CUBE(arg2)*r6*rr*r + 3*arg1*arg2*r6*r)/(SQR(r6)*exp(arg2*r));
+      if(r<arg4)
+      {
+        // inside the hard core (the plain Buckingham potential turns over to minus infinity at short distance)
+        U=1e10;
+        fcVal1=fcVal2=fcVal3=0.0;
+      }
       break;
 
     default:
-      U=0.0;
-      fcVal1=0.0;
-      fcVal2=0.0;
-      fcVal3=0.0;
+      // all other potentials: the energy and the first and second derivative factors are taken from
+      // 'PotentialSecondDerivative', the third derivative factor (1/r) d(fcVal2)/dr is obtained numerically
+      {
+        REAL Up,Um,f1p,f1m,f2p,f2m,h;
+
+        r=sqrt(rr);
+        h=1e-5*r;
+        PotentialSecondDerivative(typeA,typeB,rr,&U,&fcVal1,&fcVal2,1.0);
+        PotentialSecondDerivative(typeA,typeB,SQR(r+h),&Up,&f1p,&f2p,1.0);
+        PotentialSecondDerivative(typeA,typeB,SQR(r-h),&Um,&f1m,&f2m,1.0);
+        fcVal3=(f2p-f2m)/(2.0*h*r);
+      }
       break;
   }
   *energy=U;
@@ -11547,6 +11611,9 @@ REAL PotentialCorrectionPressure(int typeA,int typeB,REAL r)
       arg3=pow(2.0,1.0/6.0)*PotentialParms[typeA][typeB][1];
       return (arg1*exp(arg2*(arg3 - 2*r))*(8*exp(arg2*r)*(6 + arg2*r*(6 + arg2*r*(3 + arg2*r))) -
               exp(arg2*arg3)*(3 + 2*arg2*r*(3 + arg2*r*(3 + 2*arg2*r)))))/(4.*pow(arg2,3));
+    case MORSE3_SMOOTHED3:
+    case MORSE3_SMOOTHED5:
+      return 0.0;
     case CFF_9_6:
       // p_0/r^9-p_1/r^6
       // ======================================================================================
@@ -11788,7 +11855,7 @@ REAL TailMolecularEnergyDifferenceRXMX(int reaction,int direction)
   REAL energy_new,energy_old;
 
   for(i=0;i<NumberOfPseudoAtoms;i++)
-    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i];
+    NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
 
 
   switch(direction)
@@ -11838,7 +11905,8 @@ REAL TailMolecularEnergyDifferenceRXMX(int reaction,int direction)
       if(TailCorrection[i][j])
       {
         energy_new+=2.0*M_PI*NumberOfPseudoAtomsTypeNew[i]*NumberOfPseudoAtomsTypeNew[j]*PotentialCorrection(i,j,CutOffVDW);
-        energy_old+=2.0*M_PI*NumberOfPseudoAtomsType[CurrentSystem][i]*NumberOfPseudoAtomsType[CurrentSystem][j]*
+        energy_old+=2.0*M_PI*(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i])*
+                             (NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j])*
                     PotentialCorrection(i,j,CutOffVDW);
       }
     }
@@ -11869,7 +11937,7 @@ REAL TailMolecularEnergyDifference(int ComponentToAdd,int ComponentToRemove,int 
     for(i=0;i<nr_atoms;i++)
       NumberOfPseudoAtomsTypeNew[Components[ComponentToAdd].Type[i]]++;
   }
-  else if(Remove)
+  if(Remove)
   {
     nr_atoms=Components[ComponentToRemove].NumberOfAtoms;
     for(i=0;i<nr_atoms;i++)
@@ -12078,10 +12146,10 @@ REAL BiasingPotential(int i,VECTOR pos)
         q=((1.0-s.x)*dr.x+(-s.y)*dr.y+(-s.z)*dr.z)*M_SQRT1_2;
         break;
       case MAP_BC_DIAGONAL:
-        dr.x=M_SQRT1_2;
+        dr.x=0.0;
         dr.y=M_SQRT1_2;
-        dr.z=0.0;
-        q=(s.x*dr.x+s.y*dr.y+s.z*dr.z)*M_SQRT1_2;
+        dr.z=-M_SQRT1_2;
+        q=((-s.x)*dr.x+(1.0-s.y)*dr.y+(-s.z)*dr.z)*M_SQRT1_2;
         break;
       case MAP_O_AB_DIAGONAL:
         dr.x=M_SQRT1_2;
@@ -12230,7 +12298,7 @@ void ComputeDummyInteractions(void)
   {
     interaction=FALSE;
     for(j=0;j<NumberOfPseudoAtoms;j++)
-      interaction|=(PotentialType[i][j]!=NONE);
+      interaction|=((PotentialType[i][j]!=UNDEFINED_POTENTIAL)&&(PotentialType[i][j]!=ZERO_POTENTIAL));
     PseudoAtoms[i].Interaction=interaction;
   }
 }
@@ -12669,6 +12737,19 @@ void PotentialGradientCoulombic(REAL chargeA,REAL chargeB,REAL rr,REAL *energy,R
       }
       fcVal/=r;
       break;
+    case WOLFS_METHOD:
+      r=sqrt(rr);
+      U=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
+      fcVal=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
+      break;
+    case WOLFS_METHOD_DAMPED:
+      r=sqrt(rr);
+      U=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(erfc(Alpha[CurrentSystem]*r)/r
+               -erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]);
+      fcVal=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+             (erfc(Alpha[CurrentSystem]*r)+2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+             (r*rr);
+      break;
     case WOLFS_METHOD_DAMPED_FG:
       r=sqrt(rr);
       U=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(erfc(Alpha[CurrentSystem]*r)/r
@@ -13001,6 +13082,36 @@ void PotentialSecondDerivativeCoulombic(REAL chargeA,REAL chargeB,REAL rr,REAL *
       }
       f2=(f2*r-f1)/CUBE(r);
       f1/=r;
+      break;
+    case WOLFS_METHOD:
+      U=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
+      f1=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
+      f2=3.0*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(SQR(rr)*r);
+      break;
+    case WOLFS_METHOD_DAMPED:
+    case WOLFS_METHOD_DAMPED_FG:
+      // the damped real-space part is the same as for Ewald, apart from the shift (and the linear term for 'FG')
+      U=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(erfc(Alpha[CurrentSystem]*r)/r
+               -erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]);
+      f1=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+          (erfc(Alpha[CurrentSystem]*r)+
+          2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+          (r*rr);
+
+      f2=chargeA*chargeB*COULOMBIC_CONVERSION_FACTOR*
+          (((3.0*erfc(Alpha[CurrentSystem]*r)/(r*rr))+
+          (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
+          (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
+      if(ChargeMethod==WOLFS_METHOD_DAMPED_FG)
+      {
+        // linear term (r-Rc)*c: shifts the force to zero at the cutoff
+        REAL c=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+               (erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*SQR(InverseCutOffChargeCharge[CurrentSystem])+
+                2.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*CutOffChargeChargeSquared[CurrentSystem])*M_1_SQRTPI*InverseCutOffChargeCharge[CurrentSystem]);
+        U+=(r-CutOffChargeCharge[CurrentSystem])*c;
+        f1+=c/r;
+        f2-=c/(rr*r);
+      }
       break;
     case EWALD:
     default:

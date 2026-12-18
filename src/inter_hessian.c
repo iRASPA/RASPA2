@@ -57,6 +57,7 @@
 #include "spectra.h"
 #include "rigid.h"
 #include "minimization.h"
+#include "inter_hessian.h"
 
 // Hessian: Center of mass - Center of mass
 // ========================================
@@ -947,16 +948,16 @@ void HessianCenterOfMassStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT
                 if(index_j.z>=0) HessianMatrix.element[index_j.z][n+5]+=dI.z*(f2*dr.z*dr.z+f1);
               case 2:
                 if(index_i.x>=0) HessianMatrix.element[index_i.x][n+1]-=dI.y*(f2*dr.x*dr.x+f1);  // xy x
-                if(index_i.x>=0) HessianMatrix.element[index_i.x][n+3]-=dI.y*(f2*dr.x*dr.y);     // yy x
+                if(index_i.x>=0) HessianMatrix.element[index_i.x][n+Dimension]-=dI.y*(f2*dr.x*dr.y);     // yy x
                 if(index_i.y>=0) HessianMatrix.element[index_i.y][n]-=dI.x*(f2*dr.y*dr.x);       // xx y
                 if(index_i.y>=0) HessianMatrix.element[index_i.y][n+1]-=dI.y*(f2*dr.y*dr.x);     // xy y
-                if(index_i.y>=0) HessianMatrix.element[index_i.y][n+3]-=dI.y*(f2*dr.y*dr.y+f1);  // yy y
+                if(index_i.y>=0) HessianMatrix.element[index_i.y][n+Dimension]-=dI.y*(f2*dr.y*dr.y+f1);  // yy y
 
                 if(index_j.x>=0) HessianMatrix.element[index_j.x][n+1]+=dI.y*(f2*dr.x*dr.x+f1);
-                if(index_j.x>=0) HessianMatrix.element[index_j.x][n+3]+=dI.y*(f2*dr.x*dr.y);
+                if(index_j.x>=0) HessianMatrix.element[index_j.x][n+Dimension]+=dI.y*(f2*dr.x*dr.y);
                 if(index_j.y>=0) HessianMatrix.element[index_j.y][n]+=dI.x*(f2*dr.y*dr.x);
                 if(index_j.y>=0) HessianMatrix.element[index_j.y][n+1]+=dI.y*(f2*dr.y*dr.x);
-                if(index_j.y>=0) HessianMatrix.element[index_j.y][n+3]+=dI.y*(f2*dr.y*dr.y+f1);
+                if(index_j.y>=0) HessianMatrix.element[index_j.y][n+Dimension]+=dI.y*(f2*dr.y*dr.y+f1);
               case 1:
                 if(index_i.x>=0) HessianMatrix.element[index_i.x][n]-=dI.x*(f2*dr.x*dr.x+f1);    // xx x
                 if(index_j.x>=0) HessianMatrix.element[index_j.x][n]+=dI.x*(f2*dr.x*dr.x+f1);
@@ -1003,16 +1004,16 @@ void HessianCenterOfMassStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT
                 if(index_j.z>=0) HessianMatrix.element[index_j.z][n+5]-=dJ.z*(f2*dr.z*dr.z+f1);
               case 2:
                 if(index_i.x>=0) HessianMatrix.element[index_i.x][n+1]+=dJ.y*(f2*dr.x*dr.x+f1);   // xy x
-                if(index_i.x>=0) HessianMatrix.element[index_i.x][n+3]+=dJ.y*(f2*dr.x*dr.y);      // yy x
+                if(index_i.x>=0) HessianMatrix.element[index_i.x][n+Dimension]+=dJ.y*(f2*dr.x*dr.y);      // yy x
                 if(index_i.y>=0) HessianMatrix.element[index_i.y][n]+=dJ.x*(f2*dr.y*dr.x);      // xx y
                 if(index_i.y>=0) HessianMatrix.element[index_i.y][n+1]+=dJ.y*(f2*dr.y*dr.x);    // xy y
-                if(index_i.y>=0) HessianMatrix.element[index_i.y][n+3]+=dJ.y*(f2*dr.y*dr.y+f1); // yy y
+                if(index_i.y>=0) HessianMatrix.element[index_i.y][n+Dimension]+=dJ.y*(f2*dr.y*dr.y+f1); // yy y
 
                 if(index_j.x>=0) HessianMatrix.element[index_j.x][n+1]-=dJ.y*(f2*dr.x*dr.x+f1);
-                if(index_j.x>=0) HessianMatrix.element[index_j.x][n+3]-=dJ.y*(f2*dr.x*dr.y);
+                if(index_j.x>=0) HessianMatrix.element[index_j.x][n+Dimension]-=dJ.y*(f2*dr.x*dr.y);
                 if(index_j.y>=0) HessianMatrix.element[index_j.y][n]-=dJ.x*(f2*dr.y*dr.x);
                 if(index_j.y>=0) HessianMatrix.element[index_j.y][n+1]-=dJ.y*(f2*dr.y*dr.x);
-                if(index_j.y>=0) HessianMatrix.element[index_j.y][n+3]-=dJ.y*(f2*dr.y*dr.y+f1);
+                if(index_j.y>=0) HessianMatrix.element[index_j.y][n+Dimension]-=dJ.y*(f2*dr.y*dr.y+f1);
               case 1:
                 if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=dJ.x*(f2*dr.x*dr.x+f1);     // xx x
                 if(index_j.x>=0) HessianMatrix.element[index_j.x][n]-=dJ.x*(f2*dr.x*dr.x+f1);
@@ -1737,7 +1738,7 @@ void HessianOrientationStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i2,INT
         case 2:
           if(index_i2.y>=0) HessianMatrix.element[index_i2.y][n]+=drJI.x*Hessian.ay+drJI.y*Hessian.by+drJI.z*Hessian.cy; // (xx y + yy y + zz y)/3
         case 1:
-          if(index_i2.x>=0) HessianMatrix.element[index_i2.z][n]+=drJI.x*Hessian.ax+drJI.y*Hessian.bx+drJI.z*Hessian.cx;  // (xx x + yy x + zz x)/3
+          if(index_i2.x>=0) HessianMatrix.element[index_i2.x][n]+=drJI.x*Hessian.ax+drJI.y*Hessian.bx+drJI.z*Hessian.cx;  // (xx x + yy x + zz x)/3
           break;
       }
 
@@ -2513,7 +2514,7 @@ void HessianOrientationStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i2,INT
 
 // Hessian: Strain - Strain
 // ========================
-void HessianAtomicStrainStrain(REAL_MATRIX HessianMatrix,
+void HessianAtomicStrainStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT_VECTOR3 index_j,
                        REAL f1,REAL f2,VECTOR dr,VECTOR posA,VECTOR comA,VECTOR posB,VECTOR comB)
 {
   int n;
@@ -3247,7 +3248,7 @@ void GradientStrainI(REAL *Gradient,REAL f1,VECTOR dr,VECTOR posA,VECTOR comA)
               Gradient[n+5]-=f1*(posA.z-comA.z)*dr.z;
             case 2:
               Gradient[n+1]-=0.5*f1*((posA.y-comA.y)*dr.x+(posA.x-comA.x)*dr.y);
-              Gradient[n+3]-=f1*(posA.y-comA.y)*dr.y;
+              Gradient[n+Dimension]-=f1*(posA.y-comA.y)*dr.y;
             case 1:
               Gradient[n]-=f1*(posA.x-comA.x)*dr.x;
               break;
@@ -3381,7 +3382,7 @@ void GradientStrainJ(REAL *Gradient,REAL f1,VECTOR dr,VECTOR posB,VECTOR comB)
               Gradient[n+5]+=(posB.z-comB.z)*f1*dr.z;
             case 2:
               Gradient[n+1]+=temp1;
-              Gradient[n+3]+=(posB.y-comB.y)*f1*dr.y;
+              Gradient[n+Dimension]+=(posB.y-comB.y)*f1*dr.y;
             case 1:
               Gradient[n]+=(posB.x-comB.x)*f1*dr.x;
               break;
@@ -3841,7 +3842,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                                             ReplicaFactor*f1,ReplicaFactor*f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }
@@ -3871,6 +3872,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                       index_j=Cations[CurrentSystem][J].Atoms[j].HessianIndex;
                       index_j2=UNDEFINED_INT_VECTOR3;
                       comB=Cations[CurrentSystem][J].Atoms[j].Position;
+                      index2=-1;
                     }
 
                     comB.x+=ReplicaShift[ncell].x;
@@ -3894,7 +3896,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
 
                     if(rr<CutOffVDWSquared)
                     {
-                      scalingB=Adsorbates[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
+                      scalingB=Cations[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
                       PotentialSecondDerivative(typeA,typeB,rr,&energy,&f1,&f2,scalingA*scalingB);
 
@@ -3996,7 +3998,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                                             f1,f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,f1,f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }
@@ -4032,6 +4034,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
           index_i=Cations[CurrentSystem][I].Atoms[i].HessianIndex;
           index_i2=UNDEFINED_INT_VECTOR3;
           comA=Cations[CurrentSystem][I].Atoms[i].Position;
+          index1=-1;
         }
 
         typeA=Cations[CurrentSystem][I].Atoms[i].Type;
@@ -4071,6 +4074,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                       index_j=Cations[CurrentSystem][J].Atoms[j].HessianIndex;
                       index_j2=UNDEFINED_INT_VECTOR3;
                       comB=Cations[CurrentSystem][J].Atoms[j].Position;
+                      index2=-1;
                     }
 
                     comB.x+=ReplicaShift[ncell].x;
@@ -4202,7 +4206,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                                             ReplicaFactor*f1,ReplicaFactor*f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }
@@ -4432,7 +4436,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                                          ReplicaFactor*f1,ReplicaFactor*f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }
@@ -4586,7 +4590,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                              f1,f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,f1,f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }
@@ -4794,7 +4798,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
                         HessianOrientationStrain(HessianMatrix,index_i2,index_j2,index1,index2,
                                   ReplicaFactor*f1,ReplicaFactor*f2,posA,comA,posB,comB,dr);
 
-                        HessianAtomicStrainStrain(HessianMatrix,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
+                        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,ReplicaFactor*f1,ReplicaFactor*f2,dr,posA,comA,posB,comB);
                       }
                     }
                   }

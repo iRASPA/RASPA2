@@ -92,6 +92,11 @@ REAL CalculateFrameworkVDWEnergyAtPosition(POINT posA,int typeA,REAL scaling)
       s.y+=0.5;
       s.z+=0.5;
 
+      // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+      if(s.x>=1.0) s.x-=1.0;
+      if(s.y>=1.0) s.y-=1.0;
+      if(s.z>=1.0) s.z-=1.0;
+
       // compute the corresponding cell-id
       icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
              ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -234,7 +239,7 @@ void CalculateFrameworkChargeEnergyAtPosition(POINT posA,int typeA,REAL *UCharge
           dipoleB.x=posB2.x-posB1.x;
           dipoleB.y=posB2.y-posB1.y;
           dipoleB.z=posB2.z-posB1.z;
-          dipoleB=ApplyReplicaBoundaryCondition(dipoleB);
+          dipoleB=ApplyBoundaryCondition(dipoleB);
           posB.x=posB1.x+0.5*dipoleB.x;
           posB.y=posB1.y+0.5*dipoleB.y;
           posB.z=posB1.z+0.5*dipoleB.z;
@@ -352,7 +357,7 @@ void CalculateFrameworkBondDipoleEnergyAtPosition(VECTOR posA1,VECTOR posA2,REAL
           {
             dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
             dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
-            dr.z=posA.z-(posB.z+ReplicaShift[ncell].x);
+            dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
             dr=ApplyReplicaBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
@@ -732,6 +737,9 @@ REAL CalculateFrameworkUreyBradleyEnergy(int flag,int f2,int atom_id)
             case FIXED_UREYBRADLEY:
               U=0.0;
               break;
+            case MEASURE_UREYBRADLEY:
+              U=0.0;
+              break;
             default:
               fprintf(stderr, "Undefined Urey-Bradley potential in routine 'CalculateFrameworkUreyBradleyEnergy' ('framework_energy.c')\n");
               exit(0);
@@ -1034,7 +1042,7 @@ REAL CalculateFrameworkInversionBendEnergy(int flag,int f2,int atom_id)
           }
 
           e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-          CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+          CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
           // Ensure CosChi is between -1 and 1.
           CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -1354,6 +1362,9 @@ REAL CalculateFrameworkTorsionEnergy(int flag,int f2,int atom_id)
               U=0.5*(parms[2]+2.0*parms[3]+parms[4]-3.0*parms[2]*CosPhi+5.0*parms[4]*CosPhi+parms[0]*(1.0+CosPhi)+
                 2.0*(parms[1]-parms[1]*CosPhi2+CosPhi2*(parms[5]*SQR(3.0-4.0*CosPhi2)+4.0*parms[3]*(CosPhi2-1.0)+
                 2.0*CosPhi*(parms[2]+parms[4]*(4.0*CosPhi2-5.0)))));
+              break;
+            case FIXED_DIHEDRAL:
+              U=0.0;
               break;
             default:
               fprintf(stderr, "Undefined Torsion potential in routine 'CalculateFrameworkTorsionEnergy' ('framework_energy.c')\n");
@@ -2010,7 +2021,7 @@ REAL CalculateFrameworkBondTorsionEnergy(int flag,int f2,int atom_id)
               // p_2     [kcal/A mole]
               // p_3     [A]
               temp=(rbc-parms[3]);
-              U=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
+              U=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
               break;
             default:
               fprintf(stderr, "Undefined Bond-Torsion potential in routine 'CalculateFrameworkBondTorsionEnergy' ('framework_energy.c')\n");
@@ -2406,11 +2417,11 @@ int CalculateFrameworkIntraChargeChargeEnergy(void)
         {
           A=Framework[CurrentSystem].Torsions[f1][i].A;
           chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
-          posA=Framework[CurrentSystem].Atoms[f1][A].AnisotropicPosition;
+          posA=Framework[CurrentSystem].Atoms[f1][A].Position;
 
           B=Framework[CurrentSystem].Torsions[f1][i].D;
           chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
-          posB=Framework[CurrentSystem].Atoms[f1][B].AnisotropicPosition;
+          posB=Framework[CurrentSystem].Atoms[f1][B].Position;
 
           if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7))
           {
@@ -2730,6 +2741,11 @@ int CalculateFrameworkAdsorbateVDWEnergy(void)
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -2756,7 +2772,7 @@ int CalculateFrameworkAdsorbateVDWEnergy(void)
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffVDWSquared)
-                  UHostAdsorbateVDW[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
+                  UHostAdsorbateVDW[CurrentSystem]+=PotentialValue(typeA,typeB,rr,scalingA);
 
                 k=Framework[CurrentSystem].CellList[f1][k];
               }
@@ -2835,6 +2851,11 @@ int CalculateFrameworkCationVDWEnergy(void)
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -2861,7 +2882,7 @@ int CalculateFrameworkCationVDWEnergy(void)
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffVDWSquared)
-                  UHostCationVDW[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
+                  UHostCationVDW[CurrentSystem]+=PotentialValue(typeA,typeB,rr,scalingA);
 
                 k=Framework[CurrentSystem].CellList[f1][k];
               }
@@ -3403,7 +3424,7 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateVDW(void)
         dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         if(rr<CutOffVDWSquared)
-          UAdsorbateVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
+          UAdsorbateVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,Adsorbates[CurrentSystem][m].Atoms[j].CFVDWScalingParameter);
 
         dr.x=posA_old.x-posB.x;
         dr.y=posA_old.y-posB.y;
@@ -3411,7 +3432,7 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateVDW(void)
         dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         if(rr<CutOffVDWSquared)
-          UAdsorbateVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
+          UAdsorbateVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,Adsorbates[CurrentSystem][m].Atoms[j].CFVDWScalingParameter);
 
       }
     }
@@ -3448,7 +3469,7 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateCharge(void)
       {
         typeB=Adsorbates[CurrentSystem][m].Atoms[j].Type;
         posB=Adsorbates[CurrentSystem][m].Atoms[j].Position;
-        chargeB=Adsorbates[CurrentSystem][m].Atoms[j].Charge;
+        chargeB=Adsorbates[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][m].Atoms[j].Charge;
 
         dr.x=posA_new.x-posB.x;
         dr.y=posA_new.y-posB.y;
@@ -3639,7 +3660,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationVDW(void)
         dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         if(rr<CutOffVDWSquared)
-          UCationVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
+          UCationVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,Cations[CurrentSystem][m].Atoms[j].CFVDWScalingParameter);
 
         dr.x=posA_old.x-posB.x;
         dr.y=posA_old.y-posB.y;
@@ -3647,7 +3668,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationVDW(void)
         dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         if(rr<CutOffVDWSquared)
-          UCationVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
+          UCationVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,Cations[CurrentSystem][m].Atoms[j].CFVDWScalingParameter);
       }
     }
   }
@@ -3676,7 +3697,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
     typeA=Framework[CurrentSystem].Atoms[CurrentFramework][i].Type;
     posA_new=Framework[CurrentSystem].Atoms[CurrentFramework][i].Position;
     posA_old=Framework[CurrentSystem].Atoms[CurrentFramework][i].ReferencePosition;
-    chargeA=Framework[CurrentSystem].Atoms[CurrentFramework][i].Type;
+    chargeA=Framework[CurrentSystem].Atoms[CurrentFramework][i].Charge;
 
     for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
     {
@@ -3684,7 +3705,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
       {
         typeB=Cations[CurrentSystem][m].Atoms[j].Type;
         posB=Cations[CurrentSystem][m].Atoms[j].Position;
-        chargeB=Cations[CurrentSystem][m].Atoms[j].Charge;
+        chargeB=Cations[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][m].Atoms[j].Charge;
 
         dr.x=posA_new.x-posB.x;
         dr.y=posA_new.y-posB.y;
@@ -3998,7 +4019,7 @@ void CalculateEnergyDifferenceFrameworkMoveCharge(int atom_id)
       {
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
         {
-          posB=Framework[CurrentSystem].Atoms[f1][j].AnisotropicPosition;
+          posB=Framework[CurrentSystem].Atoms[f1][j].Position;
           typeB=Framework[CurrentSystem].Atoms[f1][j].Type;
           chargeB=Framework[CurrentSystem].Atoms[f1][j].Charge;
 
@@ -4478,7 +4499,8 @@ int CalculateFrameworkIntraReplicaVDWEnergy(void)
               {
                 energy=PotentialValue(typeA,typeB,rr,1.0);
 
-                if(ncell==0)
+                // pairs between different frameworks are counted once (f2>f1), only the f1==f2 replica-pairs are counted twice
+                if((ncell==0)||(f1!=f2))
                   UHostHostVDW[CurrentSystem]+=energy;
                 else
                   UHostHostVDW[CurrentSystem]+=0.5*energy;
@@ -4507,10 +4529,10 @@ int CalculateFrameworkIntraReplicaVDWEnergy(void)
           if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7))
           {
             typeA=Framework[CurrentSystem].Atoms[f1][A].Type;
-            posA=Framework[CurrentSystem].Atoms[f1][A].AnisotropicPosition;
+            posA=Framework[CurrentSystem].Atoms[f1][A].Position;
 
             typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
-            posB=Framework[CurrentSystem].Atoms[f1][B].AnisotropicPosition;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
 
             dr.x=posA.x-posB.x;
             dr.y=posA.y-posB.y;
@@ -4579,7 +4601,8 @@ int CalculateFrameworkIntraReplicaChargeChargeEnergy(void)
               {
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(rr));
 
-                if(ncell==0)
+                // pairs between different frameworks are counted once (f2>f1), only the f1==f2 replica-pairs are counted twice
+                if((ncell==0)||(f1!=f2))
                   UHostHostChargeChargeReal[CurrentSystem]+=energy;
                 else
                   UHostHostChargeChargeReal[CurrentSystem]+=0.5*energy;
@@ -4610,10 +4633,10 @@ int CalculateFrameworkIntraReplicaChargeChargeEnergy(void)
           if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7))
           {
             chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
-            posA=Framework[CurrentSystem].Atoms[f1][A].AnisotropicPosition;
+            posA=Framework[CurrentSystem].Atoms[f1][A].Position;
 
             chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
-            posB=Framework[CurrentSystem].Atoms[f1][B].AnisotropicPosition;
+            posB=Framework[CurrentSystem].Atoms[f1][B].Position;
 
             dr.x=posA.x-posB.x;
             dr.y=posA.y-posB.y;
@@ -4653,7 +4676,7 @@ int CalculateFrameworkAdsorbateReplicaVDWEnergy(void)
       posA=Adsorbates[CurrentSystem][i].Atoms[j].AnisotropicPosition;
       scaling=Adsorbates[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA]))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateVDW[CurrentSystem]+=InterpolateVDWGrid(typeA,posA);
       }
@@ -4703,7 +4726,7 @@ int CalculateFrameworkCationReplicaVDWEnergy(void)
       posA=Cations[CurrentSystem][i].Atoms[j].AnisotropicPosition;
       scaling=Cations[CurrentSystem][i].Atoms[j].CFVDWScalingParameter;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA]))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationVDW[CurrentSystem]+=InterpolateVDWGrid(typeA,posA);
       }
@@ -4758,7 +4781,7 @@ int CalculateFrameworkAdsorbateReplicaChargeChargeEnergy(void)
       scaling=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
       chargeA=scaling*Adsorbates[CurrentSystem][i].Atoms[j].Charge;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
       }
@@ -4819,7 +4842,7 @@ int CalculateFrameworkCationReplicaChargeChargeEnergy(void)
       scaling=Cations[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
       chargeA=scaling*Cations[CurrentSystem][i].Atoms[j].Charge;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
       }
@@ -4927,6 +4950,11 @@ int CalculateFrameworkAdsorbateVDWEnergyDifference(int m,int comp,int New,int Ol
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -4954,7 +4982,7 @@ int CalculateFrameworkAdsorbateVDWEnergyDifference(int m,int comp,int New,int Ol
 
                 if(rr<CutOffVDWSquared)
                 {
-                  energy=PotentialValue(typeA,typeB,rr,1.0);
+                  energy=PotentialValue(typeA,typeB,rr,scaling_new);
                   if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
                   UHostVDWDelta[CurrentSystem]+=energy;
                 }
@@ -5051,6 +5079,11 @@ int CalculateFrameworkAdsorbateVDWEnergyDifference(int m,int comp,int New,int Ol
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -5076,7 +5109,7 @@ int CalculateFrameworkAdsorbateVDWEnergyDifference(int m,int comp,int New,int Ol
                 dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 if(rr<CutOffVDWSquared)
-                  UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
+                  UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,scaling_old);
 
                 k=Framework[CurrentSystem].CellList[f1][k];
               }
@@ -5197,6 +5230,11 @@ int CalculateFrameworkCationVDWEnergyDifference(int m,int comp,int New,int Old,i
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -5224,7 +5262,7 @@ int CalculateFrameworkCationVDWEnergyDifference(int m,int comp,int New,int Old,i
 
                 if(rr<CutOffVDWSquared)
                 {
-                  energy=PotentialValue(typeA,typeB,rr,1.0);
+                  energy=PotentialValue(typeA,typeB,rr,scaling_new);
                   if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
                   UHostVDWDelta[CurrentSystem]+=energy;
                 }
@@ -5320,6 +5358,11 @@ int CalculateFrameworkCationVDWEnergyDifference(int m,int comp,int New,int Old,i
           s.y+=0.5;
           s.z+=0.5;
 
+          // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+          if(s.x>=1.0) s.x-=1.0;
+          if(s.y>=1.0) s.y-=1.0;
+          if(s.z>=1.0) s.z-=1.0;
+
           // compute the corresponding cell-id
           icell0=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
                  ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -5345,7 +5388,7 @@ int CalculateFrameworkCationVDWEnergyDifference(int m,int comp,int New,int Old,i
                 dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 if(rr<CutOffVDWSquared)
-                  UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
+                  UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,scaling_old);
 
                 k=Framework[CurrentSystem].CellList[f1][k];
               }
@@ -5865,7 +5908,7 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(int m,int comp,i
           posA_new.z=posA1.z+0.5*dipoleA_new.z;
           ri2=SQR(dipoleA_new.x)+SQR(dipoleA_new.y)+SQR(dipoleA_new.z);
           length=sqrt(ri2);
-          temp=0.5*(scalingA1*scalingA2)*DipoleMagnitudeA/length;
+          temp=0.5*(scalingA1+scalingA2)*DipoleMagnitudeA/length;
           dipoleA_new.x*=temp; dipoleA_new.y*=temp; dipoleA_new.z*=temp;
         }
 
@@ -6071,7 +6114,7 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(int m,int comp,i
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeBondDipoleSquared)
-                  UHostChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_new,dr,sqrt(rr));
+                  UHostChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_old,dr,sqrt(rr));
               }
             }
           }
@@ -6216,7 +6259,7 @@ int CalculateFrameworkCationChargeBondDipoleEnergyDifference(int m,int comp,int 
           posA_new.z=posA1.z+0.5*dipoleA_new.z;
           ri2=SQR(dipoleA_new.x)+SQR(dipoleA_new.y)+SQR(dipoleA_new.z);
           length=sqrt(ri2);
-          temp=0.5*(scalingA1*scalingA2)*DipoleMagnitudeA/length;
+          temp=0.5*(scalingA1+scalingA2)*DipoleMagnitudeA/length;
           dipoleA_new.x*=temp; dipoleA_new.y*=temp; dipoleA_new.z*=temp;
         }
 
@@ -6422,7 +6465,7 @@ int CalculateFrameworkCationChargeBondDipoleEnergyDifference(int m,int comp,int 
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeBondDipoleSquared)
-                  UHostChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_new,dr,sqrt(rr));
+                  UHostChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_old,dr,sqrt(rr));
               }
             }
           }
@@ -6544,23 +6587,29 @@ int CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergyDifference(int m,int co
 
             for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
-              dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
-              dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
-              dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
-              dr=ApplyReplicaBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+              if(New)
+              {
+                dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffBondDipoleBondDipoleSquared)
-                UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA_new,dipoleB,dr,sqrt(rr));
+                if(rr<CutOffBondDipoleBondDipoleSquared)
+                  UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA_new,dipoleB,dr,sqrt(rr));
+              }
 
-              dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
-              dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
-              dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
-              dr=ApplyReplicaBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+              if(Old)
+              {
+                dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffBondDipoleBondDipoleSquared)
-                UHostBondDipoleBondDipoleRealDelta[CurrentSystem]-=PotentialValueBondDipoleBondDipole(dipoleA_old,dipoleB,dr,sqrt(rr));
+                if(rr<CutOffBondDipoleBondDipoleSquared)
+                  UHostBondDipoleBondDipoleRealDelta[CurrentSystem]-=PotentialValueBondDipoleBondDipole(dipoleA_old,dipoleB,dr,sqrt(rr));
+              }
             }
           }
         }
@@ -6774,23 +6823,29 @@ int CalculateFrameworkCationBondDipoleBondDipoleEnergyDifference(int m,int comp,
 
             for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
-              dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
-              dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
-              dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
-              dr=ApplyReplicaBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+              if(New)
+              {
+                dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffBondDipoleBondDipoleSquared)
-                UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA_new,dipoleB,dr,sqrt(rr));
+                if(rr<CutOffBondDipoleBondDipoleSquared)
+                  UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA_new,dipoleB,dr,sqrt(rr));
+              }
 
-              dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
-              dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
-              dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
-              dr=ApplyReplicaBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+              if(Old)
+              {
+                dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffBondDipoleBondDipoleSquared)
-                UHostBondDipoleBondDipoleRealDelta[CurrentSystem]-=PotentialValueBondDipoleBondDipole(dipoleA_old,dipoleB,dr,sqrt(rr));
+                if(rr<CutOffBondDipoleBondDipoleSquared)
+                  UHostBondDipoleBondDipoleRealDelta[CurrentSystem]-=PotentialValueBondDipoleBondDipole(dipoleA_old,dipoleB,dr,sqrt(rr));
+              }
             }
           }
         }
@@ -7180,7 +7235,7 @@ int CalculateFrameworkAdsorbateChargeChargeEnergyDifferenceRXCM(int reaction,REA
     {
       chargeA=Components[TypeMolA].Charge[k];
 
-      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].AnisotropicPosition;
+      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Position;
       scalingA_new=CFChargeScalingRXMC[m][k];
       scalingA_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].CFChargeScalingParameter;
       chargeA_new=scalingA_new*chargeA;
@@ -7191,14 +7246,14 @@ int CalculateFrameworkAdsorbateChargeChargeEnergyDifferenceRXCM(int reaction,REA
         for(l=0;l<Framework[CurrentSystem].NumberOfAtoms[f1];l++)
         {
           chargeB=Framework[CurrentSystem].Atoms[f1][l].Charge;
-          posB=Framework[CurrentSystem].Atoms[f1][l].AnisotropicPosition;
+          posB=Framework[CurrentSystem].Atoms[f1][l].Position;
 
           dr.x=posA.x-posB.x;
           dr.y=posA.y-posB.y;
           dr.z=posA.z-posB.z;
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-          if(rr<CutOffVDWSquared)
+          if(rr<CutOffChargeChargeSquared[CurrentSystem])
           {
             energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(rr));
             if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
@@ -7279,14 +7334,14 @@ int CalculateFrameworkAdsorbateChargeChargeEnergyDifferenceNewRXCM(int reaction,
         for(l=0;l<Framework[CurrentSystem].NumberOfAtoms[f1];l++)
         {
           chargeB=Framework[CurrentSystem].Atoms[f1][l].Charge;
-          posB=Framework[CurrentSystem].Atoms[f1][l].AnisotropicPosition;
+          posB=Framework[CurrentSystem].Atoms[f1][l].Position;
 
           dr.x=posA.x-posB.x;
           dr.y=posA.y-posB.y;
           dr.z=posA.z-posB.z;
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-          if(rr<CutOffVDWSquared)
+          if(rr<CutOffChargeChargeSquared[CurrentSystem])
           {
             energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(rr));
             if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;

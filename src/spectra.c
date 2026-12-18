@@ -181,6 +181,84 @@ void RemoveShellInteractionsFromHessian(REAL_MATRIX Hessian,REAL_MATRIX *Correct
   }
 }
 
+// the length of the un-mass-weighted eigenvectors before they are normalized again; the derivative of the dipole
+// with respect to the normal coordinate Q_k is sum_i q_i e_ik/sqrt(m_i) = length_k * sum_i q_i e'_ik
+// with e' the normalized un-mass-weighted eigenvector
+static REAL *ModeLengths=NULL;
+
+// 'SetWeights' does not fill in the charges: set the charge of the Cartesian triple (x,y,z) of each atom,
+// 'Charges[k]' belongs to the Hessian elements 3k,3k+1,3k+2 (as used in 'WriteVibrationalData').
+// A rigid group moves its net charge with the center of mass (its orientational coordinates are left at zero).
+static void SetChargesOfHessianTriple(REAL *Charges,INT_VECTOR3 index,REAL Charge,int n)
+{
+  if((index.x>=0)&&(index.x%3==0)&&(index.y==index.x+1)&&(index.z==index.x+2)&&(index.z<n))
+    Charges[index.x/3]=Charge;
+}
+
+static void SetCharges(int n,REAL *Charges)
+{
+  int i,m,l,f1,A,MolType;
+  REAL Charge;
+
+  if(Dimension!=3) return;
+
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+        if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].CoreShell==CORE)
+          SetChargesOfHessianTriple(Charges,Framework[CurrentSystem].Atoms[f1][i].HessianIndex,Framework[CurrentSystem].Atoms[f1][i].Charge,n);
+  }
+
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    MolType=Adsorbates[CurrentSystem][m].Type;
+    for(l=0;l<Components[MolType].NumberOfGroups;l++)
+    {
+      if(Components[MolType].Groups[l].Rigid)
+      {
+        Charge=0.0;
+        for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
+          Charge+=Adsorbates[CurrentSystem][m].Atoms[Components[MolType].Groups[l].Atoms[i]].Charge;
+        SetChargesOfHessianTriple(Charges,Adsorbates[CurrentSystem][m].Groups[l].HessianIndex,Charge,n);
+      }
+      else
+      {
+        for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
+        {
+          A=Components[MolType].Groups[l].Atoms[i];
+          if(PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].CoreShell==CORE)
+            SetChargesOfHessianTriple(Charges,Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex,Adsorbates[CurrentSystem][m].Atoms[A].Charge,n);
+        }
+      }
+    }
+  }
+
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    MolType=Cations[CurrentSystem][m].Type;
+    for(l=0;l<Components[MolType].NumberOfGroups;l++)
+    {
+      if(Components[MolType].Groups[l].Rigid)
+      {
+        Charge=0.0;
+        for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
+          Charge+=Cations[CurrentSystem][m].Atoms[Components[MolType].Groups[l].Atoms[i]].Charge;
+        SetChargesOfHessianTriple(Charges,Cations[CurrentSystem][m].Groups[l].HessianIndex,Charge,n);
+      }
+      else
+      {
+        for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
+        {
+          A=Components[MolType].Groups[l].Atoms[i];
+          if(PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].CoreShell==CORE)
+            SetChargesOfHessianTriple(Charges,Cations[CurrentSystem][m].Atoms[A].HessianIndex,Cations[CurrentSystem][m].Atoms[A].Charge,n);
+        }
+      }
+    }
+  }
+}
+
 void VibrationalAnalysis(void)
 {
   int i,j;
@@ -223,6 +301,7 @@ void VibrationalAnalysis(void)
     Gradients[i]=0.0;
 
   SetWeights(NumberOfCoordinatesMinimizationVariables,Weights,Charges);
+  SetCharges(CoreSize,Charges);
   SetStrainToZero(NumberOfCoordinatesMinimizationVariables,Positions);
   CreateGeneralizedCoordinatesFromPositions(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,Positions);
 
@@ -247,11 +326,13 @@ void VibrationalAnalysis(void)
       ReducedGeneralizedHessianMatrix.element[i][j]*=Weights[j];
 
   // normalize again
+  ModeLengths=(REAL*)calloc(CoreSize>0?CoreSize:1,sizeof(REAL));
   for(i=0;i<CoreSize;i++)
   {
     length=0;
     for(j=0;j<CoreSize;j++)
       length+=SQR(ReducedGeneralizedHessianMatrix.element[i][j]);
+    ModeLengths[i]=sqrt(length);
     for(j=0;j<CoreSize;j++)
       ReducedGeneralizedHessianMatrix.element[i][j]/=sqrt(length);
   }
@@ -266,7 +347,10 @@ void VibrationalAnalysis(void)
   free(Charges);
   free(Weights);
   free(Gradients);
+  free(ModeLengths);
+  ModeLengths=NULL;
   DeleteRealMatrix(GeneralizedHessianMatrix);
+  DeleteRealMatrix(ReducedGeneralizedHessianMatrix);
 }
 
 int RemoveTranslationAndRotationFromHessianMatrix(REAL_MATRIX HessianMatrix,REAL *Weights,REAL *Positions)
@@ -575,21 +659,18 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
                    HessianMatrix.element[i][3*k+2]*Charges[k];
     for(k=0;k<n/3;k++)
     {
-      if(fabs(Charges[k])>1e-8)
-      {
-        dot_produktx+=HessianMatrix.element[i][3*k]*Charges[k];
-        dot_produkty+=HessianMatrix.element[i][3*k+1]*Charges[k];
-        dot_produktz+=HessianMatrix.element[i][3*k+2]*Charges[k];
-      }
-      else
-      {
-        dot_produktx+=HessianMatrix.element[i][3*k];
-        dot_produkty+=HessianMatrix.element[i][3*k+1];
-        dot_produktz+=HessianMatrix.element[i][3*k+2];
-      }
+      dot_produktx+=HessianMatrix.element[i][3*k]*Charges[k];
+      dot_produkty+=HessianMatrix.element[i][3*k+1]*Charges[k];
+      dot_produktz+=HessianMatrix.element[i][3*k+2]*Charges[k];
+    }
+    if(ModeLengths)
+    {
+      dot_produktx*=ModeLengths[i];
+      dot_produkty*=ModeLengths[i];
+      dot_produktz*=ModeLengths[i];
     }
     index=(int)((Frequencies[i]-LeftFrequencyBoundarySpectrum)/BinSize);
-    if((index>0)&&(index<SpectrumWidth))
+    if((Frequencies[i]>=LeftFrequencyBoundarySpectrum)&&(index>=0)&&(index<SpectrumWidth))
     {
       intensities1[index]+=1.0;
       intensities2[index]+=SQR(dot_produktx);
@@ -618,16 +699,17 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
     else
       s4[i]=0.0;
 
-    if((fabs(Frequencies[i])>1e-6)&&(SQR(dot_produktx))>0.0)
+    if((fabs(Frequencies[i])>1e-6)&&((SQR(dot_produktx)+SQR(dot_produkty)+SQR(dot_produktz))>0.0))
       s5[i]=0.5*(SQR(dot_produktx)+SQR(dot_produkty)+SQR(dot_produktz))*fabs(Frequencies[i])/
          (1.0-exp(-f*fabs(Frequencies[i])));
     else
       s5[i]=0.0;
   }
 
-  for(freq=LeftFrequencyBoundarySpectrum;freq<RightFrequencyBoundarySpectrum;freq+=BinSize)
+  // loop over the bins (accumulating 'freq+=BinSize' can reach bin 'SpectrumWidth' or skip/repeat a bin by round-off)
+  for(index=0;index<SpectrumWidth;index++)
   {
-    index=(int)((freq-LeftFrequencyBoundarySpectrum)/BinSize);
+    freq=LeftFrequencyBoundarySpectrum+(REAL)index*BinSize;
 
     spectrum1[index]=0.0;
     for(j=NumberOfRemovedModes;j<n;j++)
@@ -734,6 +816,7 @@ void SolveEigenValuesAndVectorsHessian(REAL_MATRIX HessianMatrix,REAL* Frequenci
   // DSYEVD for the "real" computation with the optimal block size
   dsyevd_(&jobz, &uplo, &n, HessianMatrix.element[0], &lda, Frequencies, work, &lwork, iwork,&liwork,&info);
   free(work);
+  free(iwork);
 }
 
 #else
@@ -1051,7 +1134,7 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
 
 void WriteIR(void)
 {
-  int i,j,k;
+  int i,j,k,f1;
   REAL Charge;
   VECTOR vel,cor;
   FILE *FilePtr;
@@ -1072,13 +1155,16 @@ void WriteIR(void)
     cor.x=0.0;
     cor.y=0.0;
     cor.z=0.0;
-    for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+    for(f1=0;f1<Framework[k].NumberOfFrameworks;f1++)
     {
-      vel=Framework[CurrentSystem].Atoms[0][i].Velocity;
-      Charge=Framework[CurrentSystem].Atoms[0][i].Charge;
-      cor.x+=Charge*vel.x;
-      cor.y+=Charge*vel.y;
-      cor.z+=Charge*vel.z;
+      for(i=0;i<Framework[k].NumberOfAtoms[f1];i++)
+      {
+        vel=Framework[k].Atoms[f1][i].Velocity;
+        Charge=Framework[k].Atoms[f1][i].Charge;
+        cor.x+=Charge*vel.x;
+        cor.y+=Charge*vel.y;
+        cor.z+=Charge*vel.z;
+      }
     }
     for(i=0;i<NumberOfAdsorbateMolecules[k];i++)
     {
@@ -1132,7 +1218,7 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
   VECTOR pos;
   REAL_MATRIX3x3 StoredBox,StoredInverseBox;
   REAL *displacement;
-  REAL StoredVolume,MaximumVolumeChange,VolumeChange;
+  REAL StoredVolume,MaximumVolumeChange,VolumeChange,length;
   const REAL scale=1.0;
   INT_VECTOR3 index;
 
@@ -1174,8 +1260,17 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
       {
         factor=amplitude*sin(2.0*M_PI*frames/ModeResolution);
 
+        // 'HessianMatrix' holds the un-mass-weighted (and normalized) modes, 'StoredPositionsToRealPositions' needs the
+        // displacement along the normalized mass-weighted eigenvector (it divides by the square root of the mass itself)
+        length=0.0;
         for(i=0;i<n;i++)
-          displacement[i]=factor*HessianMatrix.element[mode][i];
+        {
+          displacement[i]=(i<NumberOfPositionVariables&&Weights[i]>0.0)?HessianMatrix.element[mode][i]/Weights[i]:HessianMatrix.element[mode][i];
+          length+=SQR(displacement[i]);
+        }
+        length=(length>0.0)?sqrt(length):1.0;
+        for(i=0;i<n;i++)
+          displacement[i]*=factor/length;
 
         StoredPositionsToRealPositions(NumberOfPositionVariables,NumberOfBoxVariables,Positions,displacement,HessianMatrix,StoredBox,StoredInverseBox);
 
@@ -1316,6 +1411,9 @@ void FindUniqueMillerPlanes(void)
 
         sinlambda=0.5*d;
         sintheta=0.5*Diffraction.lambda*d;
+
+        // no reflection possible for this plane (Bragg: sin(theta)=lambda/(2 d_hkl) must be <= 1)
+        if(sintheta>1.0) continue;
 
         if(sintheta<=1.0)
           theta=asin(sintheta);
@@ -1545,9 +1643,11 @@ void PowderDiffraction(void)
 
     // determine range of the Miller indices (h,k,l)
     thetamax=0.5*Diffraction.two_theta_max*DEG2RAD;
-    Diffraction.hmax=(int)(2.0*sin(thetamax)/(Diffraction.lambda*sqrt(SQR(k1.x)+SQR(k1.y)+SQR(k1.z))));
-    Diffraction.kmax=(int)(2.0*sin(thetamax)/(Diffraction.lambda*sqrt(SQR(k2.x)+SQR(k2.y)+SQR(k2.z))));
-    Diffraction.lmax=(int)(2.0*sin(thetamax)/(Diffraction.lambda*sqrt(SQR(k3.x)+SQR(k3.y)+SQR(k3.z))));
+    // h=a.G, so |h|<=|a||G| with |G|<=2 sin(thetamax)/lambda (for an orthogonal cell |a|=1/|k1|; using 1/|k1|
+    // misses reflections for non-orthogonal cells)
+    Diffraction.hmax=(int)(2.0*sin(thetamax)*sqrt(SQR(a.x)+SQR(a.y)+SQR(a.z))/Diffraction.lambda);
+    Diffraction.kmax=(int)(2.0*sin(thetamax)*sqrt(SQR(b.x)+SQR(b.y)+SQR(b.z))/Diffraction.lambda);
+    Diffraction.lmax=(int)(2.0*sin(thetamax)*sqrt(SQR(c.x)+SQR(c.y)+SQR(c.z))/Diffraction.lambda);
 
     FindUniqueMillerPlanes();
     HeapSortMillerPlanes();
@@ -1573,8 +1673,8 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   CurrentSystem=0;
 
   NumberOfConstraints=0;
-  if(RemoveTranslationFromHessian) NumberOfConstraints+=Dimension;
-  if(RemoveRotationFromHessian) NumberOfConstraints+=Dimension;
+  if(RemoveTranslationFromHessian) NumberOfConstraints+=3;
+  if(RemoveRotationFromHessian) NumberOfConstraints+=3;
 
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
@@ -2457,6 +2557,12 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     }
   }
 
+  // rows that were dropped (linearly dependent or zero) leave non-orthonormal remainders in the last rows:
+  // remove them, the projection operator below uses all the rows
+  for(i=NumberOfRemovedModes;i<NumberOfConstraints;i++)
+    for(k=0;k<n;k++)
+      PrimativeUnitvectors.element[i][k]=0.0;
+
   TransposeRealMatrix(PrimativeUnitvectorsTranspose,PrimativeUnitvectors);
   MultiplyRealMatrix(ProjectionOperator,PrimativeUnitvectorsTranspose,PrimativeUnitvectors);
 
@@ -3232,12 +3338,12 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
 
     if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=hc.x;
-    if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
+    if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
     if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=hc.z;
 
-    if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=hd.x;
-    if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=hd.y;
-    if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=hd.z;
+    if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=hd.x;
+    if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=hd.y;
+    if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=hd.z;
 
     NumberOfConstraints++;
   }
@@ -3384,7 +3490,21 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     }
   }
 
-  if(NumberOfRemovedModes==0) return 0;
+  // rows that were dropped (linearly dependent or zero) leave non-orthonormal remainders in the last rows:
+  // remove them, the projection operator below uses all the rows
+  for(i=NumberOfRemovedModes;i<NumberOfConstraints;i++)
+    for(k=0;k<n;k++)
+      PrimativeUnitvectors.element[i][k]=0.0;
+
+  if(NumberOfRemovedModes==0)
+  {
+    DeleteRealMatrix(PrimativeUnitvectors);
+    DeleteRealMatrix(PrimativeUnitvectorsTranspose);
+    DeleteRealMatrix(ProjectionOperator);
+    DeleteRealMatrix(ProjectionOperator2);
+    free(ModifiedGradient);
+    return 0;
+  }
 
   TransposeRealMatrix(PrimativeUnitvectorsTranspose,PrimativeUnitvectors);
   MultiplyRealMatrix(ProjectionOperator,PrimativeUnitvectorsTranspose,PrimativeUnitvectors);

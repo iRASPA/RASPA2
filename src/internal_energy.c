@@ -181,7 +181,7 @@ REAL GenerateBendAngle(int i)
       {
         theta=M_PI*RandomNumber();
         energy=0.5*parms[0]*SQR(theta-parms[1]);
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case QUARTIC_BEND:
       // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -195,7 +195,7 @@ REAL GenerateBendAngle(int i)
         theta=M_PI*RandomNumber();
         energy=0.5*parms[0]*pow(theta-parms[1],2)+(1.0/3.0)*parms[2]*pow(theta-parms[1],3)+
                0.25*parms[3]*pow(theta-parms[1],4);
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case CFF_QUARTIC_BEND:
       // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -209,7 +209,7 @@ REAL GenerateBendAngle(int i)
         theta=M_PI*RandomNumber();
         energy=parms[0]*pow(theta-parms[1],2)+parms[2]*pow(theta-parms[1],3)+
                parms[3]*pow(theta-parms[1],4);
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case HARMONIC_COSINE_BEND:
       // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -220,7 +220,7 @@ REAL GenerateBendAngle(int i)
       {
         theta=M_PI*RandomNumber();
         energy=0.5*parms[0]*SQR(cos(theta)-parms[1]);
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case COSINE_BEND:
       // p_0*(1+cos(p_1*theta-p_2))
@@ -232,7 +232,7 @@ REAL GenerateBendAngle(int i)
       {
         theta=M_PI*RandomNumber();
         energy=parms[0]*(1.0+cos(parms[1]*theta-parms[2]));
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case TAFIPOLSKY_BEND:
       // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -242,7 +242,7 @@ REAL GenerateBendAngle(int i)
       {
         theta=M_PI*RandomNumber();
         energy=0.5*parms[0]*(1.0+cos(theta))*(1.0+cos(2.0*theta));
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case MM3_BEND:
     case MM3_IN_PLANE_BEND:
@@ -256,10 +256,10 @@ REAL GenerateBendAngle(int i)
         temp=RAD2DEG*(theta-parms[1]);
         temp2=SQR(temp);
         energy=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
-      }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
+      }while(RandomNumber()>sin(theta)*exp(-Beta[CurrentSystem]*energy));
       break;
     case MEASURE_BEND:
-      theta=109.5*RAD2DEG;
+      theta=109.5*DEG2RAD;
       break;
     case FIXED_BEND:
       theta=parms[0];
@@ -294,7 +294,7 @@ REAL CalculateAngle(int A,int B,int C,int Iu)
   Rbc.y*=rbc;
   Rbc.z*=rbc;
 
-  theta=acos(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+  theta=acos(MIN2((REAL)1.0,MAX2((REAL)-1.0,Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z)));
   return theta;
 }
 
@@ -334,7 +334,7 @@ REAL CalculateAngle2(int A,int B,int group_nr,int Iu)
   Rbc.y*=rbc;
   Rbc.z*=rbc;
 
-  theta=acos(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+  theta=acos(MIN2((REAL)1.0,MAX2((REAL)-1.0,Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z)));
   return theta;
 }
 
@@ -1214,7 +1214,6 @@ REAL CalculateBendEnergy(int Itype,int Iu)
       Rac.x=posC.x-posA.x;
       Rac.y=posC.y-posA.y;
       Rac.z=posC.z-posA.z;
-      Rac=ApplyBoundaryCondition(Rac);
       rac=sqrt(SQR(Rac.x)+SQR(Rac.y)+SQR(Rac.z));
       Rac.x/=rac;
       Rac.y/=rac;
@@ -1741,7 +1740,6 @@ REAL CalculateInversionBendEnergy(int Itype,int Iu)
   Rad.x=posD.x-posA.x;
   Rad.y=posD.y-posA.y;
   Rad.z=posD.z-posA.z;
-  Rad=ApplyBoundaryCondition(Rad);
 
   parms=Components[CurrentComponent].InversionBendArguments[Itype];
 
@@ -1769,7 +1767,7 @@ REAL CalculateInversionBendEnergy(int Itype,int Iu)
   }
 
   e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-  CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+  CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
   // Ensure CosChi is between -1 and 1.
   CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -1895,7 +1893,7 @@ REAL CalculateInversionBendEnergyAdsorbate(int m)
     }
 
     e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-    CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+    CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -2031,7 +2029,7 @@ REAL CalculateInversionBendEnergyCation(int m)
     }
 
     e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-    CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+    CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -2138,6 +2136,7 @@ REAL ComputeTorsionAngle(VECTOR posA,VECTOR posB,VECTOR posC, VECTOR posD)
   Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
   sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
         +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
+  CosPhi=SIGN(MIN2(fabs(CosPhi),(REAL)1.0),CosPhi);
   Phi=SIGN(acos(CosPhi),sign);
 
   if(Phi<0.0) Phi+=2.0*M_PI;
@@ -3075,7 +3074,7 @@ REAL CalculateImproperTorsionEnergy(int Itype,int Iu)
       // p_3/k_B [K]
       U=parms[0]+(1.0+CosPhi)*(parms[1]+parms[3]-2.0*(CosPhi-1.0)*(parms[2]-2.0*parms[3]*CosPhi));
       break;
-    case TRAPPE_DIHEDRAL_EXTENDED:
+    case TRAPPE_IMPROPER_DIHEDRAL_EXTENDED:
       // p_0+p_1*cos(phi)+p_2*cos(2*phi)+p_3*cos(3*phi)+p_4*cos(4*phi)
       // =============================================================
       // p_0/k_B [K]
@@ -3809,6 +3808,7 @@ REAL CalculateBondBendEnergy(int Itype,int Iu)
   Rbc.z/=rbc;
 
   cost=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+  cost=SIGN(MIN2(fabs(cost),(REAL)1.0),cost);
   theta=acos(cost);
 
   parms=Components[CurrentComponent].BondBendArguments[Itype];
@@ -3922,6 +3922,7 @@ REAL CalculateBondBendEnergyAdsorbate(int m)
     Rbc.z/=rbc;
 
     cost=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+    cost=SIGN(MIN2(fabs(cost),(REAL)1.0),cost);
     theta=acos(cost);
 
     parms=Components[Type].BondBendArguments[i];
@@ -4043,6 +4044,7 @@ REAL CalculateBondBendEnergyCation(int m)
     Rbc.z/=rbc;
 
     cost=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+    cost=SIGN(MIN2(fabs(cost),(REAL)1.0),cost);
     theta=acos(cost);
 
     parms=Components[Type].BondBendArguments[i];
@@ -4470,7 +4472,7 @@ REAL CalculateBondTorsionEnergy(int Itype,int Iu)
       // p_2     [kcal/A mole]
       // p_3     [A]
       temp=(rbc-parms[3]);
-      UBondTorsion=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
+      UBondTorsion=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
       break;
     default:
       fprintf(stderr, "Undefined Bond-Torsion potential in routine 'CalculateBondTorsionEnergy' ('internal_energy.c')\n");
@@ -4555,7 +4557,7 @@ REAL CalculateBondTorsionEnergyAdsorbate(int m)
         // p_2     [kcal/A mole]
         // p_3     [A]
         temp=(rbc-parms[3]);
-        UBondTorsion+=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
+        UBondTorsion+=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
         break;
       default:
         fprintf(stderr, "Undefined Bond-Torsion potential in routine 'CalculateBondTorsionEnergyAdsorbate' ('internal_energy.c')\n");
@@ -4650,7 +4652,7 @@ REAL CalculateBondTorsionEnergyCation(int m)
         // p_2     [kcal/A mole]
         // p_3     [A]
         temp=(rbc-parms[3]);
-        UBondTorsion+=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
+        UBondTorsion+=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
         break;
       default:
         fprintf(stderr, "Undefined Bond-Torsion potential in routine 'CalculateBondTorsionEnergyCation' ('internal_energy.c')\n");
@@ -5514,6 +5516,7 @@ REAL CalculateIntraBondDipoleBondDipoleEnergyAdsorbate(int m)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
+    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5698,6 +5701,7 @@ void CalculateHarmonicAngleConstraintEnergy(void)
     Rac.z/=rac;
 
     CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+    CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
     Theta=acos(CosTheta);
 
     U=0.5*parms0*SQR(Theta-parms1);

@@ -256,190 +256,192 @@ REAL ***PrincipleMomentsOfInertiaCount;
 
 void AddBornTermToAverages(void)
 {
+  // the CFCMC biasing-weight (one when CFCMC is not used): the averages are divided by the weighted block-count
+  REAL weight=CFBiasingWeight();
 
   // BornTerm
-  BornTermAccumulated[CurrentSystem][Block].xxxx+=BornTerm[CurrentSystem].xxxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxxx+=BornTerm[CurrentSystem].yxxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxxx+=BornTerm[CurrentSystem].zxxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxyx+=BornTerm[CurrentSystem].xxyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxyx+=BornTerm[CurrentSystem].yxyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxyx+=BornTerm[CurrentSystem].zxyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxzx+=BornTerm[CurrentSystem].xxzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxzx+=BornTerm[CurrentSystem].yxzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxzx+=BornTerm[CurrentSystem].zxzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxxx+=weight*BornTerm[CurrentSystem].xxxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxxx+=weight*BornTerm[CurrentSystem].yxxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxxx+=weight*BornTerm[CurrentSystem].zxxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxyx+=weight*BornTerm[CurrentSystem].xxyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxyx+=weight*BornTerm[CurrentSystem].yxyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxyx+=weight*BornTerm[CurrentSystem].zxyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxzx+=weight*BornTerm[CurrentSystem].xxzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxzx+=weight*BornTerm[CurrentSystem].yxzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxzx+=weight*BornTerm[CurrentSystem].zxzx/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xyxx+=BornTerm[CurrentSystem].xyxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyxx+=BornTerm[CurrentSystem].yyxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyxx+=BornTerm[CurrentSystem].zyxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyyx+=BornTerm[CurrentSystem].xyyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyyx+=BornTerm[CurrentSystem].yyyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyyx+=BornTerm[CurrentSystem].zyyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyzx+=BornTerm[CurrentSystem].xyzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyzx+=BornTerm[CurrentSystem].yyzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyzx+=BornTerm[CurrentSystem].zyzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyxx+=weight*BornTerm[CurrentSystem].xyxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyxx+=weight*BornTerm[CurrentSystem].yyxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyxx+=weight*BornTerm[CurrentSystem].zyxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyyx+=weight*BornTerm[CurrentSystem].xyyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyyx+=weight*BornTerm[CurrentSystem].yyyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyyx+=weight*BornTerm[CurrentSystem].zyyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyzx+=weight*BornTerm[CurrentSystem].xyzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyzx+=weight*BornTerm[CurrentSystem].yyzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyzx+=weight*BornTerm[CurrentSystem].zyzx/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xzxx+=BornTerm[CurrentSystem].xzxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzxx+=BornTerm[CurrentSystem].yzxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzxx+=BornTerm[CurrentSystem].zzxx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzyx+=BornTerm[CurrentSystem].xzyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzyx+=BornTerm[CurrentSystem].yzyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzyx+=BornTerm[CurrentSystem].zzyx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzzx+=BornTerm[CurrentSystem].xzzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzzx+=BornTerm[CurrentSystem].yzzx/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzzx+=BornTerm[CurrentSystem].zzzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzxx+=weight*BornTerm[CurrentSystem].xzxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzxx+=weight*BornTerm[CurrentSystem].yzxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzxx+=weight*BornTerm[CurrentSystem].zzxx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzyx+=weight*BornTerm[CurrentSystem].xzyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzyx+=weight*BornTerm[CurrentSystem].yzyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzyx+=weight*BornTerm[CurrentSystem].zzyx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzzx+=weight*BornTerm[CurrentSystem].xzzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzzx+=weight*BornTerm[CurrentSystem].yzzx/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzzx+=weight*BornTerm[CurrentSystem].zzzx/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xxxy+=BornTerm[CurrentSystem].xxxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxxy+=BornTerm[CurrentSystem].yxxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxxy+=BornTerm[CurrentSystem].zxxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxyy+=BornTerm[CurrentSystem].xxyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxyy+=BornTerm[CurrentSystem].yxyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxyy+=BornTerm[CurrentSystem].zxyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxzy+=BornTerm[CurrentSystem].xxzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxzy+=BornTerm[CurrentSystem].yxzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxzy+=BornTerm[CurrentSystem].zxzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxxy+=weight*BornTerm[CurrentSystem].xxxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxxy+=weight*BornTerm[CurrentSystem].yxxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxxy+=weight*BornTerm[CurrentSystem].zxxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxyy+=weight*BornTerm[CurrentSystem].xxyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxyy+=weight*BornTerm[CurrentSystem].yxyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxyy+=weight*BornTerm[CurrentSystem].zxyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxzy+=weight*BornTerm[CurrentSystem].xxzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxzy+=weight*BornTerm[CurrentSystem].yxzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxzy+=weight*BornTerm[CurrentSystem].zxzy/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xyxy+=BornTerm[CurrentSystem].xyxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyxy+=BornTerm[CurrentSystem].yyxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyxy+=BornTerm[CurrentSystem].zyxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyyy+=BornTerm[CurrentSystem].xyyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyyy+=BornTerm[CurrentSystem].yyyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyyy+=BornTerm[CurrentSystem].zyyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyzy+=BornTerm[CurrentSystem].xyzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyzy+=BornTerm[CurrentSystem].yyzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyzy+=BornTerm[CurrentSystem].zyzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyxy+=weight*BornTerm[CurrentSystem].xyxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyxy+=weight*BornTerm[CurrentSystem].yyxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyxy+=weight*BornTerm[CurrentSystem].zyxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyyy+=weight*BornTerm[CurrentSystem].xyyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyyy+=weight*BornTerm[CurrentSystem].yyyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyyy+=weight*BornTerm[CurrentSystem].zyyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyzy+=weight*BornTerm[CurrentSystem].xyzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyzy+=weight*BornTerm[CurrentSystem].yyzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyzy+=weight*BornTerm[CurrentSystem].zyzy/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xzxy+=BornTerm[CurrentSystem].xzxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzxy+=BornTerm[CurrentSystem].yzxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzxy+=BornTerm[CurrentSystem].zzxy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzyy+=BornTerm[CurrentSystem].xzyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzyy+=BornTerm[CurrentSystem].yzyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzyy+=BornTerm[CurrentSystem].zzyy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzzy+=BornTerm[CurrentSystem].xzzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzzy+=BornTerm[CurrentSystem].yzzy/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzzy+=BornTerm[CurrentSystem].zzzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzxy+=weight*BornTerm[CurrentSystem].xzxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzxy+=weight*BornTerm[CurrentSystem].yzxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzxy+=weight*BornTerm[CurrentSystem].zzxy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzyy+=weight*BornTerm[CurrentSystem].xzyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzyy+=weight*BornTerm[CurrentSystem].yzyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzyy+=weight*BornTerm[CurrentSystem].zzyy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzzy+=weight*BornTerm[CurrentSystem].xzzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzzy+=weight*BornTerm[CurrentSystem].yzzy/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzzy+=weight*BornTerm[CurrentSystem].zzzy/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xxxz+=BornTerm[CurrentSystem].xxxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxxz+=BornTerm[CurrentSystem].yxxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxxz+=BornTerm[CurrentSystem].zxxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxyz+=BornTerm[CurrentSystem].xxyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxyz+=BornTerm[CurrentSystem].yxyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxyz+=BornTerm[CurrentSystem].zxyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xxzz+=BornTerm[CurrentSystem].xxzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yxzz+=BornTerm[CurrentSystem].yxzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zxzz+=BornTerm[CurrentSystem].zxzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxxz+=weight*BornTerm[CurrentSystem].xxxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxxz+=weight*BornTerm[CurrentSystem].yxxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxxz+=weight*BornTerm[CurrentSystem].zxxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxyz+=weight*BornTerm[CurrentSystem].xxyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxyz+=weight*BornTerm[CurrentSystem].yxyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxyz+=weight*BornTerm[CurrentSystem].zxyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xxzz+=weight*BornTerm[CurrentSystem].xxzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yxzz+=weight*BornTerm[CurrentSystem].yxzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zxzz+=weight*BornTerm[CurrentSystem].zxzz/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xyxz+=BornTerm[CurrentSystem].xyxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyxz+=BornTerm[CurrentSystem].yyxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyxz+=BornTerm[CurrentSystem].zyxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyyz+=BornTerm[CurrentSystem].xyyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyyz+=BornTerm[CurrentSystem].yyyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyyz+=BornTerm[CurrentSystem].zyyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xyzz+=BornTerm[CurrentSystem].xyzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yyzz+=BornTerm[CurrentSystem].yyzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zyzz+=BornTerm[CurrentSystem].zyzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyxz+=weight*BornTerm[CurrentSystem].xyxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyxz+=weight*BornTerm[CurrentSystem].yyxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyxz+=weight*BornTerm[CurrentSystem].zyxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyyz+=weight*BornTerm[CurrentSystem].xyyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyyz+=weight*BornTerm[CurrentSystem].yyyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyyz+=weight*BornTerm[CurrentSystem].zyyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xyzz+=weight*BornTerm[CurrentSystem].xyzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yyzz+=weight*BornTerm[CurrentSystem].yyzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zyzz+=weight*BornTerm[CurrentSystem].zyzz/Volume[CurrentSystem];
 
-  BornTermAccumulated[CurrentSystem][Block].xzxz+=BornTerm[CurrentSystem].xzxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzxz+=BornTerm[CurrentSystem].yzxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzxz+=BornTerm[CurrentSystem].zzxz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzyz+=BornTerm[CurrentSystem].xzyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzyz+=BornTerm[CurrentSystem].yzyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzyz+=BornTerm[CurrentSystem].zzyz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].xzzz+=BornTerm[CurrentSystem].xzzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].yzzz+=BornTerm[CurrentSystem].yzzz/Volume[CurrentSystem];
-  BornTermAccumulated[CurrentSystem][Block].zzzz+=BornTerm[CurrentSystem].zzzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzxz+=weight*BornTerm[CurrentSystem].xzxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzxz+=weight*BornTerm[CurrentSystem].yzxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzxz+=weight*BornTerm[CurrentSystem].zzxz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzyz+=weight*BornTerm[CurrentSystem].xzyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzyz+=weight*BornTerm[CurrentSystem].yzyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzyz+=weight*BornTerm[CurrentSystem].zzyz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].xzzz+=weight*BornTerm[CurrentSystem].xzzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].yzzz+=weight*BornTerm[CurrentSystem].yzzz/Volume[CurrentSystem];
+  BornTermAccumulated[CurrentSystem][Block].zzzz+=weight*BornTerm[CurrentSystem].zzzz/Volume[CurrentSystem];
 
   // stress fluctuations
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxx+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxx+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxx+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyx+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyx+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyx+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzx+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzx+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzx+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxx+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxx+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxx+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyx+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyx+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyx+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzx+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzx+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzx+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cx;
 
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxx+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxx+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxx+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyx+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyx+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyx+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzx+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzx+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzx+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxx+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxx+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxx+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyx+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyx+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyx+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzx+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzx+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzx+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cx;
 
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxx+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxx+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxx+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].ax;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyx+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyx+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyx+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].bx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzx+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzx+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cx;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzx+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cx;
-
-
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxy+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxy+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxy+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyy+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyy+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyy+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzy+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzy+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzy+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cy;
-
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxy+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxy+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxy+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyy+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyy+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyy+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzy+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzy+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzy+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cy;
-
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxy+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxy+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxy+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].ay;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyy+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyy+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyy+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].by;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzy+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzy+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cy;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzy+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxx+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxx+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxx+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].ax;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyx+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyx+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyx+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].bx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzx+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzx+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cx;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzx+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cx;
 
 
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxz+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxz+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxz+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyz+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyz+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyz+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzz+=ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzz+=ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzz+=ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxy+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxy+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxy+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyy+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyy+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyy+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzy+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzy+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzy+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cy;
 
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxz+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxz+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxz+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyz+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyz+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyz+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzz+=ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzz+=ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzz+=ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxy+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxy+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxy+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyy+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyy+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyy+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzy+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzy+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzy+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cy;
 
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxz+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxz+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxz+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].az;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyz+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyz+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyz+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].bz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzz+=ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzz+=ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cz;
-  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzz+=ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxy+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxy+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxy+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].ay;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyy+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyy+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyy+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].by;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzy+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzy+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cy;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzy+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cy;
+
+
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxxz+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxxz+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxxz+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxyz+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxyz+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxyz+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xxzz+=weight*ConfigurationalStressTensor[CurrentSystem].ax*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yxzz+=weight*ConfigurationalStressTensor[CurrentSystem].bx*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zxzz+=weight*ConfigurationalStressTensor[CurrentSystem].cx*ConfigurationalStressTensor[CurrentSystem].cz;
+
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyxz+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyxz+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyxz+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyyz+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyyz+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyyz+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xyzz+=weight*ConfigurationalStressTensor[CurrentSystem].ay*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yyzz+=weight*ConfigurationalStressTensor[CurrentSystem].by*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zyzz+=weight*ConfigurationalStressTensor[CurrentSystem].cy*ConfigurationalStressTensor[CurrentSystem].cz;
+
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzxz+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzxz+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzxz+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].az;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzyz+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzyz+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzyz+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].bz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].xzzz+=weight*ConfigurationalStressTensor[CurrentSystem].az*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].yzzz+=weight*ConfigurationalStressTensor[CurrentSystem].bz*ConfigurationalStressTensor[CurrentSystem].cz;
+  ConfigurationalStressFluctuationTermAccumulated[CurrentSystem][Block].zzzz+=weight*ConfigurationalStressTensor[CurrentSystem].cz*ConfigurationalStressTensor[CurrentSystem].cz;
 }
 
 REAL_MATRIX3x3 ComputeCurrentAverageStressTensor(void)
@@ -1099,6 +1101,33 @@ void InitializesEnergyAveragesAllSystems(void)
 
       UNoseHooverAccumulated[k][i]=0.0;
 
+      TemperatureTranslationAccumulated[k][i]=0.0;
+      TemperatureRotationAccumulated[k][i]=0.0;
+      TemperatureRotationAdsorbateAccumulated[k][i]=0.0;
+      TemperatureTranslationAdsorbateAccumulated[k][i]=0.0;
+      TemperatureAdsorbatesAccumulated[k][i]=0.0;
+      TemperatureCationsAccumulated[k][i]=0.0;
+      TemperatureFrameworkAccumulated[k][i]=0.0;
+
+      StressTensorAccumulated[k][i].ax=0.0; StressTensorAccumulated[k][i].bx=0.0; StressTensorAccumulated[k][i].cx=0.0;
+      StressTensorAccumulated[k][i].ay=0.0; StressTensorAccumulated[k][i].by=0.0; StressTensorAccumulated[k][i].cy=0.0;
+      StressTensorAccumulated[k][i].az=0.0; StressTensorAccumulated[k][i].bz=0.0; StressTensorAccumulated[k][i].cz=0.0;
+      InitializeMatrix9x9(&ConfigurationalStressFluctuationTermAccumulated[k][i]);
+
+      SurfaceAreaFrameworkAccumulated[k][i]=0.0;
+      for(j=0;j<Framework[k].NumberOfFrameworks;j++)
+        SurfaceAreaFrameworksAccumulated[k][j][i]=0.0;
+      SurfaceAreaCationsAccumulated[k][i]=0.0;
+      SurfaceAreaCount[k][i]=0.0;
+
+      for(j=0;j<NumberOfComponents;j++)
+      {
+        PrincipleMomentsOfInertiaAccumulated[k][j][i].x=0.0;
+        PrincipleMomentsOfInertiaAccumulated[k][j][i].y=0.0;
+        PrincipleMomentsOfInertiaAccumulated[k][j][i].z=0.0;
+        PrincipleMomentsOfInertiaCount[k][j][i]=0.0;
+      }
+
       HeatOfVaporization[k][i]=0.0;
       EnergyPerMolecule[k][i]=0.0;
       VolumePerMolecule[k][i]=0.0;
@@ -1391,7 +1420,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
     TotalEnergyAccumulated[CurrentSystem][Block]+=weight*UTotal[CurrentSystem];
     TotalEnergySquaredAccumulated[CurrentSystem][Block]+=weight*SQR(UTotal[CurrentSystem]);
 
-    Enthalpy=(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)+Volume[CurrentSystem]*therm_baro_stats.ExternalPressure[CurrentSystem][0];
+    Enthalpy=(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)+Volume[CurrentSystem]*therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
     EnthalpyAccumulated[CurrentSystem][Block]+=weight*Enthalpy;
     EnthalpySquaredAccumulated[CurrentSystem][Block]+=weight*SQR(Enthalpy);
 
@@ -1667,7 +1696,7 @@ void PrintIntervalStatusInit(long long CurrentCycle,long long NumberOfCycles,FIL
 
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
-        char FractionalMoleculeString[6];
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
         if (FractionalMolecule<0)
           strcpy(FractionalMoleculeString,"-");
@@ -1721,15 +1750,24 @@ void PrintIntervalStatusInit(long long CurrentCycle,long long NumberOfCycles,FIL
                                            /Volume[CurrentSystem])*DENSITY_CONVERSION_FACTOR);
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
-        fprintf(FilePtr,"\tFractional molecule-id: %d, max. Lambda-change: %5lf (CFMC) %5lf (CB/CFMC)\n",FractionalMolecule,MaximumCFLambdaChange[CurrentSystem][i],MaximumCBCFLambdaChange[CurrentSystem][i]);
+        if (FractionalMolecule<0)
+          strcpy(FractionalMoleculeString,"-");
+        else
+          sprintf(FractionalMoleculeString,"%d", FractionalMolecule);
+        fprintf(FilePtr,"\tFractional molecule-id: %s, max. Lambda-change: %5lf (CFMC) %5lf (CB/CFMC)\n",FractionalMoleculeString,MaximumCFLambdaChange[CurrentSystem][i],MaximumCBCFLambdaChange[CurrentSystem][i]);
         fprintf(FilePtr,"\tLambda factors: ");
         for(k=0;k<Components[i].NumberOfAtoms;k++)
         {
-          if(Components[i].ExtraFrameworkMolecule)
-            Lambda=Cations[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
-          else
-            Lambda=Adsorbates[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+          Lambda=0.0;
+          if(FractionalMolecule>=0)
+          {
+            if(Components[i].ExtraFrameworkMolecule)
+              Lambda=Cations[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+            else
+              Lambda=Adsorbates[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+          }
           fprintf(FilePtr,"%4f ",Lambda);
           if((k+1)%10==0&&(k+1)!=Components[i].NumberOfAtoms)  fprintf(FilePtr,"\n\t                ");
         }
@@ -1802,9 +1840,9 @@ void PrintIntervalStatusInit(long long CurrentCycle,long long NumberOfCycles,FIL
   if(ComputePolarization)
   {
     fprintf(FilePtr,"\tCurrent polarization energy:        % 22.10lf [K]\n",(double)(UHostPolarization[CurrentSystem]+
-         UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem])*ENERGY_TO_KELVIN*ENERGY_TO_KELVIN);
+         UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem])*ENERGY_TO_KELVIN);
     fprintf(FilePtr,"\tCurrent back-polarization energy:   % 22.10lf [K]\n",(double)(UHostBackPolarization[CurrentSystem]+
-         UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem])*ENERGY_TO_KELVIN*ENERGY_TO_KELVIN);
+         UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem])*ENERGY_TO_KELVIN);
   }
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
@@ -1955,7 +1993,7 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
                         Volume[CurrentSystem])*DENSITY_CONVERSION_FACTOR));
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
-        char FractionalMoleculeString[6];
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
         if (FractionalMolecule<0)
           strcpy(FractionalMoleculeString,"-");
@@ -2008,7 +2046,7 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
                                           Volume[CurrentSystem])*DENSITY_CONVERSION_FACTOR);
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
-        char FractionalMoleculeString[6];
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
         if (FractionalMolecule<0)
           strcpy(FractionalMoleculeString,"-");
@@ -2088,7 +2126,7 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
   {
     fprintf(FilePtr,"Conserved energy: % 22.10lf Energy drifts: % 11.10lf % 22.10lf\n",
         (double)(ConservedEnergy[CurrentSystem]*ENERGY_TO_KELVIN),
-        (double)(fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem])*ENERGY_TO_KELVIN),
+        (double)(fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem])),
         (double)(Drift[CurrentSystem]/(CurrentCycle+1.0)));
 
     if(DegreesOfFreedom[CurrentSystem]>0)
@@ -2120,9 +2158,9 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
   if(ComputePolarization)
   {
     fprintf(FilePtr,"\tCurrent polarization energy:        % 22.10lf [K]\n",(double)(UHostPolarization[CurrentSystem]+
-         UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem])*ENERGY_TO_KELVIN*ENERGY_TO_KELVIN);
+         UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem])*ENERGY_TO_KELVIN);
     fprintf(FilePtr,"\tCurrent back-polarization energy:   % 22.10lf [K]\n",(double)(UHostBackPolarization[CurrentSystem]+
-         UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem])*ENERGY_TO_KELVIN*ENERGY_TO_KELVIN);
+         UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem])*ENERGY_TO_KELVIN);
   }
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
@@ -2455,14 +2493,14 @@ REAL GetAverageHeatCapacityConstantPressure(void)
       H+=EnthalpyAccumulated[CurrentSystem][i];
       VH+=EnthalpyTimesVolumeAccumulated[CurrentSystem][i];
       V+=VolumeAccumulated[CurrentSystem][i];
-      U+=TotalEnergyAccumulated[CurrentSystem][i];
+      U+=UTotalAccumulated[CurrentSystem][i];
       UH+=EnthalpyTimesEnergyAccumulated[CurrentSystem][i];
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
   if(count>0.0)
   {
-    p=therm_baro_stats.ExternalPressure[CurrentSystem][0];
+    p=therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
     H/=count;
     VH/=count;
     V/=count;
@@ -2503,6 +2541,7 @@ REAL GetAverageHeatCapacity(void)
       NumberOfBlocks++;
     }
   }
+  if(NumberOfBlocks==0) return 0.0;
   return sum/NumberOfBlocks/(N*K_B*SQR(T))+HEAT_CAPACITY_CONVERSION_FACTOR*(5.0/2.0)*K_B;
 }
 
@@ -3107,7 +3146,7 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
         (double)(GetAverageWeightedComponentProperty(DensityPerComponentAccumulated,i)*DENSITY_CONVERSION_FACTOR));
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
-        char FractionalMoleculeString[6];
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
         if (FractionalMolecule<0)
           strcpy(FractionalMoleculeString,"-");
@@ -3160,15 +3199,24 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
         (double)GetAverageWeightedComponentProperty(DensityPerComponentAccumulated,i)*DENSITY_CONVERSION_FACTOR);
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
+        char FractionalMoleculeString[16];
         FractionalMolecule=Components[i].FractionalMolecule[CurrentSystem];
-        fprintf(FilePtr,"\tFractional molecule-id: %d, max. Lambda-change: %5lf (CFMC) %5lf (CB/CFMC)\n",FractionalMolecule,MaximumCFLambdaChange[CurrentSystem][i],MaximumCBCFLambdaChange[CurrentSystem][i]);
+        if (FractionalMolecule<0)
+          strcpy(FractionalMoleculeString,"-");
+        else
+          sprintf(FractionalMoleculeString,"%d", FractionalMolecule);
+        fprintf(FilePtr,"\tFractional molecule-id: %s, max. Lambda-change: %5lf (CFMC) %5lf (CB/CFMC)\n",FractionalMoleculeString,MaximumCFLambdaChange[CurrentSystem][i],MaximumCBCFLambdaChange[CurrentSystem][i]);
         fprintf(FilePtr,"\tLambda factors: ");
         for(k=0;k<Components[i].NumberOfAtoms;k++)
         {
-          if(Components[i].ExtraFrameworkMolecule)
-            Lambda=Cations[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
-          else
-            Lambda=Adsorbates[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+          Lambda=0.0;
+          if(FractionalMolecule>=0)
+          {
+            if(Components[i].ExtraFrameworkMolecule)
+              Lambda=Cations[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+            else
+              Lambda=Adsorbates[CurrentSystem][FractionalMolecule].Atoms[k].CFVDWScalingParameter;
+          }
           fprintf(FilePtr,"%4f ",Lambda);
           if((k+1)%10==0&&(k+1)!=Components[i].NumberOfAtoms)  fprintf(FilePtr,"\n\t                ");
         }
@@ -3241,7 +3289,7 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
   {
     fprintf(FilePtr,"Conserved energy: % 22.10lf Energy drifts: % 11.10lf % 22.10lf\n",
         (double)(ConservedEnergy[CurrentSystem]*ENERGY_TO_KELVIN),
-        (double)(fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem])*ENERGY_TO_KELVIN),
+        (double)(fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem])),
         (double)(Drift[CurrentSystem]/(CurrentCycle+1.0)));
     if(DegreesOfFreedom[CurrentSystem]>0)
     {
@@ -3751,12 +3799,12 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       N+=Framework[CurrentSystem].TotalNumberOfAtoms;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if(BlockWeightedCount[CurrentSystem][i]>0.0)
+      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
       {
-        REAL tmp=ENERGY_TO_KELVIN*((fabs(EnergyPerMolecule[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i])/BlockWeightedCount[CurrentSystem][i])
+        REAL tmp=ENERGY_TO_KELVIN*(fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]))
                  +((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
                  MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
-                 (fabs(VolumePerMolecule[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i])/BlockWeightedCount[CurrentSystem][i]));
+                 fabs((VolumePerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i])));
         sum+=tmp;
         sum_squared+=SQR(tmp);
 
@@ -3779,9 +3827,9 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     sum=sum_squared=0.0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if(BlockWeightedCount[CurrentSystem][i]>0.0)
+      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
       {
-        REAL tmp=ENERGY_TO_KELVIN*fabs(EnergyPerMolecule[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i])/BlockWeightedCount[CurrentSystem][i];
+        REAL tmp=ENERGY_TO_KELVIN*fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
 
@@ -3806,11 +3854,11 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       N+=Framework[CurrentSystem].TotalNumberOfAtoms;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if(BlockWeightedCount[CurrentSystem][i]>0.0)
+      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
       {
         REAL tmp=ENERGY_TO_KELVIN*fabs(((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
                  MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
-                 (VolumePerMolecule[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i])/BlockWeightedCount[CurrentSystem][i]);
+                 (VolumePerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
 
@@ -4048,20 +4096,20 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
-      REAL tmp=ENERGY_TO_KELVIN*(Volume[CurrentSystem]*therm_baro_stats.ExternalTemperature[CurrentSystem]/
+      REAL tmp=(Volume[CurrentSystem]*therm_baro_stats.ExternalTemperature[CurrentSystem]/
                (NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-
                SQR(NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i])));
       sum+=tmp;
       sum_squared+=SQR(tmp);
-      fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3]\n",i,(double)0.0);
   }
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-  fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [-]\n", avg, error);
+  fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [K A^3]\n", avg, error);
 
   // output final averages of the principle moments of inertia per component
   if(ComputePrincipleMomentsOfInertia)

@@ -3314,6 +3314,18 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
+  ReplicaBox[CurrentSystem]=MatrixMatrixMultiplication3x3(strain,StoredReplicaBox);
+  InverseBoxMatrix(&ReplicaBox[CurrentSystem],&InverseReplicaBox[CurrentSystem]);
+  ncell=0;
+  for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
+    for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
+      for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
+      {
+        ReplicaShift[ncell].x=Box[CurrentSystem].ax*k1+Box[CurrentSystem].bx*k2+Box[CurrentSystem].cx*k3;
+        ReplicaShift[ncell].y=Box[CurrentSystem].ay*k1+Box[CurrentSystem].by*k2+Box[CurrentSystem].cy*k3;
+        ReplicaShift[ncell].z=Box[CurrentSystem].az*k1+Box[CurrentSystem].bz*k2+Box[CurrentSystem].cz*k3;
+        ncell++;
+      }
   PlaceFrameworkInBoxFromReferenceValues();
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
@@ -4429,9 +4441,9 @@ void CheckStatusNumerically(void)
 */
 
   ComputeBornTerm=FALSE;
-  BoundaryCondition[CurrentSystem]=TRICLINIC;
 
   CurrentSystem=0;
+  BoundaryCondition[CurrentSystem]=TRICLINIC;
   StoredBox=Box[CurrentSystem];
   StoredReplicaBox=ReplicaBox[CurrentSystem];
   StoredInverseBox=InverseBox[CurrentSystem];
@@ -5072,9 +5084,9 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
     switch(Ensemble[CurrentSystem])
     {
       case NPT:
-        HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-        HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-        HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+        HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by+StrainSecondDerivativeX.cz;
+        HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by+StrainSecondDerivativeY.cz;
+        HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax+StrainSecondDerivativeZ.by+StrainSecondDerivativeZ.cz;
         break;
       case NPTPR:
       case NPHPR:

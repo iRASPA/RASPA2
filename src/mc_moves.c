@@ -529,9 +529,6 @@ void InitializeMCMovesStatisticsAllSystems(void)
       TotalTranslationInPlaneAccepted[j][i].x=0.0;
       TotalTranslationInPlaneAccepted[j][i].y=0.0;
       TotalTranslationInPlaneAccepted[j][i].z=0.0;
-      MaximumTranslationInPlane[j][i].x=0.0;
-      MaximumTranslationInPlane[j][i].y=0.0;
-      MaximumTranslationInPlane[j][i].z=0.0;
       ReinsertionInPlaneAttempts[j][i]=0.0;
       ReinsertionInPlaneAccepted[j][i][0]=0.0;
       ReinsertionInPlaneAccepted[j][i][1]=0.0;
@@ -1126,6 +1123,7 @@ REAL ComputeEnergyOfFractionalMoleculesAdsorbates()
 {
   REAL DeltaU;
   int StoredCurrentComponent;
+  int StoredCurrentMolecule=CurrentAdsorbateMolecule;
  
   DeltaU=0; 
   StoredCurrentComponent=CurrentComponent;
@@ -1160,8 +1158,10 @@ REAL ComputeEnergyOfFractionalMoleculesAdsorbates()
     }
   }
   CurrentComponent=StoredCurrentComponent;
+  CurrentAdsorbateMolecule=StoredCurrentMolecule;
 
-  return DeltaU;
+  // the difference-routines were called with (New=FALSE,Old=TRUE) and return minus the energy of the molecule
+  return -DeltaU;
 }
 
 /*********************************************************************************************************
@@ -1177,6 +1177,7 @@ REAL ComputeEnergyOfFractionalMoleculesCations()
 {
   REAL DeltaU;
   int StoredCurrentComponent;
+  int StoredCurrentMolecule=CurrentCationMolecule;
  
   DeltaU=0; 
   StoredCurrentComponent=CurrentComponent;
@@ -1210,8 +1211,10 @@ REAL ComputeEnergyOfFractionalMoleculesCations()
     }
   }
   CurrentComponent=StoredCurrentComponent;
+  CurrentCationMolecule=StoredCurrentMolecule;
 
-  return DeltaU;
+  // the difference-routines were called with (New=FALSE,Old=TRUE) and return minus the energy of the molecule
+  return -DeltaU;
 }
 
 
@@ -3183,6 +3186,7 @@ int RotationMoveCation(void)
     }
 
     UpdateGroupCenterOfMassCation(CurrentCationMolecule);
+    ComputeQuaternionCation(CurrentCationMolecule);
 
     UTotal[CurrentSystem]+=DeltaU;
   }
@@ -3806,6 +3810,7 @@ int RandomRotationMoveCation(void)
     }
 
     UpdateGroupCenterOfMassCation(CurrentCationMolecule);
+    ComputeQuaternionCation(CurrentCationMolecule);
 
     UTotal[CurrentSystem]+=DeltaU;
   }
@@ -4512,6 +4517,9 @@ int ReinsertionAdsorbateMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
   {
@@ -4769,6 +4777,9 @@ int ReinsertionCationMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if(ChargeMethod!=NONE)
   {
@@ -4798,7 +4809,25 @@ int ReinsertionCationMove(void)
 
   ReinsertionAccepted[CurrentSystem][CurrentComponent][0]+=1.0;
 
-  if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
+  // the biasing potential acts on the starting bead (as in 'ReinsertionAdsorbateMove')
+  int StartingBead=Components[CurrentComponent].StartingBead;
+  REAL BiasingWeight=1.0;
+  switch(Components[CurrentComponent].Biased)
+  {
+    case UMBRELLA:
+      BiasingWeight=BiasingPotentialUmbrella(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialUmbrella(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case RUIZ_MONTERO:
+      BiasingWeight=BiasingPotentialRuizMontero(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialRuizMontero(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case NO_BIASING:
+      BiasingWeight=1.0;
+      break;
+  }
+
+  if(RandomNumber()<BiasingWeight*PreFactor*RosenbluthNew/RosenbluthOld)
   {
     ReinsertionAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -5070,6 +5099,9 @@ int ReinsertionInPlaceAdsorbateMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if(ChargeMethod!=NONE)
   {
@@ -5334,6 +5366,9 @@ int ReinsertionInPlaceCationMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
   {
@@ -5543,9 +5578,9 @@ void PrintReinsertionInPlaceStatistics(FILE *FilePtr)
         (double)TotalTranslationInPlaceAttempts[CurrentSystem][i].y,
         (double)TotalTranslationInPlaceAttempts[CurrentSystem][i].z);
       fprintf(FilePtr,"\tsuccesfull   %lf %lf %lf\n",
-        (double)TotalTranslationInPlaneAccepted[CurrentSystem][i].x,
-        (double)TotalTranslationInPlaneAccepted[CurrentSystem][i].y,
-        (double)TotalTranslationInPlaneAccepted[CurrentSystem][i].z);
+        (double)TotalTranslationInPlaceAccepted[CurrentSystem][i].x,
+        (double)TotalTranslationInPlaceAccepted[CurrentSystem][i].y,
+        (double)TotalTranslationInPlaceAccepted[CurrentSystem][i].z);
       fprintf(FilePtr,"\taccepted   %lf %lf %lf\n",
         (double)(TotalTranslationInPlaceAttempts[CurrentSystem][i].x>(REAL)0.0?
           TotalTranslationInPlaceAccepted[CurrentSystem][i].x/TotalTranslationInPlaceAttempts[CurrentSystem][i].x:(REAL)0.0),
@@ -5714,6 +5749,9 @@ int ReinsertionInPlaneAdsorbateMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if(ChargeMethod!=NONE)
   {
@@ -5741,7 +5779,24 @@ int ReinsertionInPlaneAdsorbateMove(void)
     PreFactor*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
-  if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
+  // the biasing potential acts on the starting bead (as in 'ReinsertionAdsorbateMove')
+  REAL BiasingWeight=1.0;
+  switch(Components[CurrentComponent].Biased)
+  {
+    case UMBRELLA:
+      BiasingWeight=BiasingPotentialUmbrella(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialUmbrella(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[StartingBead].Position);
+      break;
+    case RUIZ_MONTERO:
+      BiasingWeight=BiasingPotentialRuizMontero(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialRuizMontero(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[StartingBead].Position);
+      break;
+    case NO_BIASING:
+      BiasingWeight=1.0;
+      break;
+  }
+
+  if(RandomNumber()<BiasingWeight*PreFactor*RosenbluthNew/RosenbluthOld)
   {
     if(fabs(displacement.x)>0.0)
       TranslationInPlaneAccepted[CurrentSystem][CurrentComponent].x+=1.0;
@@ -6036,6 +6091,9 @@ int ReinsertionInPlaneCationMove(void)
   // restore whether or not to use grids
   Framework[CurrentSystem].FrameworkModel=UseGrids;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   PreFactor=1.0;
   if(ChargeMethod!=NONE)
   {
@@ -6063,7 +6121,24 @@ int ReinsertionInPlaneCationMove(void)
     PreFactor*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
-  if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
+  // the biasing potential acts on the starting bead (as in 'ReinsertionAdsorbateMove')
+  REAL BiasingWeight=1.0;
+  switch(Components[CurrentComponent].Biased)
+  {
+    case UMBRELLA:
+      BiasingWeight=BiasingPotentialUmbrella(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialUmbrella(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case RUIZ_MONTERO:
+      BiasingWeight=BiasingPotentialRuizMontero(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialRuizMontero(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case NO_BIASING:
+      BiasingWeight=1.0;
+      break;
+  }
+
+  if(RandomNumber()<BiasingWeight*PreFactor*RosenbluthNew/RosenbluthOld)
   {
     if(fabs(displacement.x)>0.0)
       TranslationInPlaneAccepted[CurrentSystem][CurrentComponent].x+=1.0;
@@ -6709,6 +6784,7 @@ int AlchemicalChangeAdsorbateMove(void)
   
   MakeInitialTransient(NumberOldComponent);
 
+  int StoredEnsemble=Ensemble[CurrentSystem];
   Ensemble[CurrentSystem]=NVE;
   
   // register an attempt to change the 'Old'-components to the 'New'-components.
@@ -7134,6 +7210,18 @@ int AlchemicalChangeAdsorbateMove(void)
   
   InitializeForces();
   // Let's free the used pointer.
+  for(i=0;i<NumberOfSystems;i++)
+    free(NumberOfPseudoAtomsReferenceType[i]);
+  free(NumberOfPseudoAtomsReferenceType);
+  free(NumberOfPseudoAtomsReferenceTypeNew);
+  free(NumberOfPseudoAtomsReferenceTypeOld);
+  NumberOfPseudoAtomsReferenceType=NULL;
+  NumberOfPseudoAtomsReferenceTypeNew=NULL;
+  NumberOfPseudoAtomsReferenceTypeOld=NULL;
+
+  // restore the ensemble of the simulation
+  Ensemble[CurrentSystem]=StoredEnsemble;
+
   free(OldComponent);
   free(NewComponent); 
 
@@ -7447,6 +7535,7 @@ int WidomOsmostatCalculation(void)
   
   
   MakeInitialTransient(NumberOldComponent);
+  int StoredEnsemble=Ensemble[CurrentSystem];
   Ensemble[CurrentSystem]=NVE;
  
   // register an attempt to change the 'Old'-components to the 'New'-components.
@@ -7805,6 +7894,18 @@ int WidomOsmostatCalculation(void)
   InitializeForces();
 
   // Let's free the used pointer.
+  for(i=0;i<NumberOfSystems;i++)
+    free(NumberOfPseudoAtomsReferenceType[i]);
+  free(NumberOfPseudoAtomsReferenceType);
+  free(NumberOfPseudoAtomsReferenceTypeNew);
+  free(NumberOfPseudoAtomsReferenceTypeOld);
+  NumberOfPseudoAtomsReferenceType=NULL;
+  NumberOfPseudoAtomsReferenceTypeNew=NULL;
+  NumberOfPseudoAtomsReferenceTypeOld=NULL;
+
+  // restore the ensemble of the simulation
+  Ensemble[CurrentSystem]=StoredEnsemble;
+
   free(OldComponent);
   free(NewComponent); 
   free(NCMCWorkStore);
@@ -7922,6 +8023,9 @@ int IdentityChangeAdsorbateMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
 
 
 /*
@@ -7984,8 +8088,8 @@ int IdentityChangeAdsorbateMove(void)
   if(OldComponent==NewComponent)
     NumberOfMoleculesFactor=1.0;
   else
-    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
-                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0);
+    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[OldComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
+                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[NewComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]+(REAL)1.0);
 
   if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
                               ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
@@ -8227,6 +8331,9 @@ int IdentityChangeCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   // compute the tail-correction difference
   UTailOld=0.0;
   RosenbluthOld*=exp(-Beta[CurrentSystem]*UTailOld);
@@ -8275,8 +8382,8 @@ int IdentityChangeCationMove(void)
   if(OldComponent==NewComponent)
     NumberOfMoleculesFactor=1.0;
   else
-    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
-                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)+(REAL)1.0);
+    NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[OldComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
+                            ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[NewComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]+(REAL)1.0);
 
   if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
                               ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
@@ -8762,7 +8869,7 @@ int SwapAddAdsorbateMove(void)
 
   // acceptence rule
   if(RandomNumber()<((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
-                    (1.0+Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0))))
+                    (1.0+Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])))
   {
     SwapAddAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -8973,7 +9080,7 @@ int SwapRemoveAdsorbateMove(void)
   RosenbluthIdealOld=Components[CurrentComponent].IdealGasRosenbluthWeight[CurrentSystem];
 
   // acceptence rule
-  if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
+  if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
                     ((RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
   {
     SwapRemoveAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
@@ -9182,7 +9289,7 @@ int SwapAddCationMove(void)
 
   // acceptence rule
   if(RandomNumber()<((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
-                    ((REAL)1.0+(REAL)Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0))))
+                    ((REAL)1.0+(REAL)Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])))
   {
     SwapAddAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -9385,7 +9492,7 @@ int SwapRemoveCationMove(void)
   RosenbluthIdealOld=Components[CurrentComponent].IdealGasRosenbluthWeight[CurrentSystem];
 
   // acceptence rule
-  if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0))/
+  if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
                     ((RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
   {
     SwapRemoveAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
@@ -9606,9 +9713,16 @@ REAL WidomAdsorbateMove(void)
   CurrentCationMolecule=NumberOfCationMolecules[CurrentSystem];
 
   weight=CFBiasingWeight();
-  NumberOfMolecules=TotalNumberOfIntegerMolecules();
+  // the ideal-gas part of the chemical potential of a component follows from the number of integer molecules of that component
+  NumberOfMolecules=Components[CurrentComponent].NumberOfMolecules[CurrentSystem]
+                    -(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)
+                    -Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem];
   WidomRosenbluthFactorCount[CurrentSystem][CurrentComponent][Block]+=weight;
   WidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/((REAL)NumberOfMolecules+1.0));
+
+  // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
+  WidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*UTotal[CurrentSystem];
+  WidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -9678,8 +9792,6 @@ REAL WidomAdsorbateMove(void)
   WidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*RosenbluthNew;
 
   WidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU)*RosenbluthNew;
-  WidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*UTotal[CurrentSystem];
-  WidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   return RosenbluthNew;
 }
@@ -9710,9 +9822,16 @@ REAL WidomCationMove(void)
   CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[CurrentSystem];
 
   weight=CFBiasingWeight();
-  NumberOfMolecules=TotalNumberOfIntegerMolecules();
+  // the ideal-gas part of the chemical potential of a component follows from the number of integer molecules of that component
+  NumberOfMolecules=Components[CurrentComponent].NumberOfMolecules[CurrentSystem]
+                    -(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)
+                    -Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem];
   WidomRosenbluthFactorCount[CurrentSystem][CurrentComponent][Block]+=weight;
   WidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/((REAL)NumberOfMolecules+1.0));
+
+  // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
+  WidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*UTotal[CurrentSystem];
+  WidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -9778,8 +9897,6 @@ REAL WidomCationMove(void)
   WidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*RosenbluthNew;
 
   WidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU)*RosenbluthNew;
-  WidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*UTotal[CurrentSystem];
-  WidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   return RosenbluthNew;
 }
@@ -9817,6 +9934,7 @@ int CFWidomLambaAdsorbateMove(void)
   REAL LambdaOldFractionalMoleculeStored;
 
   FractionalMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
+  if(FractionalMolecule<0) return 0;
   CurrentAdsorbateMolecule=FractionalMolecule;
 
   LambdaOld=Adsorbates[CurrentSystem][FractionalMolecule].Atoms[0].CFVDWScalingParameter;
@@ -9992,7 +10110,7 @@ int CFWidomLambaAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep+UAdsorbateChargeChargeRealDeltaFirstStep+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -10081,6 +10199,7 @@ int CFWidomLambaCationMove(void)
   REAL LambdaOldFractionalMoleculeStored;
 
   FractionalMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
+  if(FractionalMolecule<0) return 0;
   CurrentCationMolecule=FractionalMolecule;
 
   LambdaOld=Cations[CurrentSystem][FractionalMolecule].Atoms[0].CFVDWScalingParameter;
@@ -10254,7 +10373,7 @@ int CFWidomLambaCationMove(void)
                                            UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                            UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep+UCationChargeChargeRealDeltaFirstStep+
-                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                     UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -10491,9 +10610,17 @@ REAL GibbsWidomAdsorbateMove(void)
   CurrentCationMolecule=NumberOfCationMolecules[CurrentSystem];
 
   weight=CFBiasingWeight();
-  NumberOfMolecules=TotalNumberOfIntegerMolecules();
+  // the ideal-gas part of the chemical potential of a component follows from the number of integer molecules of that component
+  NumberOfMolecules=Components[CurrentComponent].NumberOfMolecules[CurrentSystem]
+                    -(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)
+                    -Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem];
   GibbsWidomRosenbluthFactorCount[CurrentSystem][CurrentComponent][Block]+=weight;
   GibbsWidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0));
+
+  // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
+  UCFMCAdsorbate=ComputeEnergyOfFractionalMoleculesAdsorbates();
+  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate);
+  GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -10558,13 +10685,10 @@ REAL GibbsWidomAdsorbateMove(void)
          UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
          UDeltaPolarization+UTailNew;
 
-  UCFMCAdsorbate=ComputeEnergyOfFractionalMoleculesAdsorbates();
 
   GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0))*RosenbluthNew;
 
   GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMCAdsorbate)*RosenbluthNew;
-  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate);
-  GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   return RosenbluthNew;
 }
@@ -10586,9 +10710,17 @@ REAL GibbsWidomCationMove(void)
   CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[CurrentSystem];
 
   weight=CFBiasingWeight();
-  NumberOfMolecules=TotalNumberOfIntegerMolecules();
+  // the ideal-gas part of the chemical potential of a component follows from the number of integer molecules of that component
+  NumberOfMolecules=Components[CurrentComponent].NumberOfMolecules[CurrentSystem]
+                    -(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)
+                    -Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem];
   GibbsWidomRosenbluthFactorCount[CurrentSystem][CurrentComponent][Block]+=weight;
   GibbsWidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0));
+
+  // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
+  UCFMCCation=ComputeEnergyOfFractionalMoleculesCations();
+  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCCation);
+  GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -10649,14 +10781,11 @@ REAL GibbsWidomCationMove(void)
          UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
          UDeltaPolarization+UTailNew;
 
-  UCFMCCation=ComputeEnergyOfFractionalMoleculesCations();
 
 
   GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0))*RosenbluthNew;
 
   GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMCCation)*RosenbluthNew;
-  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCCation);
-  GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   return RosenbluthNew;
 }
@@ -10797,6 +10926,8 @@ int VolumeMove(void)
   REAL StoredUCationCationChargeChargeFourier,StoredUCationCationCoulomb;
   REAL StoredUCationCationChargeBondDipoleFourier,StoredUCationCationBondDipoleBondDipoleFourier;
   REAL StoredUTotal,StoredUIon,StoredUTailCorrection;
+  REAL StoredUDistanceConstraints,StoredUAngleConstraints,StoredUDihedralConstraints;
+  REAL StoredUInversionBendConstraints,StoredUOutOfPlaneDistanceConstraints,StoredUExclusionConstraints;
 
   REAL UHostPolarizationStored,UAdsorbatePolarizationStored,UCationPolarizationStored;
   REAL UHostBackPolarizationStored,UAdsorbateBackPolarizationStored,UCationBackPolarizationStored;
@@ -10814,6 +10945,12 @@ int VolumeMove(void)
   StoredUTotal=UTotal[CurrentSystem];
   StoredUIon=UIon[CurrentSystem];
   StoredUTailCorrection=UTailCorrection[CurrentSystem];
+  StoredUDistanceConstraints=UDistanceConstraints[CurrentSystem];
+  StoredUAngleConstraints=UAngleConstraints[CurrentSystem];
+  StoredUDihedralConstraints=UDihedralConstraints[CurrentSystem];
+  StoredUInversionBendConstraints=UInversionBendConstraints[CurrentSystem];
+  StoredUOutOfPlaneDistanceConstraints=UOutOfPlaneDistanceConstraints[CurrentSystem];
+  StoredUExclusionConstraints=UExclusionConstraints[CurrentSystem];
 
   StoredUHostBond=UHostBond[CurrentSystem];
   StoredUHostUreyBradley=UHostUreyBradley[CurrentSystem];
@@ -11255,6 +11392,12 @@ int VolumeMove(void)
     UCationCationBondDipoleBondDipoleFourier[CurrentSystem]=StoredUCationCationBondDipoleBondDipoleFourier;
     UCationCationCoulomb[CurrentSystem]=StoredUCationCationCoulomb;
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
+    UDistanceConstraints[CurrentSystem]=StoredUDistanceConstraints;
+    UAngleConstraints[CurrentSystem]=StoredUAngleConstraints;
+    UDihedralConstraints[CurrentSystem]=StoredUDihedralConstraints;
+    UInversionBendConstraints[CurrentSystem]=StoredUInversionBendConstraints;
+    UOutOfPlaneDistanceConstraints[CurrentSystem]=StoredUOutOfPlaneDistanceConstraints;
+    UExclusionConstraints[CurrentSystem]=StoredUExclusionConstraints;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
     UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
@@ -11417,6 +11560,8 @@ int BoxShapeChangeMove(void)
   REAL StoredUCationCationChargeChargeFourier,StoredUCationCationCoulomb;
   REAL StoredUCationCationChargeBondDipoleFourier,StoredUCationCationBondDipoleBondDipoleFourier;
   REAL StoredUTotal,StoredUIon,StoredUTailCorrection;
+  REAL StoredUDistanceConstraints,StoredUAngleConstraints,StoredUDihedralConstraints;
+  REAL StoredUInversionBendConstraints,StoredUOutOfPlaneDistanceConstraints,StoredUExclusionConstraints;
 
   REAL UHostPolarizationStored,UAdsorbatePolarizationStored,UCationPolarizationStored;
   REAL UHostBackPolarizationStored,UAdsorbateBackPolarizationStored,UCationBackPolarizationStored;
@@ -11435,6 +11580,12 @@ int BoxShapeChangeMove(void)
   StoredUTotal=UTotal[CurrentSystem];
   StoredUIon=UIon[CurrentSystem];
   StoredUTailCorrection=UTailCorrection[CurrentSystem];
+  StoredUDistanceConstraints=UDistanceConstraints[CurrentSystem];
+  StoredUAngleConstraints=UAngleConstraints[CurrentSystem];
+  StoredUDihedralConstraints=UDihedralConstraints[CurrentSystem];
+  StoredUInversionBendConstraints=UInversionBendConstraints[CurrentSystem];
+  StoredUOutOfPlaneDistanceConstraints=UOutOfPlaneDistanceConstraints[CurrentSystem];
+  StoredUExclusionConstraints=UExclusionConstraints[CurrentSystem];
 
   StoredUHostBond=UHostBond[CurrentSystem];
   StoredUHostUreyBradley=UHostUreyBradley[CurrentSystem];
@@ -11917,6 +12068,12 @@ int BoxShapeChangeMove(void)
     UCationCationBondDipoleBondDipoleFourier[CurrentSystem]=StoredUCationCationBondDipoleBondDipoleFourier;
     UCationCationCoulomb[CurrentSystem]=StoredUCationCationCoulomb;
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
+    UDistanceConstraints[CurrentSystem]=StoredUDistanceConstraints;
+    UAngleConstraints[CurrentSystem]=StoredUAngleConstraints;
+    UDihedralConstraints[CurrentSystem]=StoredUDihedralConstraints;
+    UInversionBendConstraints[CurrentSystem]=StoredUInversionBendConstraints;
+    UOutOfPlaneDistanceConstraints[CurrentSystem]=StoredUOutOfPlaneDistanceConstraints;
+    UExclusionConstraints[CurrentSystem]=StoredUExclusionConstraints;
 
     UHostPolarization[CurrentSystem]=UHostPolarizationStored;
     UAdsorbatePolarization[CurrentSystem]=UAdsorbatePolarizationStored;
@@ -12190,6 +12347,7 @@ int ParallelTemperingMove(void)
     SWAP(MaxNumberOfCationMolecules[SystemA],MaxNumberOfCationMolecules[SystemB],temp_int);
     SWAP(NumberOfAtomsPerSystem[SystemA],NumberOfAtomsPerSystem[SystemB],temp_int);
     SWAP(NumberOfBondDipolesPerSystem[SystemA],NumberOfBondDipolesPerSystem[SystemB],temp_int);
+    SWAP(NumberOfChargesPerSystem[SystemA],NumberOfChargesPerSystem[SystemB],temp_int);
 
     SWAP(NumberOfPseudoAtomsCount[SystemA],NumberOfPseudoAtomsCount[SystemB],temp_int_pointer);
     SWAP(NumberOfPseudoAtomsType[SystemA],NumberOfPseudoAtomsType[SystemB],temp_int_pointer);
@@ -12224,7 +12382,7 @@ int ParallelTemperingMove(void)
     SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
-      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+      if(Framework[SystemA].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
 
     // the box belongs to the configuration
@@ -12348,6 +12506,27 @@ int ParallelTemperingMove(void)
     SWAP(UCationCationChargeBondDipoleFourier[SystemA],UCationCationChargeBondDipoleFourier[SystemB],temp_real);
     SWAP(UCationCationBondDipoleBondDipoleFourier[SystemA],UCationCationBondDipoleBondDipoleFourier[SystemB],temp_real);
     SWAP(UCationCationCoulomb[SystemA],UCationCationCoulomb[SystemB],temp_real);
+
+    // the degrees of freedom belong to the configuration (the number of molecules can differ between the systems)
+    SWAP(DegreesOfFreedom[SystemA],DegreesOfFreedom[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslation[SystemA],DegreesOfFreedomTranslation[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotation[SystemA],DegreesOfFreedomRotation[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibration[SystemA],DegreesOfFreedomVibration[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraint[SystemA],DegreesOfFreedomConstraint[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomFramework[SystemA],DegreesOfFreedomFramework[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomAdsorbates[SystemA],DegreesOfFreedomAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslationalAdsorbates[SystemA],DegreesOfFreedomTranslationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotationalAdsorbates[SystemA],DegreesOfFreedomRotationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibrationalAdsorbates[SystemA],DegreesOfFreedomVibrationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraintAdsorbates[SystemA],DegreesOfFreedomConstraintAdsorbates[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomCations[SystemA],DegreesOfFreedomCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslationalCations[SystemA],DegreesOfFreedomTranslationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotationalCations[SystemA],DegreesOfFreedomRotationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibrationalCations[SystemA],DegreesOfFreedomVibrationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraintCations[SystemA],DegreesOfFreedomConstraintCations[SystemB],temp_real);
   }
 
   cpu_after=get_cpu_time();
@@ -12408,6 +12587,11 @@ int HyperParallelTemperingMove(void)
 
   cpu_before=get_cpu_time();
 
+  if (NumberOfSystems == 1) {
+    fprintf(stderr, "ERROR: cannot do hyper parallel tempering on a single system");
+    exit(0);
+  }
+
   SystemA=(int)(((REAL)NumberOfSystems-(REAL)1.0)*RandomNumber());
   SystemB=SystemA+1;
 
@@ -12428,6 +12612,7 @@ int HyperParallelTemperingMove(void)
     SWAP(MaxNumberOfCationMolecules[SystemA],MaxNumberOfCationMolecules[SystemB],temp_int);
     SWAP(NumberOfAtomsPerSystem[SystemA],NumberOfAtomsPerSystem[SystemB],temp_int);
     SWAP(NumberOfBondDipolesPerSystem[SystemA],NumberOfBondDipolesPerSystem[SystemB],temp_int);
+    SWAP(NumberOfChargesPerSystem[SystemA],NumberOfChargesPerSystem[SystemB],temp_int);
 
     SWAP(NumberOfPseudoAtomsCount[SystemA],NumberOfPseudoAtomsCount[SystemB],temp_int_pointer);
     SWAP(NumberOfPseudoAtomsType[SystemA],NumberOfPseudoAtomsType[SystemB],temp_int_pointer);
@@ -12461,7 +12646,7 @@ int HyperParallelTemperingMove(void)
     SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
-      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+      if(Framework[SystemA].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
 
     // the box belongs to the configuration
@@ -12585,6 +12770,27 @@ int HyperParallelTemperingMove(void)
     SWAP(UCationCationChargeBondDipoleFourier[SystemA],UCationCationChargeBondDipoleFourier[SystemB],temp_real);
     SWAP(UCationCationBondDipoleBondDipoleFourier[SystemA],UCationCationBondDipoleBondDipoleFourier[SystemB],temp_real);
     SWAP(UCationCationCoulomb[SystemA],UCationCationCoulomb[SystemB],temp_real);
+
+    // the degrees of freedom belong to the configuration (the number of molecules can differ between the systems)
+    SWAP(DegreesOfFreedom[SystemA],DegreesOfFreedom[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslation[SystemA],DegreesOfFreedomTranslation[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotation[SystemA],DegreesOfFreedomRotation[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibration[SystemA],DegreesOfFreedomVibration[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraint[SystemA],DegreesOfFreedomConstraint[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomFramework[SystemA],DegreesOfFreedomFramework[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomAdsorbates[SystemA],DegreesOfFreedomAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslationalAdsorbates[SystemA],DegreesOfFreedomTranslationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotationalAdsorbates[SystemA],DegreesOfFreedomRotationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibrationalAdsorbates[SystemA],DegreesOfFreedomVibrationalAdsorbates[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraintAdsorbates[SystemA],DegreesOfFreedomConstraintAdsorbates[SystemB],temp_real);
+
+    SWAP(DegreesOfFreedomCations[SystemA],DegreesOfFreedomCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomTranslationalCations[SystemA],DegreesOfFreedomTranslationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomRotationalCations[SystemA],DegreesOfFreedomRotationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomVibrationalCations[SystemA],DegreesOfFreedomVibrationalCations[SystemB],temp_real);
+    SWAP(DegreesOfFreedomConstraintCations[SystemA],DegreesOfFreedomConstraintCations[SystemB],temp_real);
   }
 
   cpu_after=get_cpu_time();
@@ -12645,6 +12851,11 @@ int ParallelMolFractionMove(void)
 
   cpu_before=get_cpu_time();
 
+  if (NumberOfSystems == 1) {
+    fprintf(stderr, "ERROR: cannot do the parallel mol-fraction move on a single system");
+    exit(0);
+  }
+
   SystemA=(int)(((REAL)NumberOfSystems-(REAL)1.0)*RandomNumber());
   SystemB=SystemA+1;
 
@@ -12683,6 +12894,7 @@ int ParallelMolFractionMove(void)
     SWAP(MaxNumberOfCationMolecules[SystemA],MaxNumberOfCationMolecules[SystemB],temp_int);
     SWAP(NumberOfAtomsPerSystem[SystemA],NumberOfAtomsPerSystem[SystemB],temp_int);
     SWAP(NumberOfBondDipolesPerSystem[SystemA],NumberOfBondDipolesPerSystem[SystemB],temp_int);
+    SWAP(NumberOfChargesPerSystem[SystemA],NumberOfChargesPerSystem[SystemB],temp_int);
 
     SWAP(NumberOfPseudoAtomsCount[SystemA],NumberOfPseudoAtomsCount[SystemB],temp_int_pointer);
     SWAP(NumberOfPseudoAtomsType[SystemA],NumberOfPseudoAtomsType[SystemB],temp_int_pointer);
@@ -12716,7 +12928,7 @@ int ParallelMolFractionMove(void)
     SWAP(InverseCutOffChargeCharge[SystemA],InverseCutOffChargeCharge[SystemB],temp_real);
 
     for(f1=0;f1<Framework[SystemA].NumberOfFrameworks;f1++)
-      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+      if(Framework[SystemA].FrameworkModels[f1]==FLEXIBLE)
         SWAP(Framework[SystemA].Atoms[f1],Framework[SystemB].Atoms[f1],temp_framework_pointer);
 
     // the box belongs to the configuration
@@ -13435,6 +13647,8 @@ int FrameworkChangeMove(void)
 
     UHostVDWDelta[CurrentSystem]=UHostChargeChargeRealDelta[CurrentSystem]=UHostChargeBondDipoleRealDelta[CurrentSystem]=UHostBondDipoleBondDipoleRealDelta[CurrentSystem]=0.0;
     UHostHostChargeChargeFourierDelta[CurrentSystem]=UHostHostChargeBondDipoleFourierDelta[CurrentSystem]=UHostHostBondDipoleBondDipoleFourierDelta[CurrentSystem]=0.0;
+    UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]=UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]=UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]=0.0;
+    UHostCationChargeChargeFourierDelta[CurrentSystem]=UHostCationChargeBondDipoleFourierDelta[CurrentSystem]=UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]=0.0;
 
 
     Type=Framework[CurrentSystem].Atoms[CurrentFramework][index].Type;
@@ -14123,7 +14337,7 @@ int GibbsParticleTransferAdsorbateMove(void)
   REAL RosenbluthNew,UTailNew;
   REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
-  REAL NetChargeDeltaNew,NetChargeDeltaOld;
+  REAL NetChargeDeltaNew=0.0,NetChargeDeltaOld=0.0;
   int CurrentSystemStored;
   REAL DeltaU;
   int StoredNumberOfTrialPositions;
@@ -14228,6 +14442,9 @@ int GibbsParticleTransferAdsorbateMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   UTailOld=TailMolecularEnergyDifferenceRemove();
   RosenbluthOld*=exp(-Beta[CurrentSystem]*UTailOld);
 
@@ -14261,8 +14478,9 @@ int GibbsParticleTransferAdsorbateMove(void)
 
 
   // acceptence rule
-  if(RandomNumber()<((RosenbluthNew*Components[CurrentComponent].NumberOfMolecules[B]*Volume[A])/
-                    (RosenbluthOld*(1.0+Components[CurrentComponent].NumberOfMolecules[A])*Volume[B])))
+  // (the molecule is selected from the integer molecules)
+  if(RandomNumber()<((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
+                    (RosenbluthOld*(1.0+(Components[CurrentComponent].NumberOfMolecules[A]-(Components[CurrentComponent].FractionalMolecule[A]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]))*Volume[B])))
   {
     GibbsSwapAccepted[CurrentComponent][A]+=1.0;
 
@@ -14522,7 +14740,7 @@ int GibbsParticleTransferCationMove(void)
   REAL RosenbluthNew,UTailNew;
   REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
-  REAL NetChargeDeltaNew,NetChargeDeltaOld;
+  REAL NetChargeDeltaNew=0.0,NetChargeDeltaOld=0.0;
   int CurrentSystemStored;
   REAL DeltaU;
   int StoredNumberOfTrialPositions;
@@ -14628,6 +14846,9 @@ int GibbsParticleTransferCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   UTailOld=TailMolecularEnergyDifferenceRemove();
   RosenbluthOld*=exp(-Beta[CurrentSystem]*UTailOld);
 
@@ -14656,8 +14877,9 @@ int GibbsParticleTransferCationMove(void)
   }
 
   // acceptence rule
-  if(RandomNumber()<((RosenbluthNew*(REAL)(Components[CurrentComponent].NumberOfMolecules[B])*Volume[A])/
-                    (RosenbluthOld*((REAL)(1.0+Components[CurrentComponent].NumberOfMolecules[A]))*Volume[B])))
+  // (the molecule is selected from the integer molecules)
+  if(RandomNumber()<((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
+                    (RosenbluthOld*(1.0+(Components[CurrentComponent].NumberOfMolecules[A]-(Components[CurrentComponent].FractionalMolecule[A]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]))*Volume[B])))
   {
     GibbsSwapAccepted[CurrentComponent][A]+=1.0;
 
@@ -14905,10 +15127,19 @@ int GibbsParticleTransferCationMove(void)
 
 void GibbsParticleTransferMove(void)
 {
+  int StoredCurrentSystem,StoredCurrentComponent;
+
+  // the move switches between the boxes (and components): restore them, also for the early returns
+  StoredCurrentSystem=CurrentSystem;
+  StoredCurrentComponent=CurrentComponent;
+
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
     GibbsParticleTransferCationMove();
   else
     GibbsParticleTransferAdsorbateMove();
+
+  CurrentSystem=StoredCurrentSystem;
+  CurrentComponent=StoredCurrentComponent;
 }
 
 void PrintGibbsSwapStatistics(FILE *FilePtr)
@@ -15140,6 +15371,7 @@ int GibbsVolumeMove(void)
     SaveCurrentEwaldStructureFactors(CurrentSystem,CurrentSystem);
     SaveCurrentKVectors(CurrentSystem,CurrentSystem);
     SetupKVectors();
+    EwaldEnergyIon();
   }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -15193,6 +15425,7 @@ int GibbsVolumeMove(void)
     SaveCurrentEwaldStructureFactors(CurrentSystem,CurrentSystem);
     SaveCurrentKVectors(CurrentSystem,CurrentSystem);
     SetupKVectors();
+    EwaldEnergyIon();
   }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -15544,6 +15777,12 @@ int GibbsIdentityChangeAdsorbateMove(void)
   if((Components[ComponentA].NumberOfMolecules[BoxI]==0)||
      (Components[ComponentB].NumberOfMolecules[BoxII]==0)) return 0;
 
+  // return when only fractional molecules (CFCMC or reaction) are present, these can not be selected
+  if((Components[ComponentA].NumberOfMolecules[BoxI]-(Components[ComponentA].FractionalMolecule[BoxI]>=0?1:0)
+      -Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxI]<=0)||
+     (Components[ComponentB].NumberOfMolecules[BoxII]-(Components[ComponentB].FractionalMolecule[BoxII]>=0?1:0)
+      -Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxII]<=0)) return 0;
+
   // choose a random molecule of the 'Old'-component in box I
   CurrentSystem = BoxI;
   AdsorbateMoleculeA=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(ComponentA);
@@ -15628,6 +15867,9 @@ int GibbsIdentityChangeAdsorbateMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   // compute the tail-correction and Ewald-correction difference in Box I
   UTailCorrectionDifferenceA=TailMolecularEnergyDifferenceAddRemove(ComponentB,ComponentA);
   PreFactorA=exp(-Beta[CurrentSystem]*UTailCorrectionDifferenceA);
@@ -15680,6 +15922,9 @@ int GibbsIdentityChangeAdsorbateMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   // compute the tail-correction and Ewald-correction difference in Box II
   UTailCorrectionDifferenceB=TailMolecularEnergyDifferenceAddRemove(ComponentA,ComponentB);
   PreFactorB=exp(-Beta[CurrentSystem]*UTailCorrectionDifferenceB);
@@ -15724,8 +15969,8 @@ int GibbsIdentityChangeAdsorbateMove(void)
   if(ComponentA==ComponentB)
     NumberOfMoleculesFactor=1.0;
   else
-    NumberOfMoleculesFactor=((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
-                            (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0));
+    NumberOfMoleculesFactor=((REAL)(Components[ComponentA].NumberOfMolecules[BoxI]-(Components[ComponentA].FractionalMolecule[BoxI]>=0?1:0)-Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxI])*(REAL)(Components[ComponentB].NumberOfMolecules[BoxII]-(Components[ComponentB].FractionalMolecule[BoxII]>=0?1:0)-Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxII]))/
+                            (((REAL)(Components[ComponentB].NumberOfMolecules[BoxI]-(Components[ComponentB].FractionalMolecule[BoxI]>=0?1:0)-Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxI])+1.0)*((REAL)(Components[ComponentA].NumberOfMolecules[BoxII]-(Components[ComponentA].FractionalMolecule[BoxII]>=0?1:0)-Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxII])+1.0));
 
   if(RandomNumber()<((PreFactorA*PreFactorB*RosenbluthNewA*RosenbluthNewB/(RosenbluthIdealNew*RosenbluthIdealOld*RosenbluthOldA*RosenbluthOldB))*
                     NumberOfMoleculesFactor))
@@ -16052,6 +16297,39 @@ int GibbsIdentityChangeAdsorbateMove(void)
     Components[ComponentA].NumberOfMolecules[BoxII]++;
     Components[ComponentB].NumberOfMolecules[BoxII]--;
 
+    // register the changes in the number of atoms, charges and bond-dipoles of each system
+    // (the molecules are overwritten in place, 'InsertAdsorbateMolecule' and 'RemoveAdsorbateMolecule' are not used here)
+    NumberOfAtomsPerSystem[BoxI]+=Components[ComponentB].NumberOfAtoms-Components[ComponentA].NumberOfAtoms;
+    NumberOfChargesPerSystem[BoxI]+=Components[ComponentB].NumberOfCharges-Components[ComponentA].NumberOfCharges;
+    NumberOfBondDipolesPerSystem[BoxI]+=Components[ComponentB].NumberOfBondDipoles-Components[ComponentA].NumberOfBondDipoles;
+    NumberOfAtomsPerSystem[BoxII]+=Components[ComponentA].NumberOfAtoms-Components[ComponentB].NumberOfAtoms;
+    NumberOfChargesPerSystem[BoxII]+=Components[ComponentA].NumberOfCharges-Components[ComponentB].NumberOfCharges;
+    NumberOfBondDipolesPerSystem[BoxII]+=Components[ComponentA].NumberOfBondDipoles-Components[ComponentB].NumberOfBondDipoles;
+
+    // if needed reallocate the memory for Ewald (same rule as in 'InsertAdsorbateMolecule')
+    for(CurrentSystem=0;CurrentSystem<2;CurrentSystem++)
+    {
+      LargestNumberOfCoulombicSites=NumberOfChargesPerSystem[CurrentSystem];
+      LargestNumberOfBondDipoleSites=NumberOfBondDipolesPerSystem[CurrentSystem];
+      for(i=0;i<Framework[CurrentSystem].NumberOfFrameworks;i++)
+      {
+        LargestNumberOfCoulombicSites+=Framework[CurrentSystem].NumberOfCharges[i];
+        LargestNumberOfBondDipoleSites+=Framework[CurrentSystem].NumberOfBondDipoles[i];
+      }
+      if(LargestNumberOfCoulombicSites>=MaxNumberOfCoulombicSites)
+      {
+        MaxNumberOfCoulombicSites+=MAX2(MaxNumberOfBeads,512);
+        if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+          ReallocateEwaldChargeMemory();
+      }
+      if(LargestNumberOfBondDipoleSites>=MaxNumberOfBondDipoleSites)
+      {
+        MaxNumberOfBondDipoleSites+=MAX2(MaxNumberOfBeads,512);
+        if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+          ReallocateEwaldBondDipoleMemory();
+      }
+    }
+
     // update the center of mass of the molecule
     CurrentSystem=BoxI;
     UpdateGroupCenterOfMassAdsorbate(AdsorbateMoleculeA);
@@ -16129,7 +16407,7 @@ int GibbsIdentityChangeCationMove(void)
 {
   REAL NetChargeDeltaBoxI=0.0,NetChargeDeltaBoxII=0.0;
   REAL NumberOfMoleculesFactor;
-  int i,BoxI,BoxII,d,count,nr_atoms,type;
+  int i,BoxI,BoxII,d,nr_atoms,type;
   int ComponentA,ComponentB;
   int StartingBeadOld,StartingBeadNew;
   int CationMoleculeA,CationMoleculeB;
@@ -16174,23 +16452,20 @@ int GibbsIdentityChangeCationMove(void)
   if((Components[ComponentA].NumberOfMolecules[BoxI]==0)||
      (Components[ComponentB].NumberOfMolecules[BoxII]==0)) return 0;
 
-  // choose a random molecule of the 'Old'-component in box I
-  d=(int)(RandomNumber()*(REAL)Components[ComponentA].NumberOfMolecules[BoxI]);
-  count=-1;
+  // return when only fractional molecules (CFCMC or reaction) are present, these can not be selected
+  if((Components[ComponentA].NumberOfMolecules[BoxI]-(Components[ComponentA].FractionalMolecule[BoxI]>=0?1:0)
+      -Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxI]<=0)||
+     (Components[ComponentB].NumberOfMolecules[BoxII]-(Components[ComponentB].FractionalMolecule[BoxII]>=0?1:0)
+      -Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxII]<=0)) return 0;
+
+  // choose a random molecule of the 'Old'-component in box I (fractional molecules are not selected, as in the adsorbate-version)
   CurrentAdsorbateMolecule=-1;
-  CationMoleculeA=-1;
-  do   // search for d-th molecule of the right type
-    if(Cations[BoxI][++CationMoleculeA].Type==ComponentA) count++;
-  while(d!=count);
+  CurrentSystem=BoxI;
+  CationMoleculeA=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(ComponentA);
 
   // choose a random molecule of the 'New'-component in box II
-  d=(int)(RandomNumber()*(REAL)Components[ComponentB].NumberOfMolecules[BoxII]);
-  count=-1;
-  CurrentAdsorbateMolecule=-1;
-  CationMoleculeB=-1;
-  do   // search for d-th molecule of the right type
-    if(Cations[BoxII][++CationMoleculeB].Type==ComponentB) count++;
-  while(d!=count);
+  CurrentSystem=BoxII;
+  CationMoleculeB=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(ComponentB);
 
   // in box A an attempt is made to change a molecule of type A into B
   CurrentSystem=BoxI;
@@ -16268,6 +16543,9 @@ int GibbsIdentityChangeCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   // compute the tail-correction and Ewald-correction difference in Box I
   UTailCorrectionDifferenceA=TailMolecularEnergyDifferenceAddRemove(ComponentB,ComponentA);
   PreFactorA=exp(-Beta[CurrentSystem]*UTailCorrectionDifferenceA);
@@ -16319,6 +16597,9 @@ int GibbsIdentityChangeCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
+  // the old configuration has an overlap (reported by the retrace)
+  if (OVERLAP) return 0;
+
   // compute the tail-correction and Ewald-correction difference in Box II
   UTailCorrectionDifferenceB=TailMolecularEnergyDifferenceAddRemove(ComponentA,ComponentB);
   PreFactorB=exp(-Beta[CurrentSystem]*UTailCorrectionDifferenceB);
@@ -16361,8 +16642,8 @@ int GibbsIdentityChangeCationMove(void)
   if(ComponentA==ComponentB)
     NumberOfMoleculesFactor=1.0;
   else
-    NumberOfMoleculesFactor=((REAL)Components[ComponentA].NumberOfMolecules[BoxI]*(REAL)Components[ComponentB].NumberOfMolecules[BoxII])/
-                            (((REAL)Components[ComponentA].NumberOfMolecules[BoxII]+1.0)*((REAL)Components[ComponentB].NumberOfMolecules[BoxI]+1.0));
+    NumberOfMoleculesFactor=((REAL)(Components[ComponentA].NumberOfMolecules[BoxI]-(Components[ComponentA].FractionalMolecule[BoxI]>=0?1:0)-Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxI])*(REAL)(Components[ComponentB].NumberOfMolecules[BoxII]-(Components[ComponentB].FractionalMolecule[BoxII]>=0?1:0)-Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxII]))/
+                            (((REAL)(Components[ComponentB].NumberOfMolecules[BoxI]-(Components[ComponentB].FractionalMolecule[BoxI]>=0?1:0)-Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxI])+1.0)*((REAL)(Components[ComponentA].NumberOfMolecules[BoxII]-(Components[ComponentA].FractionalMolecule[BoxII]>=0?1:0)-Components[ComponentA].NumberOfRXMCMoleculesPresent[BoxII])+1.0));
 
   if(RandomNumber()<((PreFactorA*PreFactorB*RosenbluthNewA*RosenbluthNewB/(RosenbluthIdealNew*RosenbluthIdealOld*RosenbluthOldA*RosenbluthOldB))*
                     NumberOfMoleculesFactor))
@@ -16684,6 +16965,39 @@ int GibbsIdentityChangeCationMove(void)
     Components[ComponentA].NumberOfMolecules[BoxII]++;
     Components[ComponentB].NumberOfMolecules[BoxII]--;
 
+    // register the changes in the number of atoms, charges and bond-dipoles of each system
+    // (the molecules are overwritten in place, 'InsertAdsorbateMolecule' and 'RemoveAdsorbateMolecule' are not used here)
+    NumberOfAtomsPerSystem[BoxI]+=Components[ComponentB].NumberOfAtoms-Components[ComponentA].NumberOfAtoms;
+    NumberOfChargesPerSystem[BoxI]+=Components[ComponentB].NumberOfCharges-Components[ComponentA].NumberOfCharges;
+    NumberOfBondDipolesPerSystem[BoxI]+=Components[ComponentB].NumberOfBondDipoles-Components[ComponentA].NumberOfBondDipoles;
+    NumberOfAtomsPerSystem[BoxII]+=Components[ComponentA].NumberOfAtoms-Components[ComponentB].NumberOfAtoms;
+    NumberOfChargesPerSystem[BoxII]+=Components[ComponentA].NumberOfCharges-Components[ComponentB].NumberOfCharges;
+    NumberOfBondDipolesPerSystem[BoxII]+=Components[ComponentA].NumberOfBondDipoles-Components[ComponentB].NumberOfBondDipoles;
+
+    // if needed reallocate the memory for Ewald (same rule as in 'InsertAdsorbateMolecule')
+    for(CurrentSystem=0;CurrentSystem<2;CurrentSystem++)
+    {
+      LargestNumberOfCoulombicSites=NumberOfChargesPerSystem[CurrentSystem];
+      LargestNumberOfBondDipoleSites=NumberOfBondDipolesPerSystem[CurrentSystem];
+      for(i=0;i<Framework[CurrentSystem].NumberOfFrameworks;i++)
+      {
+        LargestNumberOfCoulombicSites+=Framework[CurrentSystem].NumberOfCharges[i];
+        LargestNumberOfBondDipoleSites+=Framework[CurrentSystem].NumberOfBondDipoles[i];
+      }
+      if(LargestNumberOfCoulombicSites>=MaxNumberOfCoulombicSites)
+      {
+        MaxNumberOfCoulombicSites+=MAX2(MaxNumberOfBeads,512);
+        if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+          ReallocateEwaldChargeMemory();
+      }
+      if(LargestNumberOfBondDipoleSites>=MaxNumberOfBondDipoleSites)
+      {
+        MaxNumberOfBondDipoleSites+=MAX2(MaxNumberOfBeads,512);
+        if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+          ReallocateEwaldBondDipoleMemory();
+      }
+    }
+
     // update the center of mass of the molecule
     CurrentSystem=BoxI;
     UpdateGroupCenterOfMassCation(CationMoleculeA);
@@ -16760,10 +17074,19 @@ int GibbsIdentityChangeCationMove(void)
 
 void GibbsIdentityChangeMove(void)
 {
+  int StoredCurrentSystem,StoredCurrentComponent;
+
+  // the move switches between the boxes (and components): restore them, also for the early returns
+  StoredCurrentSystem=CurrentSystem;
+  StoredCurrentComponent=CurrentComponent;
+
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
     GibbsIdentityChangeCationMove();
   else
     GibbsIdentityChangeAdsorbateMove();
+
+  CurrentSystem=StoredCurrentSystem;
+  CurrentComponent=StoredCurrentComponent;
 }
 
 
@@ -16852,6 +17175,7 @@ static void CheckBoxSizeForCutOff(void)
 
 void HybridNVEMove(void)
 {
+  int StoredEnsemble;
   int i,f1,m;
   int Type;
   REAL Drift;
@@ -17060,7 +17384,17 @@ void HybridNVEMove(void)
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     SaveCurrentEwaldStructureFactors(0,CurrentSystem);
 
+  // the ensemble of the simulation is restored at the end of the move
+  StoredEnsemble=Ensemble[CurrentSystem];
   Ensemble[CurrentSystem]=NVE;
+
+  // the angular momenta of the rigid units are drawn using the quaternions: these have to correspond to the
+  // current orientations (most Monte Carlo moves, and a rejected hybrid move, do not update the quaternions)
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    ComputeQuaternionAdsorbate(i);
+
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    ComputeQuaternionCation(i);
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
     InitializeVelocityAdsorbate(i);
@@ -17335,6 +17669,8 @@ void HybridNVEMove(void)
 
     CalculateAnisotropicSites();
   }
+
+  Ensemble[CurrentSystem]=StoredEnsemble;
 }
 
 void PrintHybridNVEStatistics(FILE *FilePtr)
@@ -17407,6 +17743,7 @@ void PrintHybridNVEStatistics(FILE *FilePtr)
 
 void HybridNPHMove(void)
 {
+  int StoredEnsemble;
   int i;
   REAL Drift,det;
   REAL ReferenceEnergy;
@@ -17598,7 +17935,17 @@ void HybridNPHMove(void)
     SaveCurrentKVectors(0,CurrentSystem);
   }
 
+  // the ensemble of the simulation is restored at the end of the move
+  StoredEnsemble=Ensemble[CurrentSystem];
   Ensemble[CurrentSystem]=NPH;
+
+  // the angular momenta of the rigid units are drawn using the quaternions: these have to correspond to the
+  // current orientations (most Monte Carlo moves, and a rejected hybrid move, do not update the quaternions)
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    ComputeQuaternionAdsorbate(i);
+
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    ComputeQuaternionCation(i);
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
     InitializeVelocityAdsorbate(i);
@@ -17883,7 +18230,12 @@ void HybridNPHMove(void)
       RetrieveStoredEwaldStructureFactors(0,CurrentSystem);
       RetrieveStoredKVectors(0,CurrentSystem);
     }
+
+    // the anisotropic sites were overwritten with the atomic positions
+    CalculateAnisotropicSites();
   }
+
+  Ensemble[CurrentSystem]=StoredEnsemble;
 }
 
 void PrintHybridNPHStatistics(FILE *FilePtr)
@@ -17961,6 +18313,7 @@ void PrintHybridNPHStatistics(FILE *FilePtr)
 
 void HybridNPHPRMove(void)
 {
+  int StoredEnsemble;
   int i;
   REAL Drift,det;
   REAL ReferenceEnergy;
@@ -18154,7 +18507,17 @@ void HybridNPHPRMove(void)
     SaveCurrentKVectors(0,CurrentSystem);
   }
 
+  // the ensemble of the simulation is restored at the end of the move
+  StoredEnsemble=Ensemble[CurrentSystem];
   Ensemble[CurrentSystem]=NPHPR;
+
+  // the angular momenta of the rigid units are drawn using the quaternions: these have to correspond to the
+  // current orientations (most Monte Carlo moves, and a rejected hybrid move, do not update the quaternions)
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    ComputeQuaternionAdsorbate(i);
+
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    ComputeQuaternionCation(i);
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
     InitializeVelocityAdsorbate(i);
@@ -18454,7 +18817,12 @@ void HybridNPHPRMove(void)
       RetrieveStoredEwaldStructureFactors(0,CurrentSystem);
       RetrieveStoredKVectors(0,CurrentSystem);
     }
+
+    // the anisotropic sites were overwritten with the atomic positions
+    CalculateAnisotropicSites();
   }
+
+  Ensemble[CurrentSystem]=StoredEnsemble;
 }
 
 void PrintHybridNPHPRStatistics(FILE *FilePtr)
@@ -18615,11 +18983,11 @@ void SurfaceAreaMove(void)
             if(!Overlap) counted+=1.0;
           }
         }
+        temp=(counted/total)*4.0*M_PI*SQR(equilibrium_distance);
+        SurfaceAreaFrameworkAccumulated[CurrentSystem][Block]+=temp;
+        SurfaceAreaCationsAccumulated[CurrentSystem][Block]+=temp;
       }
     }
-    temp=(counted/total)*4.0*M_PI*SQR(equilibrium_distance);
-    SurfaceAreaFrameworkAccumulated[CurrentSystem][Block]+=temp;
-    SurfaceAreaCationsAccumulated[CurrentSystem][Block]+=temp;
   }
   SurfaceAreaCount[CurrentSystem][Block]+=1.0;
 }
@@ -18684,10 +19052,15 @@ void CFWangLandauIteration(int Switch)
       }
       break;
     case PRINT:
+      // check for every histogram if all bins are at least 80% of the highest value of that histogram
+      // (components without a fractional molecule have no histogram and are skipped)
+      condition=TRUE;
       for(i=0;i<NumberOfSystems;i++)
       {
         for(j=0;j<NumberOfComponents;j++)
         {
+          if(!Components[j].CFMoleculePresent[i]) continue;
+
           // find highest probability
           MostProbableIndex=0;
           MostProbableValue=CFLambdaHistogram[i][j][0];
@@ -18699,15 +19072,7 @@ void CFWangLandauIteration(int Switch)
               MostProbableValue=CFLambdaHistogram[i][j][k];
             }
           }
-        }
-      }
 
-      // check if all bins are at least 70% of this value
-      condition=TRUE;
-      for(i=0;i<NumberOfSystems;i++)
-      {
-        for(j=0;j<NumberOfComponents;j++)
-        {
           for(k=0;k<Components[j].CFLambdaHistogramSize;k++)
           {
             if(CFLambdaHistogram[i][j][k]<0.8*MostProbableValue)
@@ -18860,7 +19225,7 @@ int CFSwapLambaAdsorbateMove(void)
       break;
     case CF_DELETE_MOVE:
       CFSwapLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -19215,7 +19580,7 @@ int CFSwapLambaAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep+UAdsorbateChargeChargeRealDeltaFirstStep+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -19633,7 +19998,7 @@ int CFSwapLambaCationMove(void)
       break;
     case CF_DELETE_MOVE:
       CFSwapLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -19985,7 +20350,7 @@ int CFSwapLambaCationMove(void)
                                            UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                            UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep+UCationChargeChargeRealDeltaFirstStep+
-                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                     UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -20567,7 +20932,7 @@ int CBCFSwapLambaAdsorbateMove(void)
       break;
     case CF_DELETE_MOVE:
       CBCFSwapLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -21109,7 +21474,7 @@ int CBCFSwapLambaAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep+UAdsorbateChargeChargeRealDeltaFirstStep+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -21532,7 +21897,7 @@ int CBCFSwapLambaCationMove(void)
       break;
     case CF_DELETE_MOVE:
       CBCFSwapLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
       break;
     default:
       CBCFSwapLambdaAttempts[CurrentSystem][CurrentComponent][0]++;
@@ -22079,7 +22444,7 @@ int CBCFSwapLambaCationMove(void)
                                            UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                            UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep+UCationChargeChargeRealDeltaFirstStep+
-                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                    UCationChargeBondDipoleRealDeltaFirstStep+UCationCationChargeBondDipoleFourierDeltaFirstStep+
                                     UCationBondDipoleBondDipoleRealDeltaFirstStep+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep;
 
 
@@ -22758,6 +23123,11 @@ int CFGibbsParticleTransferAdsorbateMove(void)
   else
     MoveTypeB=CF_MOVE;
 
+  // the lambdas of the two boxes are coupled: an insertion in one box must be a deletion in the other box
+  // (round-off in the sum of the two lambdas could classify the two boxes differently right at the boundary)
+  if(((MoveTypeA==CF_INSERT_MOVE)!=(MoveTypeB==CF_DELETE_MOVE))||((MoveTypeA==CF_DELETE_MOVE)!=(MoveTypeB==CF_INSERT_MOVE)))
+    return 0;
+
   index_newA=(int)(Components[CurrentComponent].CFLambdaHistogramSize*LambdaNewA);
   if(index_newA==Components[CurrentComponent].CFLambdaHistogramSize) index_newA--;
   BiasNewA=Components[CurrentComponent].CFBiasingFactors[A][index_newA];
@@ -22786,7 +23156,7 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       break;
     case CF_DELETE_MOVE:
       CFGibbsLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -22928,7 +23298,7 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       break;
     case CF_DELETE_MOVE:
       CFGibbsLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -23452,7 +23822,7 @@ int CFGibbsParticleTransferAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep[CurrentSystem]+UAdsorbateChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -23523,7 +23893,7 @@ int CFGibbsParticleTransferAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep[CurrentSystem]+UAdsorbateChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -24250,6 +24620,11 @@ int CFGibbsParticleTransferCationMove(void)
   else
     MoveTypeB=CF_MOVE;
 
+  // the lambdas of the two boxes are coupled: an insertion in one box must be a deletion in the other box
+  // (round-off in the sum of the two lambdas could classify the two boxes differently right at the boundary)
+  if(((MoveTypeA==CF_INSERT_MOVE)!=(MoveTypeB==CF_DELETE_MOVE))||((MoveTypeA==CF_DELETE_MOVE)!=(MoveTypeB==CF_INSERT_MOVE)))
+    return 0;
+
   index_newA=(int)(Components[CurrentComponent].CFLambdaHistogramSize*LambdaNewA);
   if(index_newA==Components[CurrentComponent].CFLambdaHistogramSize) index_newA--;
   BiasNewA=Components[CurrentComponent].CFBiasingFactors[A][index_newA];
@@ -24278,7 +24653,7 @@ int CFGibbsParticleTransferCationMove(void)
       break;
     case CF_DELETE_MOVE:
       CFGibbsLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -24420,7 +24795,7 @@ int CFGibbsParticleTransferCationMove(void)
       break;
     case CF_DELETE_MOVE:
       CFGibbsLambdaAttempts[CurrentSystem][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
 
       // compute the energy difference for removing the fractional molecule
       // (in the second step a new fractional molecule will be retraced containing the remainder of lambda)
@@ -24948,7 +25323,7 @@ int CFGibbsParticleTransferCationMove(void)
                                            UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                            UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep[CurrentSystem]+UCationChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                    UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                    UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                     UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -25018,7 +25393,7 @@ int CFGibbsParticleTransferCationMove(void)
                                            UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                            UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep[CurrentSystem]+UCationChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                    UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                    UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                     UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -25624,10 +25999,19 @@ int CFGibbsParticleTransferCationMove(void)
 
 void CFGibbsParticleTransferMove(void)
 {
+  int StoredCurrentSystem,StoredCurrentComponent;
+
+  // the move switches between the boxes (and components): restore them, also for the early returns
+  StoredCurrentSystem=CurrentSystem;
+  StoredCurrentComponent=CurrentComponent;
+
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
     CFGibbsParticleTransferCationMove();
   else
     CFGibbsParticleTransferAdsorbateMove();
+
+  CurrentSystem=StoredCurrentSystem;
+  CurrentComponent=StoredCurrentComponent;
 }
 
 void PrintCFGibbsLambdaStatistics(FILE *FilePtr)
@@ -25856,11 +26240,11 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
   {
     case CF_INSERT_MOVE:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][1]++;
-      if(Components[CurrentComponent].NumberOfMolecules[B]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[B]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B]) return 0;
       break;
     case CF_DELETE_MOVE:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[A]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[A]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]) return 0;
       break;
     default:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][0]++;
@@ -25874,7 +26258,7 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
       break;
     case CF_DELETE_MOVE:
       CBCFGibbsLambdaAttempts[B][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[B]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[B]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B]) return 0;
       break;
     default:
       CBCFGibbsLambdaAttempts[B][CurrentComponent][0]++;
@@ -26882,7 +27266,7 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep[CurrentSystem]+UAdsorbateChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -26953,7 +27337,7 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
                                                  UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateAdsorbateChargeChargeFourierDeltaFirstStep[CurrentSystem]+UAdsorbateChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UAdsorbateChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UAdsorbateBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -27678,11 +28062,11 @@ int CBCFGibbsParticleTransferCationMove(void)
   {
     case CF_INSERT_MOVE:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][1]++;
-      if(Components[CurrentComponent].NumberOfMolecules[B]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[B]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B]) return 0;
       break;
     case CF_DELETE_MOVE:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[A]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[A]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]) return 0;
       break;
     default:
       CBCFGibbsLambdaAttempts[A][CurrentComponent][0]++;
@@ -27696,7 +28080,7 @@ int CBCFGibbsParticleTransferCationMove(void)
       break;
     case CF_DELETE_MOVE:
       CBCFGibbsLambdaAttempts[B][CurrentComponent][2]++;
-      if(Components[CurrentComponent].NumberOfMolecules[B]<=1) return 0;
+      if(Components[CurrentComponent].NumberOfMolecules[B]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B]) return 0;
       break;
     default:
       CBCFGibbsLambdaAttempts[B][CurrentComponent][0]++;
@@ -28704,7 +29088,7 @@ int CBCFGibbsParticleTransferCationMove(void)
                                                  UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep[CurrentSystem]+UCationChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -28775,7 +29159,7 @@ int CBCFGibbsParticleTransferCationMove(void)
                                                  UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                                  UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
       UCationCation[CurrentSystem]+=UCationCationChargeChargeFourierDeltaFirstStep[CurrentSystem]+UCationChargeChargeRealDeltaFirstStep[CurrentSystem]+
-                                          UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                                          UCationChargeBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationChargeBondDipoleFourierDeltaFirstStep[CurrentSystem]+
                                           UCationBondDipoleBondDipoleRealDeltaFirstStep[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDeltaFirstStep[CurrentSystem];
 
 
@@ -29377,10 +29761,19 @@ int CBCFGibbsParticleTransferCationMove(void)
 
 void CBCFGibbsParticleTransferMove(void)
 {
+  int StoredCurrentSystem,StoredCurrentComponent;
+
+  // the move switches between the boxes (and components): restore them, also for the early returns
+  StoredCurrentSystem=CurrentSystem;
+  StoredCurrentComponent=CurrentComponent;
+
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
     CBCFGibbsParticleTransferCationMove();
   else
     CBCFGibbsParticleTransferAdsorbateMove();
+
+  CurrentSystem=StoredCurrentSystem;
+  CurrentComponent=StoredCurrentComponent;
 }
 
 void PrintCBCFGibbsLambdaStatistics(FILE *FilePtr)
@@ -29512,7 +29905,7 @@ void getListOfMoleculeIdentifiersForProducts(int reaction,int *n,int *array)
 
   index=0;
   for(j=0;j<NumberOfComponents;j++)
-    for(k=0;k<ReactantsStoichiometry[reaction][j];k++)
+    for(k=0;k<ProductsStoichiometry[reaction][j];k++)
       array[index++]=Components[j].ProductFractionalMolecules[CurrentSystem][reaction][k];
   *n=index;
 }
@@ -29865,7 +30258,8 @@ void CFCRXMCLambdaChangeMove(void)
          UCationChargeChargeFourierDeltaFirstStep+UCationChargeChargeFourierDeltaSecondStep+
          UHostVDWDeltaFirstStep+UHostVDWDeltaSecondStep+
          UHostChargeChargeRealDeltaFirstStep+UHostChargeChargeRealDeltaSecondStep+
-         UHostChargeChargeFourierDeltaFirstStep+UHostChargeChargeFourierDeltaSecondStep;
+         UHostChargeChargeFourierDeltaFirstStep+UHostChargeChargeFourierDeltaSecondStep+
+         UTailDelta;
 
   REAL term=0.0;
   int N;
@@ -30475,7 +30869,7 @@ void CFRXMCWangLandauIteration(int Switch)
           shift=RXMCBiasingFactors[i][j][0];
           for(k=0;k<RXMCLambdaHistogramSize;k++)
           {
-            CFLambdaHistogram[i][j][k]=0.0;
+            RXMCLambdaHistogram[i][j][k]=0.0;
             RXMCBiasingFactors[i][j][k]-=shift;
           }
         }
@@ -30617,7 +31011,12 @@ int ExchangeFractionalParticleMove(void)
 
   UTailDelta=0.0;
 
-  if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1) return 0;
+  if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]<=1+Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]) return 0;
+
+  // return when this box has no fractional molecule of this component, or no integer molecule that can be selected
+  if(Components[CurrentComponent].FractionalMolecule[CurrentSystem]<0) return 0;
+  if(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-1
+     -Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]<=0) return 0;
 
   ExchangeFractionalParticleAttempts[CurrentSystem][CurrentComponent]++;
 
@@ -30881,6 +31280,7 @@ void PrintExchangeFractionalParticleStatistics(FILE *FilePtr)
  *********************************************************************************************************/
 int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
 {
+  int StoredCurrentSystem=CurrentSystem;
   int i;
   int nr_atoms;
   VECTOR com,position,s;
@@ -30912,6 +31312,7 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
   {
     printf("ERROR in CFGibbsSwapFractionalMoleculeToOtherBoxMove\n");
     exit(0);
+    CurrentSystem=StoredCurrentSystem;
     return 0;
   }
 
@@ -31232,6 +31633,14 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
           UAdsorbateInversionBendFirstStep+UAdsorbateTorsionFirstStep+UAdsorbateImproperTorsionFirstStep+UAdsorbateBondBondFirstStep+
           UAdsorbateBondBendFirstStep+UAdsorbateBondTorsionFirstStep+UAdsorbateBendTorsionFirstStep+UAdsorbateIntraVDWFirstStep;
 
+    if(ChargeMethod!=NONE)
+    {
+      UAdsorbateIntraChargeCharge[CurrentSystem]-=UAdsorbateIntraChargeChargeFirstStep;
+      UAdsorbateIntraChargeBondDipole[CurrentSystem]-=UAdsorbateIntraChargeBondDipoleFirstStep;
+      UAdsorbateIntraBondDipoleBondDipole[CurrentSystem]-=UAdsorbateIntraBondDipoleBondDipoleFirstStep;
+      UTotal[CurrentSystem]-=UAdsorbateIntraChargeChargeFirstStep+UAdsorbateIntraChargeBondDipoleFirstStep+UAdsorbateIntraBondDipoleBondDipoleFirstStep;
+    }
+
     // correct the number of fractional pseudo-atoms (used to correct the tail-correction)
     for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
     {
@@ -31365,6 +31774,14 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
     UTotal[CurrentSystem]+=UAdsorbateBondFirstStep+UAdsorbateUreyBradleyFirstStep+UAdsorbateBendFirstStep+UAdsorbateBendBendFirstStep+
           UAdsorbateInversionBendFirstStep+UAdsorbateTorsionFirstStep+UAdsorbateImproperTorsionFirstStep+UAdsorbateBondBondFirstStep+
           UAdsorbateBondBendFirstStep+UAdsorbateBondTorsionFirstStep+UAdsorbateBendTorsionFirstStep+UAdsorbateIntraVDWFirstStep;
+
+    if(ChargeMethod!=NONE)
+    {
+      UAdsorbateIntraChargeCharge[CurrentSystem]+=UAdsorbateIntraChargeChargeFirstStep;
+      UAdsorbateIntraChargeBondDipole[CurrentSystem]+=UAdsorbateIntraChargeBondDipoleFirstStep;
+      UAdsorbateIntraBondDipoleBondDipole[CurrentSystem]+=UAdsorbateIntraBondDipoleBondDipoleFirstStep;
+      UTotal[CurrentSystem]+=UAdsorbateIntraChargeChargeFirstStep+UAdsorbateIntraChargeBondDipoleFirstStep+UAdsorbateIntraBondDipoleBondDipoleFirstStep;
+    }
   }
   else
   {
@@ -31374,6 +31791,8 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
     #endif
 
   }
+
+  CurrentSystem=StoredCurrentSystem;
 
   return 0;
 
@@ -31429,6 +31848,7 @@ void PrintCFGibbsSwapFractionalMoleculeToOtherBoxStatistics(FILE *FilePtr)
  *********************************************************************************************************/
 int CFGibbsLambdaChangeMove(void)
 {
+  int StoredCurrentSystem=CurrentSystem;
   int i;
   REAL vNew;
   REAL DeltaU;
@@ -31467,10 +31887,12 @@ int CFGibbsLambdaChangeMove(void)
 
   if(LambdaNew>1.0)
   {
+    CurrentSystem=StoredCurrentSystem;
     return 0;
   }
   else if(LambdaNew<0.0)
   {
+    CurrentSystem=StoredCurrentSystem;
     return 0;
   }
 
@@ -31641,6 +32063,7 @@ int CFGibbsLambdaChangeMove(void)
       Adsorbates[CurrentSystem][FractionalMolecule].Atoms[i].CFChargeScalingParameter=pow(LambdaOld,5);
     }
   }
+  CurrentSystem=StoredCurrentSystem;
   return 0;
 }
 
@@ -31846,6 +32269,7 @@ void OptimizeCFGibbsLambdaChangeAcceptence(void)
  *********************************************************************************************************/
 int CFGibbsFractionalToIntegerMove(void)
 {
+  int StoredCurrentSystem=CurrentSystem;
   int i;
   int A,B;
   REAL DeltaU[2];
@@ -31876,6 +32300,7 @@ int CFGibbsFractionalToIntegerMove(void)
              Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B];
   if (totalNumberOfIntegerMoleculesB==0)
   {
+    CurrentSystem=StoredCurrentSystem;
     return 0;
   }
 
@@ -32146,6 +32571,8 @@ int CFGibbsFractionalToIntegerMove(void)
       NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[CurrentComponent].Type[i]]--;
     }
     Components[CurrentComponent].FractionalMolecule[CurrentSystem]=-1;
+    NumberOfFractionalMolecules[CurrentSystem]--;
+    NumberOfFractionalAdsorbateMolecules[CurrentSystem]--;
 
     CurrentSystem=B;
     UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateVDWDelta[CurrentSystem];
@@ -32215,6 +32642,8 @@ int CFGibbsFractionalToIntegerMove(void)
     UTotal[CurrentSystem]+=DeltaU[CurrentSystem];
 
     Components[CurrentComponent].FractionalMolecule[CurrentSystem]=FractionalMolecule;
+    NumberOfFractionalMolecules[CurrentSystem]++;
+    NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
 
     for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
     {
@@ -32231,6 +32660,7 @@ int CFGibbsFractionalToIntegerMove(void)
       fprintf(stderr, "Lambda-move adsorbate rejected\n");
     #endif
   }
+  CurrentSystem=StoredCurrentSystem;
   return 0;
 }
 
@@ -33419,6 +33849,14 @@ void ReadRestartMcMoves(FILE *FilePtr)
 	  fread(HybridNVEAlchEndTemperatureAdsorbateCount,sizeof(REAL),NumberOfSystems,FilePtr);
 	  fread(HybridNVEAlchEndTemperatureCationCount,sizeof(REAL),NumberOfSystems,FilePtr);
 
+	  // the memory was allocated before the number of alchemical reactions was read
+	  for(i=0;i<NumberOfSystems;i++)
+	  {
+	    AlchemicalChangeAttempts[i]=(REAL*)realloc(AlchemicalChangeAttempts[i],NumberAlchemicalReactions*sizeof(REAL));
+	    AlchemicalChangeAccepted[i]=(REAL(*)[2])realloc(AlchemicalChangeAccepted[i],NumberAlchemicalReactions*sizeof(REAL[2]));
+	    WidomOsmostat[i]=(REAL*)realloc(WidomOsmostat[i],NumberAlchemicalReactions*sizeof(REAL));
+	  }
+
 	  // Statistics on tried MC steps.
 	  for(i=0;i<NumberOfSystems;i++)
 	  {
@@ -33437,9 +33875,10 @@ void ReadRestartMcMoves(FILE *FilePtr)
 	  {
 		AlchemicalWorkStore=(REAL*)realloc(AlchemicalWorkStore,SizeAlchemicalWorkStore*sizeof(REAL));
 		InitializeFileAlchemicalWork(SizeAlchemicalWorkStore);
+		// only written when the move is used (see 'WriteRestartMcMoves')
+		fread(AlchemicalWorkStore,sizeof(REAL),SizeAlchemicalWorkStore,FilePtr);
 	  }
 
-	  fread(AlchemicalWorkStore,sizeof(REAL),SizeAlchemicalWorkStore,FilePtr);
 	  fread(&SolventIndex,sizeof(int),1,FilePtr);
 	  InitializeLambda();
 	  fread(&RelaxationStepsAlchemicalTransformationMove,sizeof(int),1,FilePtr);

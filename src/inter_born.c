@@ -71,6 +71,8 @@ void ComputeInterVDWBornTerm(void)
   VECTOR drJI,f;
   REAL scalingA,scalingB;
 
+  if(OmitInterMolecularInteractions) return;
+
   // first loop over adsorbate molecules
   for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
   {
@@ -218,7 +220,7 @@ void ComputeInterVDWBornTerm(void)
 
                 typeB=Cations[CurrentSystem][J].Atoms[j].Type;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
-                scalingB=Adsorbates[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
+                scalingB=Cations[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
                 dr.x=posA.x-posB.x;
                 dr.y=posA.y-posB.y;
@@ -356,7 +358,7 @@ void ComputeInterVDWBornTerm(void)
 
                 if(rr<CutOffVDWSquared)
                 {
-                  scalingB=Adsorbates[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
+                  scalingB=Cations[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
                   PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,scalingA*scalingB);
 
@@ -452,6 +454,7 @@ void ComputeInterChargeChargeBornTerm(void)
   VECTOR drJI,f;
 
   if(ChargeMethod==NONE) return;
+  if(OmitInterMolecularInteractions) return;
 
   // first loop over adsorbate molecules
   for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
@@ -470,7 +473,7 @@ void ComputeInterChargeChargeBornTerm(void)
           comA=Adsorbates[CurrentSystem][I].Atoms[i].Position;
 
         typeA=Adsorbates[CurrentSystem][I].Atoms[i].Type;
-        chargeA=Adsorbates[CurrentSystem][I].Atoms[i].Charge;
+        chargeA=Adsorbates[CurrentSystem][I].Atoms[i].CFChargeScalingParameter*Adsorbates[CurrentSystem][I].Atoms[i].Charge;
         posA=Adsorbates[CurrentSystem][I].Atoms[i].Position;
 
         if(!OmitAdsorbateAdsorbateCoulombInteractions)
@@ -492,7 +495,7 @@ void ComputeInterChargeChargeBornTerm(void)
                   comB=Adsorbates[CurrentSystem][J].Atoms[j].Position;
 
                 typeB=Adsorbates[CurrentSystem][J].Atoms[j].Type;
-                chargeB=Adsorbates[CurrentSystem][J].Atoms[j].Charge;
+                chargeB=Adsorbates[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][J].Atoms[j].Charge;
                 posB=Adsorbates[CurrentSystem][J].Atoms[j].Position;
 
                 dr.x=posA.x-posB.x;
@@ -597,7 +600,7 @@ void ComputeInterChargeChargeBornTerm(void)
                   comB=Cations[CurrentSystem][J].Atoms[j].Position;
 
                 typeB=Cations[CurrentSystem][J].Atoms[j].Type;
-                chargeB=Cations[CurrentSystem][J].Atoms[j].Charge;
+                chargeB=Cations[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][J].Atoms[j].Charge;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
 
                 dr.x=posA.x-posB.x;
@@ -705,7 +708,7 @@ void ComputeInterChargeChargeBornTerm(void)
             comA=Cations[CurrentSystem][I].Atoms[i].Position;
 
           typeA=Cations[CurrentSystem][I].Atoms[i].Type;
-          chargeA=Cations[CurrentSystem][I].Atoms[i].Charge;
+          chargeA=Cations[CurrentSystem][I].Atoms[i].CFChargeScalingParameter*Cations[CurrentSystem][I].Atoms[i].Charge;
           posA=Cations[CurrentSystem][I].Atoms[i].Position;
 
           // second loop over cation
@@ -725,7 +728,7 @@ void ComputeInterChargeChargeBornTerm(void)
                   comB=Cations[CurrentSystem][J].Atoms[j].Position;
 
                 typeB=Cations[CurrentSystem][J].Atoms[j].Type;
-                chargeB=Cations[CurrentSystem][J].Atoms[j].Charge;
+                chargeB=Cations[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][J].Atoms[j].Charge;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
 
                 dr.x=posA.x-posB.x;

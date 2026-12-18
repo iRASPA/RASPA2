@@ -67,6 +67,7 @@ void AdjustCoreShellVelocities(void);
 
 void InitializeNoseHooverCurrentSystem(void);
 void InitializeNoseHooverAllSystems(void);
+void SwitchEnsembleNoseHooverCurrentSystem(void);
 void ComputeNoseHooverEnergySystem(void);
 
 void InitializeBoxVelocities(void);

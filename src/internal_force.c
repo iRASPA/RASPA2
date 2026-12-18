@@ -84,6 +84,7 @@ REAL ReturnBendAngle(VECTOR posA,VECTOR posB,VECTOR posC)
   e32.z/=r32;
 
   CosTheta=(e12.x*e32.x+e12.y*e32.y+e12.z*e32.z);
+  CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
   return acos(CosTheta);
 }
 
@@ -1282,7 +1283,7 @@ void CalculateAdsorbateBendForce(int m)
     CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
     Theta=acos(CosTheta);
     SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
-    DTDX=-1.0/sqrt(1.0-SQR(CosTheta));
+    DTDX=-1.0/SinTheta;
 
     switch(Components[Type].BendType[i])
     {
@@ -1630,7 +1631,7 @@ void CalculateCationBendForce(int m)
     CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
     Theta=acos(CosTheta);
     SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
-    DTDX=-1.0/sqrt(1.0-SQR(CosTheta));
+    DTDX=-1.0/SinTheta;
 
     switch(Components[Type].BendType[i])
     {
@@ -1958,7 +1959,7 @@ void CalculateAdsorbateInversionBendForce(int m)
     }
 
     e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-    CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+    CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -2197,7 +2198,7 @@ void CalculateCationInversionBendForce(int m)
     }
 
     e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-    CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+    CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -4867,17 +4868,17 @@ void CalculateAdsorbateBendTorsionForce(int m)
     Adsorbates[CurrentSystem][m].Atoms[D].Force.y+=fd.y;
     Adsorbates[CurrentSystem][m].Atoms[D].Force.z+=fd.z;
 
-    StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x+rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
-    StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x+rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
-    StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x+rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
+    StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x-rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
+    StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x-rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
+    StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x-rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
 
-    StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y+rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
-    StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y+rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
-    StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y+rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
+    StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y-rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
+    StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y-rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
+    StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y-rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
 
-    StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z+rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
-    StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z+rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
-    StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z+rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
+    StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z-rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
+    StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z-rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
+    StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z-rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
   }
 }
 
@@ -5172,17 +5173,17 @@ void CalculateCationBendTorsionForce(int m)
     Cations[CurrentSystem][m].Atoms[D].Force.y+=fd.y;
     Cations[CurrentSystem][m].Atoms[D].Force.z+=fd.z;
 
-    StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x+rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
-    StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x+rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
-    StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x+rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
+    StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x-rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
+    StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x-rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
+    StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x-rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
 
-    StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y+rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
-    StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y+rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
-    StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y+rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
+    StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y-rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
+    StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y-rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
+    StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y-rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
 
-    StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z+rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
-    StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z+rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
-    StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z+rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
+    StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z-rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
+    StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z-rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
+    StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z-rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
   }
 }
 
@@ -5261,10 +5262,10 @@ void CalculateAdsorbateBondTorsionForce(int m)
         // p_2     [kcal/A mole]
         // p_3     [A]
         temp=(rbc-parms[3]);
-        energy=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
-        DCos=parms[0]*temp+4.0*parms[1]*temp*CosPhi+parms[2]*temp*(12.0*CosPhi2-3.0);
+        energy=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
+        DCos=0.5*temp*(parms[0]+4.0*parms[1]*CosPhi+parms[2]*(12.0*CosPhi2-3.0));
         gamsa=0.0;
-        gamsb=-(parms[0]*CosPhi+parms[1]*(2.0*CosPhi2-1.0)+parms[2]*(4.0*CosPhi2*CosPhi-3.0*CosPhi));
+        gamsb=-0.5*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
         gamsc=0.0;
         break;
       default:
@@ -5425,10 +5426,10 @@ void CalculateCationBondTorsionForce(int m)
         // p_2     [kcal/A mole]
         // p_3     [A]
         temp=(rbc-parms[3]);
-        energy=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
-        DCos=parms[0]*temp+4.0*parms[1]*temp*CosPhi+parms[2]*temp*(12.0*CosPhi2-3.0);
+        energy=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
+        DCos=0.5*temp*(parms[0]+4.0*parms[1]*CosPhi+parms[2]*(12.0*CosPhi2-3.0));
         gamsa=0.0;
-        gamsb=-(parms[0]*CosPhi+parms[1]*(2.0*CosPhi2-1.0)+parms[2]*(4.0*CosPhi2*CosPhi-3.0*CosPhi));
+        gamsb=-0.5*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
         gamsc=0.0;
         break;
       default:
@@ -5785,6 +5786,8 @@ void CalculateAdsorbateIntraChargeBondDipoleForce(int m)
   REAL fac1,fac2;
   REAL_MATRIX3x3 v;
 
+  if(ChargeMethod==NONE) return;
+
   Type=Adsorbates[CurrentSystem][m].Type;
   NumberOfIntraChargeBondDipole=Components[Type].NumberOfIntraChargeBondDipole;
   for(i=0;i<NumberOfIntraChargeBondDipole;i++)
@@ -5897,6 +5900,8 @@ void CalculateCationIntraChargeBondDipoleForce(int m)
   REAL fac1,fac2;
   REAL_MATRIX3x3 v;
 
+  if(ChargeMethod==NONE) return;
+
   Type=Cations[CurrentSystem][m].Type;
   NumberOfIntraChargeBondDipole=Components[Type].NumberOfIntraChargeBondDipole;
   for(i=0;i<NumberOfIntraChargeBondDipole;i++)
@@ -6007,6 +6012,8 @@ void CalculateAdsorbateIntraBondDipoleBondDipoleForce(int m)
   REAL temp;
   REAL DipoleMagnitudeA,DipoleMagnitudeB,energy;
   REAL_MATRIX3x3 v;
+
+  if(ChargeMethod==NONE) return;
 
   Type=Adsorbates[CurrentSystem][m].Type;
   NumberOfIntraBondDipoleBondDipole=Components[Type].NumberOfIntraBondDipoleBondDipole;
@@ -6176,6 +6183,8 @@ void CalculateCationIntraBondDipoleBondDipoleForce(int m)
   REAL temp;
   REAL DipoleMagnitudeA,DipoleMagnitudeB,energy;
   REAL_MATRIX3x3 v;
+
+  if(ChargeMethod==NONE) return;
 
   Type=Cations[CurrentSystem][m].Type;
   NumberOfIntraBondDipoleBondDipole=Components[Type].NumberOfIntraBondDipoleBondDipole;
@@ -6437,9 +6446,10 @@ void CalculateHarmonicAngleConstraintForce(void)
     Rac.z/=rac;
 
     CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
+    CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
     Theta=acos(CosTheta);
     SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
-    DTDX=-1.0/sqrt(1.0-SQR(CosTheta));
+    DTDX=-1.0/SinTheta;
 
     U=0.5*parms0*SQR(Theta-parms1);
     DF=parms0*(Theta-parms1)*DTDX;

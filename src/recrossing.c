@@ -488,6 +488,19 @@ void RetrievePositionsAndVelocitiesAndInvertVelocities(void)
   }
 }
 
+// the conversion factor from the fractional reaction coordinate q=n.s (n: 'BarrierNormal', s: fractional position)
+// to the Cartesian distance to the plane q=0: 1/|grad q|, with grad q=h^{-T} n
+static REAL BarrierDistanceScale(void)
+{
+  VECTOR g,n;
+
+  n=BarrierNormal[CurrentSystem];
+  g.x=InverseUnitCellBox[CurrentSystem].ax*n.x+InverseUnitCellBox[CurrentSystem].ay*n.y+InverseUnitCellBox[CurrentSystem].az*n.z;
+  g.y=InverseUnitCellBox[CurrentSystem].bx*n.x+InverseUnitCellBox[CurrentSystem].by*n.y+InverseUnitCellBox[CurrentSystem].bz*n.z;
+  g.z=InverseUnitCellBox[CurrentSystem].cx*n.x+InverseUnitCellBox[CurrentSystem].cy*n.y+InverseUnitCellBox[CurrentSystem].cz*n.z;
+  return 1.0/sqrt(SQR(g.x)+SQR(g.y)+SQR(g.z));
+}
+
 int BarrierRecrossing(void)
 {
   int i,j,k,count[NumberOfSystems],index,*iterations;
@@ -574,6 +587,9 @@ int BarrierRecrossing(void)
       // continue as long as we can read configurations
       if(Status[CurrentSystem]!=EOF)
       {
+        // the reaction bead is the starting bead of the component of the tagged molecule (the first adsorbate)
+        ReactionBead=Components[Adsorbates[CurrentSystem][0].Type].StartingBead;
+
         // print the reaction position in Cartesian coordinates
         fprintf(OutputFilePtr[CurrentSystem],"New configuration: %g %g %g\n",
             Adsorbates[CurrentSystem][0].Atoms[ReactionBead].ReferencePosition.x,
@@ -645,6 +661,7 @@ int BarrierRecrossing(void)
 
 
           //InitializeForces();
+          if(Ensemble[CurrentSystem]!=NVE) InitializeNoseHooverCurrentSystem();
           InitializeForces();
           TempStartA=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
 
@@ -658,10 +675,9 @@ int BarrierRecrossing(void)
             ra.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-BarrierPosition[CurrentSystem].y;
             ra.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-BarrierPosition[CurrentSystem].z;
             DistanceAToPlaneABC=DotProduct(ConvertFromXYZtoABCUnitCell(ra),BarrierNormal[CurrentSystem]);
-            ra.x=BarrierNormal[CurrentSystem].x*DistanceAToPlaneABC;
-            ra.y=BarrierNormal[CurrentSystem].y*DistanceAToPlaneABC;
-            ra.z=BarrierNormal[CurrentSystem].z*DistanceAToPlaneABC;
-            DistanceAToPlaneXYZ=DotProduct(ConvertFromABCtoXYZUnitCell(ra),BarrierNormal[CurrentSystem]);
+            // the Cartesian distance to the plane: the fractional distance divided by the length of the Cartesian gradient
+            // of the (fractional) reaction coordinate; it has the same sign as the reaction coordinate for any cell shape
+            DistanceAToPlaneXYZ=DistanceAToPlaneABC*BarrierDistanceScale();
 
 
             // only two contributions, the other two cancel by construction
@@ -674,7 +690,7 @@ int BarrierRecrossing(void)
             if(index==0)
               U0=ConservedEnergy[CurrentSystem];
             else
-              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/U0;
+              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/fabs(U0);
 
             // integrate as long as the distance is within the specified barrier-distance
             // (trajectories are only limited by the time when the distance is not specified)
@@ -698,6 +714,7 @@ int BarrierRecrossing(void)
 
           RetrievePositionsAndVelocitiesAndInvertVelocities();
 
+          if(Ensemble[CurrentSystem]!=NVE) InitializeNoseHooverCurrentSystem();
           InitializeForces();
           TempStartB=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
 
@@ -711,10 +728,9 @@ int BarrierRecrossing(void)
             rb.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-BarrierPosition[CurrentSystem].y;
             rb.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-BarrierPosition[CurrentSystem].z;
             DistanceBToPlaneABC=DotProduct(ConvertFromXYZtoABCUnitCell(rb),BarrierNormal[CurrentSystem]);
-            rb.x=BarrierNormal[CurrentSystem].x*DistanceBToPlaneABC;
-            rb.y=BarrierNormal[CurrentSystem].y*DistanceBToPlaneABC;
-            rb.z=BarrierNormal[CurrentSystem].z*DistanceBToPlaneABC;
-            DistanceBToPlaneXYZ=DotProduct(ConvertFromABCtoXYZUnitCell(rb),BarrierNormal[CurrentSystem]);
+            // the Cartesian distance to the plane: the fractional distance divided by the length of the Cartesian gradient
+            // of the (fractional) reaction coordinate; it has the same sign as the reaction coordinate for any cell shape
+            DistanceBToPlaneXYZ=DistanceBToPlaneABC*BarrierDistanceScale();
 
 
             // only two contributions, the other two cancel by construction
@@ -727,7 +743,7 @@ int BarrierRecrossing(void)
             if(index==0)
               U0=ConservedEnergy[CurrentSystem];
             else
-              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/U0;
+              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/fabs(U0);
 
             // integrate as long as the distance is within the specified barrier-distance
             // (trajectories are only limited by the time when the distance is not specified)

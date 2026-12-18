@@ -57,6 +57,10 @@ REAL CalculateInterVDWSelfEnergyCorrectionNew(void)
   int ncell;
 
   UVDWCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?OmitCationCationVDWInteractions:OmitAdsorbateAdsorbateVDWInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
@@ -80,9 +84,10 @@ REAL CalculateInterVDWSelfEnergyCorrectionNew(void)
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
           if(rr<CutOffVDWSquared)
           {
+            // note: this routine returns an energy; do not return the overlap-flag here (it would be used as an energy of 1.0),
+            // the (very high) energy itself makes the Rosenbluth weight of the caller vanish
             energy=PotentialValue(typeA,typeB,rr,scalingA*scalingB);
-            if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
-              UVDWCorrection+=0.5*energy;
+            UVDWCorrection+=0.5*energy;
           }
         }
       }
@@ -102,6 +107,10 @@ REAL CalculateInterVDWSelfEnergyCorrectionAdsorbateOld(int mol)
   int ncell;
 
   UVDWCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(OmitAdsorbateAdsorbateVDWInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Adsorbates[CurrentSystem][mol].NumberOfAtoms;k++)
@@ -143,6 +152,10 @@ REAL CalculateInterVDWSelfEnergyCorrectionCationOld(int mol)
   int ncell;
 
   UVDWCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(OmitCationCationVDWInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Cations[CurrentSystem][mol].NumberOfAtoms;k++)
@@ -184,19 +197,24 @@ REAL CalculateInterChargeChargeSelfEnergyCorrectionNew(void)
   int ncell;
 
   UChargeChargeCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(ChargeMethod==NONE) return 0.0;
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?OmitCationCationCoulombInteractions:OmitAdsorbateAdsorbateCoulombInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
     {
       typeA=Components[CurrentComponent].Type[k];
-      posA=TrialAnisotropicPosition[CurrentSystem][k];
+      posA=TrialPosition[CurrentSystem][k];
       scalingA=CFChargeScaling[k];
       chargeA=scalingA*PseudoAtoms[typeA].Charge1;
 
       for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
       {
         typeB=Components[CurrentComponent].Type[j];
-        posB=TrialAnisotropicPosition[CurrentSystem][j];
+        posB=TrialPosition[CurrentSystem][j];
         scalingB=CFChargeScaling[j];
         chargeB=scalingB*PseudoAtoms[typeB].Charge1;
 
@@ -232,19 +250,24 @@ REAL CalculateInterChargeChargeSelfEnergyCorrectionAdsorbateOld(int mol)
   int ncell;
 
   UChargeChargeCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(ChargeMethod==NONE) return 0.0;
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(OmitAdsorbateAdsorbateCoulombInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Adsorbates[CurrentSystem][mol].NumberOfAtoms;k++)
     {
       typeA=Adsorbates[CurrentSystem][mol].Atoms[k].Type;
-      posA=Adsorbates[CurrentSystem][mol].Atoms[k].AnisotropicPosition;
+      posA=Adsorbates[CurrentSystem][mol].Atoms[k].Position;
       scalingA=Adsorbates[CurrentSystem][mol].Atoms[k].CFChargeScalingParameter;
       chargeA=scalingA*Adsorbates[CurrentSystem][mol].Atoms[k].Charge;
 
       for(j=0;j<Adsorbates[CurrentSystem][mol].NumberOfAtoms;j++)
       {
         typeB=Adsorbates[CurrentSystem][mol].Atoms[j].Type;
-        posB=Adsorbates[CurrentSystem][mol].Atoms[j].AnisotropicPosition;
+        posB=Adsorbates[CurrentSystem][mol].Atoms[j].Position;
         scalingB=Adsorbates[CurrentSystem][mol].Atoms[j].CFChargeScalingParameter;
         chargeB=scalingB*Adsorbates[CurrentSystem][mol].Atoms[j].Charge;
 
@@ -280,19 +303,24 @@ REAL CalculateInterChargeChargeSelfEnergyCorrectionCationOld(int mol)
   int ncell;
 
   UChargeChargeCorrection=0.0;
+  // no self-interaction with the own replicas when the inter-molecular interactions are switched off
+  // (also the case when growing an ideal-gas molecule, the molecule-index is then not a valid molecule)
+  if(ChargeMethod==NONE) return 0.0;
+  if(OmitInterMolecularInteractions) return 0.0;
+  if(OmitCationCationCoulombInteractions) return 0.0;
   if(UseReplicas[CurrentSystem])
   {
     for(k=0;k<Cations[CurrentSystem][mol].NumberOfAtoms;k++)
     {
       typeA=Cations[CurrentSystem][mol].Atoms[k].Type;
-      posA=Cations[CurrentSystem][mol].Atoms[k].AnisotropicPosition;
+      posA=Cations[CurrentSystem][mol].Atoms[k].Position;
       scalingA=Cations[CurrentSystem][mol].Atoms[k].CFChargeScalingParameter;
       chargeA=scalingA*Cations[CurrentSystem][mol].Atoms[k].Charge;
 
       for(j=0;j<Cations[CurrentSystem][mol].NumberOfAtoms;j++)
       {
         typeB=Cations[CurrentSystem][mol].Atoms[j].Type;
-        posB=Cations[CurrentSystem][mol].Atoms[j].AnisotropicPosition;
+        posB=Cations[CurrentSystem][mol].Atoms[j].Position;
         scalingB=Cations[CurrentSystem][mol].Atoms[j].CFChargeScalingParameter;
         chargeB=scalingB*Cations[CurrentSystem][mol].Atoms[j].Charge;
 
@@ -1122,7 +1150,7 @@ int CalculateTotalInterVDWEnergy(void)
       }
     }
 
-    for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    for(i=0;(!OmitCationCationVDWInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
     {
       for(k=0;k<Cations[CurrentSystem][i].NumberOfAtoms;k++)
       {
@@ -1647,8 +1675,8 @@ int CalculateTotalInterChargeBondDipoleCoulombEnergy(void)
         {
           for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
           {
-            if(ncell==0) start=i+1;
-            else start=0;
+            // charge-bonddipole is not symmetric in (i,k): all pairs i!=k in all replica-cells count once
+            start=0;
             for(k=start;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
             {
               if(i!=k)
@@ -1670,10 +1698,7 @@ int CalculateTotalInterChargeBondDipoleCoulombEnergy(void)
                     if(rr<CutOffChargeBondDipoleSquared)
                     {
                       energy=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
-                      if(ncell==0)
-                        UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=energy;
-                      else
-                        UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=0.5*energy;
+                      UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=energy;
                     }
                   }
                 }
@@ -1735,8 +1760,8 @@ int CalculateTotalInterChargeBondDipoleCoulombEnergy(void)
 
         for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
         {
-          if(ncell==0) start=i+1;
-          else start=0;
+          // charge-bonddipole is not symmetric in (i,k): all pairs i!=k in all replica-cells count once
+          start=0;
           for(k=start;k<NumberOfCationMolecules[CurrentSystem];k++)
           {
             if(i!=k)
@@ -1760,10 +1785,7 @@ int CalculateTotalInterChargeBondDipoleCoulombEnergy(void)
                     if(rr<CutOffChargeBondDipoleSquared)
                     {
                       energy=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
-                      if(ncell==0)
-                        UCationCationChargeBondDipoleReal[CurrentSystem]-=energy;
-                      else
-                        UCationCationChargeBondDipoleReal[CurrentSystem]-=0.5*energy;
+                      UCationCationChargeBondDipoleReal[CurrentSystem]-=energy;
                     }
                   }
                 }
@@ -2408,7 +2430,7 @@ int CalculateInterVDWEnergyDifferenceAdsorbateNewRXCM(int reaction,REAL LambdaNe
         }
       }
 
-      for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+      for(j=0;(!OmitAdsorbateCationVDWInteractions)&&(j<NumberOfCationMolecules[CurrentSystem]);j++)
       {
         TypeMolB=Cations[CurrentSystem][j].Type;
         for(l=0;l<Cations[CurrentSystem][j].NumberOfAtoms;l++)
@@ -2600,7 +2622,7 @@ int CalculateInterVDWEnergyDifferenceAdsorbateRXCM(int reaction,REAL Lambda1,REA
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationVDWInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Cations[CurrentSystem][i].Type;
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
@@ -2747,14 +2769,14 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateNewRXCM(int reaction,REAL
       scalingA_new=CFChargeScalingRXMC[i][k];
       chargeA_new=scalingA_new*PseudoAtoms[Components[TypeMolA].Type[k]].Charge1;
 
-      if(!OmitAdsorbateAdsorbateVDWInteractions)
+      if(!OmitAdsorbateAdsorbateCoulombInteractions)
       {
         for(j=0;j<NumberOfAdsorbateMolecules[CurrentSystem];j++)
         {
           TypeMolB=Adsorbates[CurrentSystem][j].Type;
           for(l=0;l<Adsorbates[CurrentSystem][j].NumberOfAtoms;l++)
           {
-            posB=Adsorbates[CurrentSystem][j].Atoms[l].AnisotropicPosition;
+            posB=Adsorbates[CurrentSystem][j].Atoms[l].Position;
             typeB=Adsorbates[CurrentSystem][j].Atoms[l].Type;
             scalingB=Adsorbates[CurrentSystem][j].Atoms[l].CFChargeScalingParameter;
             chargeB=scalingB*Adsorbates[CurrentSystem][j].Atoms[l].Charge;
@@ -2775,12 +2797,12 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateNewRXCM(int reaction,REAL
         }
       }
 
-      for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+      for(j=0;(!OmitAdsorbateCationCoulombInteractions)&&(j<NumberOfCationMolecules[CurrentSystem]);j++)
       {
         TypeMolB=Cations[CurrentSystem][j].Type;
         for(l=0;l<Cations[CurrentSystem][j].NumberOfAtoms;l++)
         {
-          posB=Cations[CurrentSystem][j].Atoms[l].AnisotropicPosition;
+          posB=Cations[CurrentSystem][j].Atoms[l].Position;
           typeB=Cations[CurrentSystem][j].Atoms[l].Type;
           scalingB=Cations[CurrentSystem][j].Atoms[l].CFChargeScalingParameter;
           chargeB=scalingB*Cations[CurrentSystem][j].Atoms[l].Charge;
@@ -2927,13 +2949,13 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateRXCM(int reaction,REAL La
     {
       typeA=Components[TypeMolA].Type[k];
 
-      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].AnisotropicPosition;
+      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Position;
       scalingA_new=CFChargeScalingRXMC[m][k];
       chargeA_new=scalingA_new*PseudoAtoms[Components[TypeMolA].Type[k]].Charge1;
       scalingA_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].CFChargeScalingParameter;
       chargeA_old=scalingA_old*Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Charge;
 
-      if(!OmitAdsorbateAdsorbateVDWInteractions)
+      if(!OmitAdsorbateAdsorbateCoulombInteractions)
       {
         for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
         {
@@ -2942,7 +2964,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateRXCM(int reaction,REAL La
             TypeMolB=Adsorbates[CurrentSystem][i].Type;
             for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
             {
-              posB=Adsorbates[CurrentSystem][i].Atoms[j].AnisotropicPosition;
+              posB=Adsorbates[CurrentSystem][i].Atoms[j].Position;
               typeB=Adsorbates[CurrentSystem][i].Atoms[j].Type;
               scalingB=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
               chargeB=scalingB*Adsorbates[CurrentSystem][i].Atoms[j].Charge;
@@ -2967,12 +2989,12 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateRXCM(int reaction,REAL La
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationCoulombInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Cations[CurrentSystem][i].Type;
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
         {
-          posB=Cations[CurrentSystem][i].Atoms[j].AnisotropicPosition;
+          posB=Cations[CurrentSystem][i].Atoms[j].Position;
           typeB=Cations[CurrentSystem][i].Atoms[j].Type;
           scalingB=Cations[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
           chargeB=scalingB*Cations[CurrentSystem][i].Atoms[j].Charge;
@@ -3002,7 +3024,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateRXCM(int reaction,REAL La
     {
       typeA=Components[TypeMolA].Type[k];
 
-      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[i]].Atoms[k].AnisotropicPosition;
+      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[i]].Atoms[k].Position;
       scalingA_new=CFChargeScalingRXMC[i][k];
       scalingA_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[i]].Atoms[k].CFChargeScalingParameter;
       chargeA_new=scalingA_new*PseudoAtoms[Components[TypeMolA].Type[k]].Charge1;
@@ -3015,7 +3037,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbateRXCM(int reaction,REAL La
         {
           typeB=Components[TypeMolB].Type[l];
 
-          posB=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[j]].Atoms[l].AnisotropicPosition;
+          posB=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[j]].Atoms[l].Position;
           scalingB_new=CFChargeScalingRXMC[j][l];
           scalingB_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[j]].Atoms[l].CFChargeScalingParameter;
           chargeB_new=scalingB_new*PseudoAtoms[Components[TypeMolB].Type[l]].Charge1;
@@ -3102,12 +3124,12 @@ int CalculateInterVDWEnergyDifferenceAdsorbate(int m,int comp,int New,int Old)
       if(!OmitAdsorbateAdsorbateVDWInteractions)
       {
         // self-interaction
-        for(j=0;j<Adsorbates[CurrentSystem][m].NumberOfAtoms;j++)
+        for(j=0;j<Components[comp].NumberOfAtoms;j++)
         {
-          typeB=Adsorbates[CurrentSystem][m].Atoms[j].Type;
-          scalingB=Adsorbates[CurrentSystem][m].Atoms[j].CFVDWScalingParameter;
+          typeB=Components[comp].Type[j];
           if(New)
           {
+            scalingB=CFVDWScaling[j];
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=TrialAnisotropicPosition[CurrentSystem][j];
@@ -3127,6 +3149,7 @@ int CalculateInterVDWEnergyDifferenceAdsorbate(int m,int comp,int New,int Old)
 
           if(Old)
           {
+            scalingB=Adsorbates[CurrentSystem][m].Atoms[j].CFVDWScalingParameter;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=Adsorbates[CurrentSystem][m].Atoms[j].AnisotropicPosition;
@@ -3189,7 +3212,7 @@ int CalculateInterVDWEnergyDifferenceAdsorbate(int m,int comp,int New,int Old)
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationVDWInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Cations[CurrentSystem][i].Type;
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3293,7 +3316,7 @@ int CalculateInterVDWEnergyDifferenceAdsorbate(int m,int comp,int New,int Old)
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationVDWInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Cations[CurrentSystem][i].Type;
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3391,12 +3414,12 @@ int CalculateInterVDWEnergyDifferenceCation(int m,int comp,int New,int Old)
       if(!OmitCationCationVDWInteractions)
       {
        // self-interaction
-        for(j=0;j<Cations[CurrentSystem][m].NumberOfAtoms;j++)
+        for(j=0;j<Components[comp].NumberOfAtoms;j++)
         {
-          typeB=Cations[CurrentSystem][m].Atoms[j].Type;
-          scalingB=Cations[CurrentSystem][m].Atoms[j].CFVDWScalingParameter;
+          typeB=Components[comp].Type[j];
           if(New)
           {
+            scalingB=CFVDWScaling[j];
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=TrialAnisotropicPosition[CurrentSystem][j];
@@ -3416,6 +3439,7 @@ int CalculateInterVDWEnergyDifferenceCation(int m,int comp,int New,int Old)
 
           if(Old)
           {
+            scalingB=Cations[CurrentSystem][m].Atoms[j].CFVDWScalingParameter;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=Cations[CurrentSystem][m].Atoms[j].AnisotropicPosition;
@@ -3478,7 +3502,7 @@ int CalculateInterVDWEnergyDifferenceCation(int m,int comp,int New,int Old)
         }
       }
 
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationVDWInteractions)&&(i<NumberOfAdsorbateMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Adsorbates[CurrentSystem][i].Type;
         for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3583,7 +3607,7 @@ int CalculateInterVDWEnergyDifferenceCation(int m,int comp,int New,int Old)
         }
       }
 
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationVDWInteractions)&&(i<NumberOfAdsorbateMolecules[CurrentSystem]);i++)
       {
         TypeMolB=Adsorbates[CurrentSystem][i].Type;
         for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3680,12 +3704,11 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbate(int m,int comp,int New,i
       if(!OmitAdsorbateAdsorbateCoulombInteractions)
       {
         // self-interaction
-        for(j=0;j<Adsorbates[CurrentSystem][m].NumberOfAtoms;j++)
+        for(j=0;j<Components[comp].NumberOfAtoms;j++)
         {
-          chargeB=Adsorbates[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][m].Atoms[j].Charge;
-
           if(New)
           {
+            chargeB=CFChargeScaling[j]*PseudoAtoms[Components[comp].Type[j]].Charge1;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=TrialPosition[CurrentSystem][j];
@@ -3705,6 +3728,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbate(int m,int comp,int New,i
 
           if(Old)
           {
+            chargeB=Adsorbates[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][m].Atoms[j].Charge;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=Adsorbates[CurrentSystem][m].Atoms[j].Position;
@@ -3959,12 +3983,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
       if(!OmitCationCationCoulombInteractions)
       {
         // self-interaction
-        for(j=0;j<Cations[CurrentSystem][m].NumberOfAtoms;j++)
+        for(j=0;j<Components[comp].NumberOfAtoms;j++)
         {
-          chargeB=Cations[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][m].Atoms[j].Charge;
-
           if(New)
           {
+            chargeB=CFChargeScaling[j]*PseudoAtoms[Components[comp].Type[j]].Charge1;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=TrialPosition[CurrentSystem][j];
@@ -3980,6 +4003,7 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
 
           if(Old)
           {
+            chargeB=Cations[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][m].Atoms[j].Charge;
             for(ncell=1;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
               posB=Cations[CurrentSystem][m].Atoms[j].Position;
@@ -4267,9 +4291,9 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
               {
                 for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
                 {
-                  dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
-                  dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
-                  dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
+                  dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
+                  dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
+                  dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
                   dr=ApplyReplicaBoundaryCondition(dr);
                   rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
@@ -4421,7 +4445,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
                     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                     if(rr<CutOffChargeBondDipoleSquared)
-                      UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_new,dr,sqrt(rr));
+                      UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_old,dr,sqrt(rr));
                   }
                 }
               }
@@ -4544,54 +4568,54 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
             }
           }
         }
+      }
 
-        for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
+      {
+        typeB=Cations[CurrentSystem][k].Type;
+        for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
         {
-          typeB=Cations[CurrentSystem][k].Type;
-          for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
+          B1=Components[typeB].BondDipoles[l].A;
+          B2=Components[typeB].BondDipoles[l].B;
+          DipoleMagnitudeB=Components[typeB].BondDipoleMagnitude[l];
+
+          posB1=Cations[CurrentSystem][k].Atoms[B1].Position;
+          posB2=Cations[CurrentSystem][k].Atoms[B2].Position;
+          scalingB1=Cations[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter;
+          scalingB2=Cations[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter;
+          dipoleB.x=posB2.x-posB1.x;
+          dipoleB.y=posB2.y-posB1.y;
+          dipoleB.z=posB2.z-posB1.z;
+          posB.x=posB1.x+0.5*dipoleB.x;
+          posB.y=posB1.y+0.5*dipoleB.y;
+          posB.z=posB1.z+0.5*dipoleB.z;
+          rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
+          length=sqrt(rk2);
+          temp=0.5*(scalingB1+scalingB2)*DipoleMagnitudeB/length;
+          dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+          if(New)
           {
-            B1=Components[typeB].BondDipoles[l].A;
-            B2=Components[typeB].BondDipoles[l].B;
-            DipoleMagnitudeB=Components[typeB].BondDipoleMagnitude[l];
+            dr.x=posA_new.x-posB.x;
+            dr.y=posA_new.y-posB.y;
+            dr.z=posA_new.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            posB1=Cations[CurrentSystem][k].Atoms[B1].Position;
-            posB2=Cations[CurrentSystem][k].Atoms[B2].Position;
-            scalingB1=Cations[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter;
-            scalingB2=Cations[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter;
-            dipoleB.x=posB2.x-posB1.x;
-            dipoleB.y=posB2.y-posB1.y;
-            dipoleB.z=posB2.z-posB1.z;
-            posB.x=posB1.x+0.5*dipoleB.x;
-            posB.y=posB1.y+0.5*dipoleB.y;
-            posB.z=posB1.z+0.5*dipoleB.z;
-            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
-            length=sqrt(rk2);
-            temp=0.5*(scalingB1+scalingB2)*DipoleMagnitudeB/length;
-            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+            if(rr<CutOffChargeBondDipoleSquared)
+              UCationChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeA_new,dipoleB,dr,sqrt(rr));
+          }
 
-            if(New)
-            {
-              dr.x=posA_new.x-posB.x;
-              dr.y=posA_new.y-posB.y;
-              dr.z=posA_new.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(Old)
+          {
+            dr.x=posA_old.x-posB.x;
+            dr.y=posA_old.y-posB.y;
+            dr.z=posA_old.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffChargeBondDipoleSquared)
-                UCationChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeA_new,dipoleB,dr,sqrt(rr));
-            }
-
-            if(Old)
-            {
-              dr.x=posA_old.x-posB.x;
-              dr.y=posA_old.y-posB.y;
-              dr.z=posA_old.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-              if(rr<CutOffChargeBondDipoleSquared)
-                UCationChargeBondDipoleRealDelta[CurrentSystem]-=PotentialValueChargeBondDipole(chargeA_old,dipoleB,dr,sqrt(rr));
-            }
+            if(rr<CutOffChargeBondDipoleSquared)
+              UCationChargeBondDipoleRealDelta[CurrentSystem]-=PotentialValueChargeBondDipole(chargeA_old,dipoleB,dr,sqrt(rr));
           }
         }
       }
@@ -4909,7 +4933,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(int m,int comp,i
             }
           }
 
-          if(New)
+          if(Old)
           {
             for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
@@ -5185,9 +5209,9 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
               {
                 for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
                 {
-                  dr.x=posA_new.x-(posB.x+ReplicaShift[ncell].x);
-                  dr.y=posA_new.y-(posB.y+ReplicaShift[ncell].y);
-                  dr.z=posA_new.z-(posB.z+ReplicaShift[ncell].z);
+                  dr.x=posA_old.x-(posB.x+ReplicaShift[ncell].x);
+                  dr.y=posA_old.y-(posB.y+ReplicaShift[ncell].y);
+                  dr.z=posA_old.z-(posB.z+ReplicaShift[ncell].z);
                   dr=ApplyReplicaBoundaryCondition(dr);
                   rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
@@ -5339,7 +5363,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
                     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                     if(rr<CutOffChargeBondDipoleSquared)
-                      UCationChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_new,dr,sqrt(rr));
+                      UCationChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeB,dipoleA_old,dr,sqrt(rr));
                   }
                 }
               }
@@ -5462,54 +5486,54 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
             }
           }
         }
+      }
 
-        for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
+      {
+        typeB=Adsorbates[CurrentSystem][k].Type;
+        for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
         {
-          typeB=Adsorbates[CurrentSystem][k].Type;
-          for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
+          B1=Components[typeB].BondDipoles[l].A;
+          B2=Components[typeB].BondDipoles[l].B;
+          DipoleMagnitudeB=Components[typeB].BondDipoleMagnitude[l];
+
+          posB1=Adsorbates[CurrentSystem][k].Atoms[B1].Position;
+          posB2=Adsorbates[CurrentSystem][k].Atoms[B2].Position;
+          scalingB1=Adsorbates[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter;
+          scalingB2=Adsorbates[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter;
+          dipoleB.x=posB2.x-posB1.x;
+          dipoleB.y=posB2.y-posB1.y;
+          dipoleB.z=posB2.z-posB1.z;
+          posB.x=posB1.x+0.5*dipoleB.x;
+          posB.y=posB1.y+0.5*dipoleB.y;
+          posB.z=posB1.z+0.5*dipoleB.z;
+          rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
+          length=sqrt(rk2);
+          temp=0.5*(scalingB1+scalingB2)*DipoleMagnitudeB/length;
+          dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+          if(New)
           {
-            B1=Components[typeB].BondDipoles[l].A;
-            B2=Components[typeB].BondDipoles[l].B;
-            DipoleMagnitudeB=Components[typeB].BondDipoleMagnitude[l];
+            dr.x=posA_new.x-posB.x;
+            dr.y=posA_new.y-posB.y;
+            dr.z=posA_new.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            posB1=Adsorbates[CurrentSystem][k].Atoms[B1].Position;
-            posB2=Adsorbates[CurrentSystem][k].Atoms[B2].Position;
-            scalingB1=Adsorbates[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter;
-            scalingB2=Adsorbates[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter;
-            dipoleB.x=posB2.x-posB1.x;
-            dipoleB.y=posB2.y-posB1.y;
-            dipoleB.z=posB2.z-posB1.z;
-            posB.x=posB1.x+0.5*dipoleB.x;
-            posB.y=posB1.y+0.5*dipoleB.y;
-            posB.z=posB1.z+0.5*dipoleB.z;
-            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
-            length=sqrt(rk2);
-            temp=0.5*(scalingB1+scalingB2)*DipoleMagnitudeB/length;
-            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+            if(rr<CutOffChargeBondDipoleSquared)
+              UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeA_new,dipoleB,dr,sqrt(rr));
+          }
 
-            if(New)
-            {
-              dr.x=posA_new.x-posB.x;
-              dr.y=posA_new.y-posB.y;
-              dr.z=posA_new.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(Old)
+          {
+            dr.x=posA_old.x-posB.x;
+            dr.y=posA_old.y-posB.y;
+            dr.z=posA_old.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffChargeBondDipoleSquared)
-                UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+=PotentialValueChargeBondDipole(chargeA_new,dipoleB,dr,sqrt(rr));
-            }
-
-            if(Old)
-            {
-              dr.x=posA_old.x-posB.x;
-              dr.y=posA_old.y-posB.y;
-              dr.z=posA_old.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-              if(rr<CutOffChargeBondDipoleSquared)
-                UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]-=PotentialValueChargeBondDipole(chargeA_old,dipoleB,dr,sqrt(rr));
-            }
+            if(rr<CutOffChargeBondDipoleSquared)
+              UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]-=PotentialValueChargeBondDipole(chargeA_old,dipoleB,dr,sqrt(rr));
           }
         }
       }
@@ -5827,7 +5851,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(int m,int comp,int 
             }
           }
 
-          if(New)
+          if(Old)
           {
             for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
             {
@@ -6026,7 +6050,7 @@ REAL CalculateInterChargeElectrostaticPotential(POINT posA)
 
       if(r2<CutOffChargeChargeSquared[CurrentSystem])
       {
-        energy=PotentialValueCoulombic(1.0,1.0,sqrt(r2));
+        energy=PotentialValueCoulombic(1.0,chargeB,sqrt(r2));
 
         UElectrostaticPotential+=energy;
       }
@@ -6049,7 +6073,7 @@ REAL CalculateInterChargeElectrostaticPotential(POINT posA)
 
       if(r2<CutOffChargeChargeSquared[CurrentSystem])
       {
-        energy=PotentialValueCoulombic(1.0,1.0,sqrt(r2));
+        energy=PotentialValueCoulombic(1.0,chargeB,sqrt(r2));
 
         UElectrostaticPotential+=energy;
       }

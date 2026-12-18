@@ -677,20 +677,21 @@ int HandleFirstBead(int Switch)
     EnergyHostVDW=CalculateFrameworkVDWEnergyAtPosition(posA,type,CFVDWScaling[start]);
     CalculateFrameworkChargeEnergyAtPosition(posA,type,&EnergyHostChargeCharge,&EnergyHostChargeBondDipole,CFChargeScaling[start]);
 
-    // compute VDW energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-    if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateVDWInteractions))
+    // compute VDW energy with adsorbates if no omit of adsorbate-adsorbate (current molecule is an adsorbate)
+    // or no omit of adsorbate-cation (current molecule is a cation)
+    if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
       EnergyAdsorbateVDW=CalculateInterVDWEnergyAdsorbateAtPosition(posA,type,CurrentAdsorbateMolecule,CFVDWScaling[start]);
      
     // compute Coulomb energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-    if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateCoulombInteractions))
+    if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationCoulombInteractions):(!OmitAdsorbateAdsorbateCoulombInteractions))
       CalculateInterChargeEnergyAdsorbateAtPosition(posA,type,&EnergyAdsorbateChargeCharge,&EnergyAdsorbateChargeBondDipole,CurrentAdsorbateMolecule,CFChargeScaling[start] * PseudoAtoms[type].Charge1);
 
     // compute VDW energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-    if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationVDWInteractions))
+    if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
       EnergyCationVDW=CalculateInterVDWEnergyCationAtPosition(posA,type,CurrentCationMolecule,CFVDWScaling[start]);
 
     // compute Coulomb energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-    if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationCoulombInteractions))
+    if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
       CalculateInterChargeEnergyCationAtPosition(posA,type,&EnergyCationChargeCharge,&EnergyCationChargeBondDipole,CurrentCationMolecule,CFChargeScaling[start] * PseudoAtoms[type].Charge1);
 
     if((EnergyHostVDW>=EnergyOverlapCriteria)||(EnergyHostChargeCharge>=EnergyOverlapCriteria)||
@@ -741,6 +742,14 @@ int HandleFirstBead(int Switch)
 
   // return when all trial-positions overlap
   if (OVERLAP) return 0;
+
+  // when retracing (or when the position of the first bead is given) the first trial-position is the one that is used;
+  // its energies are not available when it overlaps
+  if((Switch!=CBMC_INSERTION)&&Overlap[0])
+  {
+    OVERLAP=TRUE;
+    return 0;
+  }
 
   // compute w_1=sum_m_i exp(-Beta u_1(m_i) i=1...f  Eq. 9 from Esselink et al.
   RosenBluthFactorFirstBead=ComputeSumRosenbluthWeight(BoltzmannFactors,Overlap,NumberOfFirstPositions);
@@ -814,7 +823,7 @@ REAL GetReferenceBondLength(int A,int B)
        ((Components[CurrentComponent].Bonds[i].B==A)&&(Components[CurrentComponent].Bonds[i].A==B)))
          break;
 
-   if(i<0) return 1.5;
+   if(i>=Components[CurrentComponent].NumberOfBonds) return 1.5;
 
   parms=Components[CurrentComponent].BondArguments[i];
   switch(Components[CurrentComponent].BondType[i])
@@ -1225,20 +1234,21 @@ int ComputeExternalEnergies(void)
         EnergiesHostChargeBondDipole+=EnergyHostChargeBondDipole;
         EnergiesHostBondDipoleBondDipole+=EnergyHostBondDipoleBondDipole;
 
-        // compute VDW energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-        if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateVDWInteractions))
+        // compute VDW energy with adsorbates if no omit of adsorbate-adsorbate (current molecule is an adsorbate)
+        // or no omit of adsorbate-cation (current molecule is a cation)
+        if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
           EnergyAdsorbateVDW=CalculateInterVDWEnergyAdsorbateAtPosition(posAVDW,type,CurrentAdsorbateMolecule,CFVDWScaling[BeadsToBePlaced[j]]);
 
         // compute Coulomb energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-        if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateCoulombInteractions))
+        if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationCoulombInteractions):(!OmitAdsorbateAdsorbateCoulombInteractions))
           CalculateInterChargeEnergyAdsorbateAtPosition(posA,type,&EnergyAdsorbateChargeCharge,&EnergyAdsorbateChargeBondDipole,CurrentAdsorbateMolecule,CFChargeScaling[BeadsToBePlaced[j]] * PseudoAtoms[type].Charge1);
 
         // compute VDW energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-        if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationVDWInteractions))
+        if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
           EnergyCationVDW=CalculateInterVDWEnergyCationAtPosition(posAVDW,type,CurrentCationMolecule,CFVDWScaling[BeadsToBePlaced[j]]);
 
         // compute Coulomb energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-        if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationCoulombInteractions))
+        if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
           CalculateInterChargeEnergyCationAtPosition(posA,type,&EnergyCationChargeCharge,&EnergyCationChargeBondDipole,CurrentCationMolecule,CFChargeScaling[BeadsToBePlaced[j]] * PseudoAtoms[type].Charge1);
 
         EnergiesAdsorbateVDW+=EnergyAdsorbateVDW;
@@ -1272,7 +1282,7 @@ int ComputeExternalEnergies(void)
       EnergiesHostBondDipoleBondDipole+=EnergyHostBondDipoleBondDipole;
 
       // compute Coulomb energy with adsorbates if no omit of adsorbate-adsorbate or the current molecule is a cation
-      if(Components[CurrentComponent].ExtraFrameworkMolecule||(!OmitAdsorbateAdsorbateCoulombInteractions))
+      if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationCoulombInteractions):(!OmitAdsorbateAdsorbateCoulombInteractions))
         CalculateInterBondDipoleEnergyAdsorbateAtPosition(posA,posB,Magnitude,&EnergyAdsorbateChargeBondDipole,&EnergyAdsorbateBondDipoleBondDipole,CurrentAdsorbateMolecule);
       if(EnergyAdsorbateChargeBondDipole>=EnergyOverlapCriteria||EnergyAdsorbateBondDipoleBondDipole>=EnergyOverlapCriteria)
       {
@@ -1283,7 +1293,7 @@ int ComputeExternalEnergies(void)
       EnergiesAdsorbateBondDipoleBondDipole+=EnergyAdsorbateBondDipoleBondDipole;
 
       // compute Coulomb energy with cations if no omit of cation-cation or the current molecule is an adsorbate
-      if((!Components[CurrentComponent].ExtraFrameworkMolecule)||(!OmitCationCationCoulombInteractions))
+      if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
         CalculateInterBondDipoleEnergyCationAtPosition(posA,posB,Magnitude,&EnergyCationChargeBondDipole,&EnergyCationBondDipoleBondDipole,CurrentCationMolecule);
       if(EnergyCationChargeBondDipole>=EnergyOverlapCriteria||EnergyCationBondDipoleBondDipole>=EnergyOverlapCriteria)
       {
@@ -1589,7 +1599,7 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
 
 int GenerateTrialOrientationsMCScheme(int Old)
 {
-  int i,j,k,jj,iu,choise,jjj,trialmove,jjopen,trialchi,A,B,C,D;
+  int i,j,k,jj,iu,choise,jjj,trialmove,jjopen,jjbranch,trialchi,A,B,C,D;
   VECTOR vec,prev_vec,dr;
   VECTOR va,vb,vc;
   REAL BondLengthNew,BondLengthOld;
@@ -1697,7 +1707,15 @@ int GenerateTrialOrientationsMCScheme(int Old)
         com.x=prev_vec.x+RandomNumber()*0.1;
         com.y=prev_vec.y+RandomNumber()*0.1;
         com.z=prev_vec.z+RandomNumber()*0.1;
-        CalculateRotationMatrix(va,com,&rot);
+        if(SQR(va.x)+SQR(va.y)+SQR(va.z)<1e-12)
+        {
+          // the current bead is located at the origin of the body-fixed frame: no preferred direction, use the identity
+          rot.ax=1.0; rot.bx=0.0; rot.cx=0.0;
+          rot.ay=0.0; rot.by=1.0; rot.cy=0.0;
+          rot.az=0.0; rot.bz=0.0; rot.cz=1.0;
+        }
+        else
+          CalculateRotationMatrix(va,com,&rot);
 
         vc.x=rot.ax*va.x+rot.bx*va.y+rot.cx*va.z;
         vc.y=rot.ay*va.x+rot.by*va.y+rot.cy*va.z;
@@ -1738,9 +1756,9 @@ int GenerateTrialOrientationsMCScheme(int Old)
         com.x/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
         com.y/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
         com.z/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
-        va.x=com.x-Components[CurrentComponent].RMCMOL[CurrentBead].x;
-        va.y=com.y-Components[CurrentComponent].RMCMOL[CurrentBead].y;
-        va.z=com.z-Components[CurrentComponent].RMCMOL[CurrentBead].z;
+        va.x=Components[CurrentComponent].RMCMOL[CurrentBead].x-com.x;
+        va.y=Components[CurrentComponent].RMCMOL[CurrentBead].y-com.y;
+        va.z=Components[CurrentComponent].RMCMOL[CurrentBead].z-com.z;
       }
       else
       {
@@ -1766,9 +1784,9 @@ int GenerateTrialOrientationsMCScheme(int Old)
       {
         if(NumberOfPreviousBeads>1)
         {
-          va.x=com.x-Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].x;
-          va.y=com.y-Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].y;
-          va.z=com.z-Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].z;
+          va.x=Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].x-com.x;
+          va.y=Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].y-com.y;
+          va.z=Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].z-com.z;
         }
         else
         {
@@ -1824,7 +1842,8 @@ int GenerateTrialOrientationsMCScheme(int Old)
     // This is needed because we usually start from an previous stored configuration of this
     // component type leading otherwise to an unaltered arrangement of the branches.
 
-    if((!Components[CurrentComponent].Chirality[CurrentBead])&&(NumberOfBonds>=2)&&(RandomNumber()<0.5))
+    if((!Components[CurrentComponent].Chirality[CurrentBead])&&(NumberOfBonds>=2)&&(NumberOfBranches>=2)&&
+       (NumberOfBranchAtoms[0]==1)&&(NumberOfBranchAtoms[1]==1)&&(RandomNumber()<0.5))
     {
       A=BranchAtoms[0][0];
       C=BranchAtoms[1][0];
@@ -1940,11 +1959,15 @@ int GenerateTrialOrientationsMCScheme(int Old)
 
             if(Components[CurrentComponent].BondType[Bonds[jj]]!=FIXED_BOND)
             {
-              jjopen=BranchAtoms[jj][0];
+              // the atom that is moved is the atom of bond 'Bonds[jj]' that is not the current bead
+              // (the list of bonds and the list of branches are not aligned when one of the branches is a rigid unit)
+              jjopen=Components[CurrentComponent].Bonds[Bonds[jj]].A;
+              if(jjopen==CurrentBead) jjopen=Components[CurrentComponent].Bonds[Bonds[jj]].B;
 
               store[0]=TrialPositions[0][jjopen];
 
-              Components[CurrentComponent].CBMCChangeBondLengthAttempts[CurrentSystem][Bonds[jj]]+=1.0;
+              // the statistics are stored per atom (like 'MaximumCBMCChangeBondLength')
+              Components[CurrentComponent].CBMCChangeBondLengthAttempts[CurrentSystem][jjopen]+=1.0;
 
               vec.x=TrialPositions[0][jjopen].x-TrialPositions[0][CurrentBead].x;
               vec.y=TrialPositions[0][jjopen].y-TrialPositions[0][CurrentBead].y;
@@ -1956,6 +1979,27 @@ int GenerateTrialOrientationsMCScheme(int Old)
               TrialPositions[0][jjopen].x=TrialPositions[0][CurrentBead].x+(BondLengthNew/BondLengthOld)*vec.x;
               TrialPositions[0][jjopen].y=TrialPositions[0][CurrentBead].y+(BondLengthNew/BondLengthOld)*vec.y;
               TrialPositions[0][jjopen].z=TrialPositions[0][CurrentBead].z+(BondLengthNew/BondLengthOld)*vec.z;
+
+              // when the atom is part of a rigid branch, the whole branch is translated
+              jjbranch=-1;
+              for(i=0;i<NumberOfBranches;i++)
+                for(j=0;j<NumberOfBranchAtoms[i];j++)
+                  if(BranchAtoms[i][j]==jjopen) jjbranch=i;
+              if((jjbranch>=0)&&(NumberOfBranchAtoms[jjbranch]>1))
+              {
+                for(i=0;i<NumberOfBranchAtoms[jjbranch];i++)
+                {
+                  j=BranchAtoms[jjbranch][i];
+                  if(j!=jjopen)
+                  {
+                    store[i+1]=TrialPositions[0][j];
+                    TrialPositions[0][j].x+=TrialPositions[0][jjopen].x-store[0].x;
+                    TrialPositions[0][j].y+=TrialPositions[0][jjopen].y-store[0].y;
+                    TrialPositions[0][j].z+=TrialPositions[0][jjopen].z-store[0].z;
+                  }
+                }
+              }
+              else jjbranch=-1;
 
               enbond[jj]=CalculateBondEnergy(Bonds[jj],0);
               newbond+=enbond[jj]-eobond[jj];
@@ -1981,7 +2025,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
 
               if(RandomNumber()<SQR(BondLengthNew/BondLengthOld)*exp(-Beta[CurrentSystem]*(newbond+newureybradley+newinversionbend+newimpropertorsion)))
               {
-                Components[CurrentComponent].CBMCChangeBondLengthAccepted[CurrentSystem][Bonds[jj]]+=1.0;
+                Components[CurrentComponent].CBMCChangeBondLengthAccepted[CurrentSystem][jjopen]+=1.0;
                 eobond[jj]=enbond[jj];
                 for(j=0;j<NumberOfUreyBradleys;j++)
                   eoureybradley[j]=enureybradley[j];
@@ -1991,7 +2035,15 @@ int GenerateTrialOrientationsMCScheme(int Old)
                   eoimpropertorsion[j]=enimpropertorsion[j];
               }
               else
+              {
                 TrialPositions[0][jjopen]=store[0];
+                if(jjbranch>=0)
+                {
+                  for(i=0;i<NumberOfBranchAtoms[jjbranch];i++)
+                    if(BranchAtoms[jjbranch][i]!=jjopen)
+                      TrialPositions[0][BranchAtoms[jjbranch][i]]=store[i+1];
+                }
+              }
             }
           }
           break;
@@ -2089,12 +2141,12 @@ int GenerateTrialOrientationsMCScheme(int Old)
               newimpropertorsion+=enimpropertorsion[j]-eoimpropertorsion[j];
             }
 
-            if(RandomNumber()<((SinusNew/SinusOld)*exp(-Beta[CurrentSystem]*(newbend+newureybradley+newinversionbend+newimpropertorsion))))
+            if(RandomNumber()<((SinusNew/SinusOld)*exp(-Beta[CurrentSystem]*(newbend+newbendbend+newureybradley+newinversionbend+newimpropertorsion))))
             {
               Components[CurrentComponent].CBMCChangeBendAngleAccepted[CurrentSystem][CurrentBead]+=1.0;
 
               for(j=0;j<NumberOfBonds;j++)
-                eobond[jj]=enbond[jj];
+                eobond[j]=enbond[j];
               for(j=0;j<NumberOfBends;j++)
                 eobend[j]=enbend[j];
               for(j=0;j<NumberOfBendBends;j++)
@@ -2173,7 +2225,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
               newimpropertorsion+=enimpropertorsion[j]-eoimpropertorsion[j];
             }
 
-            if(RandomNumber()<exp(-Beta[CurrentSystem]*(newbend+newureybradley+newinversionbend+newimpropertorsion)))
+            if(RandomNumber()<exp(-Beta[CurrentSystem]*(newbend+newbendbend+newureybradley+newinversionbend+newimpropertorsion)))
             {
               Components[CurrentComponent].CBMCRotationOnConeAccepted[CurrentSystem][CurrentBead]+=1.0;
 
@@ -2211,7 +2263,8 @@ int GenerateTrialOrientationsMCScheme(int Old)
 
       // check if the stereochemistry of the molecule is correct
       if((Components[CurrentComponent].Chirality[CurrentBead])&&
-         (NumberOfBonds>=2)&&((jjj==trialchi)||(jjj==trialmove-1)))
+         (NumberOfBonds>=2)&&(NumberOfBranches>=2)&&(NumberOfBranchAtoms[0]==1)&&(NumberOfBranchAtoms[1]==1)&&
+         ((jjj==trialchi)||(jjj==trialmove-1)))
       {
         A=Components[CurrentComponent].ChiralA[CurrentBead];
         B=Components[CurrentComponent].ChiralB[CurrentBead];
@@ -2362,6 +2415,26 @@ int GenerateTrialOrientationsMCScheme(int Old)
         TrialPositions[iu+1][BeadsToBePlaced[jj]]=TrialPositions[iu][BeadsToBePlaced[jj]];
     for(iu=0;iu<NumberOfTrialPositions;iu++)
       RosenbluthTorsion[iu]=1.0;
+
+    // no torsion-biasing is possible here (all trial-positions are identical), the torsion energies
+    // of the generated configuration are therefore taken into account as a Rosenbluth weight
+    if((NumberOfTorsions>0)||(NumberOfBondTorsions>0)||(NumberOfBendTorsions>0))
+    {
+      for(iu=0;iu<NumberOfTrialPositions;iu++)
+      {
+        newtrs=0.0;
+        for(j=0;j<NumberOfTorsions;j++)
+          newtrs+=CalculateTorsionEnergy(Torsions[j],iu);
+
+        for(j=0;j<NumberOfBondTorsions;j++)
+          newtrs+=CalculateBondTorsionEnergy(BondTorsions[j],iu);
+
+        for(j=0;j<NumberOfBendTorsions;j++)
+          newtrs+=CalculateBendTorsionEnergy(BendTorsions[j],iu);
+
+        RosenbluthTorsion[iu]=exp(-Beta[CurrentSystem]*newtrs);
+      }
+    }
   }
   else
   {
@@ -2414,7 +2487,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
         sel=0;
       else
       {
-        if(NumberOfTorsions>0)
+        if((NumberOfTorsions>0)||(NumberOfBondTorsions>0)||(NumberOfBendTorsions>0))
           sel=SelectTrialPosition(BoltzmannFactors,Overlap,NumberOfTrialPositionsTorsion);
         else
           sel=(int)(RandomNumber()*(REAL)NumberOfTrialPositionsTorsion);
@@ -2703,7 +2776,8 @@ void SetGrowingStatus(void)
           atom_nr=Components[CurrentComponent].Groups[i].Atoms[j];
 
           // if the atom in the group is not the 'CurrentBead' and not already placed, add then to the 'BeadsTobePlaced'-array
-          if(atom_nr!=CurrentBead)
+          // (at this point 'BoolToBePlaced' flags the atoms that are already placed)
+          if((atom_nr!=CurrentBead)&&(!BoolToBePlaced[atom_nr]))
           {
             BeadsToBePlaced[NumberOfBeadsToBePlaced++]=atom_nr;
             BranchAtoms[NumberOfBranches][NumberOfBranchAtoms[NumberOfBranches]++]=atom_nr;
@@ -2889,6 +2963,9 @@ int RosenOld(void)
 
     ComputeExternalEnergies();
 
+    // the energies of the old configuration (trial-position 0) are not available when it overlaps
+    if(Overlap[0]) OVERLAP=TRUE;
+
     if (OVERLAP) return 2;
 
     weight=ComputeNormalizedRosenbluthWeight(BoltzmannFactors,Overlap,NumberOfTrialPositions);
@@ -2995,6 +3072,9 @@ REAL RetraceMolecule(int Iicode)
 
     RosenbluthOld=RosenBluthFactorFirstBead;
 
+    // the old configuration overlaps: no (valid) energies are available, the caller has to check 'OVERLAP'
+    if(OVERLAP) return 0;
+
     UCationVDWOld[CurrentSystem]=EnergyCationVDWFirstBead;
     
     UAdsorbateVDWOld[CurrentSystem]=EnergyAdsorbateVDWFirstBead;
@@ -3019,11 +3099,18 @@ REAL RetraceMolecule(int Iicode)
   if(Components[CurrentComponent].NumberOfAtoms>1)
     RosenOld();
 
+  // the old configuration overlaps: no (valid) energies are available, the caller has to check 'OVERLAP'
+  if(OVERLAP) return 0;
+
   // calculate anisotropic sites
   CalculateAnisotropicTrialPositions(CurrentComponent,TrialPositions[0],TrialAnisotropicPositionRetrace);
   UVDWCorrectionFramework=CalculateFrameworkVDWEnergyCorrection(TrialPositions[0],TrialAnisotropicPositionRetrace,CFVDWScaling);
-  UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPositions[0],TrialAnisotropicPositionRetrace,CurrentAdsorbateMolecule);
-  UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPositions[0],TrialAnisotropicPositionRetrace,CurrentCationMolecule);
+  // the anisotropic-site correction is only applied to the VDW interactions that are taken into account during the growth
+  UVDWCorrectionAdsorbate=UVDWCorrectionCation=0.0;
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
+    UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPositions[0],TrialAnisotropicPositionRetrace,CurrentAdsorbateMolecule);
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
+    UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPositions[0],TrialAnisotropicPositionRetrace,CurrentCationMolecule);
 
   RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionFramework+UVDWCorrectionAdsorbate+UVDWCorrectionCation));
   UHostVDWOld[CurrentSystem]+=UVDWCorrectionFramework;
@@ -3047,7 +3134,11 @@ REAL RetraceMolecule(int Iicode)
     UAdsorbateVDWOld[CurrentSystem]+=UVDWCorrectionReplicasOld;
     UAdsorbateChargeChargeOld[CurrentSystem]+=UChargeChargeCorrectionReplicasOld;
   }
-  RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasOld+UChargeChargeCorrectionReplicasOld));
+  // (for LJ-biasing the charge-charge part is included in the correction below, via 'U[Adsorbate/Cation]ChargeChargeOld')
+  if(BiasingMethod==LJ_BIASING)
+    RosenbluthOld*=exp(-Beta[CurrentSystem]*UVDWCorrectionReplicasOld);
+  else
+    RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasOld+UChargeChargeCorrectionReplicasOld));
 
   // correction for certain cross-terms that can not be handled during the growth
   RosenbluthOld*=exp(-Beta[CurrentSystem]*(UBondBondOld[CurrentSystem]+UBondBendOld[CurrentSystem]));
@@ -3151,8 +3242,12 @@ REAL GrowMolecule(int Iicode)
   // calculate anisotropic sites
   CalculateAnisotropicTrialPositions(CurrentComponent,TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem]);
   UVDWCorrectionFramework=CalculateFrameworkVDWEnergyCorrection(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CFVDWScaling);
-  UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentAdsorbateMolecule);
-  UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentCationMolecule);
+  // the anisotropic-site correction is only applied to the VDW interactions that are taken into account during the growth
+  UVDWCorrectionAdsorbate=UVDWCorrectionCation=0.0;
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitAdsorbateCationVDWInteractions):(!OmitAdsorbateAdsorbateVDWInteractions))
+    UVDWCorrectionAdsorbate=CalculateInterVDWEnergyCorrectionAdsorbate(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentAdsorbateMolecule);
+  if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
+    UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentCationMolecule);
   RosenbluthNew*=exp(-Beta[CurrentSystem]*(UVDWCorrectionFramework+UVDWCorrectionAdsorbate+UVDWCorrectionCation));
 
   UHostVDWNew[CurrentSystem]+=UVDWCorrectionFramework;
@@ -3162,7 +3257,11 @@ REAL GrowMolecule(int Iicode)
   // correct for self-energy when using replica unit cells
   UVDWCorrectionReplicasNew=CalculateInterVDWSelfEnergyCorrectionNew();
   UChargeChargeCorrectionReplicasNew=CalculateInterChargeChargeSelfEnergyCorrectionNew();
-  RosenbluthNew*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasNew+UChargeChargeCorrectionReplicasNew));
+  // (for LJ-biasing the charge-charge part is included in the correction below, via 'U[Adsorbate/Cation]ChargeChargeNew')
+  if(BiasingMethod==LJ_BIASING)
+    RosenbluthNew*=exp(-Beta[CurrentSystem]*UVDWCorrectionReplicasNew);
+  else
+    RosenbluthNew*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasNew+UChargeChargeCorrectionReplicasNew));
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
   {
     UCationVDWNew[CurrentSystem]+=UVDWCorrectionReplicasNew;
@@ -3955,6 +4054,8 @@ void AllocateCBMCMemory(void)
   if(MaxNumberOfBendBends>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfBendBends;
   if(MaxNumberOfUreyBradleys>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfUreyBradleys;
   if(MaxNumberOfInversionBends>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfInversionBends;
+  if(MaxNumberOfTorsions>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfTorsions;
+  if(MaxNumberOfImproperTorsions>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfImproperTorsions;
   if(MaxNumberOfBondBonds>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfBondBonds;
   if(MaxNumberOfBondBends>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfBondBends;
   if(MaxNumberOfBondTorsions>MaxNumberOfIntraMolecularInteractions) MaxNumberOfIntraMolecularInteractions=MaxNumberOfBondTorsions;

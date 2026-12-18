@@ -64,6 +64,7 @@
 void MolecularDynamicsSimulation(void)
 {
   int i,j,k;
+  int NumberOfMoleculesBeforeSwap;
   REAL ran;
 
   // for a crash-recovery we skip the initialization and jump to the
@@ -247,6 +248,13 @@ void MolecularDynamicsSimulation(void)
   {
     for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
     {
+      // the quaternion-momenta of rigid units are created from the angular velocities and the quaternions:
+      // make sure the quaternions correspond to the current atomic positions (they can be out-of-date after the MC initialization)
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+        ComputeQuaternionAdsorbate(i);
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        ComputeQuaternionCation(i);
+
       InitializeAdsorbateVelocities();
       InitializeCationVelocities();
       if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
@@ -287,8 +295,19 @@ void MolecularDynamicsSimulation(void)
 */
 
   // set the current ensemble to the initialization ensemble
-  for(i=0;i<NumberOfSystems;i++)
-    Ensemble[i]=InitEnsemble[i];
+  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+  {
+    if(Ensemble[CurrentSystem]!=InitEnsemble[CurrentSystem])
+    {
+      Ensemble[CurrentSystem]=InitEnsemble[CurrentSystem];
+
+      // the ensemble changed: the thermo/barostat settings and the conserved energy depend on the ensemble
+      SwitchEnsembleNoseHooverCurrentSystem();
+      ComputeNoseHooverEnergySystem();
+      ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
+    }
+  }
+  CurrentSystem=0;
 
   InitializesEnergyAveragesAllSystems();
 
@@ -312,14 +331,21 @@ void MolecularDynamicsSimulation(void)
       }
 
       // particle insertion/deletion move for the osmotic-ensemble(MuPT), anisotropic osmotic-ensemble (MuPTPR) and MuVT ensemble
-      if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+      if(((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))&&(NumberOfComponents>0))
       {
         CurrentComponent=(int)(RandomNumber()*NumberOfComponents);
         if((CurrentCycle%(Components[CurrentComponent].SwapEvery)==0)&&
            (Components[CurrentComponent].FractionOfSwapMove>0.0))
         {
+          NumberOfMoleculesBeforeSwap=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
+
           if(RandomNumber()<0.5) SwapAddMove();
           else SwapRemoveMove();
+
+          // an accepted insertion/deletion changes the forces (and stress) on all the atoms:
+          // recompute them before the next integration step (the new molecule has no forces yet)
+          if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]!=NumberOfMoleculesBeforeSwap)
+            CalculateForce();
         }
       }
 
@@ -343,7 +369,15 @@ void MolecularDynamicsSimulation(void)
   // initialize sampling-routines at the start of the production run
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    Ensemble[CurrentSystem]=RunEnsemble[CurrentSystem];
+    if(Ensemble[CurrentSystem]!=RunEnsemble[CurrentSystem])
+    {
+      Ensemble[CurrentSystem]=RunEnsemble[CurrentSystem];
+
+      // the ensemble changed: the thermo/barostat settings and the conserved energy depend on the ensemble
+      SwitchEnsembleNoseHooverCurrentSystem();
+      ComputeNoseHooverEnergySystem();
+      ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
+    }
 
     ReferenceEnergy[CurrentSystem]=ConservedEnergy[CurrentSystem];
     Drift[CurrentSystem]=0.0;
@@ -403,14 +437,21 @@ void MolecularDynamicsSimulation(void)
       }
 
       // particle insertion/deletion move for the osmotic-ensemble(MuPT), anisotropic osmotic-ensemble (MuPTPR) and MuVT ensemble
-      if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+      if(((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))&&(NumberOfComponents>0))
       {
         CurrentComponent=(int)(RandomNumber()*NumberOfComponents);
         if((CurrentCycle%(Components[CurrentComponent].SwapEvery)==0)&&
            (Components[CurrentComponent].FractionOfSwapMove>0.0))
         {
+          NumberOfMoleculesBeforeSwap=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
+
           if(RandomNumber()<0.5) SwapAddMove();
           else SwapRemoveMove();
+
+          // an accepted insertion/deletion changes the forces (and stress) on all the atoms:
+          // recompute them before the next integration step (the new molecule has no forces yet)
+          if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]!=NumberOfMoleculesBeforeSwap)
+            CalculateForce();
         }
       }
 

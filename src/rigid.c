@@ -174,9 +174,9 @@ void ComputeQuaternions(void)
               // too close to being linear for safety.
               dettest=0.01;
             }
-            while((fabs(det)<dettest)&&(atom3<Components[j].NumberOfAtoms));
+            while((fabs(det)<dettest)&&(atom3<Components[j].Groups[k].NumberOfGroupAtoms-1));
           }
-          while((fabs(det)<dettest)&&(atom2<Components[j].NumberOfAtoms-1));
+          while((fabs(det)<dettest)&&(atom2<Components[j].Groups[k].NumberOfGroupAtoms-2));
 
           Components[j].Groups[k].InverseOriginalCoordinateSystem=bb;
           Components[j].Groups[k].Type=NONLINEAR_MOLECULE;
@@ -736,7 +736,7 @@ void ComputeEulerAxisFromQuaternionAdsorbate(int m)
       BuildRotationMatrix(&RotationMatrix,Adsorbates[CurrentSystem][m].Groups[l].Quaternion);
 
       // use Euler-axis as generalized coordinates for rotation
-      theta=acos(0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0));
+      theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
       if(fabs(theta)<1e-8)
       {
         EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
@@ -767,7 +767,7 @@ void ComputeEulerAxisFromQuaternionCation(int m)
       BuildRotationMatrix(&RotationMatrix,Cations[CurrentSystem][m].Groups[l].Quaternion);
 
       // use Euler-axis as generalized coordinates for rotation
-      theta=acos(0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0));
+      theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
       if(fabs(theta)<1e-8)
       {
         EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
@@ -954,6 +954,9 @@ VECTOR AtomicVelocityToAngularVelocityCations(int i,int g)
   omega.x=0.0;
   omega.y=0.0;
   omega.z=0.0;
+
+  if(!Components[Type].Groups[g].Rigid) return omega;
+
   for(j=0;j<Components[Type].Groups[g].NumberOfGroupAtoms;j++)
   {
     A=Components[Type].Groups[g].Atoms[j];
@@ -1133,7 +1136,7 @@ VECTOR QuaternionMomentumToAngularVelocityCations(int i,int g)
 
 VECTOR TotalAngularMomentum(void)
 {
-  int i,j;
+  int i,j,f1;
   int Type;
   VECTOR ang,pos,vel,com;
   REAL TotalMass,Mass;
@@ -1164,13 +1167,14 @@ VECTOR TotalAngularMomentum(void)
   }
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
-    for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
-      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[0][i].Type].Mass;
+      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
       TotalMass+=Mass;
-      com.x+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.x;
-      com.y+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.y;
-      com.z+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.z;
+      com.x+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.x;
+      com.y+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.y;
+      com.z+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.z;
     }
   }
   com.x/=TotalMass;
@@ -1210,13 +1214,14 @@ VECTOR TotalAngularMomentum(void)
   }
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
-    for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
-      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[0][i].Type].Mass;
-      pos.x=Framework[CurrentSystem].Atoms[0][i].Position.x-com.x;
-      pos.y=Framework[CurrentSystem].Atoms[0][i].Position.y-com.y;
-      pos.z=Framework[CurrentSystem].Atoms[0][i].Position.z-com.z;
-      vel=Framework[CurrentSystem].Atoms[0][i].Velocity;
+      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
+      pos.x=Framework[CurrentSystem].Atoms[f1][i].Position.x-com.x;
+      pos.y=Framework[CurrentSystem].Atoms[f1][i].Position.y-com.y;
+      pos.z=Framework[CurrentSystem].Atoms[f1][i].Position.z-com.z;
+      vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
       ang.x+=Mass*(pos.y*vel.z-pos.z*vel.y);
       ang.y+=Mass*(pos.z*vel.x-pos.x*vel.z);
       ang.z+=Mass*(pos.x*vel.y-pos.y*vel.x);
@@ -1805,6 +1810,7 @@ void ComputeDegreesOfFreedom(void)
   {
     DegreesOfFreedomTranslation[j]=0;
     DegreesOfFreedomRotation[j]=0;
+    DegreesOfFreedomFramework[j]=0;
 
     DegreesOfFreedomAdsorbates[j]=0;
     DegreesOfFreedomTranslationalAdsorbates[j]=0;
@@ -1922,7 +1928,7 @@ void ComputeDegreesOfFreedom(void)
 
 void AdjustSystemAngularRotationToZero(void)
 {
-  int i,j,l;
+  int i,j,l,f1;
   int Type;
   VECTOR com,am,pos,vel,w;
   REAL Mass,TotalMass,rsq,det;
@@ -1959,13 +1965,14 @@ void AdjustSystemAngularRotationToZero(void)
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[0][i].Type].Mass;
+        Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
         TotalMass+=Mass;
-        com.x+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.x;
-        com.y+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.y;
-        com.z+=Mass*Framework[CurrentSystem].Atoms[0][i].Position.z;
+        com.x+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.x;
+        com.y+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.y;
+        com.z+=Mass*Framework[CurrentSystem].Atoms[f1][i].Position.z;
       }
     }
 
@@ -1994,11 +2001,12 @@ void AdjustSystemAngularRotationToZero(void)
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        Framework[CurrentSystem].Atoms[0][i].Position.x-=com.x;
-        Framework[CurrentSystem].Atoms[0][i].Position.y-=com.y;
-        Framework[CurrentSystem].Atoms[0][i].Position.z-=com.z;
+        Framework[CurrentSystem].Atoms[f1][i].Position.x-=com.x;
+        Framework[CurrentSystem].Atoms[f1][i].Position.y-=com.y;
+        Framework[CurrentSystem].Atoms[f1][i].Position.z-=com.z;
       }
     }
 
@@ -2055,11 +2063,12 @@ void AdjustSystemAngularRotationToZero(void)
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[0][i].Type].Mass;
-        pos=Framework[CurrentSystem].Atoms[0][i].Position;
-        vel=Framework[CurrentSystem].Atoms[0][i].Velocity;
+        Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
+        pos=Framework[CurrentSystem].Atoms[f1][i].Position;
+        vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
         am.x+=Mass*(pos.y*vel.z-pos.z*vel.y);
         am.y+=Mass*(pos.z*vel.x-pos.x*vel.z);
         am.z+=Mass*(pos.x*vel.y-pos.y*vel.x);
@@ -2109,14 +2118,15 @@ void AdjustSystemAngularRotationToZero(void)
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        pos=Framework[CurrentSystem].Atoms[0][i].Position;
-        vel=Framework[CurrentSystem].Atoms[0][i].Velocity;
+        pos=Framework[CurrentSystem].Atoms[f1][i].Position;
+        vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
         vel.x+=w.y*pos.z-w.z*pos.y;
         vel.y+=w.z*pos.x-w.x*pos.z;
         vel.z+=w.x*pos.y-w.y*pos.x;
-        Framework[CurrentSystem].Atoms[0][i].Velocity=vel;
+        Framework[CurrentSystem].Atoms[f1][i].Velocity=vel;
       }
     }
 
@@ -2141,11 +2151,12 @@ void AdjustSystemAngularRotationToZero(void)
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      for(i=0;i<Framework[CurrentSystem].TotalNumberOfAtoms;i++)
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        Framework[CurrentSystem].Atoms[0][i].Position.x+=com.x;
-        Framework[CurrentSystem].Atoms[0][i].Position.y+=com.y;
-        Framework[CurrentSystem].Atoms[0][i].Position.z+=com.z;
+        Framework[CurrentSystem].Atoms[f1][i].Position.x+=com.x;
+        Framework[CurrentSystem].Atoms[f1][i].Position.y+=com.y;
+        Framework[CurrentSystem].Atoms[f1][i].Position.z+=com.z;
       }
     }
 
@@ -2284,7 +2295,7 @@ REAL ReturnConstraintBendAngle(VECTOR posA,VECTOR posB,VECTOR posC)
       return CosTheta;
     case THETA:
     default:
-      return acos(CosTheta);
+      return acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,CosTheta)));
   }
 
 }
@@ -2373,7 +2384,7 @@ REAL ReturnWilsonVectorsBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR *w
       wc->x=dtC.x/SinTheta;
       wc->y=dtC.y/SinTheta;
       wc->z=dtC.z/SinTheta;
-      return acos(CosTheta);
+      return acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,CosTheta)));
   }
 }
 
@@ -2957,7 +2968,16 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   wb->y=-(wa->y+wc->y+wd->y);
   wb->z=-(wa->z+wc->z+wd->z);
 
-  return (ChiA+ChiC+ChiD)/3.0;
+  // return the value of the constraint-function (the same as 'ReturnConstraintInversionBendAngle')
+  switch(InversionBendConstraintType)
+  {
+    case SIN_CHI_SQUARED:
+      return (SQR(SinChiA)+SQR(SinChiC)+SQR(SinChiD))/3.0;
+    case SIN_CHI:
+      return (SinChiA+SinChiC+SinChiD)/3.0;
+    default:
+      return (ChiA+ChiC+ChiD)/3.0;
+  }
 }
 
 REAL ReturnInversionBendConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Rbd,VECTOR Vba,VECTOR Vbc,VECTOR Vbd)
@@ -3081,8 +3101,6 @@ void ShakeInMinimization(void)
   REAL Phi,Phi0,Theta,Theta0,Chi,Chi0;
   REAL InverseMassA,InverseMassB,InverseMassC,InverseMassD;
   VECTOR Va,Vb,Vc,Vd;
-
-  CurrentSystem=0;
 
   // store the initial positions at the start of the routine
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
@@ -4053,7 +4071,7 @@ void ShakeInMinimization(void)
           Rbd.y=(posD.y-posB.y);
           Rbd.z=(posD.z-posB.z);
 
-          gamma=(Chi-Chi0)/(ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbc));
+          gamma=(Chi-Chi0)/(ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -4113,10 +4131,10 @@ void ShakeInMinimization(void)
           switch(InversionBendConstraintType)
           {
             case SIN_CHI_SQUARED:
-              Chi0=SQR(cos(Components[Type].InversionBendArguments[j][0]));
+              Chi0=SQR(sin(Components[Type].InversionBendArguments[j][0]));
               break;
             case SIN_CHI:
-              Chi0=cos(Components[Type].InversionBendArguments[j][0]);
+              Chi0=sin(Components[Type].InversionBendArguments[j][0]);
               break;
             case CHI:
             default:
@@ -4328,10 +4346,10 @@ void ShakeInMinimization(void)
       switch(InversionBendConstraintType)
       {
         case SIN_CHI_SQUARED:
-          Chi0=SQR(cos(InversionBendConstraintParameter[CurrentSystem][j]));
+          Chi0=SQR(sin(InversionBendConstraintParameter[CurrentSystem][j]));
           break;
         case SIN_CHI:
-          Chi0=cos(InversionBendConstraintParameter[CurrentSystem][j]);
+          Chi0=sin(InversionBendConstraintParameter[CurrentSystem][j]);
           break;
         case CHI:
         default:
@@ -4612,6 +4630,11 @@ void ShakeInMinimization(void)
   }
 }
 
+// relative error of a constraint in the first stage of RATTLE; the target can be negative or (nearly) zero
+// (e.g. cos(theta), a dihedral angle): use the magnitude of the target, and the absolute error for a
+// target close to zero (as for the inversion-bend) where a relative error can not be reached
+#define RATTLE_RELATIVE_ERROR(sigma,target) ((fabs(target)>1e-4)?(0.5*fabs(sigma)/fabs(target)):(0.5*fabs(sigma)))
+
 void RattleStageOne(void)
 {
   int j,m;
@@ -4669,7 +4692,7 @@ void RattleStageOne(void)
 
           sigma=ConstraintValue-ConstraintTarget;
 
-          error=0.5*fabs(sigma)/ConstraintTarget;
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
 
           dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -4744,7 +4767,7 @@ void RattleStageOne(void)
 
           sigma=ConstraintValue-ConstraintTarget;
 
-          error=0.5*fabs(sigma)/ConstraintTarget;
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
 
           dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -4819,7 +4842,7 @@ void RattleStageOne(void)
 
           sigma=ConstraintValue-ConstraintTarget;
 
-          error=0.5*fabs(sigma)/ConstraintTarget;
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
 
           dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -4879,14 +4902,14 @@ void RattleStageOne(void)
           switch(DihedralConstraintType)
           {
             case COS_PHI_SQUARED:
-              ConstraintTarget=SQR(cos(Components[Type].TorsionArguments[j][0]));
+              ConstraintTarget=SQR(cos(Components[Type].ImproperTorsionArguments[j][0]));
               break;
             case COS_PHI:
-              ConstraintTarget=cos(Components[Type].TorsionArguments[j][0]);
+              ConstraintTarget=cos(Components[Type].ImproperTorsionArguments[j][0]);
               break;
             default:
             case PHI:
-              ConstraintTarget=Components[Type].TorsionArguments[j][0];
+              ConstraintTarget=Components[Type].ImproperTorsionArguments[j][0];
               break;
           }
 
@@ -4903,7 +4926,7 @@ void RattleStageOne(void)
 
           sigma=ConstraintValue-ConstraintTarget;
 
-          error=0.5*fabs(sigma)/ConstraintTarget;
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
 
           dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -4964,10 +4987,10 @@ void RattleStageOne(void)
           switch(InversionBendConstraintType)
           {
             case SIN_CHI_SQUARED:
-              ConstraintTarget=SQR(cos(Components[Type].InversionBendArguments[j][0]));
+              ConstraintTarget=SQR(sin(Components[Type].InversionBendArguments[j][0]));
               break;
             case SIN_CHI:
-              ConstraintTarget=cos(Components[Type].InversionBendArguments[j][0]);
+              ConstraintTarget=sin(Components[Type].InversionBendArguments[j][0]);
               break;
             default:
             case CHI:
@@ -5059,7 +5082,7 @@ void RattleStageOne(void)
 
       sigma=ConstraintValue-ConstraintTarget;
 
-      error=0.5*fabs(sigma)/ConstraintTarget;
+      error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
 
       dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -5115,7 +5138,7 @@ void RattleStageOne(void)
 
       sigma=ConstraintValue-ConstraintTarget;
 
-      error=0.5*fabs(sigma)/ConstraintTarget;
+      error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
 
       dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -5182,7 +5205,7 @@ void RattleStageOne(void)
 
       sigma=ConstraintValue-ConstraintTarget;
 
-      error=0.5*fabs(sigma)/ConstraintTarget;
+      error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
 
       dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
@@ -5259,7 +5282,7 @@ void RattleStageOne(void)
 
       sigma=ConstraintValue-ConstraintTarget;
 
-      error=0.5*fabs(sigma)/ConstraintTarget;
+      error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
 
       dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;

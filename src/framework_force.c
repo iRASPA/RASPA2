@@ -157,6 +157,11 @@ void CalculateFrameworkForceAtPosition(POINT pos,int typeA,REAL *UVDW,VECTOR *Fo
             Framework[CurrentSystem].Atoms[f1][i].Force.z+=force_factor*dr.z;
           }
         }
+        dr.x=pos.x-Framework[CurrentSystem].Atoms[f1][i].Position.x;
+        dr.y=pos.y-Framework[CurrentSystem].Atoms[f1][i].Position.y;
+        dr.z=pos.z-Framework[CurrentSystem].Atoms[f1][i].Position.z;
+        dr=ApplyBoundaryCondition(dr);
+        rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         if(rr<CutOffChargeChargeSquared[CurrentSystem])
         {
           chargeB=Framework[CurrentSystem].Atoms[f1][i].Charge;
@@ -491,6 +496,9 @@ void CalculateFrameworkUreyBradleyForce(void)
           case FIXED_UREYBRADLEY:
             U=DF=0.0;
             break;
+          case MEASURE_UREYBRADLEY:
+            U=DF=0.0;
+            break;
           default:
             fprintf(stderr, "Undefined Urey-Bradley potential in routine 'CalculateFrameworkUreyBradleyForce' ('framework_force.c')\n");
             exit(0);
@@ -654,7 +662,7 @@ void CalculateFrameworkBendForce(void)
         CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
         Theta=acos(CosTheta);
         SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
-        DTDX=-1.0/sqrt(1.0-SQR(CosTheta));
+        DTDX=-1.0/SinTheta;
 
         parms=Framework[CurrentSystem].BendArguments[f1][i];
 
@@ -991,7 +999,7 @@ void CalculateFrameworkInversionBendForce(void)
         }
 
         e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-        CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+        CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
         // Ensure CosChi is between -1 and 1.
         CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -1423,6 +1431,9 @@ void CalculateFrameworkTorsionForce(void)
               2.0*CosPhi*(parms[2]+parms[4]*(4.0*CosPhi2-5.0)))));
             DF=0.5*parms[0]+parms[2]*(6.0*CosPhi2-1.5)+parms[4]*(2.5-30.0*CosPhi2+40.0*SQR(CosPhi2))+
                CosPhi*(-2.0*parms[1]+parms[3]*(16.0*CosPhi2-8.0)+parms[5]*(18.0-96.0*CosPhi2+96.0*SQR(CosPhi2)));
+            break;
+          case FIXED_DIHEDRAL:
+            U=DF=0.0;
             break;
           default:
             fprintf(stderr, "Undefined Torsion potential in routine 'CalculateFrameworkTorsionForce' ('framework_force.c')\n");
@@ -1991,8 +2002,7 @@ void CalculateFrameworkBondBendForce(void)
         cost=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
         cost=MIN2(1.0,MAX2(-1.0,cost));
         theta=acos(cost);
-        sint=sqrt(1.0-SQR(cost));
-        //sint=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(cost)));
+        sint=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(cost)));
 
         switch(Framework[CurrentSystem].BondBendType[f1][i])
         {
@@ -2601,17 +2611,17 @@ void CalculateFrameworkBendTorsionForce(void)
         Framework[CurrentSystem].Atoms[f1][D].Force.y+=fd.y;
         Framework[CurrentSystem].Atoms[f1][D].Force.z+=fd.z;
 
-        StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x+rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
-        StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x+rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
-        StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x+rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
+        StrainDerivativeTensor[CurrentSystem].ax-=rab*Dab.x*fa.x+rbc*Dbc.x*fc.x-rbc*Dbc.x*fb.x+rcd*Dcd.x*fd.x;
+        StrainDerivativeTensor[CurrentSystem].bx-=rab*Dab.y*fa.x+rbc*Dbc.y*fc.x-rbc*Dbc.y*fb.x+rcd*Dcd.y*fd.x;
+        StrainDerivativeTensor[CurrentSystem].cx-=rab*Dab.z*fa.x+rbc*Dbc.z*fc.x-rbc*Dbc.z*fb.x+rcd*Dcd.z*fd.x;
 
-        StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y+rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
-        StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y+rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
-        StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y+rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
+        StrainDerivativeTensor[CurrentSystem].ay-=rab*Dab.x*fa.y+rbc*Dbc.x*fc.y-rbc*Dbc.x*fb.y+rcd*Dcd.x*fd.y;
+        StrainDerivativeTensor[CurrentSystem].by-=rab*Dab.y*fa.y+rbc*Dbc.y*fc.y-rbc*Dbc.y*fb.y+rcd*Dcd.y*fd.y;
+        StrainDerivativeTensor[CurrentSystem].cy-=rab*Dab.z*fa.y+rbc*Dbc.z*fc.y-rbc*Dbc.z*fb.y+rcd*Dcd.z*fd.y;
 
-        StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z+rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
-        StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z+rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
-        StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z+rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
+        StrainDerivativeTensor[CurrentSystem].az-=rab*Dab.x*fa.z+rbc*Dbc.x*fc.z-rbc*Dbc.x*fb.z+rcd*Dcd.x*fd.z;
+        StrainDerivativeTensor[CurrentSystem].bz-=rab*Dab.y*fa.z+rbc*Dbc.y*fc.z-rbc*Dbc.y*fb.z+rcd*Dcd.y*fd.z;
+        StrainDerivativeTensor[CurrentSystem].cz-=rab*Dab.z*fa.z+rbc*Dbc.z*fc.z-rbc*Dbc.z*fb.z+rcd*Dcd.z*fd.z;
       }
     }
   }
@@ -2644,7 +2654,7 @@ void CalculateFrameworkBondTorsionForce(void)
         posA=Framework[CurrentSystem].Atoms[f1][A].Position;
         posB=Framework[CurrentSystem].Atoms[f1][B].Position;
         posC=Framework[CurrentSystem].Atoms[f1][C].Position;
-        posD=Framework[CurrentSystem].Atoms[f1][C].Position;
+        posD=Framework[CurrentSystem].Atoms[f1][D].Position;
 
         Dab.x=posA.x-posB.x;
         Dab.y=posA.y-posB.y;
@@ -2698,10 +2708,10 @@ void CalculateFrameworkBondTorsionForce(void)
             // p_2     [kcal/A mole]
             // p_3     [A]
             temp=(rbc-parms[3]);
-            energy=parms[0]*temp*CosPhi+parms[1]*temp*(2.0*CosPhi2-1.0)+parms[2]*temp*(4.0*CosPhi2*CosPhi-3.0*CosPhi);
-            DCos=parms[0]*temp+4.0*parms[1]*temp*CosPhi+parms[2]*temp*(12.0*CosPhi2-3.0);
+            energy=0.5*temp*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
+            DCos=0.5*temp*(parms[0]+4.0*parms[1]*CosPhi+parms[2]*(12.0*CosPhi2-3.0));
             gamsa=0.0;
-            gamsb=-(parms[0]*CosPhi+parms[1]*(2.0*CosPhi2-1.0)+parms[2]*(4.0*CosPhi2*CosPhi-3.0*CosPhi));
+            gamsb=-0.5*(parms[0]*(1.0+CosPhi)+parms[1]*(2.0*CosPhi2)+parms[2]*(1.0+4.0*CosPhi2*CosPhi-3.0*CosPhi));
             gamsc=0.0;
             break;
           default:
@@ -2974,9 +2984,9 @@ int CalculateFrameworkIntraVDWForce(void)
                     {
                       dot_product=dr.x*drA.x+dr.y*drA.y+dr.z*drA.z;
 
-                      fa.x=(-(ReductionA*drA.x*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.x))*force_factor;
-                      fa.y=(-(ReductionA*drA.y*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.y))*force_factor;
-                      fa.z=(-(ReductionA*drA.z*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.z))*force_factor;
+                      fa.x=(-ReductionA*drA.x*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.x)*force_factor;
+                      fa.y=(-ReductionA*drA.y*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.y)*force_factor;
+                      fa.z=(-ReductionA*drA.z*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.z)*force_factor;
 
                       fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                       fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
@@ -3048,9 +3058,9 @@ int CalculateFrameworkIntraVDWForce(void)
                     {
                       dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
 
-                      fa.x=(-(ReductionB*drA.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x))*force_factor;
-                      fa.y=(-(ReductionB*drA.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y))*force_factor;
-                      fa.z=(-(ReductionB*drA.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z))*force_factor;
+                      fa.x=(-ReductionB*drB.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x)*force_factor;
+                      fa.y=(-ReductionB*drB.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y)*force_factor;
+                      fa.z=(-ReductionB*drB.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z)*force_factor;
 
                       fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                       fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
@@ -3286,9 +3296,9 @@ int CalculateFrameworkIntraVDWForce(void)
                   {
                     dot_product=dr.x*drA.x+dr.y*drA.y+dr.z*drA.z;
 
-                    fa.x=(-(ReductionA*drA.x*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.x))*force_factor;
-                    fa.y=(-(ReductionA*drA.y*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.y))*force_factor;
-                    fa.z=(-(ReductionA*drA.z*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.z))*force_factor;
+                    fa.x=(-ReductionA*drA.x*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.x)*force_factor;
+                    fa.y=(-ReductionA*drA.y*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.y)*force_factor;
+                    fa.z=(-ReductionA*drA.z*dot_product/CUBE(ra)+(1.0+ReductionA/ra)*dr.z)*force_factor;
 
                     fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                     fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
@@ -3360,9 +3370,9 @@ int CalculateFrameworkIntraVDWForce(void)
                   {
                     dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
 
-                    fa.x=(-(ReductionB*drA.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x))*force_factor;
-                    fa.y=(-(ReductionB*drA.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y))*force_factor;
-                    fa.z=(-(ReductionB*drA.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z))*force_factor;
+                    fa.x=(-ReductionB*drB.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x)*force_factor;
+                    fa.y=(-ReductionB*drB.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y)*force_factor;
+                    fa.z=(-ReductionB*drB.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z)*force_factor;
 
                     fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                     fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
@@ -3738,6 +3748,8 @@ int CalculateFrameworkIntraChargeBondDipoleForce(void)
         dipoleA.y=posA2.y-posA1.y;
         dipoleA.z=posA2.z-posA1.z;
         dipoleA=ApplyBoundaryCondition(dipoleA);
+        // position of the second atom as the minimum image with respect to the first (used in the virial)
+        posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
@@ -3832,6 +3844,8 @@ int CalculateFrameworkIntraChargeBondDipoleForce(void)
           dipoleA.y=posA2.y-posA1.y;
           dipoleA.z=posA2.z-posA1.z;
           dipoleA=ApplyBoundaryCondition(dipoleA);
+          // position of the second atom as the minimum image with respect to the first (used in the virial)
+          posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
           posA.x=posA1.x+0.5*dipoleA.x;
           posA.y=posA1.y+0.5*dipoleA.y;
           posA.z=posA1.z+0.5*dipoleA.z;
@@ -3860,17 +3874,17 @@ int CalculateFrameworkIntraChargeBondDipoleForce(void)
 
                 UHostHostChargeBondDipoleReal[CurrentSystem]-=energy;
 
-                Framework[CurrentSystem].Atoms[f1][j].Force.x+=fb1.x;
-                Framework[CurrentSystem].Atoms[f1][j].Force.y+=fb1.y;
-                Framework[CurrentSystem].Atoms[f1][j].Force.z+=fb1.z;
+                Framework[CurrentSystem].Atoms[f2][j].Force.x+=fb1.x;
+                Framework[CurrentSystem].Atoms[f2][j].Force.y+=fb1.y;
+                Framework[CurrentSystem].Atoms[f2][j].Force.z+=fb1.z;
 
-                Framework[CurrentSystem].Atoms[f2][A1].Force.x+=fa1.x;
-                Framework[CurrentSystem].Atoms[f2][A1].Force.y+=fa1.y;
-                Framework[CurrentSystem].Atoms[f2][A1].Force.z+=fa1.z;
+                Framework[CurrentSystem].Atoms[f1][A1].Force.x+=fa1.x;
+                Framework[CurrentSystem].Atoms[f1][A1].Force.y+=fa1.y;
+                Framework[CurrentSystem].Atoms[f1][A1].Force.z+=fa1.z;
 
-                Framework[CurrentSystem].Atoms[f2][A2].Force.x+=fa2.x;
-                Framework[CurrentSystem].Atoms[f2][A2].Force.y+=fa2.y;
-                Framework[CurrentSystem].Atoms[f2][A2].Force.z+=fa2.z;
+                Framework[CurrentSystem].Atoms[f1][A2].Force.x+=fa2.x;
+                Framework[CurrentSystem].Atoms[f1][A2].Force.y+=fa2.y;
+                Framework[CurrentSystem].Atoms[f1][A2].Force.z+=fa2.z;
 
                 // convert forces on atoms to molecular virial
                 v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
@@ -3942,6 +3956,8 @@ int CalculateFrameworkIntraBondDipoleBondDipoleForce(void)
         dipoleA.y=posA2.y-posA1.y;
         dipoleA.z=posA2.z-posA1.z;
         dipoleA=ApplyBoundaryCondition(dipoleA);
+        // position of the second atom as the minimum image with respect to the first (used in the virial)
+        posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
@@ -3965,6 +3981,8 @@ int CalculateFrameworkIntraBondDipoleBondDipoleForce(void)
             dipoleB.y=posB2.y-posB1.y;
             dipoleB.z=posB2.z-posB1.z;
             dipoleB=ApplyBoundaryCondition(dipoleB);
+            // position of the second atom as the minimum image with respect to the first (used in the virial)
+            posB2.x=posB1.x+dipoleB.x; posB2.y=posB1.y+dipoleB.y; posB2.z=posB1.z+dipoleB.z;
             posB.x=posB1.x+0.5*dipoleB.x;
             posB.y=posB1.y+0.5*dipoleB.y;
             posB.z=posB1.z+0.5*dipoleB.z;
@@ -4053,6 +4071,8 @@ int CalculateFrameworkIntraBondDipoleBondDipoleForce(void)
         dipoleA.y=posA2.y-posA1.y;
         dipoleA.z=posA2.z-posA1.z;
         dipoleA=ApplyBoundaryCondition(dipoleA);
+        // position of the second atom as the minimum image with respect to the first (used in the virial)
+        posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
@@ -4073,6 +4093,8 @@ int CalculateFrameworkIntraBondDipoleBondDipoleForce(void)
           dipoleB.y=posB2.y-posB1.y;
           dipoleB.z=posB2.z-posB1.z;
           dipoleB=ApplyBoundaryCondition(dipoleB);
+          // position of the second atom as the minimum image with respect to the first (used in the virial)
+          posB2.x=posB1.x+dipoleB.x; posB2.y=posB1.y+dipoleB.y; posB2.z=posB1.z+dipoleB.z;
           posB.x=posB1.x+0.5*dipoleB.x;
           posB.y=posB1.y+0.5*dipoleB.y;
           posB.z=posB1.z+0.5*dipoleB.z;
@@ -4419,9 +4441,9 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                       {
                         dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
 
-                        fa.x=(-(ReductionB*drA.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x))*force_factor;
-                        fa.y=(-(ReductionB*drA.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y))*force_factor;
-                        fa.z=(-(ReductionB*drA.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z))*force_factor;
+                        fa.x=(-ReductionB*drB.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x)*force_factor;
+                        fa.y=(-ReductionB*drB.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y)*force_factor;
+                        fa.z=(-ReductionB*drB.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z)*force_factor;
 
                         fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                         fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
@@ -4766,9 +4788,9 @@ void CalculateFrameworkCationVDWForce(void)
                       {
                         dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
 
-                        fa.x=(-(ReductionB*drA.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x))*force_factor;
-                        fa.y=(-(ReductionB*drA.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y))*force_factor;
-                        fa.z=(-(ReductionB*drA.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z))*force_factor;
+                        fa.x=(-ReductionB*drB.x*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.x)*force_factor;
+                        fa.y=(-ReductionB*drB.y*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.y)*force_factor;
+                        fa.z=(-ReductionB*drB.z*dot_product/CUBE(rb)+(1.0+ReductionB/rb)*dr.z)*force_factor;
 
                         fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                         fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
@@ -5052,6 +5074,9 @@ int CalculateFrameworkAdsorbateChargeBondDipoleForce(void)
       dipoleA.x=posA2.x-posA1.x;
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
+      dipoleA=ApplyBoundaryCondition(dipoleA);
+      // position of the second atom as the minimum image with respect to the first (used in the virial)
+      posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
@@ -5095,21 +5120,20 @@ int CalculateFrameworkAdsorbateChargeBondDipoleForce(void)
                 Framework[CurrentSystem].Atoms[f1][A2].Force.x+=fa2.x;
                 Framework[CurrentSystem].Atoms[f1][A2].Force.y+=fa2.y;
                 Framework[CurrentSystem].Atoms[f1][A2].Force.z+=fa2.z;
-
-                // convert forces on atoms to molecular virial
-                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
-                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
-                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
-
-                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
-                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
-                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
-
-                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
-                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
-                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
               }
 
+              // convert forces on atoms to molecular virial
+              v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
+              v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
+              v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
+
+              v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
+              v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
+              v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
+
+              v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
+              v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
+              v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
 
               // the strain derivative
               StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
@@ -5249,6 +5273,9 @@ int CalculateFrameworkCationChargeBondDipoleForce(void)
       dipoleA.x=posA2.x-posA1.x;
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
+      dipoleA=ApplyBoundaryCondition(dipoleA);
+      // position of the second atom as the minimum image with respect to the first (used in the virial)
+      posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
@@ -5446,6 +5473,8 @@ int CalculateFrameworkAdsorbateBondDipoleBondDipoleForce(void)
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
       dipoleA=ApplyBoundaryCondition(dipoleA);
+      // position of the second atom as the minimum image with respect to the first (used in the virial)
+      posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
@@ -5573,6 +5602,8 @@ int CalculateFrameworkCationBondDipoleBondDipoleForce(void)
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
       dipoleA=ApplyBoundaryCondition(dipoleA);
+      // position of the second atom as the minimum image with respect to the first (used in the virial)
+      posA2.x=posA1.x+dipoleA.x; posA2.y=posA1.y+dipoleA.y; posA2.z=posA1.z+dipoleA.z;
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
@@ -5713,15 +5744,15 @@ int CalculateFrameworkChargeChargeElectricFieldMC(int New,int excl_ads,int excl_
               force_factor_A=force_factor*chargeB;
               force_factor_B=force_factor*chargeA;
 
-              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.x-=2.0*force_factor_A*dr.x;
-              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.y-=2.0*force_factor_A*dr.y;
-              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.z-=2.0*force_factor_A*dr.z;
+              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.x-=force_factor_A*dr.x;
+              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.y-=force_factor_A*dr.y;
+              Adsorbates[CurrentSystem][i].Atoms[j].ElectricField.z-=force_factor_A*dr.z;
 
               if((BackPolarization)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
               {
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=2.0*force_factor_B*dr.x;
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=2.0*force_factor_B*dr.y;
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=2.0*force_factor_B*dr.z;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=force_factor_B*dr.x;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=force_factor_B*dr.y;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=force_factor_B*dr.z;
               }
             }
           }
@@ -5762,15 +5793,15 @@ int CalculateFrameworkChargeChargeElectricFieldMC(int New,int excl_ads,int excl_
               force_factor_A=force_factor*chargeB;
               force_factor_B=force_factor*chargeA;
 
-              Cations[CurrentSystem][i].Atoms[j].ElectricField.x-=2.0*force_factor_A*dr.x;
-              Cations[CurrentSystem][i].Atoms[j].ElectricField.y-=2.0*force_factor_A*dr.y;
-              Cations[CurrentSystem][i].Atoms[j].ElectricField.z-=2.0*force_factor_A*dr.z;
+              Cations[CurrentSystem][i].Atoms[j].ElectricField.x-=force_factor_A*dr.x;
+              Cations[CurrentSystem][i].Atoms[j].ElectricField.y-=force_factor_A*dr.y;
+              Cations[CurrentSystem][i].Atoms[j].ElectricField.z-=force_factor_A*dr.z;
 
-              if((BackPolarization)||(Framework[CurrentSystem].FrameworkModel==FLEXIBLE))
+              if((BackPolarization)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
               {
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=2.0*force_factor_B*dr.x;
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=2.0*force_factor_B*dr.y;
-                Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=2.0*force_factor_B*dr.z;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=force_factor_B*dr.x;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=force_factor_B*dr.y;
+                Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=force_factor_B*dr.z;
               }
             }
           }
@@ -5785,7 +5816,7 @@ int CalculateFrameworkChargeChargeElectricFieldMC(int New,int excl_ads,int excl_
     {
       posA=TrialPosition[CurrentSystem][i];
       typeA=Components[CurrentComponent].Type[i];
-      chargeA=PseudoAtoms[typeA].Charge1;
+      chargeA=Components[CurrentComponent].Charge[i];
 
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       {
@@ -5809,15 +5840,15 @@ int CalculateFrameworkChargeChargeElectricFieldMC(int New,int excl_ads,int excl_
             force_factor_A=force_factor*chargeB;
             force_factor_B=force_factor*chargeA;
 
-            ElectricFieldAtTrialPosition[CurrentSystem][i].x-=2.0*force_factor_A*dr.x;
-            ElectricFieldAtTrialPosition[CurrentSystem][i].y-=2.0*force_factor_A*dr.y;
-            ElectricFieldAtTrialPosition[CurrentSystem][i].z-=2.0*force_factor_A*dr.z;
+            ElectricFieldAtTrialPosition[CurrentSystem][i].x-=force_factor_A*dr.x;
+            ElectricFieldAtTrialPosition[CurrentSystem][i].y-=force_factor_A*dr.y;
+            ElectricFieldAtTrialPosition[CurrentSystem][i].z-=force_factor_A*dr.z;
 
             if((BackPolarization)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
             {
-              Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=2.0*force_factor_B*dr.x;
-              Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=2.0*force_factor_B*dr.y;
-              Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=2.0*force_factor_B*dr.z;
+              Framework[CurrentSystem].Atoms[f1][k].ElectricField.x+=force_factor_B*dr.x;
+              Framework[CurrentSystem].Atoms[f1][k].ElectricField.y+=force_factor_B*dr.y;
+              Framework[CurrentSystem].Atoms[f1][k].ElectricField.z+=force_factor_B*dr.z;
             }
           }
         }
@@ -5865,14 +5896,14 @@ int CalculateFrameworkAdsorbateElectricFieldFromInducedDipole(void)
 
             if((BackPolarization)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
             {
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.x+=termA.x;
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.y+=termA.y;
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.z+=termA.z;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.x+=termB.x;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.y+=termB.y;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.z+=termB.z;
             }
 
-            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.x+=termB.x;
-            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.y+=termB.y;
-            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.z+=termB.z;
+            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.x+=termA.x;
+            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.y+=termA.y;
+            Adsorbates[CurrentSystem][k].Atoms[l].ElectricField.z+=termA.z;
           }
         }
       }
@@ -5919,14 +5950,14 @@ int CalculateFrameworkCationElectricFieldFromInducedDipole(void)
 
             if((BackPolarization)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
             {
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.x+=termA.x;
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.y+=termA.y;
-              Framework[CurrentSystem].Atoms[f1][i].ElectricField.z+=termA.z;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.x+=termB.x;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.y+=termB.y;
+              Framework[CurrentSystem].Atoms[f1][i].ElectricField.z+=termB.z;
             }
 
-            Cations[CurrentSystem][k].Atoms[l].ElectricField.x+=termB.x;
-            Cations[CurrentSystem][k].Atoms[l].ElectricField.y+=termB.y;
-            Cations[CurrentSystem][k].Atoms[l].ElectricField.z+=termB.z;
+            Cations[CurrentSystem][k].Atoms[l].ElectricField.x+=termA.x;
+            Cations[CurrentSystem][k].Atoms[l].ElectricField.y+=termA.y;
+            Cations[CurrentSystem][k].Atoms[l].ElectricField.z+=termA.z;
           }
         }
       }
@@ -6287,7 +6318,7 @@ int CalculateFrameworkIntraReplicaVDWForce(void)
                   {
                     PotentialGradient(typeA,typeB,rr,&energy,&force_factor,1.0);
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                       UHostHostVDW[CurrentSystem]+=energy;
                     else
                       UHostHostVDW[CurrentSystem]+=0.5*energy;
@@ -6307,7 +6338,7 @@ int CalculateFrameworkIntraReplicaVDWForce(void)
                       Framework[CurrentSystem].Atoms[f1][ConnectedAtomA].Force.z-=(1.0-ReductionA)*f.z;
                     }
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                     {
                       Framework[CurrentSystem].Atoms[f2][j].Force.x+=ReductionB*f.x;
                       Framework[CurrentSystem].Atoms[f2][j].Force.y+=ReductionB*f.y;
@@ -6481,7 +6512,7 @@ int CalculateFrameworkIntraReplicaChargeChargeForce(void)
                   {
                     PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&DF);
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                       UHostHostChargeChargeReal[CurrentSystem]+=energy;
                     else
                       UHostHostChargeChargeReal[CurrentSystem]+=0.5*energy;
@@ -6494,7 +6525,7 @@ int CalculateFrameworkIntraReplicaChargeChargeForce(void)
                     Framework[CurrentSystem].Atoms[f1][i].Force.y+=f.y;
                     Framework[CurrentSystem].Atoms[f1][i].Force.z+=f.z;
 
-                    if(ncell==0)
+                    if((ncell==0)||(f1!=f2))
                     {
                       Framework[CurrentSystem].Atoms[f2][j].Force.x-=f.x;
                       Framework[CurrentSystem].Atoms[f2][j].Force.y-=f.y;
@@ -6632,7 +6663,7 @@ void CalculateFrameworkAdsorbateReplicaVDWForce(void)
       ReductionA=1.0;
       ConnectedAtomA=-1;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA]))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
         Adsorbates[CurrentSystem][i].Atoms[j].Force.x+=f.x;
@@ -6751,7 +6782,7 @@ void CalculateFrameworkCationReplicaVDWForce(void)
       ReductionA=1.0;
       ConnectedAtomA=-1;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA]))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
         Cations[CurrentSystem][i].Atoms[j].Force.x+=f.x;
@@ -6867,14 +6898,14 @@ int CalculateFrameworkAdsorbateReplicaChargeChargeForce(void)
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-      posA=Adsorbates[CurrentSystem][i].Atoms[j].AnisotropicPosition;
+      posA=Adsorbates[CurrentSystem][i].Atoms[j].Position;
       scaling=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
       chargeA=scaling*Adsorbates[CurrentSystem][i].Atoms[j].Charge;
 
       ReductionA=1.0;
       ConnectedAtomA=-1;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateChargeChargeReal[CurrentSystem]+=InterpolateCoulombForceGrid(typeA,posA,&f);
         Adsorbates[CurrentSystem][i].Atoms[j].Force.x+=f.x;
@@ -6892,7 +6923,7 @@ int CalculateFrameworkAdsorbateReplicaChargeChargeForce(void)
               {
                 for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
                 {
-                  posB=Framework[CurrentSystem].Atoms[f1][k].AnisotropicPosition;
+                  posB=Framework[CurrentSystem].Atoms[f1][k].Position;
                   typeB=Framework[CurrentSystem].Atoms[f1][k].Type;
                   chargeB=Framework[CurrentSystem].Atoms[f1][k].Charge;
 
@@ -6989,14 +7020,14 @@ int CalculateFrameworkCationReplicaChargeChargeForce(void)
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
       typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-      posA=Cations[CurrentSystem][i].Atoms[j].AnisotropicPosition;
+      posA=Cations[CurrentSystem][i].Atoms[j].Position;
       scaling=Cations[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
       chargeA=scaling*Cations[CurrentSystem][i].Atoms[j].Charge;
 
       ReductionA=1.0;
       ConnectedAtomA=-1;
 
-      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid))
+      if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationChargeChargeReal[CurrentSystem]+=InterpolateCoulombForceGrid(typeA,posA,&f);
         Cations[CurrentSystem][i].Atoms[j].Force.x+=f.x;
@@ -7014,7 +7045,7 @@ int CalculateFrameworkCationReplicaChargeChargeForce(void)
               {
                 for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
                 {
-                  posB=Framework[CurrentSystem].Atoms[f1][k].AnisotropicPosition;
+                  posB=Framework[CurrentSystem].Atoms[f1][k].Position;
                   typeB=Framework[CurrentSystem].Atoms[f1][k].Type;
                   chargeB=Framework[CurrentSystem].Atoms[f1][k].Charge;
 
