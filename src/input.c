@@ -6846,7 +6846,9 @@ int ReadInput(char *input)
         Components[k].NumberOfRXMCMoleculesPresent[i]=0;
         for(j=0;j<NumberOfReactions;j++)
         {
-          Components[k].RXMCMoleculesPresent[i]=TRUE;
+          // only components that take part in a reaction have (fractional) reaction molecules
+          if(ReactantsStoichiometry[j][k]+ProductsStoichiometry[j][k]>0)
+            Components[k].RXMCMoleculesPresent[i]=TRUE;
           Components[k].NumberOfRXMCMoleculesPresent[i]+=ReactantsStoichiometry[j][k]+ProductsStoichiometry[j][k];
         }
       }
@@ -7302,6 +7304,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateAtoms[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.x=FALSE;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=FALSE;
       Adsorbates[i][A1].Atoms[B1].Fixed.z=FALSE;
@@ -7316,6 +7323,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateAtomsX[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.x=FALSE;
     }
     for(k=0;k<NumberOfActiveAdsorbateAtomsY[i];k++)
@@ -7328,6 +7340,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateAtomsY[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.y=FALSE;
     }
     for(k=0;k<NumberOfActiveAdsorbateAtomsZ[i];k++)
@@ -7340,6 +7357,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateAtomsZ[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.z=FALSE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtoms[i];k++)
@@ -7352,6 +7374,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateAtoms[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.x=TRUE;
       Adsorbates[i][A1].Atoms[B1].Fixed.y=TRUE;
       Adsorbates[i][A1].Atoms[B1].Fixed.z=TRUE;
@@ -7366,6 +7393,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateAtomsX[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtomsY[i];k++)
@@ -7378,6 +7410,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateAtomsY[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateAtomsZ[i];k++)
@@ -7390,6 +7427,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateAtomsZ[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Atoms[B1].Fixed.z=TRUE;
     }
     for(k=0;k<NumberOfActiveAdsorbateGroups[i];k++)
@@ -7402,6 +7444,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateGroups[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
@@ -7419,6 +7466,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroups[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
@@ -7436,6 +7488,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateGroupsCenterOfMass[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
@@ -7450,6 +7507,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsCenterOfMass[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
@@ -7464,6 +7526,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsCenterOfMassX[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMassY[i];k++)
@@ -7476,6 +7543,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsCenterOfMassY[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsCenterOfMassZ[i];k++)
@@ -7488,6 +7560,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsCenterOfMassZ[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
     }
     for(k=0;k<NumberOfActiveAdsorbateGroupsOrientation[i];k++)
@@ -7500,6 +7577,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveAdsorbateGroupsOrientation[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=FALSE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.z=FALSE;
@@ -7514,6 +7596,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsOrientation[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=TRUE;
       Adsorbates[i][A1].Groups[B1].FixedOrientation.z=TRUE;
@@ -7528,6 +7615,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsOrientationX[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedOrientation.x=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientationY[i];k++)
@@ -7540,6 +7632,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsOrientationY[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedOrientation.y=TRUE;
     }
     for(k=0;k<NumberOfFixedAdsorbateGroupsOrientationZ[i];k++)
@@ -7552,6 +7649,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedAdsorbateGroupsOrientationZ[i][k].B;
+      if((B1<0)||(B1>=Components[Adsorbates[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active adsorbate group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Adsorbates[i][A1].Groups[B1].FixedOrientation.z=TRUE;
     }
 
@@ -7632,6 +7734,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationAtoms[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.x=FALSE;
       Cations[i][A1].Atoms[B1].Fixed.y=FALSE;
       Cations[i][A1].Atoms[B1].Fixed.z=FALSE;
@@ -7646,6 +7753,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationAtomsX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationAtomsY[i];k++)
@@ -7658,6 +7770,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationAtomsY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationAtomsZ[i];k++)
@@ -7670,6 +7787,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationAtomsZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationAtoms[i];k++)
@@ -7682,6 +7804,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationAtoms[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.x=TRUE;
       Cations[i][A1].Atoms[B1].Fixed.y=TRUE;
       Cations[i][A1].Atoms[B1].Fixed.z=TRUE;
@@ -7696,6 +7823,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationAtomsX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationAtomsY[i];k++)
@@ -7708,6 +7840,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationAtomsY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationAtomsZ[i];k++)
@@ -7720,6 +7857,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationAtomsZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfAtoms))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation atom %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Atoms[B1].Fixed.z=TRUE;
     }
     for(k=0;k<NumberOfActiveCationGroups[i];k++)
@@ -7732,6 +7874,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroups[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
@@ -7749,6 +7896,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroups[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
@@ -7766,6 +7918,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsCenterOfMass[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
@@ -7780,6 +7937,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsCenterOfMassX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMassY[i];k++)
@@ -7792,6 +7954,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsCenterOfMassY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsCenterOfMassZ[i];k++)
@@ -7804,6 +7971,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsCenterOfMassZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMass[i];k++)
@@ -7816,6 +7988,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsCenterOfMass[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
@@ -7830,6 +8007,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsCenterOfMassX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMassY[i];k++)
@@ -7842,6 +8024,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsCenterOfMassY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsCenterOfMassZ[i];k++)
@@ -7854,6 +8041,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsCenterOfMassZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedCenterOfMass.z=TRUE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientation[i];k++)
@@ -7866,6 +8058,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsOrientation[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.x=FALSE;
       Cations[i][A1].Groups[B1].FixedOrientation.y=FALSE;
       Cations[i][A1].Groups[B1].FixedOrientation.z=FALSE;
@@ -7880,6 +8077,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsOrientationX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.x=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientationY[i];k++)
@@ -7892,6 +8094,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsOrientationY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.y=FALSE;
     }
     for(k=0;k<NumberOfActiveCationGroupsOrientationZ[i];k++)
@@ -7904,6 +8111,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=ActiveCationGroupsOrientationZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.z=FALSE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientation[i];k++)
@@ -7916,6 +8128,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsOrientation[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.x=TRUE;
       Cations[i][A1].Groups[B1].FixedOrientation.y=TRUE;
       Cations[i][A1].Groups[B1].FixedOrientation.z=TRUE;
@@ -7930,6 +8147,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsOrientationX[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.x=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientationY[i];k++)
@@ -7942,6 +8164,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsOrientationY[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.y=TRUE;
     }
     for(k=0;k<NumberOfFixedCationGroupsOrientationZ[i];k++)
@@ -7954,6 +8181,11 @@ int ReadInput(char *input)
         exit(1);
       }
       B1=FixedCationGroupsOrientationZ[i][k].B;
+      if((B1<0)||(B1>=Components[Cations[i][A1].Type].NumberOfGroups))
+      {
+        fprintf(stderr,"ERROR: fixed/active cation group %d of molecule %d does not exist in system %d\n",B1,A1,i);
+        exit(1);
+      }
       Cations[i][A1].Groups[B1].FixedOrientation.z=TRUE;
     }
   }

@@ -59,24 +59,36 @@
 static inline int AdsorbateAtomHessianOrderKey(int m,int A)
 {
   int Type,grp;
-  INT_VECTOR3 index;
+  INT_VECTOR3 index,index_ori;
 
   Type=Adsorbates[CurrentSystem][m].Type;
   grp=Components[Type].group[A];
-  if(Components[Type].Groups[grp].Rigid) index=Adsorbates[CurrentSystem][m].Groups[grp].HessianIndex;
-  else index=Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex;
+  if(Components[Type].Groups[grp].Rigid)
+  {
+    // a rigid group with a fixed center of mass can still have a free orientation
+    index=Adsorbates[CurrentSystem][m].Groups[grp].HessianIndex;
+    index_ori=Adsorbates[CurrentSystem][m].Groups[grp].HessianIndexOrientation;
+    return MAX2(HessianOrderKey(index),HessianOrderKey(index_ori));
+  }
+  index=Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex;
   return HessianOrderKey(index);
 }
 
 static inline int CationAtomHessianOrderKey(int m,int A)
 {
   int Type,grp;
-  INT_VECTOR3 index;
+  INT_VECTOR3 index,index_ori;
 
   Type=Cations[CurrentSystem][m].Type;
   grp=Components[Type].group[A];
-  if(Components[Type].Groups[grp].Rigid) index=Cations[CurrentSystem][m].Groups[grp].HessianIndex;
-  else index=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+  if(Components[Type].Groups[grp].Rigid)
+  {
+    // a rigid group with a fixed center of mass can still have a free orientation
+    index=Cations[CurrentSystem][m].Groups[grp].HessianIndex;
+    index_ori=Cations[CurrentSystem][m].Groups[grp].HessianIndexOrientation;
+    return MAX2(HessianOrderKey(index),HessianOrderKey(index_ori));
+  }
+  index=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
   return HessianOrderKey(index);
 }
 
@@ -9651,7 +9663,7 @@ void CalculateAdsorbateInversionBendForces(int m,int i,VECTOR posA,VECTOR posB,V
     }
 
     e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-    CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+    CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
@@ -10371,7 +10383,7 @@ void CalculateCationInversionBendForces(int m,int i,VECTOR posA,VECTOR posB,VECT
   }
 
   e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-  CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+  CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
   // Ensure CosChi is between -1 and 1.
   CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);

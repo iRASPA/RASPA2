@@ -183,6 +183,11 @@ void MakeFrameworkCellList(void)
         s.y+=0.5;
         s.z+=0.5;
 
+        // a fractional coordinate of exactly -0.5 ends up at 1.0 (outside the cell-list); wrap it back
+        if(s.x>=1.0) s.x-=1.0;
+        if(s.y>=1.0) s.y-=1.0;
+        if(s.z>=1.0) s.z-=1.0;
+
         // compute the corresponding cell-id
         icell=(int)(s.x*NumberOfCellListCells[CurrentSystem].x)+
               ((int)(s.y*NumberOfCellListCells[CurrentSystem].y))*NumberOfCellListCells[CurrentSystem].x+
@@ -223,13 +228,13 @@ void CheckFrameworkCharges(void)
         {
           charge=Framework[CurrentSystem].Atoms[f1][j].Charge;
 
-          // if one atom of that type has a charge then the pseudo-atom type has charge
-          if(fabs(charge)>1e-10)
-            PseudoAtoms[i].HasCharges=TRUE;
-
           type=Framework[CurrentSystem].Atoms[f1][j].Type;
           if(type==i)
           {
+            // if one atom of that type has a charge then the pseudo-atom type has charge
+            if(fabs(charge)>1e-10)
+              PseudoAtoms[i].HasCharges=TRUE;
+
             total_charge+=charge;
             total_count+=1.0;
           }

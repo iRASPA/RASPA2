@@ -1530,6 +1530,14 @@ void DeleteChosenMoities(void)
 
 		RosenbluthOld=RetraceMolecule(CBMC_DELETION);
 
+		// the molecule is removed unconditionally: its energies must be available
+		if(OVERLAP)
+		{
+			fprintf(stderr,"ERROR [DeleteChosenMoities]: the molecule that is to be transformed overlaps (energy above 'EnergyOverlapCriteria'),\n"
+			               "      its energy can not be removed from the running energies\n");
+			exit(1);
+		}
+
 		UTailOld=TailMolecularEnergyDifferenceRemove();
 
 		if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))

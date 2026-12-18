@@ -661,7 +661,12 @@ int BarrierRecrossing(void)
 
 
           //InitializeForces();
-          if(Ensemble[CurrentSystem]!=NVE) InitializeNoseHooverCurrentSystem();
+          if(Ensemble[CurrentSystem]!=NVE)
+          {
+            // both trajectories (forward and backward) start with the same, clean thermostat state
+            InitializeNoseHooverCurrentSystem();
+            ResetNoseHooverStateCurrentSystem();
+          }
           InitializeForces();
           TempStartA=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
 
@@ -714,7 +719,12 @@ int BarrierRecrossing(void)
 
           RetrievePositionsAndVelocitiesAndInvertVelocities();
 
-          if(Ensemble[CurrentSystem]!=NVE) InitializeNoseHooverCurrentSystem();
+          if(Ensemble[CurrentSystem]!=NVE)
+          {
+            // both trajectories (forward and backward) start with the same, clean thermostat state
+            InitializeNoseHooverCurrentSystem();
+            ResetNoseHooverStateCurrentSystem();
+          }
           InitializeForces();
           TempStartB=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
 

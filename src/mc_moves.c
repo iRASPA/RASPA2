@@ -6657,7 +6657,17 @@ int AlchemicalChangeAdsorbateMove(void)
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     SaveCurrentEwaldStructureFactors(0,CurrentSystem);
     
-  if (NumberAlchemicalReactions<=0) return 0;
+  if (NumberAlchemicalReactions<=0)
+  {
+    for(i=0;i<NumberOfSystems;i++) free(NumberOfPseudoAtomsReferenceType[i]);
+    free(NumberOfPseudoAtomsReferenceType);
+    free(NumberOfPseudoAtomsReferenceTypeNew);
+    free(NumberOfPseudoAtomsReferenceTypeOld);
+    NumberOfPseudoAtomsReferenceType=NULL;
+    NumberOfPseudoAtomsReferenceTypeNew=NULL;
+    NumberOfPseudoAtomsReferenceTypeOld=NULL;
+    return 0;
+  }
 
   //CurrentAlchemicalReaction=(int)(RandomNumber()*NumberAlchemicalReactions);
   CurrentAlchemicalReaction=0;
@@ -6685,7 +6695,19 @@ int AlchemicalChangeAdsorbateMove(void)
 		NumberNewComponent = 2;
 		
 		// If the number of water is inferior to the number of transient, return 0;
-		if(InitialWater<NumberTransientMoities[CurrentAlchemicalReaction]) return 0;  
+		if(InitialWater<NumberTransientMoities[CurrentAlchemicalReaction])
+		{
+		  for(i=0;i<NumberOfSystems;i++) free(NumberOfPseudoAtomsReferenceType[i]);
+		  free(NumberOfPseudoAtomsReferenceType);
+		  free(NumberOfPseudoAtomsReferenceTypeNew);
+		  free(NumberOfPseudoAtomsReferenceTypeOld);
+		  NumberOfPseudoAtomsReferenceType=NULL;
+		  NumberOfPseudoAtomsReferenceTypeNew=NULL;
+		  NumberOfPseudoAtomsReferenceTypeOld=NULL;
+		  free(OldComponent);
+		  free(NewComponent);
+		  return 0;
+		}
   }
   else
   {
@@ -6722,7 +6744,19 @@ int AlchemicalChangeAdsorbateMove(void)
 				NumberNewComponent = 2;
 				
 				// If the number of water is inferior to the number of transient, return 0;
-				if(InitialWater<NumberTransientMoities[CurrentAlchemicalReaction]) return 0;
+				if(InitialWater<NumberTransientMoities[CurrentAlchemicalReaction])
+				{
+				  for(i=0;i<NumberOfSystems;i++) free(NumberOfPseudoAtomsReferenceType[i]);
+				  free(NumberOfPseudoAtomsReferenceType);
+				  free(NumberOfPseudoAtomsReferenceTypeNew);
+				  free(NumberOfPseudoAtomsReferenceTypeOld);
+				  NumberOfPseudoAtomsReferenceType=NULL;
+				  NumberOfPseudoAtomsReferenceTypeNew=NULL;
+				  NumberOfPseudoAtomsReferenceTypeOld=NULL;
+				  free(OldComponent);
+				  free(NewComponent);
+				  return 0;
+				}
 			  }
 			  else
 			  {
@@ -6800,11 +6834,18 @@ int AlchemicalChangeAdsorbateMove(void)
 	UpdateChargeInterpolationAlchemicalTransformation(NumberOldComponent, Lambda[i]);
 	  
 	// Then prepare for NVE simulation.
+    // (the angular momenta of rigid molecules are drawn in the body-frame: the quaternions have to be up to date)
     for(j=0;j<NumberOfAdsorbateMolecules[CurrentSystem];j++)
+	{
+		ComputeQuaternionAdsorbate(j);
 		InitializeVelocityAdsorbate(j);
+	}
 	
 	for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+	{
+		ComputeQuaternionCation(j);
 		InitializeVelocityCation(j);
+	}
 
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
 		InitializeFrameworkVelocities();
@@ -7471,7 +7512,18 @@ int WidomOsmostatCalculation(void)
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     SaveCurrentEwaldStructureFactors(0,CurrentSystem);
     
-  if (NumberAlchemicalReactions<=0) return 0;
+  if (NumberAlchemicalReactions<=0)
+  {
+    for(i=0;i<NumberOfSystems;i++) free(NumberOfPseudoAtomsReferenceType[i]);
+    free(NumberOfPseudoAtomsReferenceType);
+    free(NumberOfPseudoAtomsReferenceTypeNew);
+    free(NumberOfPseudoAtomsReferenceTypeOld);
+    NumberOfPseudoAtomsReferenceType=NULL;
+    NumberOfPseudoAtomsReferenceTypeNew=NULL;
+    NumberOfPseudoAtomsReferenceTypeOld=NULL;
+    free(NCMCWorkStore);
+    return 0;
+  }
 
   CurrentAlchemicalReaction=0;
   
@@ -7551,11 +7603,18 @@ int WidomOsmostatCalculation(void)
 	UpdateChargeInterpolationAlchemicalTransformation(NumberOldComponent, Lambda[i]);
 	  
 	// Then prepare for NVE simulation.
+    // (the angular momenta of rigid molecules are drawn in the body-frame: the quaternions have to be up to date)
     for(j=0;j<NumberOfAdsorbateMolecules[CurrentSystem];j++)
+	{
+		ComputeQuaternionAdsorbate(j);
 		InitializeVelocityAdsorbate(j);
+	}
 	
 	for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+	{
+		ComputeQuaternionCation(j);
 		InitializeVelocityCation(j);
+	}
 
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
 		InitializeFrameworkVelocities();
@@ -33868,6 +33927,8 @@ void ReadRestartMcMoves(FILE *FilePtr)
 	  fread(&AlchReacLambda,sizeof(int),1,FilePtr);
 	  fread(&ProbabilityAlchemicalTransformationMove,sizeof(REAL),1,FilePtr);
 	  fread(&ChemicalPotentialAlchemical,sizeof(REAL),1,FilePtr);
+	  // stored in kJ/mol, used in internal units (the conversion at the start of the simulation is skipped when continuing)
+	  ChemicalPotentialAlchemical*=KJ_PER_MOL_TO_ENERGY;
 	  fread(&ProbabilityWidomOsmostatCalculationMove,sizeof(REAL),1,FilePtr);
 	  fread(&SizeAlchemicalWorkStore,sizeof(int),1,FilePtr);
 	  

@@ -1091,7 +1091,7 @@ REAL InterpolateVDWGrid(int typeA,VECTOR pos)
 
   // a cell with a capped energy at one of its corners is an overlap (the interpolation of capped values is meaningless)
   for(i=0;i<8;i++)
-    if(X[i]>EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria;
+    if(X[i]>=EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria;
 
   for (i=0;i<64;i++)
   {
@@ -1200,7 +1200,7 @@ REAL InterpolateVDWForceGrid(int typeA,VECTOR pos,VECTOR *Force)
 
   // a cell with a capped energy at one of its corners is an overlap (the interpolation of capped values is meaningless)
   for(i=0;i<8;i++)
-    if(X[i]>EnergyOverlapCriteria)
+    if(X[i]>=EnergyOverlapCriteria)
     {
       Force->x=Force->y=Force->z=0.0;
       return 2.0*EnergyOverlapCriteria;
@@ -1336,7 +1336,7 @@ REAL InterpolateCoulombGrid(int typeA,VECTOR pos)
   // a cell with a capped potential at one of its corners is too close to a framework atom: repulsive for
   // either sign of the charge (the capped value times a negative charge would be a deep attractive well)
   for(i=0;i<8;i++)
-    if(X[i]>EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
+    if(X[i]>=EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
 
   for (i=0;i<64;i++)
   {
@@ -1444,7 +1444,7 @@ REAL InterpolateCoulombForceGrid(int typeA,VECTOR pos,VECTOR *Force)
   }
 
   for(i=0;i<8;i++)
-    if(X[i]>EnergyOverlapCriteria)
+    if(X[i]>=EnergyOverlapCriteria)
     {
       Force->x=Force->y=Force->z=0.0;
       return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
@@ -2530,10 +2530,11 @@ void BlockingVDWGrid(void)
              // (pores can also be blocked to visualize just the pockets in VTK)
              if(((BlockingGrid[i][j][k]==0)&&(BlockGridPockets))||((BlockingGrid[i][j][k]==2)&&(BlockGridPores)))
              {
-               VDWGrid[l][i][j][k][0]=EnergyOverlapCriteria;
-               VDWGrid[l][i][j][k][1]=EnergyOverlapCriteria;
-               VDWGrid[l][i][j][k][2]=EnergyOverlapCriteria;
-               VDWGrid[l][i][j][k][3]=EnergyOverlapCriteria;
+               // same capped value as written by 'MakeGrid' (recognized as an overlap by the interpolation routines)
+               VDWGrid[l][i][j][k][0]=2.0*EnergyOverlapCriteria;
+               VDWGrid[l][i][j][k][1]=0.0;
+               VDWGrid[l][i][j][k][2]=0.0;
+               VDWGrid[l][i][j][k][3]=0.0;
                VDWGrid[l][i][j][k][4]=0.0;
                VDWGrid[l][i][j][k][5]=0.0;
                VDWGrid[l][i][j][k][6]=0.0;

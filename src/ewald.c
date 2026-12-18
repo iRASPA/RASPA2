@@ -9529,6 +9529,9 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   }
   nr_of_coulombic_sites_new=nr_of_coulombic_sites;
 
+  // set net-charge difference
+  NetChargeAdsorbateDelta=net_charge_new-net_charge_old;
+
 
   // Calculate the exp(ik.r) terms for all wavevectors
   // =================================================
@@ -9681,15 +9684,16 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   for(k=0;k<numberOfEwaldMolecules;k++)
   {
     int mol=Molecules[k];
-    nr_of_excluded_pairs=Components[CurrentComponent].NumberOfExcludedIntraChargeCharge;
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    nr_of_excluded_pairs=Components[comp].NumberOfExcludedIntraChargeCharge;
     for(i=0;i<nr_of_excluded_pairs;i++)
     {
-      A=Components[CurrentComponent].ExcludedIntraChargeCharge[i].A;
-      B=Components[CurrentComponent].ExcludedIntraChargeCharge[i].B;
+      A=Components[comp].ExcludedIntraChargeCharge[i].A;
+      B=Components[comp].ExcludedIntraChargeCharge[i].B;
       scalingA=CFChargeScalingNew[k];
       scalingB=CFChargeScalingNew[k];
-      chargeA=scalingA*Components[CurrentComponent].Charge[A];
-      chargeB=scalingB*Components[CurrentComponent].Charge[B];
+      chargeA=scalingA*Components[comp].Charge[A];
+      chargeB=scalingB*Components[comp].Charge[B];
       posA=Adsorbates[CurrentSystem][mol].Atoms[A].Position;
       posB=Adsorbates[CurrentSystem][mol].Atoms[B].Position;
 
@@ -9706,15 +9710,16 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   for(k=0;k<numberOfEwaldMolecules;k++)
   {
     int mol=Molecules[k];
-    nr_of_excluded_pairs=Components[CurrentComponent].NumberOfExcludedIntraChargeCharge;
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    nr_of_excluded_pairs=Components[comp].NumberOfExcludedIntraChargeCharge;
     for(i=0;i<nr_of_excluded_pairs;i++)
     {
-      A=Components[CurrentComponent].ExcludedIntraChargeCharge[i].A;
-      B=Components[CurrentComponent].ExcludedIntraChargeCharge[i].B;
+      A=Components[comp].ExcludedIntraChargeCharge[i].A;
+      B=Components[comp].ExcludedIntraChargeCharge[i].B;
       scalingA=CFChargeScalingOld[k];
       scalingB=CFChargeScalingOld[k];
-      chargeA=scalingA*Components[CurrentComponent].Charge[A];
-      chargeB=scalingB*Components[CurrentComponent].Charge[B];
+      chargeA=scalingA*Components[comp].Charge[A];
+      chargeB=scalingB*Components[comp].Charge[B];
       posA=Adsorbates[CurrentSystem][mol].Atoms[A].Position;
       posB=Adsorbates[CurrentSystem][mol].Atoms[B].Position;
 

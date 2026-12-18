@@ -2600,16 +2600,25 @@ void HessianAtomicStrainStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT
               temp+=0.5*f2*(drJI.x*dr.x+drJI.x*dr.x)*(dJI.z*dr.z+dJI.z*dr.z);
               temp+=0.5*f2*(drJI.y*dr.y+drJI.y*dr.y)*(dJI.z*dr.z+dJI.z*dr.z);
               temp+=0.25*f2*(drJI.z*dr.z+drJI.z*dr.z)*(dJI.z*dr.z+dJI.z*dr.z)+f1*(drJI.z*dJI.z);
+            case 2:
+              temp+=0.5*f2*(drJI.x*dr.x+drJI.x*dr.x)*(dJI.y*dr.y+dJI.y*dr.y);
+              temp+=0.25*f2*(drJI.y*dr.y+drJI.y*dr.y)*(dJI.y*dr.y+dJI.y*dr.y)+f1*(drJI.y*dJI.y);
+            case 1:
+              temp+=0.25*f2*(drJI.x*dr.x+drJI.x*dr.x)*(dJI.x*dr.x+dJI.x*dr.x)+0.25*f1*(drJI.x*dJI.x+drJI.x*dJI.x+dJI.x*drJI.x+dJI.x*drJI.x);
+              break;
+          }
+
+          // all terms have to be summed before the elements are set
+          switch(Dimension)
+          {
+            case 3:
               HessianMatrix.element[n][n+2]+=temp/9.0;
               HessianMatrix.element[n+1][n+2]+=temp/9.0;
               HessianMatrix.element[n+2][n+2]+=temp/9.0;
             case 2:
-              temp+=0.5*f2*(drJI.x*dr.x+drJI.x*dr.x)*(dJI.y*dr.y+dJI.y*dr.y);
-              temp+=0.25*f2*(drJI.y*dr.y+drJI.y*dr.y)*(dJI.y*dr.y+dJI.y*dr.y)+f1*(drJI.y*dJI.y);
               HessianMatrix.element[n][n+1]+=temp/9.0;
               HessianMatrix.element[n+1][n+1]+=temp/9.0;
             case 1:
-              temp+=0.25*f2*(drJI.x*dr.x+drJI.x*dr.x)*(dJI.x*dr.x+dJI.x*dr.x)+0.25*f1*(drJI.x*dJI.x+drJI.x*dJI.x+dJI.x*drJI.x+dJI.x*drJI.x);
               HessianMatrix.element[n][n]+=temp/9.0;
               break;
           }

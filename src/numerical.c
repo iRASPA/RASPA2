@@ -3680,6 +3680,21 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
 
+  // restore the replica-cells and the wave-vectors that belong to the original box
+  ReplicaBox[CurrentSystem]=StoredReplicaBox;
+  InverseBoxMatrix(&ReplicaBox[CurrentSystem],&InverseReplicaBox[CurrentSystem]);
+  ncell=0;
+  for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
+    for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
+      for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
+      {
+        ReplicaShift[ncell].x=Box[CurrentSystem].ax*k1+Box[CurrentSystem].bx*k2+Box[CurrentSystem].cx*k3;
+        ReplicaShift[ncell].y=Box[CurrentSystem].ay*k1+Box[CurrentSystem].by*k2+Box[CurrentSystem].cy*k3;
+        ReplicaShift[ncell].z=Box[CurrentSystem].az*k1+Box[CurrentSystem].bz*k2+Box[CurrentSystem].cz*k3;
+        ncell++;
+      }
+  SetupKVectors();
+
   BoundaryCondition[CurrentSystem]=StoredBoundaryCondition;
   return StrainSecondDerivative;
 }
@@ -4984,7 +4999,12 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
   VECTOR pos;
   int type;
 
-  for(i=0;i<Framework[0].NumberOfAtoms[0];i++)
+  // only for flexible frameworks (the atoms of a rigid framework have no Hessian-index)
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return;
+  if(Framework[CurrentSystem].NumberOfFrameworks<1) return;
+  if(Framework[CurrentSystem].FrameworkModels[0]!=FLEXIBLE) return;
+
+  for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[0];i++)
   {
     pos=Framework[CurrentSystem].Atoms[0][i].Position;
     type=Framework[CurrentSystem].Atoms[0][i].Type;
@@ -4993,19 +5013,19 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
     // x-direction
     Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x+delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[0];
+    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x+0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[0];
+    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x-0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[0];
+    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x-delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[0];
+    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivativeX.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
     StrainSecondDerivativeX.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
@@ -5023,19 +5043,19 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
     // y-direction
     Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y+delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[0];
+    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y+0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[0];
+    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y-0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[0];
+    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y-delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[0];
+    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivativeY.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
     StrainSecondDerivativeY.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
@@ -5053,19 +5073,19 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
     // z-direction
     Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z+delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[0];
+    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z+0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[0];
+    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z-0.5*delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[0];
+    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z-delta;
     CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[0];
+    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivativeZ.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
     StrainSecondDerivativeZ.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
@@ -5084,9 +5104,9 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
     switch(Ensemble[CurrentSystem])
     {
       case NPT:
-        HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by+StrainSecondDerivativeX.cz;
-        HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by+StrainSecondDerivativeY.cz;
-        HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax+StrainSecondDerivativeZ.by+StrainSecondDerivativeZ.cz;
+        if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by+StrainSecondDerivativeX.cz;
+        if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by+StrainSecondDerivativeY.cz;
+        if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax+StrainSecondDerivativeZ.by+StrainSecondDerivativeZ.cz;
         break;
       case NPTPR:
       case NPHPR:
@@ -5094,83 +5114,83 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
         {
           case ISOTROPIC:
           case ANISOTROPIC:
-            HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-            HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
-            HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.cz;
-            HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-            HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
-            HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.cz;
-            HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-            HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
-            HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.cz;
+            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
+            if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.cz;
+            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
+            if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.cz;
+            if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+            if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
+            if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.cz;
             break;
             break;
           case REGULAR:
           case REGULAR_UPPER_TRIANGLE:
-            HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-            HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
-            HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.az;
-            HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.by;
-            HessianMatrix.element[index.x][n+4]+=StrainSecondDerivativeX.bz;
-            HessianMatrix.element[index.x][n+5]+=StrainSecondDerivativeX.cz;
-            HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-            HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
-            HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.az;
-            HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.by;
-            HessianMatrix.element[index.y][n+4]+=StrainSecondDerivativeY.bz;
-            HessianMatrix.element[index.y][n+5]+=StrainSecondDerivativeY.cz;
-            HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-            HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
-            HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.az;
-            HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.by;
-            HessianMatrix.element[index.z][n+4]+=StrainSecondDerivativeZ.bz;
-            HessianMatrix.element[index.z][n+5]+=StrainSecondDerivativeZ.cz;
+            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
+            if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.az;
+            if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.by;
+            if(index.x>=0) HessianMatrix.element[index.x][n+4]+=StrainSecondDerivativeX.bz;
+            if(index.x>=0) HessianMatrix.element[index.x][n+5]+=StrainSecondDerivativeX.cz;
+            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
+            if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.az;
+            if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.by;
+            if(index.y>=0) HessianMatrix.element[index.y][n+4]+=StrainSecondDerivativeY.bz;
+            if(index.y>=0) HessianMatrix.element[index.y][n+5]+=StrainSecondDerivativeY.cz;
+            if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+            if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
+            if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.az;
+            if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.by;
+            if(index.z>=0) HessianMatrix.element[index.z][n+4]+=StrainSecondDerivativeZ.bz;
+            if(index.z>=0) HessianMatrix.element[index.z][n+5]+=StrainSecondDerivativeZ.cz;
             break;
           case MONOCLINIC:
           case MONOCLINIC_UPPER_TRIANGLE:
             switch(MonoclinicAngleType[CurrentSystem])
             {
               case MONOCLINIC_ALPHA_ANGLE:
-                HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
-                HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.bz;
-                HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
-                HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.bz;
-                HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
-                HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.bz;
-                HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
+                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.bz;
+                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
+                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.bz;
+                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
+                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.bz;
+                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
                 break;
               case MONOCLINIC_BETA_ANGLE:
-                HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.az;
-                HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
-                HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.az;
-                HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
-                HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.az;
-                HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
-                HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.az;
+                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
+                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.az;
+                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
+                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.az;
+                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
+                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
                 break;
               case MONOCLINIC_GAMMA_ANGLE:
-                HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
-                HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
-                HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
-                HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
-                HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
-                HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
-                HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
+                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
+                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
+                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
+                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
+                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
+                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
                 break;
             }
             break;

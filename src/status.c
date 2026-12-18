@@ -1178,6 +1178,31 @@ REAL PrintTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *parms,RE
                 U*ENERGY_TO_KJ_PER_MOL,
                 U*ENERGY_TO_KCAL_PER_MOL);
       break;
+    case MOD_TRAPPE_DIHEDRAL:
+      // p_0+p_1*(1+cos(phi-p_4))+p_2*(1-cos(2*(phi-p_4)))+p_3*(1+cos(3*(phi-p_4)))
+      // =========================================================================
+      {
+        REAL ShiftedCosPhi=cos(Phi-parms[4]);
+        U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi-2.0*parms[2]*SQR(ShiftedCosPhi)+4.0*parms[3]*CUBE(ShiftedCosPhi);
+      }
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MOD_TRAPPE_DIHEDRAL %s, p_0/k_B=%8.5f [K], p_1/k_B=%8.5f [K], p_2/k_B=%8.5f [K], p_3/k_B=%8.5f [K], p_4=%8.5f [degrees], "
+                                           "Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                nr,
+                string,
+                parms[0]*ENERGY_TO_KELVIN,
+                parms[1]*ENERGY_TO_KELVIN,
+                parms[2]*ENERGY_TO_KELVIN,
+                parms[3]*ENERGY_TO_KELVIN,
+                parms[4]*RAD2DEG,
+                Phi*RAD2DEG,
+                U*ENERGY_TO_KELVIN,
+                U*ENERGY_TO_KJ_PER_MOL,
+                U*ENERGY_TO_KCAL_PER_MOL);
+      break;
+    case FIXED_DIHEDRAL:
+      U=0.0;
+      fprintf(OutputFilePtr[CurrentSystem],"%4d FIXED_DIHEDRAL %s, Phi: %8.5f [degrees]\n",nr,string,Phi*RAD2DEG);
+      break;
     default:
       fprintf(stderr, "Undefined Torsion potential in routine 'CalculateFrameworkTorsionEnergy' ('framework_energy.c')\n");
       exit(0);
@@ -1878,7 +1903,7 @@ REAL PrintBendTorsionEnergyStatus(int nr,char *string,int BendTorsionType,REAL *
       // p_0/k_B [K/rad^2]
       // p_1     [-]
       // p_2     [degrees]
-      U=parms[0]*(1.0+cos(parms[2]*Phi-parms[1]))*Smoothing(Theta1)*Smoothing(Theta2);
+      U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2);
       fprintf(OutputFilePtr[CurrentSystem],"%4d SMOOTHED_DIHEDRAL %s, p_0/k_B=%8.5f [K/rad^2], p_1=%8.5f [-], p_2=%8.5f [degrees], "
                                            "Phi: %8.5f [degrees], Theta1: %8.5f [degrees], Theta2: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
@@ -3312,6 +3337,15 @@ REAL PrintChargeChargeEnergyStatus(int nr,char *string,REAL chargeA,REAL chargeB
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
+    case WOLFS_METHOD:
+    case WOLFS_METHOD_DAMPED:
+      energy=PotentialValueCoulombic(chargeA,chargeB,r);
+      fprintf(OutputFilePtr[CurrentSystem],"%4d %s %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+          nr,(ChargeMethod==WOLFS_METHOD)?"WOLFS_METHOD":"WOLFS_METHOD_DAMPED",string,chargeA,chargeB,r,
+          energy*ENERGY_TO_KELVIN,
+          energy*ENERGY_TO_KJ_PER_MOL,
+          energy*ENERGY_TO_KCAL_PER_MOL);
+      break;
     default:
       fprintf(stderr, "Unknown charge-charge method in 'CalculateFrameworkIntraChargeChargeEnergy'\n");
       exit(0);
@@ -3707,7 +3741,7 @@ void PrintFrameworkBendEnergyStatus(void)
       }
 
       CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
-      Theta=acos(CosTheta);
+      Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
       parms=Framework[CurrentSystem].BendArguments[f1][i];
 
@@ -3834,12 +3868,12 @@ void PrintFrameworkInversionBendEnergyStatus(void)
       }
 
       e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-      CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+      CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
       // Ensure CosChi is between -1 and 1.
       CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
 
-      Chi=acos(CosChi);
+      Chi=acos(MAX2(MIN2(CosChi,(REAL)1.0),(REAL)-1.0));
 
       parms=Framework[CurrentSystem].InversionBendArguments[f1][i];
 
@@ -3945,7 +3979,7 @@ void PrintFrameworkTorsionEnergyStatus(void)
       Pc.z=Dcb.x*Ddc.y-Dcb.y*Ddc.x;
       sign=(Dcb.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dcb.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dcb.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Framework[CurrentSystem].TorsionArguments[f1][i];
 
@@ -4051,7 +4085,7 @@ void PrintFrameworkImproperTorsionEnergyStatus(void)
       Pc.z=Dcb.x*Ddc.y-Dcb.y*Ddc.x;
       sign=(Dcb.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dcb.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dcb.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Framework[CurrentSystem].ImproperTorsionArguments[f1][i];
 
@@ -4196,7 +4230,7 @@ void PrintFrameworkBondBendEnergyStatus(void)
 
       cost=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
       cost=SIGN(MIN2(fabs(cost),(REAL)1.0),cost);
-      Theta=acos(cost);
+      Theta=acos(MAX2(MIN2(cost,(REAL)1.0),(REAL)-1.0));
       sint=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(cost)));
 
       parms=Framework[CurrentSystem].BondBendArguments[f1][i];
@@ -4278,12 +4312,12 @@ void PrintFrameworkBendBendEnergyStatus()
       dot_abc=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_abc;
       CosTheta1=SIGN(MIN2(fabs(CosTheta1),(REAL)1.0),CosTheta1);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_abd=Dab.x*Dbd.x+Dab.y*Dbd.y+Dab.z*Dbd.z;
       CosTheta2=dot_abd;
       CosTheta2=SIGN(MIN2(fabs(CosTheta2),(REAL)1.0),CosTheta2);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       parms=Framework[CurrentSystem].BendBendArguments[f1][i];
 
@@ -4390,7 +4424,7 @@ void PrintFrameworkBondTorsionEnergyStatus(void)
       Pc.z=Dcb.x*Ddc.y-Dcb.y*Ddc.x;
       sign=(Dcb.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dcb.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dcb.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=(REAL*)&Framework[CurrentSystem].BondTorsionArguments[f1][i];
 
@@ -4469,12 +4503,12 @@ void PrintFrameworkBendTorsionEnergyStatus(void)
       dot_ab=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_ab/rab;
       CosTheta1=MAX2(MIN2(CosTheta1,(REAL)1.0),-1.0);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_cd=Dcd.x*Dbc.x+Dcd.y*Dbc.y+Dcd.z*Dbc.z;
       CosTheta2=-dot_cd/rcd;
       CosTheta2=MAX2(MIN2(CosTheta2,(REAL)1.0),-1.0);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       dr.x=Dab.x-dot_ab*Dbc.x;
       dr.y=Dab.y-dot_ab*Dbc.y;
@@ -4504,7 +4538,7 @@ void PrintFrameworkBendTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Framework[CurrentSystem].BendTorsionArguments[f1][i];
 
@@ -5090,7 +5124,7 @@ void PrintAdsorbateBendEnergyStatus(void)
       }
 
       CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
-      Theta=acos(CosTheta);
+      Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
       sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
@@ -5190,11 +5224,11 @@ void PrintAdsorbateInversionBendEnergyStatus(void)
       }
 
       e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-      CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+      CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
       // Ensure CosChi is between -1 and 1.
       CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
-      Chi=acos(CosChi);
+      Chi=acos(MAX2(MIN2(CosChi,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].InversionBendArguments[i];
 
@@ -5291,7 +5325,7 @@ void PrintAdsorbateTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].TorsionArguments[i];
 
@@ -5390,7 +5424,7 @@ void PrintAdsorbateImproperTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].ImproperTorsionArguments[i];
 
@@ -5519,7 +5553,7 @@ void PrintAdsorbateBondBendEnergyStatus(void)
       Rbc.z/=rbc;
 
       CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
-      Theta=acos(CosTheta);
+      Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].BondBendArguments[i];
 
@@ -5596,12 +5630,12 @@ void PrintAdsorbateBendBendEnergyStatus(void)
       dot_abc=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_abc;
       CosTheta1=SIGN(MIN2(fabs(CosTheta1),(REAL)1.0),CosTheta1);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_abd=Dab.x*Dbd.x+Dab.y*Dbd.y+Dab.z*Dbd.z;
       CosTheta2=dot_abd;
       CosTheta2=SIGN(MIN2(fabs(CosTheta2),(REAL)1.0),CosTheta2);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].BendBendArguments[i];
 
@@ -5700,7 +5734,7 @@ void PrintAdsorbateBondTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
 
       parms=Components[Type].BondTorsionArguments[i];
@@ -5778,12 +5812,12 @@ void PrintAdsorbateBendTorsionEnergyStatus(void)
       dot_ab=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_ab/rab;
       CosTheta1=SIGN(MIN2(fabs(CosTheta1),(REAL)1.0),CosTheta1);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_cd=Dcd.x*Dbc.x+Dcd.y*Dbc.y+Dcd.z*Dbc.z;
       CosTheta2=-dot_cd/rcd;
       CosTheta2=SIGN(MIN2(fabs(CosTheta2),(REAL)1.0),CosTheta2);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       dr.x=Dab.x-dot_ab*Dbc.x;
       dr.y=Dab.y-dot_ab*Dbc.y;
@@ -5810,7 +5844,7 @@ void PrintAdsorbateBendTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].BendTorsionArguments[i];
 
@@ -6326,7 +6360,7 @@ void PrintCationBendEnergyStatus(void)
       }
 
       CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
-      Theta=acos(CosTheta);
+      Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
       sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
@@ -6426,11 +6460,11 @@ void PrintCationInversionBendEnergyStatus(void)
       }
 
       e=Rab.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rab.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rab.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x);
-      CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+      CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
       // Ensure CosChi is between -1 and 1.
       CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
-      Chi=acos(CosChi);
+      Chi=acos(MAX2(MIN2(CosChi,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].InversionBendArguments[i];
 
@@ -6527,7 +6561,7 @@ void PrintCationTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].TorsionArguments[i];
 
@@ -6626,7 +6660,7 @@ void PrintCationImproperTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].ImproperTorsionArguments[i];
 
@@ -6755,7 +6789,7 @@ void PrintCationBondBendEnergyStatus(void)
       Rbc.z/=rbc;
 
       CosTheta=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z);
-      Theta=acos(CosTheta);
+      Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].BondBendArguments[i];
 
@@ -6832,12 +6866,12 @@ void PrintCationBendBendEnergyStatus(void)
       dot_abc=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_abc;
       CosTheta1=SIGN(MIN2(fabs(CosTheta1),(REAL)1.0),CosTheta1);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_abd=Dab.x*Dbd.x+Dab.y*Dbd.y+Dab.z*Dbd.z;
       CosTheta2=dot_abd;
       CosTheta2=SIGN(MIN2(fabs(CosTheta2),(REAL)1.0),CosTheta2);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       parms=Components[Type].BendBendArguments[i];
 
@@ -6936,7 +6970,7 @@ void PrintCationBondTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
 
       parms=Components[Type].BondTorsionArguments[i];
@@ -7014,12 +7048,12 @@ void PrintCationBendTorsionEnergyStatus(void)
       dot_ab=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
       CosTheta1=dot_ab/rab;
       CosTheta1=SIGN(MIN2(fabs(CosTheta1),(REAL)1.0),CosTheta1);
-      Theta1=acos(CosTheta1);
+      Theta1=acos(MAX2(MIN2(CosTheta1,(REAL)1.0),(REAL)-1.0));
 
       dot_cd=Dcd.x*Dbc.x+Dcd.y*Dbc.y+Dcd.z*Dbc.z;
       CosTheta2=-dot_cd/rcd;
       CosTheta2=SIGN(MIN2(fabs(CosTheta2),(REAL)1.0),CosTheta2);
-      Theta2=acos(CosTheta2);
+      Theta2=acos(MAX2(MIN2(CosTheta2,(REAL)1.0),(REAL)-1.0));
 
       dr.x=Dab.x-dot_ab*Dbc.x;
       dr.y=Dab.y-dot_ab*Dbc.y;
@@ -7046,7 +7080,7 @@ void PrintCationBendTorsionEnergyStatus(void)
       Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
       sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)
             +Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
+      Phi=SIGN(acos(MAX2(MIN2(CosPhi,(REAL)1.0),(REAL)-1.0)),sign);
 
       parms=Components[Type].BendTorsionArguments[i];
 

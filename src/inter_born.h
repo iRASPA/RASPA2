@@ -39,7 +39,7 @@
 #endif
 
 void ComputeInterVDWBornTerm(void);
-int ComputeInterChargeChargeBornTerm(void);
+void ComputeInterChargeChargeBornTerm(void);
 
 #endif
 

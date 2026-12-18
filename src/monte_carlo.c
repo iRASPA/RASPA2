@@ -80,7 +80,6 @@ void MonteCarloSimulation(void)
   int SelectedSystem;
   double cpu_start,cpu_end;
   double cpu_before,cpu_after;
-  REAL ChemicalPotentialAlchemicalInput=0.0;
   REAL ran;
 
 
@@ -166,10 +165,9 @@ void MonteCarloSimulation(void)
     {
 	  // 'InitializeIndexManagingTransientMoities' converts the chemical potential to internal units:
 	  // start every isotherm-pressure from the value of the input (in kJ/mol)
-	  if(CurrentIsothermPressure==0)
-	    ChemicalPotentialAlchemicalInput=ChemicalPotentialAlchemical;
-	  else
-	    ChemicalPotentialAlchemical=ChemicalPotentialAlchemicalInput;
+	  // (undo the conversion of the previous pressure; this also holds after 'ContinueAfterCrash')
+	  if(CurrentIsothermPressure>0)
+	    ChemicalPotentialAlchemical/=KJ_PER_MOL_TO_ENERGY;
 
 	  // Read the multiplicity of salt (e.g. take into account of ion ratio).
 	  SetUpNumberMoitiesExchangedAlchemicalReaction(); 

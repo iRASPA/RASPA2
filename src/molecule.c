@@ -3798,7 +3798,11 @@ void InsertCationMolecule(void)
     }
   }
 
-  //InitializeNoseHooverCurrentSystem();
+  // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
+  if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+  {
+    InitializeNoseHooverCurrentSystem();
+  }
 }
 
 void RemoveCationMolecule(void)
@@ -3869,7 +3873,11 @@ void RemoveCationMolecule(void)
     }
   }
 
-  //InitializeNoseHooverCurrentSystem();
+  // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
+  if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+  {
+    InitializeNoseHooverCurrentSystem();
+  }
 }
 
 void PrintCationMolecules(void)

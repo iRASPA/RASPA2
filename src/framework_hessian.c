@@ -5704,7 +5704,7 @@ void CalculateFrameworkInversionBendForces(int f1,int i,VECTOR posA,VECTOR posB,
         }
 
         e=Rab.x*(Rbc.y*Rbd.z-Rbc.z*Rbd.y)+Rab.y*(Rbc.z*Rbd.x-Rbc.x*Rbd.z)+Rab.z*(Rbc.x*Rbd.y-Rbc.y*Rbd.x);
-        CosChi=sqrt((Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c)/rrab;
+        CosChi=sqrt(MAX2((REAL)0.0,(Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z)-SQR(e)/c))/rrab;
 
         // Ensure CosChi is between -1 and 1.
         CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);

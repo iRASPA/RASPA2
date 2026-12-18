@@ -509,7 +509,8 @@ void InitializeNoseHooverCurrentSystem(void)
   CellMass[CurrentSystem]=((DegreesOfFreedomTranslation[CurrentSystem]+3.0)/3.0)*K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*
                           SQR(therm_baro_stats.time_scale_parameter_barostat);
 
-  LnVolumeMass[CurrentSystem]=(DegreesOfFreedom[CurrentSystem]+3.0)*K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*
+  // same definition as in 'InitializeNoseHooverAllSystems' (the volume couples to the translational degrees of freedom)
+  LnVolumeMass[CurrentSystem]=(DegreesOfFreedomTranslation[CurrentSystem]+3.0)*K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*
                     SQR(therm_baro_stats.time_scale_parameter_barostat);
 
   LnVolumePosition[CurrentSystem]=log(Volume[CurrentSystem]);
@@ -633,11 +634,52 @@ void InitializeNoseHooverCurrentSystem(void)
 // The mass of the volume is kept as set in 'InitializeNoseHooverAllSystems'.
 void SwitchEnsembleNoseHooverCurrentSystem(void)
 {
-  REAL StoredLnVolumeMass;
+  int k;
 
-  StoredLnVolumeMass=LnVolumeMass[CurrentSystem];
   InitializeNoseHooverCurrentSystem();
-  LnVolumeMass[CurrentSystem]=StoredLnVolumeMass;
+
+  // 'InitializeNoseHooverCurrentSystem' leaves the velocity of the volume untouched for NPT and MuPT
+  if((Ensemble[CurrentSystem]==NPT)||(Ensemble[CurrentSystem]==MuPT))
+    InitializeBoxVelocities();
+
+  // the forces on the chains belong to the previous ensemble
+  for(k=0;k<therm_baro_stats.BarostatChainLength;k++)
+    BarostatForce[CurrentSystem][k]=0.0;
+}
+
+// resets the state of the thermostat- and barostat-chains of the current system (positions, velocities and forces),
+// e.g. to start independent trajectories from the same configuration
+void ResetNoseHooverStateCurrentSystem(void)
+{
+  int k;
+
+  for(k=0;k<therm_baro_stats.ThermostatChainLength;k++)
+  {
+    ThermostatForce[CurrentSystem][k]=0.0;
+    ThermostatVelocity[CurrentSystem][k]=0.0;
+    ThermostatPosition[CurrentSystem][k]=0.0;
+    ThermostatForceTranslation[CurrentSystem][k]=0.0;
+    ThermostatVelocityTranslation[CurrentSystem][k]=0.0;
+    ThermostatPositionTranslation[CurrentSystem][k]=0.0;
+    ThermostatForceRotation[CurrentSystem][k]=0.0;
+    ThermostatVelocityRotation[CurrentSystem][k]=0.0;
+    ThermostatPositionRotation[CurrentSystem][k]=0.0;
+    ThermostatForceTranslationFramework[CurrentSystem][k]=0.0;
+    ThermostatVelocityTranslationFramework[CurrentSystem][k]=0.0;
+    ThermostatPositionTranslationFramework[CurrentSystem][k]=0.0;
+    ThermostatForceTranslationAdsorbates[CurrentSystem][k]=0.0;
+    ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]=0.0;
+    ThermostatPositionTranslationAdsorbates[CurrentSystem][k]=0.0;
+    ThermostatForceTranslationCations[CurrentSystem][k]=0.0;
+    ThermostatVelocityTranslationCations[CurrentSystem][k]=0.0;
+    ThermostatPositionTranslationCations[CurrentSystem][k]=0.0;
+  }
+  for(k=0;k<therm_baro_stats.BarostatChainLength;k++)
+  {
+    BarostatForce[CurrentSystem][k]=0.0;
+    BarostatVelocity[CurrentSystem][k]=0.0;
+    BarostatPosition[CurrentSystem][k]=0.0;
+  }
 }
 
 void InitializeNoseHooverAllSystems(void)
@@ -1059,7 +1101,7 @@ void UpdateVelocities(void)
     case NPH:
     case NPT:
     case MuPT:
-      alpha=(1.0+3.0/DegreesOfFreedomTranslation[CurrentSystem]);
+      alpha=((DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(1.0+3.0/DegreesOfFreedomTranslation[CurrentSystem]):1.0);
       aa=exp(-0.25*DeltaT*alpha*LnVolumeVelocity[CurrentSystem]);
       aa2=SQR(aa);
       arg2=SQR(0.25*DeltaT*alpha*LnVolumeVelocity[CurrentSystem]);
@@ -1343,7 +1385,7 @@ void UpdateCellVelocity(void)
   ExtPressure=therm_baro_stats.ExternalPressure[CurrentSystem][0];
 
   LnVolumePressurePart=3.0*(IntPressure-ExtPressure)*Volume[CurrentSystem];
-  LnVolumeKineticPressurePart=(UKineticTranslation)*(1.0+3.0/DegreesOfFreedomTranslation[CurrentSystem]);
+  LnVolumeKineticPressurePart=(UKineticTranslation)*((DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(1.0+3.0/DegreesOfFreedomTranslation[CurrentSystem]):1.0);
 
   LnVolumeVelocity[CurrentSystem]+=0.5*(LnVolumeKineticPressurePart+LnVolumePressurePart)*DeltaT/LnVolumeMass[CurrentSystem];
 }
@@ -2108,7 +2150,7 @@ void NoseHooverNPTPR(void)
 
   // compute force on the box
   CellForce=GetKineticStressTensor();
-  trace=UKineticTranslation/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+  trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(UKineticTranslation)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
   CellForce.ax+=trace;
   CellForce.by+=trace;
   CellForce.cz+=trace;
@@ -2292,7 +2334,7 @@ void NoseHooverNPTPR(void)
 
       // update the particle velocities
       vtemps=CellVelocity[CurrentSystem];
-      trace=(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+      trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
       vtemps.ax+=trace; vtemps.by+=trace; vtemps.cz+=trace;
 
       switch(NPTPRCellType[CurrentSystem])
@@ -2565,7 +2607,7 @@ void NoseHooverNPTPR(void)
       // update the force on the box
       UKineticTranslation=2.0*GetTranslationKineticEnergy();
       CellForce=GetKineticStressTensor();
-      trace=UKineticTranslation/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+      trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(UKineticTranslation)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
       CellForce.ax+=trace;
       CellForce.by+=trace;
       CellForce.cz+=trace;
@@ -3136,7 +3178,7 @@ void NoseHooverNPHPR(void)
   // compute force on the box
   UKineticTranslation=2.0*GetTranslationKineticEnergy();
   CellForce=GetKineticStressTensor();
-  trace=UKineticTranslation/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+  trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(UKineticTranslation)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
   CellForce.ax+=trace;
   CellForce.by+=trace;
   CellForce.cz+=trace;
@@ -3206,7 +3248,7 @@ void NoseHooverNPHPR(void)
 
       // update the particle velocities
       vtemps=CellVelocity[CurrentSystem];
-      trace=(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+      trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(CellVelocity[CurrentSystem].ax+CellVelocity[CurrentSystem].by+CellVelocity[CurrentSystem].cz)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
       vtemps.ax+=trace; vtemps.by+=trace; vtemps.cz+=trace;
 
       switch(NPTPRCellType[CurrentSystem])
@@ -3413,7 +3455,7 @@ void NoseHooverNPHPR(void)
       // update the force on the box
       UKineticTranslation=2.0*GetTranslationKineticEnergy();
       CellForce=GetKineticStressTensor();
-      trace=UKineticTranslation/(REAL)DegreesOfFreedomTranslation[CurrentSystem];
+      trace=(DegreesOfFreedomTranslation[CurrentSystem]>0.0)?(UKineticTranslation)/(REAL)DegreesOfFreedomTranslation[CurrentSystem]:0.0;
       CellForce.ax+=trace;
       CellForce.by+=trace;
       CellForce.cz+=trace;

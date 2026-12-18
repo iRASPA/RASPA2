@@ -3298,6 +3298,7 @@ REAL GrowMolecule(int Iicode)
 // Final positions for atoms 'i' are in 'NewPosition[CurrentSystem][i]'
 void GrowReservoirMolecule(void)
 {
+  int GrowOverlap,RetraceOverlap;
   int j,k;
   REAL accepted,rejected;
   int FrameworkModel;
@@ -3362,15 +3363,17 @@ void GrowReservoirMolecule(void)
 
     NumberOfBeadsAlreadyPlaced=0;
     RosenbluthNew=GrowMolecule(CBMC_INSERTION);
-
+    GrowOverlap=OVERLAP;
 
     for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
       OldPosition[k]=StoredPosition[k];
 
     NumberOfBeadsAlreadyPlaced=0;
     RosenbluthOld=RetraceMolecule(CBMC_RETRACE_REINSERTION);
+    RetraceOverlap=OVERLAP;
 
-    if(RandomNumber()<RosenbluthNew/RosenbluthOld)
+    // an overlapping new configuration is rejected (the Rosenbluth weights are not available then)
+    if((!GrowOverlap)&&(RetraceOverlap||(RandomNumber()<RosenbluthNew/RosenbluthOld)))
     {
       accepted+=1.0;
     }
@@ -3397,6 +3400,7 @@ void GrowReservoirMolecule(void)
 // grow multiple reservoir particle and return positions in 'RXMCTrialAnisotropicPositions'
 void GrowReservoirMolecules(int reaction)
 {
+  int GrowOverlap,RetraceOverlap;
   int j,k,n;
   REAL accepted,rejected;
   int mol_index;
@@ -3466,15 +3470,17 @@ void GrowReservoirMolecules(int reaction)
 
         NumberOfBeadsAlreadyPlaced=0;
         RosenbluthNew=GrowMolecule(CBMC_INSERTION);
-
+        GrowOverlap=OVERLAP;
 
         for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
           OldPosition[k]=StoredPosition[k];
 
         NumberOfBeadsAlreadyPlaced=0;
         RosenbluthOld=RetraceMolecule(CBMC_RETRACE_REINSERTION);
+        RetraceOverlap=OVERLAP;
 
-        if(RandomNumber()<RosenbluthNew/RosenbluthOld)
+        // an overlapping new configuration is rejected (the Rosenbluth weights are not available then)
+        if((!GrowOverlap)&&(RetraceOverlap||(RandomNumber()<RosenbluthNew/RosenbluthOld)))
         {
           accepted+=1.0;
         }
@@ -3506,6 +3512,7 @@ void GrowReservoirMolecules(int reaction)
 // grow multiple reservoir particle and return positions in 'RXMCTrialAnisotropicPositions'
 void GrowReservoirMolecules2(int reaction)
 {
+  int GrowOverlap,RetraceOverlap;
   int j,k,n;
   REAL accepted,rejected;
   int mol_index;
@@ -3575,15 +3582,17 @@ void GrowReservoirMolecules2(int reaction)
 
         NumberOfBeadsAlreadyPlaced=0;
         RosenbluthNew=GrowMolecule(CBMC_INSERTION);
-
+        GrowOverlap=OVERLAP;
 
         for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
           OldPosition[k]=StoredPosition[k];
 
         NumberOfBeadsAlreadyPlaced=0;
         RosenbluthOld=RetraceMolecule(CBMC_RETRACE_REINSERTION);
+        RetraceOverlap=OVERLAP;
 
-        if(RandomNumber()<RosenbluthNew/RosenbluthOld)
+        // an overlapping new configuration is rejected (the Rosenbluth weights are not available then)
+        if((!GrowOverlap)&&(RetraceOverlap||(RandomNumber()<RosenbluthNew/RosenbluthOld)))
         {
           accepted+=1.0;
         }
