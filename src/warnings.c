@@ -159,7 +159,7 @@ void CheckForErrors(void)
   }
 
   // check fractional molecules of components with a net charge
-  // The Ewald net-charge terms are not carried along the steps of the CFCMC and CB/CFCMC moves
+  // The Ewald net-charge terms are not carried along the steps of the CFCMC, CB/CFCMC and CFC-RXMC moves
   // (the energy difference misses a term and the net charge of the system is not updated).
   if(ChargeMethod==EWALD)
   {
@@ -170,9 +170,9 @@ void CheckForErrors(void)
         net_charge_component+=Components[i].Charge[j];
       for(j=0;j<NumberOfSystems;j++)
       {
-        if((Components[i].CFMoleculePresent[j])&&(fabs(net_charge_component)>1e-8))
+        if(((Components[i].CFMoleculePresent[j])||(Components[i].RXMCMoleculesPresent[j]))&&(fabs(net_charge_component)>1e-8))
         {
-          fprintf(stderr, "ERROR: fractional molecules (CFCMC, CB/CFCMC) are not supported for a component with a net charge\n");
+          fprintf(stderr, "ERROR: fractional molecules (CFCMC, CB/CFCMC, CFC-RXMC) are not supported for a component with a net charge\n");
           fprintf(stderr, "       (component '%s', net charge %g) when using the Ewald summation.\n",Components[i].Name,(double)net_charge_component);
           exit(1);
         }

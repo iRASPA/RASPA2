@@ -2745,7 +2745,7 @@ void AllocateTransientComponentMemory(void)
 	  Components[comp].IntraBondDipoleBondDipole=(PAIR*)calloc(Components[comp].NumberOfIntraBondDipoleBondDipole,sizeof(PAIR));
 				 
 	  Components[comp].IntraVDWScaling=(REAL*)calloc(Components[comp].NumberOfIntraVDW,sizeof(REAL));
-	  Components[comp].IntraChargeChargeScaling=(REAL*)calloc(Components[comp].NumberOfIntraVDW,sizeof(REAL));
+	  Components[comp].IntraChargeChargeScaling=(REAL*)calloc(Components[comp].NumberOfIntraChargeCharge,sizeof(REAL));
 	  
 	  // allocate excluded pairs
 	  Components[comp].ExcludedIntraChargeCharge=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
@@ -3108,7 +3108,7 @@ void AllocateTransientComponentMemory(void)
 			  dr.x=Components[SolventIndex].Positions[A].x-Components[SolventIndex].Positions[B].x;
 			  dr.y=Components[SolventIndex].Positions[A].y-Components[SolventIndex].Positions[B].y;
 			  dr.z=Components[SolventIndex].Positions[A].z-Components[SolventIndex].Positions[B].z;
-			  Components[comp].BondArguments[j][0]=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+			  Components[comp].UreyBradleyArguments[j][0]=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 			  break;
 			case FIXED_UREYBRADLEY:
 			  break;

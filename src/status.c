@@ -934,7 +934,7 @@ REAL PrintTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *parms,RE
       // ===============================================
       // p_0/k_B [K]
       // p_1     [degrees]
-      U=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+      U=0.5*parms[0]*SQR(CosPhi-parms[1]);
       fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_COSINE_DIHEDRAL %s, p_0/k_B=%8.5f [K], p_1=%8.5f [degrees], "
                                            "Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
@@ -1221,7 +1221,7 @@ REAL PrintImproperTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *
       // ===============================================
       // p_0/k_B [K]
       // p_1     [degrees]
-      U=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+      U=0.5*parms[0]*SQR(CosPhi-parms[1]);
       fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_COSINE_IMPROPER_DIHEDRAL %s, p_0/k_B=%8.5f [K], p_1=%8.5f [degrees], "
                                            "Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,

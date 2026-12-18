@@ -10562,10 +10562,48 @@ void ComputeMolecularPressureTensor(REAL_MATRIX3x3 *Pressure_matrix, REAL* Press
   // compute the excess pressure
   // 'CalculateMolecularExcessPressure' overwrites the forces on the atoms with the intermolecular part and
   // overwrites the strain derivative. In MD these are still needed by the integrator: save and restore them.
+  // The inter-molecular energies, the Fourier energies and the tail-correction energy are recomputed as a side effect;
+  // these are restored too (in MC they are the running totals used for the energy-drift check).
   {
     int i_s,j_s,f_s,n_s;
     VECTOR *StoredForces;
     REAL_MATRIX3x3 StoredStrainDerivativeTensor;
+    REAL *StoredEnergyPtr[]={&UAdsorbateAdsorbateVDW[CurrentSystem],
+                             &UAdsorbateAdsorbateChargeChargeReal[CurrentSystem],
+                             &UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem],
+                             &UAdsorbateAdsorbateBondDipoleBondDipoleReal[CurrentSystem],
+                             &UAdsorbateCationVDW[CurrentSystem],
+                             &UAdsorbateCationChargeChargeReal[CurrentSystem],
+                             &UAdsorbateCationChargeBondDipoleReal[CurrentSystem],
+                             &UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem],
+                             &UCationCationVDW[CurrentSystem],
+                             &UCationCationChargeChargeReal[CurrentSystem],
+                             &UCationCationChargeBondDipoleReal[CurrentSystem],
+                             &UCationCationBondDipoleBondDipoleReal[CurrentSystem],
+                             &UHostHostChargeChargeFourier[CurrentSystem],
+                             &UHostHostChargeBondDipoleFourier[CurrentSystem],
+                             &UHostHostBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UHostAdsorbateChargeChargeFourier[CurrentSystem],
+                             &UHostAdsorbateChargeBondDipoleFourier[CurrentSystem],
+                             &UHostAdsorbateBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UHostCationChargeChargeFourier[CurrentSystem],
+                             &UHostCationChargeBondDipoleFourier[CurrentSystem],
+                             &UHostCationBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UAdsorbateAdsorbateChargeChargeFourier[CurrentSystem],
+                             &UAdsorbateAdsorbateChargeBondDipoleFourier[CurrentSystem],
+                             &UAdsorbateAdsorbateBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UAdsorbateCationChargeChargeFourier[CurrentSystem],
+                             &UAdsorbateCationChargeBondDipoleFourier[CurrentSystem],
+                             &UAdsorbateCationBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UCationCationChargeChargeFourier[CurrentSystem],
+                             &UCationCationChargeBondDipoleFourier[CurrentSystem],
+                             &UCationCationBondDipoleBondDipoleFourier[CurrentSystem],
+                             &UTailCorrection[CurrentSystem]};
+    REAL StoredEnergy[31];
+    int e_s;
+    const int n_e=31;
+
+    for(e_s=0;e_s<n_e;e_s++) StoredEnergy[e_s]=*StoredEnergyPtr[e_s];
 
     n_s=0;
     for(i_s=0;i_s<NumberOfAdsorbateMolecules[CurrentSystem];i_s++) n_s+=Adsorbates[CurrentSystem][i_s].NumberOfAtoms;
@@ -10600,11 +10638,13 @@ void ComputeMolecularPressureTensor(REAL_MATRIX3x3 *Pressure_matrix, REAL* Press
         Framework[CurrentSystem].Atoms[f_s][j_s].Force=StoredForces[n_s++];
     StrainDerivativeTensor[CurrentSystem]=StoredStrainDerivativeTensor;
     free(StoredForces);
-  }
 
-  // compute the tail correction
-  CalculateTailCorrection();
-  *PressureTail=StrainDerivativeTailCorrection[CurrentSystem]/Volume[CurrentSystem];
+    // compute the tail correction
+    CalculateTailCorrection();
+    *PressureTail=StrainDerivativeTailCorrection[CurrentSystem]/Volume[CurrentSystem];
+
+    for(e_s=0;e_s<n_e;e_s++) *StoredEnergyPtr[e_s]=StoredEnergy[e_s];
+  }
 }
 
 

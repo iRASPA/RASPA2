@@ -219,7 +219,7 @@ REAL GenerateBendAngle(int i)
       do
       {
         theta=M_PI*RandomNumber();
-        energy=0.5*parms[0]*SQR(cos(theta)-cos(parms[1]));
+        energy=0.5*parms[0]*SQR(cos(theta)-parms[1]);
       }while(RandomNumber()>SQR(sin(theta))*exp(-Beta[CurrentSystem]*energy));
       break;
     case COSINE_BEND:

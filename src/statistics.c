@@ -4848,7 +4848,7 @@ void WriteRestartStatistics(FILE *FilePtr)
     fwrite(UTotalAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
     fwrite(TotalSystemDipoleAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
-    fwrite(TotalSystemDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fwrite(TotalSystemDipoleSquaredAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
     fwrite(TotalSystemNormDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(TotalSystemNormDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
@@ -5487,7 +5487,7 @@ void ReadRestartStatistics(FILE *FilePtr)
     fread(UTotalAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
     fread(TotalSystemDipoleAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
-    fread(TotalSystemDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fread(TotalSystemDipoleSquaredAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
     fread(TotalSystemNormDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(TotalSystemNormDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
