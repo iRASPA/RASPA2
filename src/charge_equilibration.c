@@ -874,10 +874,10 @@ void ChargeEquilibration(void)
     {
       index=0;
       // compute the average charge for this pseudo-atom
+      total_charge=0.0;
+      count=0.0;
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       {
-        total_charge=0.0;
-        count=0.0;
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
         {
           atom_type=Framework[CurrentSystem].Atoms[f1][j].Type;
@@ -895,7 +895,7 @@ void ChargeEquilibration(void)
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
         {
           atom_type=Framework[CurrentSystem].Atoms[f1][j].Type;
-          if(i==atom_type)
+          if((i==atom_type)&&(count>0.0))
           {
             Framework[CurrentSystem].Atoms[f1][j].Charge=total_charge/count;
             PseudoAtoms[i].Charge1=total_charge/count;

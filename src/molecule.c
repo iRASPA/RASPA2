@@ -1858,7 +1858,7 @@ void ReadComponentDefinition(int comp)
   Components[comp].IntraBondDipoleBondDipole=(PAIR*)calloc(Components[comp].NumberOfIntraBondDipoleBondDipole,sizeof(PAIR));
 
   Components[comp].IntraVDWScaling=(REAL*)calloc(Components[comp].NumberOfIntraVDW,sizeof(REAL));
-  Components[comp].IntraChargeChargeScaling=(REAL*)calloc(Components[comp].NumberOfIntraVDW,sizeof(REAL));
+  Components[comp].IntraChargeChargeScaling=(REAL*)calloc(Components[comp].NumberOfIntraChargeCharge,sizeof(REAL));
 
   // allocate excluded pairs
   Components[comp].ExcludedIntraChargeCharge=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
@@ -2259,7 +2259,7 @@ void ReadComponentDefinition(int comp)
           dr.x=Components[comp].Positions[A].x-Components[comp].Positions[B].x;
           dr.y=Components[comp].Positions[A].y-Components[comp].Positions[B].y;
           dr.z=Components[comp].Positions[A].z-Components[comp].Positions[B].z;
-          Components[comp].BondArguments[i][0]=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+          Components[comp].UreyBradleyArguments[i][0]=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
           break;
         case FIXED_UREYBRADLEY:
           break;
@@ -2601,7 +2601,7 @@ void ReadComponentDefinition(int comp)
           // p_0/k_B [K]
           // p_1     [degrees]
           Components[comp].ImproperTorsionArguments[i][0]/=ENERGY_TO_KELVIN;
-          Components[comp].ImproperTorsionArguments[i][1]=cos(Components[comp].TorsionArguments[i][1]*DEG2RAD);
+          Components[comp].ImproperTorsionArguments[i][1]=cos(Components[comp].ImproperTorsionArguments[i][1]*DEG2RAD);
           break;
         case THREE_COSINE_IMPROPER_DIHEDRAL:
           // (1/2)*p_0*(1+cos(phi))+(1/2)*p_1*(1-cos(2*phi))+(1/2)*p_2*(1+cos(3*phi))
@@ -5603,7 +5603,7 @@ void RemoveVelocityDrift(void)
       case FLEXIBLE:
         DegreesOfFreedom[CurrentSystem]-=3;
         DegreesOfFreedomTranslation[CurrentSystem]-=3;
-        if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfAdsorbateMolecules[CurrentSystem]==0)
+        if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]==0)
           DegreesOfFreedomFramework[CurrentSystem]-=3;
         break;
       default:

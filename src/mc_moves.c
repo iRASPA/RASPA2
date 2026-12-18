@@ -3013,28 +3013,28 @@ int RotationMoveCation(void)
   if(Components[CurrentComponent].RestrictEnantionface)
   {
     posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentCationMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
     posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentCationMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
     posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentCationMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
     posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentCationMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
     posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentCationMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
 
     if(Components[CurrentComponent].Enantioface!=CheckEnantioFace(posA,posB,posC,posD,posE))
@@ -3641,28 +3641,28 @@ int RandomRotationMoveCation(void)
   if(Components[CurrentComponent].RestrictEnantionface)
   {
     posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentCationMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
     posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentCationMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
     posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentCationMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
     posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentCationMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
     posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
-    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==ADSORBATE)&&
-       (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentAdsorbateMolecule))
+    if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==CATION)&&
+       (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentCationMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
 
     if(Components[CurrentComponent].Enantioface!=CheckEnantioFace(posA,posB,posC,posD,posE))
@@ -5122,6 +5122,7 @@ int ReinsertionInPlaceAdsorbateMove(void)
     UAdsorbateBond[CurrentSystem]+=UBondNew[CurrentSystem]-UBondOld[CurrentSystem];
     UAdsorbateUreyBradley[CurrentSystem]+=UUreyBradleyNew[CurrentSystem]-UUreyBradleyOld[CurrentSystem];
     UAdsorbateBend[CurrentSystem]+=UBendNew[CurrentSystem]-UBendOld[CurrentSystem];
+    UAdsorbateBendBend[CurrentSystem]+=UBendBendNew[CurrentSystem]-UBendBendOld[CurrentSystem];
     UAdsorbateInversionBend[CurrentSystem]+=UInversionBendNew[CurrentSystem]-UInversionBendOld[CurrentSystem];
     UAdsorbateTorsion[CurrentSystem]+=UTorsionNew[CurrentSystem]-UTorsionOld[CurrentSystem];
     UAdsorbateImproperTorsion[CurrentSystem]+=UImproperTorsionNew[CurrentSystem]-UImproperTorsionOld[CurrentSystem];
@@ -8211,7 +8212,8 @@ int IdentityChangeCationMove(void)
   }
 
   // compute the tail-correction difference
-  UTailNew=TailMolecularEnergyDifferenceAdd();
+  // the difference for removing the old and adding the new molecule (as in the adsorbate version)
+  UTailNew=TailMolecularEnergyDifferenceAddRemove(NewComponent,OldComponent);
   RosenbluthNew*=exp(-Beta[CurrentSystem]*UTailNew);
 
   // retrace the 'Old'-component
@@ -8226,7 +8228,7 @@ int IdentityChangeCationMove(void)
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
   // compute the tail-correction difference
-  UTailOld=TailMolecularEnergyDifferenceRemove();
+  UTailOld=0.0;
   RosenbluthOld*=exp(-Beta[CurrentSystem]*UTailOld);
 
   PreFactor=1.0;
@@ -13860,9 +13862,9 @@ int FrameworkShiftMove(void)
     case XZ_DIR:
       choice=2.0*RandomNumber();
       if(choice<1.0)
-        displacement.x=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentComponent].x;
+        displacement.x=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentFramework].x;
       else if(choice<2.0)
-        displacement.z=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentComponent].z;
+        displacement.z=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentFramework].z;
       break;
     case YZ_DIR:
       choice=2.0*RandomNumber();
@@ -14278,9 +14280,6 @@ int GibbsParticleTransferAdsorbateMove(void)
     UAdsorbateBondTorsion[CurrentSystem]+=UBondTorsionNew[CurrentSystem];
     UAdsorbateBendTorsion[CurrentSystem]+=UBendTorsionNew[CurrentSystem];
     UAdsorbateIntraVDW[CurrentSystem]+=UIntraVDWNew[CurrentSystem];
-    UAdsorbateIntraChargeCharge[CurrentSystem]+=UIntraChargeChargeNew[CurrentSystem];
-    UAdsorbateIntraChargeBondDipole[CurrentSystem]+=UIntraChargeBondDipoleNew[CurrentSystem];
-    UAdsorbateIntraBondDipoleBondDipole[CurrentSystem]+=UIntraBondDipoleBondDipoleNew[CurrentSystem];
 
     UAdsorbateAdsorbate[CurrentSystem]+=UAdsorbateVDWNew[CurrentSystem];
     UAdsorbateAdsorbateVDW[CurrentSystem]+=UAdsorbateVDWNew[CurrentSystem];
@@ -14400,9 +14399,6 @@ int GibbsParticleTransferAdsorbateMove(void)
     UAdsorbateBondTorsion[CurrentSystem]-=UBondTorsionOld[CurrentSystem];
     UAdsorbateBendTorsion[CurrentSystem]-=UBendTorsionOld[CurrentSystem];
     UAdsorbateIntraVDW[CurrentSystem]-=UIntraVDWOld[CurrentSystem];
-    UAdsorbateIntraChargeCharge[CurrentSystem]-=UIntraChargeChargeOld[CurrentSystem];
-    UAdsorbateIntraChargeBondDipole[CurrentSystem]-=UIntraChargeBondDipoleOld[CurrentSystem];
-    UAdsorbateIntraBondDipoleBondDipole[CurrentSystem]-=UIntraBondDipoleBondDipoleOld[CurrentSystem];
 
     UAdsorbateAdsorbate[CurrentSystem]-=UAdsorbateVDWOld[CurrentSystem];
     UAdsorbateAdsorbateVDW[CurrentSystem]-=UAdsorbateVDWOld[CurrentSystem];
@@ -14679,9 +14675,6 @@ int GibbsParticleTransferCationMove(void)
     UCationBondTorsion[CurrentSystem]+=UBondTorsionNew[CurrentSystem];
     UCationBendTorsion[CurrentSystem]+=UBendTorsionNew[CurrentSystem];
     UCationIntraVDW[CurrentSystem]+=UIntraVDWNew[CurrentSystem];
-    UCationIntraChargeCharge[CurrentSystem]+=UIntraChargeChargeNew[CurrentSystem];
-    UCationIntraChargeBondDipole[CurrentSystem]+=UIntraChargeBondDipoleNew[CurrentSystem];
-    UCationIntraBondDipoleBondDipole[CurrentSystem]+=UIntraBondDipoleBondDipoleNew[CurrentSystem];
 
     UCationCation[CurrentSystem]+=UCationVDWNew[CurrentSystem];
     UCationCationVDW[CurrentSystem]+=UCationVDWNew[CurrentSystem];
@@ -14801,9 +14794,6 @@ int GibbsParticleTransferCationMove(void)
     UCationBondTorsion[CurrentSystem]-=UBondTorsionOld[CurrentSystem];
     UCationBendTorsion[CurrentSystem]-=UBendTorsionOld[CurrentSystem];
     UCationIntraVDW[CurrentSystem]-=UIntraVDWOld[CurrentSystem];
-    UCationIntraChargeCharge[CurrentSystem]-=UIntraChargeChargeOld[CurrentSystem];
-    UCationIntraChargeBondDipole[CurrentSystem]-=UIntraChargeBondDipoleOld[CurrentSystem];
-    UCationIntraBondDipoleBondDipole[CurrentSystem]-=UIntraBondDipoleBondDipoleOld[CurrentSystem];
 
     UCationCation[CurrentSystem]-=UCationVDWOld[CurrentSystem];
     UCationCationVDW[CurrentSystem]-=UCationVDWOld[CurrentSystem];
@@ -15507,6 +15497,7 @@ void PrintGibbsVolumeChangeStatistics(FILE *FilePtr)
 
 int GibbsIdentityChangeAdsorbateMove(void)
 {
+  REAL NetChargeDeltaBoxI=0.0,NetChargeDeltaBoxII=0.0;
   REAL NumberOfMoleculesFactor;
   int i,BoxI,BoxII,d,nr_atoms,type;
   int ComponentA,ComponentB;
@@ -15645,6 +15636,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
   {
     CurrentComponent=ComponentB;
     CalculateEwaldFourierAdsorbate(TRUE,TRUE,CurrentAdsorbateMolecule,BoxI);
+    NetChargeDeltaBoxI=NetChargeAdsorbateDelta;
     PreFactorA*=exp(-Beta[CurrentSystem]*(
        UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
        UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
@@ -15696,6 +15688,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
   {
     CurrentComponent=ComponentA;
     CalculateEwaldFourierAdsorbate(TRUE,TRUE,CurrentAdsorbateMolecule,BoxII);
+    NetChargeDeltaBoxII=NetChargeAdsorbateDelta;
     PreFactorB*=exp(-Beta[CurrentSystem]*(
        UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
        UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
@@ -15816,7 +15809,11 @@ int GibbsIdentityChangeAdsorbateMove(void)
                               UAdsorbateCationChargeBondDipoleFourierDelta[BoxI]+UCationChargeBondDipoleNew[BoxI]-UCationChargeBondDipoleOld[BoxI]+
                               UAdsorbateCationBondDipoleBondDipoleFourierDelta[BoxI]+UCationBondDipoleBondDipoleNew[BoxI]-UCationBondDipoleBondDipoleOld[BoxI];
 
-      NetChargeAdsorbates[CurrentSystem]+=NetChargeAdsorbateDelta;
+      // the net charge of each box changes by its own amount
+      NetChargeAdsorbates[BoxI]+=NetChargeDeltaBoxI;
+      NetChargeSystem[BoxI]+=NetChargeDeltaBoxI;
+      NetChargeAdsorbates[BoxII]+=NetChargeDeltaBoxII;
+      NetChargeSystem[BoxII]+=NetChargeDeltaBoxII;
 
       // register the changes in the stored structure factors
       if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -16130,6 +16127,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
 
 int GibbsIdentityChangeCationMove(void)
 {
+  REAL NetChargeDeltaBoxI=0.0,NetChargeDeltaBoxII=0.0;
   REAL NumberOfMoleculesFactor;
   int i,BoxI,BoxII,d,count,nr_atoms,type;
   int ComponentA,ComponentB;
@@ -16277,6 +16275,7 @@ int GibbsIdentityChangeCationMove(void)
   {
     CurrentComponent=ComponentB;
     CalculateEwaldFourierCation(TRUE,TRUE,CurrentCationMolecule,BoxI);
+    NetChargeDeltaBoxI=NetChargeCationDelta;
     PreFactorA*=exp(-Beta[CurrentSystem]*(
         UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
         UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
@@ -16327,6 +16326,7 @@ int GibbsIdentityChangeCationMove(void)
   {
     CurrentComponent=ComponentA;
     CalculateEwaldFourierCation(TRUE,TRUE,CurrentCationMolecule,BoxII);
+    NetChargeDeltaBoxII=NetChargeCationDelta;
     PreFactorB*=exp(-Beta[CurrentSystem]*(
         UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
         UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
@@ -16446,7 +16446,11 @@ int GibbsIdentityChangeCationMove(void)
                               UAdsorbateCationChargeBondDipoleFourierDelta[BoxI]+UAdsorbateChargeBondDipoleNew[BoxI]-UAdsorbateChargeBondDipoleOld[BoxI]+
                               UAdsorbateCationBondDipoleBondDipoleFourierDelta[BoxI]+UAdsorbateBondDipoleBondDipoleNew[BoxI]-UAdsorbateBondDipoleBondDipoleOld[BoxI];
 
-      NetChargeCations[CurrentSystem]+=NetChargeCationDelta;
+      // the net charge of each box changes by its own amount
+      NetChargeCations[BoxI]+=NetChargeDeltaBoxI;
+      NetChargeSystem[BoxI]+=NetChargeDeltaBoxI;
+      NetChargeCations[BoxII]+=NetChargeDeltaBoxII;
+      NetChargeSystem[BoxII]+=NetChargeDeltaBoxII;
 
       // register the changes in the stored structure factors
       if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))

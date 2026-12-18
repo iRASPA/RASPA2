@@ -3292,7 +3292,7 @@ void ComputeFrameworkBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
           // ===============================================
           // p_0/k_B [K]
           // p_1     [A]
-          temp=CUBE(parms[1]/rr);
+          temp=CUBE(SQR(parms[1])/rr);
           U=4.0*parms[0]*(temp*(temp-1.0));
           DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
           DDF=96.0*parms[0]*(temp*(7.0*temp-2.0))/SQR(rr);
@@ -3319,8 +3319,8 @@ void ComputeFrameworkBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
           temp=r-parms[1];
           U=0.5*parms[0]*SQR(MIN2(fabs(temp),parms[2]))
                 +parms[0]*parms[2]*MAX2(fabs(temp)-parms[2],(REAL)0.0);
-          DF=-parms[0]*(SIGN(MIN2(fabs(temp),parms[2]),temp))/r;
-          DDF=fabs(temp)<parms[2]?-parms[0]*parms[1]/(r*rr):parms[0]*SIGN(parms[2],temp)/(r*rr);
+          DF=parms[0]*(SIGN(MIN2(fabs(temp),parms[2]),temp))/r;
+          DDF=fabs(temp)<parms[2]?parms[0]*parms[1]/(r*rr):-parms[0]*SIGN(parms[2],temp)/(r*rr);
           break;
         case QUARTIC_BOND:
           // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -3497,7 +3497,7 @@ void ComputeFrameworkUreyBradleyHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
           // ===============================================
           // p_0/k_B [K]
           // p_1     [A]
-          temp=CUBE(parms[1]/rr);
+          temp=CUBE(SQR(parms[1])/rr);
           U=4.0*parms[0]*(temp*(temp-1.0));
           DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
           DDF=96.0*parms[0]*(temp*(7.0*temp-2.0))/SQR(rr);
@@ -3524,8 +3524,8 @@ void ComputeFrameworkUreyBradleyHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
           temp=r-parms[1];
           U=0.5*parms[0]*SQR(MIN2(fabs(temp),parms[2]))
                 +parms[0]*parms[2]*MAX2(fabs(temp)-parms[2],(REAL)0.0);
-          DF=-parms[0]*(SIGN(MIN2(fabs(temp),parms[2]),temp))/r;
-          DDF=fabs(temp)<parms[2]?-parms[0]*parms[1]/(r*rr):parms[0]*SIGN(parms[2],temp)/(r*rr);
+          DF=parms[0]*(SIGN(MIN2(fabs(temp),parms[2]),temp))/r;
+          DDF=fabs(temp)<parms[2]?parms[0]*parms[1]/(r*rr):-parms[0]*SIGN(parms[2],temp)/(r*rr);
           break;
         case QUARTIC_UREYBRADLEY:
           // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -4392,7 +4392,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           ShiftedCosPhi=cos(Phi);
           ShiftedSinPhi=sin(Phi);
           ShiftedCosPhi2=SQR(ShiftedCosPhi);
-          U=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+          U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
           DF=((parms[1]-3.0*parms[3])*ShiftedSinPhi -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
           DDF=-(parms[1]-3.0*parms[3])*sin(parms[4])/CUBE(SinPhi)+
               4.0*parms[2]*(ShiftedCosPhi2-ShiftedCosPhi*ShiftedSinPhi*CosPhi/SinPhi-SQR(ShiftedSinPhi))/SQR(SinPhi)+
@@ -6416,7 +6416,7 @@ void CalculateFrameworkBendTorsionForces(int f1,int i,VECTOR posA,VECTOR posB,VE
       // p_2/k_B [K]
       energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
              Smoothing(Theta1)*Smoothing(Theta2);
-      DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1)*Smoothing(Theta2);
+      DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1)*Smoothing(Theta2);
       DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
       DTheta2=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
@@ -6430,7 +6430,7 @@ void CalculateFrameworkBendTorsionForces(int f1,int i,VECTOR posA,VECTOR posB,VE
       // p_2/k_B [K]
       energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
              Smoothing(Theta1);
-      DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1);
+      DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1);
       DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
               SmoothingDerivative(Theta1)/SinTheta1;
       DTheta2=0.0;

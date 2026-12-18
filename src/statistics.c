@@ -1282,7 +1282,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
       for(j=0;j<NumberOfComponents;j++)
       {
         REAL loading_j = (Components[j].NumberOfMolecules[CurrentSystem]
-                        -(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)
+                        -(Components[j].FractionalMolecule[CurrentSystem]>=0?1:0)
                         -Components[j].NumberOfRXMCMoleculesPresent[CurrentSystem]);
         NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][i][j][Block]+=weight*loading_i*loading_j;
       }
@@ -1300,10 +1300,11 @@ void UpdateEnergyAveragesCurrentSystem(void)
       densityForComponent=Components[i].Mass*(REAL)numberOfAbsoluteIntegerMoleculesForComponent/Volume[CurrentSystem];
       DensityPerComponentAccumulated[CurrentSystem][i][Block]+=weight*densityForComponent;
       DensityAccumulated[CurrentSystem][Block]+=weight*densityForComponent;
-      InverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/((REAL)TotalNumberOfIntegerMolecules()+1.0));
-      GibbsInverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/(TotalNumberOfIntegerMolecules()+1.0));
       GibbsInverseDensityPerComponentAccumulated[CurrentSystem][i][Block]+=weight*(Volume[CurrentSystem]/(numberOfAbsoluteIntegerMoleculesForComponent+1.0));
     }
+    // system quantities: added once per sample, not once per component
+    InverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/((REAL)TotalNumberOfIntegerMolecules()+1.0));
+    GibbsInverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/(TotalNumberOfIntegerMolecules()+1.0));
 
     TemperatureAccumulated[CurrentSystem][Block]+=weight*(2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]));
     TemperatureCellAccumulated[CurrentSystem][Block]+=weight*GetCellTemperature();
@@ -1409,7 +1410,9 @@ void UpdateEnergyAveragesCurrentSystem(void)
     if(ComputePrincipleMomentsOfInertia)
       MeasurePrincipleMomentsOfInertia();
 
-    CompressibilityAccumulated[CurrentSystem][Block]+=weight*(((MolecularStressTensor[CurrentSystem].ax+MolecularStressTensor[CurrentSystem].by+MolecularStressTensor[CurrentSystem].cz)/3.0)*
+    // undefined for an empty system
+    if(NumberOfMolecules>0)
+      CompressibilityAccumulated[CurrentSystem][Block]+=weight*(((MolecularStressTensor[CurrentSystem].ax+MolecularStressTensor[CurrentSystem].by+MolecularStressTensor[CurrentSystem].cz)/3.0)*
              Volume[CurrentSystem]*Beta[CurrentSystem]/NumberOfMolecules);
 
   }
@@ -2101,8 +2104,8 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
       fprintf(FilePtr,"Temperature Cations:    % 22.10lf\n",
         (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem])));
     fprintf(FilePtr,"Cell temperature: % 8.3lf\n",GetCellTemperature());
-    fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)UKinetic[CurrentSystem]);
-    fprintf(FilePtr,"Current total Nose-Hoover energy:   % 22.10lf [K]\n",(double)UNoseHoover[CurrentSystem]);
+    fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)(UKinetic[CurrentSystem]*ENERGY_TO_KELVIN));
+    fprintf(FilePtr,"Current total Nose-Hoover energy:   % 22.10lf [K]\n",(double)(UNoseHoover[CurrentSystem]*ENERGY_TO_KELVIN));
   }
   fprintf(FilePtr,"Current total potential energy:       % 22.10lf [K]\n",
       (double)(UTotal[CurrentSystem]*ENERGY_TO_KELVIN));
@@ -3263,8 +3266,8 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
         (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem])),
         (double)GetAverageWeightedProperty(TemperatureCationsAccumulated));
     fprintf(FilePtr,"Cell temperature: % 8.3lf (avg. % 8.3lf)\n",GetCellTemperature(),GetAverageCellTemperature());
-    fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)UKinetic[CurrentSystem]);
-    fprintf(FilePtr,"Current total Nose-Hoover energy:   % 22.10lf [K]\n",(double)UNoseHoover[CurrentSystem]);
+    fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)(UKinetic[CurrentSystem]*ENERGY_TO_KELVIN));
+    fprintf(FilePtr,"Current total Nose-Hoover energy:   % 22.10lf [K]\n",(double)(UNoseHoover[CurrentSystem]*ENERGY_TO_KELVIN));
   }
   fprintf(FilePtr,"Current total potential energy:       % 22.10lf [K]  (avg. % 22.10lf)\n",
       (double)UTotal[CurrentSystem]*ENERGY_TO_KELVIN,(double)GetAverageWeightedProperty(UTotalAccumulated)*ENERGY_TO_KELVIN);
@@ -4045,7 +4048,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
-      REAL tmp=ENERGY_TO_KELVIN*(Volume[0]*therm_baro_stats.ExternalTemperature[CurrentSystem]/
+      REAL tmp=ENERGY_TO_KELVIN*(Volume[CurrentSystem]*therm_baro_stats.ExternalTemperature[CurrentSystem]/
                (NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-
                SQR(NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i])));
       sum+=tmp;
@@ -4566,6 +4569,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   //-------------------------------------------------------------------  
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"Average osmostat calibration for alchemical transformation:\n");
+  sum=sum_squared=0.0;
   fprintf(FilePtr,"=======================================\n"); 
    
   if((NumberAlchemicalReactions>0)&&(WidomOsmostat[CurrentSystem][0]>0.0))
@@ -4843,7 +4847,7 @@ void WriteRestartStatistics(FILE *FilePtr)
     fwrite(UExclusionConstraintsAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(UTotalAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
-    fwrite(TotalSystemDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fwrite(TotalSystemDipoleAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
     fwrite(TotalSystemDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(TotalSystemNormDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(TotalSystemNormDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
@@ -4941,7 +4945,7 @@ void WriteRestartStatistics(FILE *FilePtr)
       fwrite(GibbsWidomEnergyFrameworkAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(GibbsWidomEnergyFrameworkCount[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
-      fwrite(PrincipleMomentsOfInertiaAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fwrite(PrincipleMomentsOfInertiaAccumulated[i][j],sizeof(VECTOR),NumberOfBlocks,FilePtr);
       fwrite(PrincipleMomentsOfInertiaCount[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       for(k=0;k<NumberOfComponents;k++)
@@ -5482,7 +5486,7 @@ void ReadRestartStatistics(FILE *FilePtr)
     fread(UExclusionConstraintsAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(UTotalAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
-    fread(TotalSystemDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fread(TotalSystemDipoleAccumulated[i],sizeof(VECTOR),NumberOfBlocks,FilePtr);
     fread(TotalSystemDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(TotalSystemNormDipoleAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(TotalSystemNormDipoleSquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
@@ -5579,7 +5583,7 @@ void ReadRestartStatistics(FILE *FilePtr)
       fread(GibbsWidomEnergyFrameworkAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(GibbsWidomEnergyFrameworkCount[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
-      fread(PrincipleMomentsOfInertiaAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fread(PrincipleMomentsOfInertiaAccumulated[i][j],sizeof(VECTOR),NumberOfBlocks,FilePtr);
       fread(PrincipleMomentsOfInertiaCount[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       for(k=0;k<NumberOfComponents;k++)

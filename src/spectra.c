@@ -241,10 +241,10 @@ void VibrationalAnalysis(void)
 
   SolveEigenValuesAndVectorsHessian(ReducedGeneralizedHessianMatrix,Frequencies);
 
-  // unweight the eigenvectors
+  // unweight the eigenvectors: the modes are stored as rows, element[mode][coordinate]
   for(i=0;i<CoreSize;i++)
     for(j=0;j<CoreSize;j++)
-      ReducedGeneralizedHessianMatrix.element[i][j]*=Weights[i];
+      ReducedGeneralizedHessianMatrix.element[i][j]*=Weights[j];
 
   // normalize again
   for(i=0;i<CoreSize;i++)

@@ -3489,7 +3489,7 @@ int EwaldFourierForce(void)
           // forces on atoms from other charges and bond-dipoles
           for(i=0;i<nr_of_coulombic_sites_framework;i++)
           {
-            fac=2.0*temp*Charge[i]*((Eikr[i].im*(sum.re-sum_cation.re)-Eikr[i].re*(sum.im-sum_cation.im))+
+            fac=2.0*temp*Charge[i]*((Eikr[i].im*sum.re-Eikr[i].re*sum.im)+
                 (-Eikr[i].re*sum_bonddipole.re-Eikr[i].im*sum_bonddipole.im));
             AtomVector[i]->x+=fac*rk.x;
             AtomVector[i]->y+=fac*rk.y;
@@ -5424,7 +5424,7 @@ int EwaldFourierBornTerm(void)
           // forces on atoms from other charges and bond-dipoles
           for(i=0;i<nr_of_coulombic_sites_framework;i++)
           {
-            fac=2.0*temp*Charge[i]*((Eikr[i].im*(sum.re-sum_cation.re)-Eikr[i].re*(sum.im-sum_cation.im))+
+            fac=2.0*temp*Charge[i]*((Eikr[i].im*sum.re-Eikr[i].re*sum.im)+
                 (-Eikr[i].re*sum_bonddipole.re-Eikr[i].im*sum_bonddipole.im));
             AtomVector[i]->x+=fac*rk.x;
             AtomVector[i]->y+=fac*rk.y;
@@ -7638,7 +7638,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -8506,7 +8506,7 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -9294,7 +9294,7 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -9650,7 +9650,7 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+=2.0*UIon[CurrentSystem]*NetChargeCations[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeAdsorbateDelta)-
@@ -10356,7 +10356,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -11066,7 +11066,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
                                                           UIon[CurrentSystem]*SQR(NetChargeCations[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -11775,7 +11775,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
                                                           UIon[CurrentSystem]*SQR(NetChargeCations[CurrentSystem]);
   }
 
-  if(!OmitInterMolecularInteractions)
+  if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
     UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
@@ -12059,7 +12059,7 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
     DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
     DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
     DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-    USelfSumBondDipolesFrameworkNew+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
+    USelfSumBondDipolesFrameworkOld+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
     BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
     BondDipolePositions[nr_of_bonddipole_sites].x*=TWO_PI;
     BondDipolePositions[nr_of_bonddipole_sites].y*=TWO_PI;

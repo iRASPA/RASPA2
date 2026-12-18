@@ -566,7 +566,7 @@ void CalculateAdsorbateBondForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         U=4.0*parms[0]*(temp*(temp-1.0));
         DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
         break;
@@ -591,7 +591,7 @@ void CalculateAdsorbateBondForce(int m)
         r1=r-parms[1];
         U=0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))
               +parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
-        DF=-parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
+        DF=parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
         break;
       case QUARTIC_BOND:
         // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -736,7 +736,7 @@ void CalculateCationBondForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         U=4.0*parms[0]*(temp*(temp-1.0));
         DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
         break;
@@ -761,7 +761,7 @@ void CalculateCationBondForce(int m)
         r1=r-parms[1];
         U=0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))
               +parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
-        DF=-parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
+        DF=parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
         break;
       case QUARTIC_BOND:
         // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -902,7 +902,7 @@ void CalculateAdsorbateUreyBradleyForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         U=4.0*parms[0]*(temp*(temp-1.0));
         DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
         break;
@@ -927,7 +927,7 @@ void CalculateAdsorbateUreyBradleyForce(int m)
         r1=r-parms[1];
         U=0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))
               +parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
-        DF=-parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
+        DF=parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
         break;
       case QUARTIC_UREYBRADLEY:
         // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -1068,7 +1068,7 @@ void CalculateCationUreyBradleyForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         U=4.0*parms[0]*(temp*(temp-1.0));
         DF=24.0*parms[0]*(temp*(1.0-2.0*temp))/rr;
         break;
@@ -1093,7 +1093,7 @@ void CalculateCationUreyBradleyForce(int m)
         r1=r-parms[1];
         U=0.5*parms[0]*SQR(MIN2(fabs(r1),parms[2]))
               +parms[0]*parms[2]*MAX2(fabs(r1)-parms[2],(REAL)0.0);
-        DF=-parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
+        DF=parms[0]*(SIGN(MIN2(fabs(r1),parms[2]),r1))/r;
         break;
       case QUARTIC_UREYBRADLEY:
         // (1/2)*p_0*(r-p_1)^2+(1/3)*p_2*(r-p_1)^3+(1/4)*p_3*(r-p_1)^4
@@ -2552,7 +2552,7 @@ void CalculateAdsorbateTorsionForce(int m)
         ShiftedCosPhi=cos(Phi);
         ShiftedSinPhi=sin(Phi);
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
-        U=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+        U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         DF=((parms[1]-3.0*parms[3])*sin(Phi) -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
         break;
       case CVFF_DIHEDRAL:
@@ -2906,7 +2906,7 @@ void CalculateCationTorsionForce(int m)
         ShiftedCosPhi=cos(Phi);
         ShiftedSinPhi=sin(Phi);
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
-        U=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+        U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         DF=((parms[1]-3.0*parms[3])*sin(Phi) -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
         break;
       case CVFF_DIHEDRAL:
@@ -3448,8 +3448,8 @@ void CalculateCationImproperTorsionForce(int m)
     switch(Components[Type].ImproperTorsionType[i])
     {
       case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
-        U=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
-        DF=parms[0]*(CosPhi-cos(parms[1]));
+        U=0.5*parms[0]*SQR(CosPhi-parms[1]);
+        DF=parms[0]*(CosPhi-parms[1]);
         break;
       case HARMONIC_IMPROPER_DIHEDRAL:
         // potential defined in terms of 'phi' and therefore contains a singularity
@@ -3986,16 +3986,16 @@ void CalculateAdsorbateBondBendForce(int m)
         gamsc=(pterm/parms[3]);
         break;
       case SCREENED_VESSAL:
-        // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+        // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
         // ============================================================================
         // p_0/k_B [K/rad^2]
         // p_1     [degrees]
         // p_2     [A]
         // p_3     [A]
-        pterm=(parms[0]/(8.0*SQR(Theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
+        pterm=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
               *exp(-(rab/parms[2]+rbc/parms[3]));
         vterm=-pterm*(rab/parms[2]+rbc/parms[3]);
-        gamma=(parms[0]/(2.0*SQR(Theta-M_PI))*(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))*(Theta-M_PI)
+        gamma=-(parms[0]/(2.0*SQR(parms[1]-M_PI))*(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))*(Theta-M_PI)
               *exp(-(rab/parms[2]+rbc/parms[3])))/SinTheta;
         gamsa=(pterm/parms[2]);
         gamsc=(pterm/parms[3]);
@@ -4172,16 +4172,16 @@ void CalculateCationBondBendForce(int m)
         gamsc=(pterm/parms[3]);
         break;
       case SCREENED_VESSAL:
-        // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+        // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
         // ============================================================================
         // p_0/k_B [K/rad^2]
         // p_1     [degrees]
         // p_2     [A]
         // p_3     [A]
-        pterm=(parms[0]/(8.0*SQR(Theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
+        pterm=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
               *exp(-(rab/parms[2]+rbc/parms[3]));
         vterm=-pterm*(rab/parms[2]+rbc/parms[3]);
-        gamma=(parms[0]/(2.0*SQR(Theta-M_PI))*(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))*(Theta-M_PI)
+        gamma=-(parms[0]/(2.0*SQR(parms[1]-M_PI))*(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))*(Theta-M_PI)
               *exp(-(rab/parms[2]+rbc/parms[3])))/SinTheta;
         gamsa=(pterm/parms[2]);
         gamsc=(pterm/parms[3]);
@@ -4327,9 +4327,9 @@ void CalculateAdsorbateBendBendForce(int m)
         // p_0     [mdyne A/rad^2]
         // p_1     [degrees]
         // p_2     [degrees]
-        energy=parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])*(Theta2-parms[2]);
-        DTheta1=parms[0]*SQR(RAD2DEG)*(Theta2-parms[2])/SinTheta1;
-        DTheta2=parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])/SinTheta2;
+        energy=-parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])*(Theta2-parms[2]);
+        DTheta1=-parms[0]*SQR(RAD2DEG)*(Theta2-parms[2])/SinTheta1;
+        DTheta2=-parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])/SinTheta2;
         break;
       default:
         fprintf(stderr, "Undefined Bend-Bend potential in routine 'CalculateAdsorbateBendBendForce' ('internal_force.c')\n");
@@ -4491,9 +4491,9 @@ void CalculateCationBendBendForce(int m)
         // p_0     [mdyne A/rad^2]
         // p_1     [degrees]
         // p_2     [degrees]
-        energy=parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])*(Theta2-parms[2]);
-        DTheta1=parms[0]*SQR(RAD2DEG)*(Theta2-parms[2])/SinTheta1;
-        DTheta2=parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])/SinTheta2;
+        energy=-parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])*(Theta2-parms[2]);
+        DTheta1=-parms[0]*SQR(RAD2DEG)*(Theta2-parms[2])/SinTheta1;
+        DTheta2=-parms[0]*SQR(RAD2DEG)*(Theta1-parms[1])/SinTheta2;
         break;
       default:
         fprintf(stderr, "Undefined Bend-Bend potential in routine 'CalculateCationBendBendForce' ('internal_force.c')\n");
@@ -4698,7 +4698,7 @@ void CalculateAdsorbateBendTorsionForce(int m)
         // p_2/k_B [K]
         energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                Smoothing(Theta1)*Smoothing(Theta2);
-        DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1)*Smoothing(Theta2);
+        DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1)*Smoothing(Theta2);
         DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                  SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
         DTheta2=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
@@ -4712,7 +4712,7 @@ void CalculateAdsorbateBendTorsionForce(int m)
         // p_2/k_B [K]
         energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                Smoothing(Theta1);
-        DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1);
+        DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1);
         DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                 SmoothingDerivative(Theta1)/SinTheta1;
         DTheta2=0.0;
@@ -5003,7 +5003,7 @@ void CalculateCationBendTorsionForce(int m)
         // p_2/k_B [K]
         energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                Smoothing(Theta1)*Smoothing(Theta2);
-        DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1)*Smoothing(Theta2);
+        DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1)*Smoothing(Theta2);
         DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                  SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
         DTheta2=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
@@ -5017,7 +5017,7 @@ void CalculateCationBendTorsionForce(int m)
         // p_2/k_B [K]
         energy=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                Smoothing(Theta1);
-        DCos=0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0)*Smoothing(Theta1);
+        DCos=(0.5*parms[0]-2.0*parms[1]*CosPhi+1.5*parms[2]*(4.0*CosPhi2-1.0))*Smoothing(Theta1);
         DTheta1=(0.5*parms[0]*(1.0+CosPhi)+parms[1]*(1.0-CosPhi2)+0.5*parms[2]*(1.0-3.0*CosPhi+4.0*CosPhi*CosPhi2))*
                 SmoothingDerivative(Theta1)/SinTheta1;
         DTheta2=0.0;

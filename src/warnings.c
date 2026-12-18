@@ -158,6 +158,28 @@ void CheckForErrors(void)
     }
   }
 
+  // check fractional molecules of components with a net charge
+  // The Ewald net-charge terms are not carried along the steps of the CFCMC and CB/CFCMC moves
+  // (the energy difference misses a term and the net charge of the system is not updated).
+  if(ChargeMethod==EWALD)
+  {
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      REAL net_charge_component=0.0;
+      for(j=0;j<Components[i].NumberOfAtoms;j++)
+        net_charge_component+=Components[i].Charge[j];
+      for(j=0;j<NumberOfSystems;j++)
+      {
+        if((Components[i].CFMoleculePresent[j])&&(fabs(net_charge_component)>1e-8))
+        {
+          fprintf(stderr, "ERROR: fractional molecules (CFCMC, CB/CFCMC) are not supported for a component with a net charge\n");
+          fprintf(stderr, "       (component '%s', net charge %g) when using the Ewald summation.\n",Components[i].Name,(double)net_charge_component);
+          exit(1);
+        }
+      }
+    }
+  }
+
   // check polarization in combination with fractional molecules
   // The electric field and the polarization energy do not depend on lambda, i.e. a fractional molecule
   // at lambda=0 would still polarize its surroundings at full strength.

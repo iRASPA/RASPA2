@@ -284,6 +284,11 @@ void ComputeGasPropertiesForAllSystems(void)
     // solve equation-of-state
     cubic(Coefficients,Compressibility,&NumberOfSolutions);
 
+    // 'cubic' only sets the roots it finds: remove the roots left from a previous call (other pressure or system),
+    // otherwise the sort below can select a stale root
+    for(i=NumberOfSolutions;i<3;i++)
+      Compressibility[i]=0.0;
+
     // sort the compressibilities, Compressibility[0] the highest, Compressibility[2] the lowest
     if (Compressibility[0]<Compressibility[1])
     {

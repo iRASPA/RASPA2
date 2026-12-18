@@ -260,7 +260,7 @@ REAL PrintBondEnergyStatus(int nr,char *string,int BondType,REAL *parms,REAL r)
       // ===============================================
       // p_0/k_B [K]
       // p_1     [A]
-      temp=CUBE(parms[1]/rr);
+      temp=CUBE(SQR(parms[1])/rr);
       U=4.0*parms[0]*(temp*(temp-1.0));
       fprintf(OutputFilePtr[CurrentSystem],"%4d LENNARD_JONES_BOND %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A], Distance %8.5f [K], Energy: %12.5f [K] %9.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
@@ -458,7 +458,7 @@ REAL PrintUreyBradleyEnergyStatus(int nr,char *string,int UreyBradleyType,REAL *
       // ===============================================
       // p_0/k_B [K]
       // p_1     [A]
-      temp=CUBE(parms[1]/rr);
+      temp=CUBE(SQR(parms[1])/rr);
       U=4.0*parms[0]*(temp*(temp-1.0));
       fprintf(OutputFilePtr[CurrentSystem],"%4d LENNARD_JONES_UREYBRADLEY %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A], Distance %8.5f [K], Energy: %12.5f [K] %9.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
@@ -1646,13 +1646,13 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 U*ENERGY_TO_KCAL_PER_MOL);
       break;
     case SCREENED_VESSAL:
-      // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+      // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
       // ============================================================================
       // p_0/k_B [K/rad^2]
       // p_1     [degrees]
       // p_2     [A]
       // p_3     [A]
-      U=(parms[0]/(8.0*SQR(Theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
+      U=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(Theta-M_PI))
             *exp(-(rab/parms[2]+rbc/parms[3]));
       fprintf(OutputFilePtr[CurrentSystem],"%4d SCREENED_VESSAL %s, p_0/k_B=%8.5f [K/rad^2], p_1=%8.5f [degrees], p_2=%8.5f [A], "
                                            "p_3=%8.5f [A], Theta: %8.5f [degrees], Distance %8.5f [A], Distance %8.5f [A], "

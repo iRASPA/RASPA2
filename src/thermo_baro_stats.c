@@ -1322,7 +1322,8 @@ void NoseHooverNPT(void)
   int M,nc,nyosh;
   REAL AA,scale,UKineticBaro;
 
-  M=therm_baro_stats.ThermostatChainLength;
+  // the chain of the barostat
+  M=therm_baro_stats.BarostatChainLength;
   nc=therm_baro_stats.NumberOfRespaSteps;
   nyosh=therm_baro_stats.NumberOfYoshidaSuzukiSteps;
 
@@ -1508,8 +1509,8 @@ REAL GetTranslationKineticEnergy(void)
         Mass=Components[Type].Groups[l].Mass;
         Fixed=Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass;
         if(!Fixed.x) TranslationEnergy+=0.5*Mass*SQR(Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x);
-        if(!Fixed.y) TranslationEnergy+=0.5*Mass*SQR(Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x);
-        if(!Fixed.z) TranslationEnergy+=0.5*Mass*SQR(Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x);
+        if(!Fixed.y) TranslationEnergy+=0.5*Mass*SQR(Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y);
+        if(!Fixed.z) TranslationEnergy+=0.5*Mass*SQR(Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z);
       }
       else
       {

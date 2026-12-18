@@ -526,7 +526,7 @@ REAL CalculateFrameworkBondEnergy(int flag,int f2,int atom_id)
               // ===============================================
               // p_0/k_B [K]
               // p_1     [A]
-              temp=CUBE(parms[1]/rr);
+              temp=CUBE(SQR(parms[1])/rr);
               U=4.0*parms[0]*(temp*(temp-1.0));
               break;
             case BUCKINGHAM_BOND:
@@ -671,7 +671,7 @@ REAL CalculateFrameworkUreyBradleyEnergy(int flag,int f2,int atom_id)
               // ===============================================
               // p_0/k_B [K]
               // p_1     [A]
-              temp=CUBE(parms[1]/rr);
+              temp=CUBE(SQR(parms[1])/rr);
               U=4.0*parms[0]*(temp*(temp-1.0));
               break;
             case BUCKINGHAM_UREYBRADLEY:
@@ -1197,7 +1197,7 @@ REAL CalculateFrameworkTorsionEnergy(int flag,int f2,int atom_id)
               // ===============================================
               // p_0/k_B [K]
               // p_1     [degrees]
-              U=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+              U=0.5*parms[0]*SQR(CosPhi-parms[1]);
               break;
             case THREE_COSINE_DIHEDRAL:
               // (1/2)*p_0*(1+cos(phi))+(1/2)*p_1*(1-cos(2*phi))+(1/2)*p_2*(1+cos(3*phi))
@@ -1294,7 +1294,7 @@ REAL CalculateFrameworkTorsionEnergy(int flag,int f2,int atom_id)
               Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
               ShiftedCosPhi=cos(Phi);
               ShiftedCosPhi2=SQR(ShiftedCosPhi);
-              U=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+              U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
               break;
             case CVFF_DIHEDRAL:
               // p_0*(1+cos(p_1*phi-p_2))
@@ -1474,7 +1474,7 @@ REAL CalculateFrameworkImproperTorsionEnergy(int flag,int f2,int atom_id)
               // ===============================================
               // p_0/k_B [K]
               // p_1     [degrees]
-              U=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+              U=0.5*parms[0]*SQR(CosPhi-parms[1]);
               break;
             case THREE_COSINE_IMPROPER_DIHEDRAL:
               // (1/2)*p_0*(1+cos(phi))+(1/2)*p_1*(1-cos(2*phi))+(1/2)*p_2*(1+cos(3*phi))
@@ -1787,13 +1787,13 @@ REAL CalculateFrameworkBondBendEnergy(int flag,int f2,int atom_id)
               U=0.5*parms[0]*SQR(theta-parms[1])*exp(-(rab/parms[2]+rbc/parms[3]));
               break;
             case SCREENED_VESSAL:
-              // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+              // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
               // ============================================================================
               // p_0/k_B [K/rad^2]
               // p_1     [degrees]
               // p_2     [A]
               // p_3     [A]
-              U=(parms[0]/(8.0*SQR(theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
+              U=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
                     *exp(-(rab/parms[2]+rbc/parms[3]));
               break;
             case TRUNCATED_VESSAL:

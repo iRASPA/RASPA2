@@ -65,7 +65,7 @@ static REAL BondEnergyAtDistance(int type,REAL *parms,REAL r)
       return parms[0]*SQR(temp)-parms[1]*temp;
     case LENNARD_JONES_BOND:
       // 4*p_0*((p_1/r)^12-(p_1/r)^6)
-      temp=CUBE(parms[1]/SQR(r));
+      temp=CUBE(SQR(parms[1]/r));
       return 4.0*parms[0]*(temp*(temp-1.0));
     case BUCKINGHAM_BOND:
       // p_0*exp(-p_1 r)-p_2/r^6
@@ -389,7 +389,7 @@ REAL CalculateBondEnergy(int Itype,int Iu)
       // ===============================================
       // p_0/k_B [K]
       // p_1     [A]
-      temp=CUBE(parms[1]/rr);
+      temp=CUBE(SQR(parms[1])/rr);
       U=4.0*parms[0]*(temp*(temp-1.0));
       break;
     case BUCKINGHAM_BOND:
@@ -520,7 +520,7 @@ REAL CalculateBondEnergyAdsorbate(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         UBond+=4.0*parms[0]*(temp*(temp-1.0));
         break;
       case BUCKINGHAM_BOND:
@@ -661,7 +661,7 @@ REAL CalculateBondEnergyCation(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         UBond+=4.0*parms[0]*(temp*(temp-1.0));
         break;
       case BUCKINGHAM_BOND:
@@ -789,7 +789,7 @@ REAL CalculateUreyBradleyEnergy(int Itype,int Iu)
       // ===============================================
       // p_0/k_B [K]
       // p_1     [A]
-      temp=CUBE(parms[1]/rr);
+      temp=CUBE(SQR(parms[1])/rr);
       energy=4.0*parms[0]*(temp*(temp-1.0));
       break;
     case BUCKINGHAM_UREYBRADLEY:
@@ -917,7 +917,7 @@ REAL CalculateUreyBradleyEnergyAdsorbate(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         UUreyBradley+=4.0*parms[0]*(temp*(temp-1.0));
         break;
       case BUCKINGHAM_UREYBRADLEY:
@@ -1055,7 +1055,7 @@ REAL CalculateUreyBradleyEnergyCation(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [A]
-        temp=CUBE(parms[1]/rr);
+        temp=CUBE(SQR(parms[1])/rr);
         UUreyBradley+=4.0*parms[0]*(temp*(temp-1.0));
         break;
       case BUCKINGHAM_UREYBRADLEY:
@@ -2328,7 +2328,7 @@ REAL CalculateTorsionEnergy(int Itype,int Iu)
       Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
       ShiftedCosPhi=cos(Phi);
       ShiftedCosPhi2=SQR(ShiftedCosPhi);
-      energy=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+      energy=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
       break;
     case CVFF_DIHEDRAL:
       // p_0*(1+cos(p_1*phi-p_2))
@@ -2587,7 +2587,7 @@ REAL CalculateTorsionEnergyAdsorbate(int m)
         Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
         ShiftedCosPhi=cos(Phi);
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
-        UTorsion+=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+        UTorsion+=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         break;
       case CVFF_DIHEDRAL:
         // p_0*(1+cos(p_1*phi-p_2))
@@ -2855,7 +2855,7 @@ REAL CalculateTorsionEnergyCation(int m)
         Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
         ShiftedCosPhi=cos(Phi);
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
-        UTorsion+=parms[0]+parms[1]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
+        UTorsion+=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         break;
       case CVFF_DIHEDRAL:
         // p_0*(1+cos(p_1*phi-p_2))
@@ -3220,7 +3220,7 @@ REAL CalculateImproperTorsionEnergyAdsorbate(int m)
     switch(Components[Type].ImproperTorsionType[i])
     {
       case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
-        UImproperTorsion+=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+        UImproperTorsion+=0.5*parms[0]*SQR(CosPhi-parms[1]);
         break;
       case HARMONIC_IMPROPER_DIHEDRAL:
         // potential defined in terms of 'phi' and therefore contains a singularity
@@ -3441,7 +3441,7 @@ REAL CalculateImproperTorsionEnergyCation(int m)
     switch(Components[Type].ImproperTorsionType[i])
     {
       case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
-        UImproperTorsion+=0.5*parms[0]*SQR(CosPhi-cos(parms[1]));
+        UImproperTorsion+=0.5*parms[0]*SQR(CosPhi-parms[1]);
         break;
       case HARMONIC_IMPROPER_DIHEDRAL:
         // potential defined in terms of 'phi' and therefore contains a singularity
@@ -3853,13 +3853,13 @@ REAL CalculateBondBendEnergy(int Itype,int Iu)
       UBondBend=0.5*parms[0]*SQR(theta-parms[1])*exp(-(rab/parms[2]+rbc/parms[3]));
       break;
     case SCREENED_VESSAL:
-      // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+      // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
       // ============================================================================
       // p_0/k_B [K/rad^2]
       // p_1     [degrees]
       // p_2     [A]
       // p_3     [A]
-      UBondBend=(parms[0]/(8.0*SQR(theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
+      UBondBend=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
             *exp(-(rab/parms[2]+rbc/parms[3]));
       break;
     case TRUNCATED_VESSAL:
@@ -3966,13 +3966,13 @@ REAL CalculateBondBendEnergyAdsorbate(int m)
         UBondBend+=0.5*parms[0]*SQR(theta-parms[1])*exp(-(rab/parms[2]+rbc/parms[3]));
         break;
       case SCREENED_VESSAL:
-        // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+        // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
         // ============================================================================
         // p_0/k_B [K/rad^2]
         // p_1     [degrees]
         // p_2     [A]
         // p_3     [A]
-        UBondBend+=(parms[0]/(8.0*SQR(theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
+        UBondBend+=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
               *exp(-(rab/parms[2]+rbc/parms[3]));
         break;
       case TRUNCATED_VESSAL:
@@ -4087,13 +4087,13 @@ REAL CalculateBondBendEnergyCation(int m)
         UBondBend+=0.5*parms[0]*SQR(theta-parms[1])*exp(-(rab/parms[2]+rbc/parms[3]));
         break;
       case SCREENED_VESSAL:
-        // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+        // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
         // ============================================================================
         // p_0/k_B [K/rad^2]
         // p_1     [degrees]
         // p_2     [A]
         // p_3     [A]
-        UBondBend+=(parms[0]/(8.0*SQR(theta-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
+        UBondBend+=(parms[0]/(8.0*SQR(parms[1]-M_PI)))*SQR(SQR(parms[1]-M_PI)-SQR(theta-M_PI))
               *exp(-(rab/parms[2]+rbc/parms[3]));
         break;
       case TRUNCATED_VESSAL:
@@ -4973,7 +4973,7 @@ REAL CalculateBendTorsionEnergyAdsorbate(int m)
         // p_0/k_B [K/rad^3]
         // p_1     [degrees]
         // p_2     [degrees]
-        UBendTorsion=parms[0]*(Theta1-parms[1])*(Theta2-parms[2])*CosPhi*Smoothing(Theta1)*Smoothing(Theta2);
+        UBendTorsion+=parms[0]*(Theta1-parms[1])*(Theta2-parms[2])*CosPhi*Smoothing(Theta1)*Smoothing(Theta2);
         break;
       default:
         fprintf(stderr, "Undefined Bend-Torsion potential in routine 'CalculateBendTorsionEnergyAdsorbate' ('internal_energy.c')\n");
@@ -5140,7 +5140,7 @@ REAL CalculateBendTorsionEnergyCation(int m)
         // p_0/k_B [K/rad^3]
         // p_1     [degrees]
         // p_2     [degrees]
-        UBendTorsion=parms[0]*(Theta1-parms[1])*(Theta2-parms[2])*CosPhi*Smoothing(Theta1)*Smoothing(Theta2);
+        UBendTorsion+=parms[0]*(Theta1-parms[1])*(Theta2-parms[2])*CosPhi*Smoothing(Theta1)*Smoothing(Theta2);
         break;
       default:
         fprintf(stderr, "Undefined Bend-Torsion potential in routine 'CalculateBendTorsionEnergyCation' ('internal_energy.c')\n");

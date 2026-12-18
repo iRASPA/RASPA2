@@ -205,9 +205,10 @@ void CheckFrameworkCharges(void)
 
   for(i=0;i<NumberOfPseudoAtoms;i++)
   {
+    // the routine is called for every system: a type that is charged in an earlier system remains charged
     if(PseudoAtoms[i].IsPolarizable)
       PseudoAtoms[i].HasCharges=TRUE;
-    else
+    else if((CurrentSystem==0)||(!PseudoAtoms[i].FrameworkAtom))
       PseudoAtoms[i].HasCharges=FALSE;
 
     // if using charges from CIF-files, then average the pseudo-atom charge over all types
@@ -234,7 +235,9 @@ void CheckFrameworkCharges(void)
           }
         }
       }
-      PseudoAtoms[i].Charge1=total_charge/total_count;
+      // a type that is not present in this system keeps its charge
+      if(total_count>0.0)
+        PseudoAtoms[i].Charge1=total_charge/total_count;
     }
     else
     {
@@ -9982,7 +9985,7 @@ int ReadFrameworkDefinition(void)
                               // p_0/k_B [K]
                               // p_1     [degrees]
                               Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][0]*=KELVIN_TO_ENERGY;
-                              Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][1]=acos(DEG2RAD*Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][1]);
+                              Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][1]=cos(DEG2RAD*Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][1]);
                               break;
                             case THREE_COSINE_IMPROPER_DIHEDRAL:
                               // (1/2)*p_0*(1+cos(phi))+(1/2)*p_1*(1-cos(2*phi))+(1/2)*p_2*(1+cos(3*phi))

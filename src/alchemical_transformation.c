@@ -3676,7 +3676,7 @@ void AllocateTransientComponentMemory(void)
 			  Components[comp].BondBendArguments[j][1]=Components[SolventIndex].BondBendArguments[j][1];
 			  break;
 			case SCREENED_VESSAL:
-			  // (p_0/(8.0*(Theta-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
+			  // (p_0/(8.0*(p_1-PI)^2))*((p_1-PI)^2-(Theta-PI)^2)^2*exp(-(rab/p_2+rbc/p_3))
 			  // ============================================================================
 			  // p_0/k_B [K/rad^2]
 			  // p_1     [degrees]

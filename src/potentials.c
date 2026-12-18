@@ -10644,7 +10644,7 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       {
         term1=arg1/pow(r,arg2);
         term2=arg3/pow(r,arg4);
-        U=(term1-term2)-arg5;
+        U=(term1-term2)-arg6;
         fcVal1=(arg4*term2-arg2*term1)/rr;
         fcVal2=(arg2*(2+arg2)*term1-arg4*(2+arg4)*term2)/SQR(rr);
       }

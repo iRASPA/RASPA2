@@ -3765,7 +3765,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbate(int m,int comp,int New,i
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationCoulombInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
         {
@@ -3864,7 +3864,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbate(int m,int comp,int New,i
         }
       }
 
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationCoulombInteractions)&&(i<NumberOfCationMolecules[CurrentSystem]);i++)
       {
         for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
         {
@@ -4036,7 +4036,7 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
         }
       }
 
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationCoulombInteractions)&&(i<NumberOfAdsorbateMolecules[CurrentSystem]);i++)
       {
         for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
         {
@@ -4127,7 +4127,7 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
         }
       }
 
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      for(i=0;(!OmitAdsorbateCationCoulombInteractions)&&(i<NumberOfAdsorbateMolecules[CurrentSystem]);i++)
       {
         for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
         {
@@ -4282,7 +4282,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         typeB=Cations[CurrentSystem][k].Type;
         for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
@@ -4430,7 +4430,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -4545,7 +4545,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
           }
         }
 
-        for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+        for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
         {
           typeB=Cations[CurrentSystem][k].Type;
           for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
@@ -4682,7 +4682,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(int m,int comp,int N
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -4871,7 +4871,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(int m,int comp,i
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         TypeB=Cations[CurrentSystem][k].Type;
         for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
@@ -5026,7 +5026,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(int m,int comp,i
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         TypeB=Cations[CurrentSystem][k].Type;
         for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
@@ -5200,7 +5200,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         typeB=Adsorbates[CurrentSystem][k].Type;
         for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
@@ -5348,7 +5348,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Adsorbates[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -5463,7 +5463,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
           }
         }
 
-        for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+        for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
         {
           typeB=Adsorbates[CurrentSystem][k].Type;
           for(l=0;l<Components[typeB].NumberOfBondDipoles;l++)
@@ -5600,7 +5600,7 @@ int CalculateInterChargeBondDipoleEnergyDifferenceCation(int m,int comp,int New,
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Adsorbates[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -5789,7 +5789,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(int m,int comp,int 
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         TypeB=Adsorbates[CurrentSystem][k].Type;
         for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
@@ -5944,7 +5944,7 @@ int CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(int m,int comp,int 
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         TypeB=Adsorbates[CurrentSystem][k].Type;
         for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)

@@ -710,6 +710,13 @@ int ReadInput(char *input)
 
     if(strcasecmp("Dimension",keyword)==0) sscanf(arguments,"%d",&Dimension);
 
+    // needed before the units are set (it scales the Coulombic conversion factor)
+    if(strcasecmp("DielectricConstantOfTheMedium",keyword)==0) sscanf(arguments,"%lf",&DielectricConstantOfTheMedium);
+
+    // needed before the memory of the thermostat and barostat chains is allocated
+    if(strcasecmp("ThermostatChainLength",keyword)==0) sscanf(arguments,"%d",&therm_baro_stats.ThermostatChainLength);
+    if(strcasecmp("BarostatChainLength",keyword)==0) sscanf(arguments,"%d",&therm_baro_stats.BarostatChainLength);
+
     // read statements for the number of systems
     if(strcasecmp("Box",keyword)==0)
     {
@@ -2295,7 +2302,7 @@ int ReadInput(char *input)
          break;
         case 3:
          sscanf(arguments,"%lf %lf %lf %lf %lf %lf",&therm_baro_stats.ExternalStress[CurrentSystem].ax,
-           &therm_baro_stats.ExternalStress[CurrentSystem].bx,&therm_baro_stats.ExternalStress[CurrentSystem].bz,
+           &therm_baro_stats.ExternalStress[CurrentSystem].bx,&therm_baro_stats.ExternalStress[CurrentSystem].cx,
            &therm_baro_stats.ExternalStress[CurrentSystem].by,&therm_baro_stats.ExternalStress[CurrentSystem].cy,
            &therm_baro_stats.ExternalStress[CurrentSystem].cz);
          therm_baro_stats.ExternalStress[CurrentSystem].ax/=PRESSURE_CONVERSION_FACTOR;
@@ -2502,7 +2509,6 @@ int ReadInput(char *input)
         strcpy(arguments, strtok_r(NULL, "\n", &tokptr));
         sscanf(arguments,"%lf %lf %lf\n",&Box[CurrentSystem].ax,&Box[CurrentSystem].bx,&Box[CurrentSystem].cx);
         strcpy(arguments, strtok_r(NULL, "\n", &tokptr));
-        sscanf(arguments,"%lf %lf %lf\n",&Box[CurrentSystem].ax,&Box[CurrentSystem].bx,&Box[CurrentSystem].cx);
         sscanf(arguments,"%lf %lf %lf\n",&Box[CurrentSystem].ay,&Box[CurrentSystem].by,&Box[CurrentSystem].cy);
         strcpy(arguments, strtok_r(NULL, "\n", &tokptr));
         sscanf(arguments,"%lf %lf %lf\n",&Box[CurrentSystem].az,&Box[CurrentSystem].bz,&Box[CurrentSystem].cz);
@@ -2513,8 +2519,8 @@ int ReadInput(char *input)
 
         UnitCellBox[CurrentSystem]=Box[CurrentSystem];
         CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
-        InverseUnitCellBox[CurrentSystem]=InverseBox[CurrentSystem];
         InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
+        InverseUnitCellBox[CurrentSystem]=InverseBox[CurrentSystem];
         CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
         AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
@@ -3623,7 +3629,7 @@ int ReadInput(char *input)
       if(strcasecmp("EndToEndvector",firstargument)==0) MolecularOrientationType=END_TO_END_VECTOR;
       if(strcasecmp("MolecularVector",firstargument)==0) MolecularOrientationType=MOLECULAR_VECTOR;
     }
-    if(strcasecmp("WriteMOAACFEvery",keyword)==0) sscanf(arguments,"%d",&WriteMolecularOrientationOrderNEvery[CurrentSystem]);
+    if((strcasecmp("WriteMOACFEvery",keyword)==0)||(strcasecmp("WriteMOAACFEvery",keyword)==0)) sscanf(arguments,"%d",&WriteMolecularOrientationOrderNEvery[CurrentSystem]);
     if(strcasecmp("SampleMOACFEvery",keyword)==0) sscanf(arguments,"%d",&SampleMolecularOrientationOrderNEvery[CurrentSystem]);
     if(strcasecmp("NumberOfBlockElementsMOACF",keyword)==0) sscanf(arguments,"%d",&NumberOfBlockElementsMolecularOrientationOrderN);
     if(strcasecmp("NumberOfBlocksMOACF",keyword)==0) sscanf(arguments,"%d",&MaxNumberOfBlocksMolecularOrientationOrderN);
@@ -4452,16 +4458,16 @@ int ReadInput(char *input)
       sscanf(arguments,"%d",&ActiveCationMolecules[CurrentSystem][NumberOfActiveCationMolecules[CurrentSystem]]);
       NumberOfActiveCationMolecules[CurrentSystem]++;
     }
-    if(strcasecmp("FixedAdsorbateMolecule",keyword)==0)
+    if(strcasecmp("FixedCationMolecule",keyword)==0)
     {
-      FixedAdsorbateMolecules[CurrentSystem]=(int*)realloc(FixedAdsorbateMolecules[CurrentSystem],(NumberOfFixedAdsorbateMolecules[CurrentSystem]+1)*sizeof(int));
-      if(!FixedAdsorbateMolecules[CurrentSystem])
+      FixedCationMolecules[CurrentSystem]=(int*)realloc(FixedCationMolecules[CurrentSystem],(NumberOfFixedCationMolecules[CurrentSystem]+1)*sizeof(int));
+      if(!FixedCationMolecules[CurrentSystem])
       {
-        printf("Memory reallocation error of 'FixedAdsorbateMolecules[CurrentSystem]' in file %s line %d\n", __FILE__, __LINE__);
+        printf("Memory reallocation error of 'FixedCationMolecules[CurrentSystem]' in file %s line %d\n", __FILE__, __LINE__);
         exit(-1);
       }
-      sscanf(arguments,"%d",&FixedAdsorbateMolecules[CurrentSystem][NumberOfFixedAdsorbateMolecules[CurrentSystem]]);
-      NumberOfFixedAdsorbateMolecules[CurrentSystem]++;
+      sscanf(arguments,"%d",&FixedCationMolecules[CurrentSystem][NumberOfFixedCationMolecules[CurrentSystem]]);
+      NumberOfFixedCationMolecules[CurrentSystem]++;
     }
     if(strcasecmp("ActiveCationAtom",keyword)==0)
     {

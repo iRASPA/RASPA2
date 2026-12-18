@@ -316,7 +316,7 @@ void MolecularDynamicsSimulation(void)
       {
         CurrentComponent=(int)(RandomNumber()*NumberOfComponents);
         if((CurrentCycle%(Components[CurrentComponent].SwapEvery)==0)&&
-           (Components[CurrentComponent].ProbabilitySwapMove>0.0))
+           (Components[CurrentComponent].FractionOfSwapMove>0.0))
         {
           if(RandomNumber()<0.5) SwapAddMove();
           else SwapRemoveMove();

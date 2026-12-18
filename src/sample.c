@@ -885,9 +885,12 @@ void SampleProjectedLengthsDistributionFunction(int Switch)
           }
         }
 
-        ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.x-min.x)/deltaR)].x+=1.0;
-        ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.y-min.y)/deltaR)].y+=1.0;
-        ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.z-min.z)/deltaR)].z+=1.0;
+        if(fabs(max.x-min.x)/deltaR<(REAL)ProjectedLengthsHistogramSize[CurrentSystem])
+          ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.x-min.x)/deltaR)].x+=1.0;
+        if(fabs(max.y-min.y)/deltaR<(REAL)ProjectedLengthsHistogramSize[CurrentSystem])
+          ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.y-min.y)/deltaR)].y+=1.0;
+        if(fabs(max.z-min.z)/deltaR<(REAL)ProjectedLengthsHistogramSize[CurrentSystem])
+          ProjectedLengthsDistributionFunction[CurrentSystem][Type][(int)(fabs(max.z-min.z)/deltaR)].z+=1.0;
         ProjectedLengthsAverage[CurrentSystem][Type].x+=fabs(max.x-min.x);
         ProjectedLengthsAverage[CurrentSystem][Type].y+=fabs(max.y-min.y);
         ProjectedLengthsAverage[CurrentSystem][Type].z+=fabs(max.z-min.z);
@@ -1148,15 +1151,13 @@ void SampleCFCRXMCLambdaHistogram(int Switch)
     case SAMPLE:
       if(!ComputeCFCRXMCLambdaHistogram[CurrentSystem]) return;
 
-      for(j=0;j<NumberOfReactions;j++)
+      for(i=0;i<NumberOfReactions;i++)
       {
-        for(i=0;i<NumberOfReactions;i++)
-        {
-           r=CFCRXMCLambda[j][i];
-           delta=CFCRXMCLambdaHistogramBins[CurrentSystem];
-           index=(int)(r*delta);
+         r=CFCRXMCLambda[CurrentSystem][i];
+         delta=CFCRXMCLambdaHistogramBins[CurrentSystem];
+         index=(int)(r*delta);
+         if(index>=0&&index<CFCRXMCLambdaHistogramBins[CurrentSystem])
            CFCRXMCLambdaHistogram[CurrentSystem][i][index]+=1.0;
-        }
       }
       break;
     case PRINT:
@@ -5099,7 +5100,7 @@ void SampleMoleculePropertyHistogram(int Switch)
           if(index>=0&&index<BondLengthHistogramSize[CurrentSystem])
           {
             FrameworkBondLengthHistogram[CurrentSystem][i][index]+=1.0;
-            FrameworkAverageBondLength[CurrentSystem][i]+=r;
+            FrameworkAverageBondLength[CurrentSystem][i]+=r*BondLengthRange[CurrentSystem];
             FrameworkBondLengthCount[CurrentSystem][i]+=1.0;
           }
         }
@@ -5112,7 +5113,7 @@ void SampleMoleculePropertyHistogram(int Switch)
           if(index>=0&&index<BendAngleHistogramSize[CurrentSystem])
           {
             FrameworkBendAngleHistogram[CurrentSystem][i][index]+=1.0;
-            FrameworkAverageBendAngle[CurrentSystem][i]+=theta;
+            FrameworkAverageBendAngle[CurrentSystem][i]+=theta*BendAngleRange[CurrentSystem];
             FrameworkBendAngleCount[CurrentSystem][i]+=1.0;
           }
         }
@@ -5125,7 +5126,7 @@ void SampleMoleculePropertyHistogram(int Switch)
           if(index>=0&&index<DihedralHistogramSize[CurrentSystem])
           {
             FrameworkTorsionAngleHistogram[CurrentSystem][i][index]+=1.0;
-            FrameworkAverageTorsionAngle[CurrentSystem][i]+=phi;
+            FrameworkAverageTorsionAngle[CurrentSystem][i]+=phi*DihedralRange[CurrentSystem];
             FrameworkTorsionAngleCount[CurrentSystem][i]+=1.0;
           }
         }
@@ -7241,11 +7242,14 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           for(i=0;i<=NumberOfComponents;i++)
             value_onsager[i].x=value_onsager[i].y=value_onsager[i].z=0.0;
 
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+              type=Adsorbates[CurrentSystem][i].Type;
+            else
+              type=Cations[CurrentSystem][i-shift].Type;
 
-           if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
               value=GetAdsorbateCenterOfMassVelocity(i);
             else
               value=GetCationCenterOfMassVelocity(i-shift);
@@ -7293,9 +7297,9 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
             VacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].x+=
               (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].x);
             VacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].y+=
-              (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].y);
+              (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].y*value_onsager[NumberOfComponents].y);
             VacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].z+=
-              (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].z);
+              (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].z*value_onsager[NumberOfComponents].z);
             VacfOrderNTotalOnsagerDirAvg[CurrentSystem][CurrentBlock][k]+=
                   (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].x)+
                   (BlockDataVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].y*value_onsager[NumberOfComponents].y)+
@@ -7936,11 +7940,14 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           for(i=0;i<=NumberOfComponents;i++)
             value_onsager[i].x=value_onsager[i].y=value_onsager[i].z=0.0;
 
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+              type=Adsorbates[CurrentSystem][i].Type;
+            else
+              type=Cations[CurrentSystem][i-shift].Type;
 
-           if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
               value=QuaternionMomentumToAngularVelocityAdsorbates(i,0);
             else
               value=QuaternionMomentumToAngularVelocityCations(i-shift,0);
@@ -7985,9 +7992,9 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
             RvacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].x+=
               (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].x);
             RvacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].y+=
-              (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].y);
+              (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].y*value_onsager[NumberOfComponents].y);
             RvacfOrderNTotalOnsager[CurrentSystem][CurrentBlock][k].z+=
-              (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].z);
+              (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].z*value_onsager[NumberOfComponents].z);
             RvacfOrderNTotalOnsagerDirAvg[CurrentSystem][CurrentBlock][k]+=
                   (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].x*value_onsager[NumberOfComponents].x)+
                   (BlockDataRVACFOrderNOnsager[CurrentSystem][CurrentBlock][NumberOfComponents][k].y*value_onsager[NumberOfComponents].y)+
@@ -10553,8 +10560,47 @@ void ComputeMolecularPressureTensor(REAL_MATRIX3x3 *Pressure_matrix, REAL* Press
                   *K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/Volume[CurrentSystem];
 
   // compute the excess pressure
-  CalculateMolecularExcessPressure();
-  *Pressure_matrix=StrainDerivativeTensor[CurrentSystem];
+  // 'CalculateMolecularExcessPressure' overwrites the forces on the atoms with the intermolecular part and
+  // overwrites the strain derivative. In MD these are still needed by the integrator: save and restore them.
+  {
+    int i_s,j_s,f_s,n_s;
+    VECTOR *StoredForces;
+    REAL_MATRIX3x3 StoredStrainDerivativeTensor;
+
+    n_s=0;
+    for(i_s=0;i_s<NumberOfAdsorbateMolecules[CurrentSystem];i_s++) n_s+=Adsorbates[CurrentSystem][i_s].NumberOfAtoms;
+    for(i_s=0;i_s<NumberOfCationMolecules[CurrentSystem];i_s++) n_s+=Cations[CurrentSystem][i_s].NumberOfAtoms;
+    for(f_s=0;f_s<Framework[CurrentSystem].NumberOfFrameworks;f_s++) n_s+=Framework[CurrentSystem].NumberOfAtoms[f_s];
+    StoredForces=(VECTOR*)calloc(n_s+1,sizeof(VECTOR));
+
+    n_s=0;
+    for(i_s=0;i_s<NumberOfAdsorbateMolecules[CurrentSystem];i_s++)
+      for(j_s=0;j_s<Adsorbates[CurrentSystem][i_s].NumberOfAtoms;j_s++)
+        StoredForces[n_s++]=Adsorbates[CurrentSystem][i_s].Atoms[j_s].Force;
+    for(i_s=0;i_s<NumberOfCationMolecules[CurrentSystem];i_s++)
+      for(j_s=0;j_s<Cations[CurrentSystem][i_s].NumberOfAtoms;j_s++)
+        StoredForces[n_s++]=Cations[CurrentSystem][i_s].Atoms[j_s].Force;
+    for(f_s=0;f_s<Framework[CurrentSystem].NumberOfFrameworks;f_s++)
+      for(j_s=0;j_s<Framework[CurrentSystem].NumberOfAtoms[f_s];j_s++)
+        StoredForces[n_s++]=Framework[CurrentSystem].Atoms[f_s][j_s].Force;
+    StoredStrainDerivativeTensor=StrainDerivativeTensor[CurrentSystem];
+
+    CalculateMolecularExcessPressure();
+    *Pressure_matrix=StrainDerivativeTensor[CurrentSystem];
+
+    n_s=0;
+    for(i_s=0;i_s<NumberOfAdsorbateMolecules[CurrentSystem];i_s++)
+      for(j_s=0;j_s<Adsorbates[CurrentSystem][i_s].NumberOfAtoms;j_s++)
+        Adsorbates[CurrentSystem][i_s].Atoms[j_s].Force=StoredForces[n_s++];
+    for(i_s=0;i_s<NumberOfCationMolecules[CurrentSystem];i_s++)
+      for(j_s=0;j_s<Cations[CurrentSystem][i_s].NumberOfAtoms;j_s++)
+        Cations[CurrentSystem][i_s].Atoms[j_s].Force=StoredForces[n_s++];
+    for(f_s=0;f_s<Framework[CurrentSystem].NumberOfFrameworks;f_s++)
+      for(j_s=0;j_s<Framework[CurrentSystem].NumberOfAtoms[f_s];j_s++)
+        Framework[CurrentSystem].Atoms[f_s][j_s].Force=StoredForces[n_s++];
+    StrainDerivativeTensor[CurrentSystem]=StoredStrainDerivativeTensor;
+    free(StoredForces);
+  }
 
   // compute the tail correction
   CalculateTailCorrection();
@@ -11263,7 +11309,7 @@ void WriteRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersMSD;j++)
       {
-        fwrite(OriginMSD[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
+        fwrite(OriginMSD[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
         fwrite(OriginOnsagerMSD[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -11308,7 +11354,7 @@ void WriteRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersVACF;j++)
       {
-        fwrite(OriginVACF[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
+        fwrite(OriginVACF[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
         fwrite(OriginOnsagerVACF[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -12614,7 +12660,7 @@ void ReadRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersMSD;j++)
       {
-        fread(OriginMSD[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
+        fread(OriginMSD[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
         fread(OriginOnsagerMSD[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -12661,7 +12707,7 @@ void ReadRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersVACF;j++)
       {
-        fread(OriginVACF[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
+        fread(OriginVACF[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
         fread(OriginOnsagerVACF[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
