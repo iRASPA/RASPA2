@@ -4927,6 +4927,907 @@ int EwaldFourierForce(void)
  *            | The total structure factors are not stored.                                              *
  *********************************************************************************************************/
 
+// The Born term (second strain derivative) of a pair along the strain path dr -> dr + eps.drJI, where drJI is the part
+// of the pair vector that is strained (the difference of the centers-of-mass for atoms of rigid groups, the pair vector
+// itself for flexible atoms; zero for two atoms of the same rigid group). Same form as in 'framework_born.c'.
+static void EwaldAddRigidContributionToBornTerm(REAL DDF,REAL DF,VECTOR dr,VECTOR drJI)
+{
+  REAL Sxx,Syy,Szz,Syz,Szx,Sxy;
+  REAL Mxx,Myy,Mzz,Myz,Mzx,Mxy;
+
+  Sxx=dr.x*drJI.x;
+  Syy=dr.y*drJI.y;
+  Szz=dr.z*drJI.z;
+  Syz=0.5*(dr.y*drJI.z+dr.z*drJI.y);
+  Szx=0.5*(dr.z*drJI.x+dr.x*drJI.z);
+  Sxy=0.5*(dr.x*drJI.y+dr.y*drJI.x);
+
+  Mxx=drJI.x*drJI.x+Sxx;
+  Myy=drJI.y*drJI.y+Syy;
+  Mzz=drJI.z*drJI.z+Szz;
+  Myz=drJI.y*drJI.z+Syz;
+  Mzx=drJI.z*drJI.x+Szx;
+  Mxy=drJI.x*drJI.y+Sxy;
+
+  BornTerm[CurrentSystem].xxxx+=DDF*Sxx*Sxx+DF*Mxx;
+  BornTerm[CurrentSystem].xxyy+=DDF*Sxx*Syy;
+  BornTerm[CurrentSystem].xxzz+=DDF*Sxx*Szz;
+  BornTerm[CurrentSystem].xxyz+=DDF*Sxx*Syz;
+  BornTerm[CurrentSystem].xxzx+=DDF*Sxx*Szx+0.5*DF*Mzx;
+  BornTerm[CurrentSystem].xxxy+=DDF*Sxx*Sxy+0.5*DF*Mxy;
+
+  BornTerm[CurrentSystem].yyyy+=DDF*Syy*Syy+DF*Myy;
+  BornTerm[CurrentSystem].yyzz+=DDF*Syy*Szz;
+  BornTerm[CurrentSystem].yyyz+=DDF*Syy*Syz+0.5*DF*Myz;
+  BornTerm[CurrentSystem].yyzx+=DDF*Syy*Szx;
+  BornTerm[CurrentSystem].yyxy+=DDF*Syy*Sxy+0.5*DF*Mxy;
+
+  BornTerm[CurrentSystem].zzzz+=DDF*Szz*Szz+DF*Mzz;
+  BornTerm[CurrentSystem].zzyz+=DDF*Szz*Syz+0.5*DF*Myz;
+  BornTerm[CurrentSystem].zzzx+=DDF*Szz*Szx+0.5*DF*Mzx;
+  BornTerm[CurrentSystem].zzxy+=DDF*Szz*Sxy;
+
+  BornTerm[CurrentSystem].yzyz+=DDF*Syz*Syz+0.25*DF*(Myy+Mzz);
+  BornTerm[CurrentSystem].yzzx+=DDF*Syz*Szx+0.25*DF*Mxy;
+  BornTerm[CurrentSystem].yzxy+=DDF*Syz*Sxy+0.25*DF*Mzx;
+
+  BornTerm[CurrentSystem].zxzx+=DDF*Szx*Szx+0.25*DF*(Mzz+Mxx);
+  BornTerm[CurrentSystem].zxxy+=DDF*Szx*Sxy+0.25*DF*Myz;
+
+  BornTerm[CurrentSystem].xyxy+=DDF*Sxy*Sxy+0.25*DF*(Mxx+Myy);
+}
+
+// the strained part 'R' (center-of-mass of a rigid group, or the position of a flexible atom) and the rigid offset 'o'
+// (position minus center-of-mass, zero for a flexible atom) of atom 'a' of molecule 'mol'
+static void EwaldStrainedPartAndOffset(int Type,GROUP *Groups,ATOM *Atoms,int a,VECTOR *R,VECTOR *o)
+{
+  int g=Components[Type].group[a];
+  VECTOR pos=Atoms[a].Position;
+
+  if(Components[Type].Groups[g].Rigid)
+  {
+    *R=Groups[g].CenterOfMassPosition;
+    o->x=pos.x-R->x; o->y=pos.y-R->y; o->z=pos.z-R->z;
+  }
+  else
+  {
+    *R=pos;
+    o->x=o->y=o->z=0.0;
+  }
+}
+
+// A value with its exact first and second derivatives with respect to the 9 strain elements (p=3a+b), used for the
+// Born term of the excluded charge-bonddipole and bonddipole-bonddipole pairs.
+typedef struct
+{
+  REAL v;
+  REAL g[9];
+  REAL h[9][9];
+} STRAIN_HD;
+
+static STRAIN_HD HDConstant(REAL c)
+{
+  STRAIN_HD r;
+  memset(&r,0,sizeof(STRAIN_HD));
+  r.v=c;
+  return r;
+}
+
+static STRAIN_HD HDAdd(STRAIN_HD a,STRAIN_HD b)
+{
+  int p,q;
+  a.v+=b.v;
+  for(p=0;p<9;p++)
+  {
+    a.g[p]+=b.g[p];
+    for(q=0;q<9;q++) a.h[p][q]+=b.h[p][q];
+  }
+  return a;
+}
+
+static STRAIN_HD HDScale(STRAIN_HD a,REAL c)
+{
+  int p,q;
+  a.v*=c;
+  for(p=0;p<9;p++)
+  {
+    a.g[p]*=c;
+    for(q=0;q<9;q++) a.h[p][q]*=c;
+  }
+  return a;
+}
+
+static STRAIN_HD HDMul(STRAIN_HD a,STRAIN_HD b)
+{
+  int p,q;
+  STRAIN_HD r;
+  r.v=a.v*b.v;
+  for(p=0;p<9;p++)
+  {
+    r.g[p]=a.v*b.g[p]+b.v*a.g[p];
+    for(q=0;q<9;q++)
+      r.h[p][q]=a.v*b.h[p][q]+b.v*a.h[p][q]+a.g[p]*b.g[q]+b.g[p]*a.g[q];
+  }
+  return r;
+}
+
+// f(a) with f0=f(a.v), f1=f'(a.v), f2=f''(a.v)
+static STRAIN_HD HDFunction(STRAIN_HD a,REAL f0,REAL f1,REAL f2)
+{
+  int p,q;
+  STRAIN_HD r;
+  r.v=f0;
+  for(p=0;p<9;p++)
+  {
+    r.g[p]=f1*a.g[p];
+    for(q=0;q<9;q++)
+      r.h[p][q]=f1*a.h[p][q]+f2*a.g[p]*a.g[q];
+  }
+  return r;
+}
+
+// the vector X(eps)=h.XS+XO (XS is strained, XO is not), with h=1+eps
+static void HDStrainedVector(VECTOR XS,VECTOR XO,STRAIN_HD x[3])
+{
+  int m,b;
+  REAL xs[3]={XS.x,XS.y,XS.z};
+  REAL xo[3]={XO.x,XO.y,XO.z};
+
+  for(m=0;m<3;m++)
+  {
+    x[m]=HDConstant(xs[m]+xo[m]);
+    for(b=0;b<3;b++)
+      x[m].g[3*m+b]=xs[b];
+  }
+}
+
+static STRAIN_HD HDDot(STRAIN_HD a[3],STRAIN_HD b[3])
+{
+  return HDAdd(HDAdd(HDMul(a[0],b[0]),HDMul(a[1],b[1])),HDMul(a[2],b[2]));
+}
+
+// the bond-dipole vector mu=m u/|u|
+static void HDDipole(STRAIN_HD u[3],REAL magnitude,STRAIN_HD mu[3])
+{
+  int m;
+  STRAIN_HD uu,inv_length;
+  REAL L;
+
+  uu=HDDot(u,u);
+  L=sqrt(uu.v);
+  // 1/sqrt(x): f1=-1/2 x^-3/2, f2=3/4 x^-5/2
+  inv_length=HDFunction(uu,1.0/L,-0.5/(L*L*L),0.75/(L*L*L*L*L));
+  for(m=0;m<3;m++)
+    mu[m]=HDScale(HDMul(u[m],inv_length),magnitude);
+}
+
+// Bt1(r) and Bt2(r) of the excluded (erf) interactions as functions of rr=|dr|^2 (as in 'EwaldFourierBornTerm')
+static void HDExclusionFunctions(STRAIN_HD rr,REAL alpha,STRAIN_HD *Bt1,STRAIN_HD *Bt2)
+{
+  REAL x=rr.v,r=sqrt(x);
+  REAL e=exp(-SQR(alpha)*x);
+  REAL C=COULOMBIC_CONVERSION_FACTOR;
+  REAL g=C*(2.0/sqrt(M_PI))*alpha;
+  // B0(x)=-C erf(alpha sqrt(x))/sqrt(x), Bt1=g e/x+B0/x, Bt2=2 alpha^2 g e/x+3 Bt1/x, and their derivatives with
+  // respect to x (dB0/dx=Bt1/2, dBt1/dx=Bt2/2, dBt2/dx=Bt3/2 with Bt3=4 alpha^4 g e/x+5 Bt2/x)
+  REAL B0=-C*erf(alpha*r)/r;
+  REAL B1=g*e/x+B0/x;
+  REAL B2=2.0*SQR(alpha)*g*e/x+3.0*B1/x;
+  REAL B3=4.0*SQR(SQR(alpha))*g*e/x+5.0*B2/x;
+  REAL B4=8.0*CUBE(SQR(alpha))*g*e/x+7.0*B3/x;
+
+  *Bt1=HDFunction(rr,B1,-0.5*B2,0.25*B3);
+  *Bt2=HDFunction(rr,B2,-0.5*B3,0.25*B4);
+}
+
+// adds the Born term of an energy U(eps) (symmetrized, plus the stress-term of the Born-term convention)
+static void HDAddToBornTerm(STRAIN_HD U)
+{
+  int a,b,c,d;
+  REAL sym[3][3],C[3][3][3][3];
+
+  for(a=0;a<3;a++)
+    for(b=0;b<3;b++)
+      sym[a][b]=0.5*(U.g[3*a+b]+U.g[3*b+a]);
+  for(a=0;a<3;a++) for(b=0;b<3;b++) for(c=0;c<3;c++) for(d=0;d<3;d++)
+    C[a][b][c][d]=0.25*(U.h[3*a+b][3*c+d]+U.h[3*b+a][3*c+d]+U.h[3*a+b][3*d+c]+U.h[3*b+a][3*d+c])+
+                  0.25*(((a==c)?sym[b][d]:0.0)+((b==c)?sym[a][d]:0.0)+((a==d)?sym[b][c]:0.0)+((b==d)?sym[a][c]:0.0));
+
+  BornTerm[CurrentSystem].xxxx+=C[0][0][0][0];
+  BornTerm[CurrentSystem].xxyy+=C[0][0][1][1];
+  BornTerm[CurrentSystem].xxzz+=C[0][0][2][2];
+  BornTerm[CurrentSystem].xxyz+=C[0][0][1][2];
+  BornTerm[CurrentSystem].xxzx+=C[0][0][2][0];
+  BornTerm[CurrentSystem].xxxy+=C[0][0][0][1];
+  BornTerm[CurrentSystem].yyyy+=C[1][1][1][1];
+  BornTerm[CurrentSystem].yyzz+=C[1][1][2][2];
+  BornTerm[CurrentSystem].yyyz+=C[1][1][1][2];
+  BornTerm[CurrentSystem].yyzx+=C[1][1][2][0];
+  BornTerm[CurrentSystem].yyxy+=C[1][1][0][1];
+  BornTerm[CurrentSystem].zzzz+=C[2][2][2][2];
+  BornTerm[CurrentSystem].zzyz+=C[2][2][1][2];
+  BornTerm[CurrentSystem].zzzx+=C[2][2][2][0];
+  BornTerm[CurrentSystem].zzxy+=C[2][2][0][1];
+  BornTerm[CurrentSystem].yzyz+=C[1][2][1][2];
+  BornTerm[CurrentSystem].yzzx+=C[1][2][2][0];
+  BornTerm[CurrentSystem].yzxy+=C[1][2][0][1];
+  BornTerm[CurrentSystem].zxzx+=C[2][0][2][0];
+  BornTerm[CurrentSystem].zxxy+=C[2][0][0][1];
+  BornTerm[CurrentSystem].xyxy+=C[0][1][0][1];
+}
+
+// Born term of an excluded charge-bonddipole pair: U=-Bt1 q (mu_B.dr), dr=posB-posA (as in 'EwaldFourierBornTerm');
+// each vector is given as its strained part and its unstrained (rigid) part
+static void EwaldExcludedChargeBondDipoleBornTerm(REAL charge,REAL magnitude,VECTOR drS,VECTOR drO,VECTOR uS,VECTOR uO,REAL alpha)
+{
+  STRAIN_HD dr[3],u[3],mu[3],rr,Bt1,Bt2;
+
+  HDStrainedVector(drS,drO,dr);
+  HDStrainedVector(uS,uO,u);
+  HDDipole(u,magnitude,mu);
+  rr=HDDot(dr,dr);
+  HDExclusionFunctions(rr,alpha,&Bt1,&Bt2);
+  HDAddToBornTerm(HDScale(HDMul(Bt1,HDDot(mu,dr)),-charge));
+}
+
+// Born term of an excluded bonddipole-bonddipole pair: U=Bt1 (mu_A.mu_B)-Bt2 (mu_A.dr)(mu_B.dr), dr=posA-posB
+static void EwaldExcludedBondDipoleBondDipoleBornTerm(REAL magnitudeA,REAL magnitudeB,VECTOR drS,VECTOR drO,
+                                                      VECTOR uAS,VECTOR uAO,VECTOR uBS,VECTOR uBO,REAL alpha)
+{
+  STRAIN_HD dr[3],uA[3],uB[3],muA[3],muB[3],rr,Bt1,Bt2;
+
+  HDStrainedVector(drS,drO,dr);
+  HDStrainedVector(uAS,uAO,uA);
+  HDStrainedVector(uBS,uBO,uB);
+  HDDipole(uA,magnitudeA,muA);
+  HDDipole(uB,magnitudeB,muB);
+  rr=HDDot(dr,dr);
+  HDExclusionFunctions(rr,alpha,&Bt1,&Bt2);
+  HDAddToBornTerm(HDAdd(HDMul(Bt1,HDDot(muA,muB)),HDScale(HDMul(Bt2,HDMul(HDDot(muA,dr),HDDot(muB,dr))),-1.0)));
+}
+
+// the strained and unstrained parts of the vector from 'posA' (atoms A1,A2 averaged with weights wA1,wA2) to the
+// position of B (B1,B2 with weights wB1,wB2) of a molecule
+static void EwaldMoleculeVectorParts(int Type,GROUP *Groups,ATOM *Atoms,int A1,int A2,REAL wA,int B1,int B2,REAL wB,
+                                     VECTOR *XS,VECTOR *XO)
+{
+  VECTOR RA1,RA2,RB1,RB2,oA1,oA2,oB1,oB2;
+
+  EwaldStrainedPartAndOffset(Type,Groups,Atoms,A1,&RA1,&oA1);
+  EwaldStrainedPartAndOffset(Type,Groups,Atoms,A2,&RA2,&oA2);
+  EwaldStrainedPartAndOffset(Type,Groups,Atoms,B1,&RB1,&oB1);
+  EwaldStrainedPartAndOffset(Type,Groups,Atoms,B2,&RB2,&oB2);
+  XS->x=wB*RB1.x+(1.0-wB)*RB2.x-(wA*RA1.x+(1.0-wA)*RA2.x);
+  XS->y=wB*RB1.y+(1.0-wB)*RB2.y-(wA*RA1.y+(1.0-wA)*RA2.y);
+  XS->z=wB*RB1.z+(1.0-wB)*RB2.z-(wA*RA1.z+(1.0-wA)*RA2.z);
+  XO->x=wB*oB1.x+(1.0-wB)*oB2.x-(wA*oA1.x+(1.0-wA)*oA2.x);
+  XO->y=wB*oB1.y+(1.0-wB)*oB2.y-(wA*oA1.y+(1.0-wA)*oA2.y);
+  XO->z=wB*oB1.z+(1.0-wB)*oB2.z-(wA*oA1.z+(1.0-wA)*oA2.z);
+}
+
+// Born term of the excluded charge-bonddipole and bonddipole-bonddipole pairs of the molecules
+static void EwaldExcludedBondDipoleBornTermMolecules(void)
+{
+  int X,m,i,nr_molecules,Type,A,B;
+  REAL alpha=Alpha[CurrentSystem],charge,magA,magB;
+  GROUP *Groups;
+  ATOM *Atoms;
+  PAIR pA,pB;
+  VECTOR drS,drO,uAS,uAO,uBS,uBO;
+
+  for(X=1;X<=2;X++)
+  {
+    if((X==1)&&OmitAdsorbateAdsorbateCoulombInteractions) continue;
+    if((X==2)&&OmitCationCationCoulombInteractions) continue;
+    nr_molecules=(X==1)?NumberOfAdsorbateMolecules[CurrentSystem]:NumberOfCationMolecules[CurrentSystem];
+    for(m=0;m<nr_molecules;m++)
+    {
+      if(X==1) { Type=Adsorbates[CurrentSystem][m].Type; Groups=Adsorbates[CurrentSystem][m].Groups; Atoms=Adsorbates[CurrentSystem][m].Atoms; }
+      else { Type=Cations[CurrentSystem][m].Type; Groups=Cations[CurrentSystem][m].Groups; Atoms=Cations[CurrentSystem][m].Atoms; }
+
+      for(i=0;i<Components[Type].NumberOfExcludedIntraChargeBondDipole;i++)
+      {
+        A=Components[Type].ExcludedIntraChargeBondDipole[i].A;
+        B=Components[Type].ExcludedIntraChargeBondDipole[i].B;
+        pB=Components[Type].BondDipoles[B];
+        charge=Atoms[A].CFChargeScalingParameter*Atoms[A].Charge;
+        magB=EWALD_BD_SCALING(Atoms,pB)*Components[Type].BondDipoleMagnitude[B];
+        // dr=posB-posA (posB the midpoint of the bond-dipole), uB=posB2-posB1
+        EwaldMoleculeVectorParts(Type,Groups,Atoms,A,A,1.0,pB.A,pB.B,0.5,&drS,&drO);
+        EwaldMoleculeVectorParts(Type,Groups,Atoms,pB.A,pB.A,1.0,pB.B,pB.B,1.0,&uBS,&uBO);
+        EwaldExcludedChargeBondDipoleBornTerm(charge,magB,drS,drO,uBS,uBO,alpha);
+      }
+
+      for(i=0;i<Components[Type].NumberOfExcludedIntraBondDipoleBondDipole;i++)
+      {
+        A=Components[Type].ExcludedIntraBondDipoleBondDipole[i].A;
+        B=Components[Type].ExcludedIntraBondDipoleBondDipole[i].B;
+        pA=Components[Type].BondDipoles[A];
+        pB=Components[Type].BondDipoles[B];
+        magA=EWALD_BD_SCALING(Atoms,pA)*Components[Type].BondDipoleMagnitude[A];
+        magB=EWALD_BD_SCALING(Atoms,pB)*Components[Type].BondDipoleMagnitude[B];
+        // dr=posA-posB (midpoints)
+        EwaldMoleculeVectorParts(Type,Groups,Atoms,pB.A,pB.B,0.5,pA.A,pA.B,0.5,&drS,&drO);
+        EwaldMoleculeVectorParts(Type,Groups,Atoms,pA.A,pA.A,1.0,pA.B,pA.B,1.0,&uAS,&uAO);
+        EwaldMoleculeVectorParts(Type,Groups,Atoms,pB.A,pB.A,1.0,pB.B,pB.B,1.0,&uBS,&uBO);
+        EwaldExcludedBondDipoleBondDipoleBornTerm(magA,magB,drS,drO,uAS,uAO,uBS,uBO,alpha);
+      }
+    }
+  }
+}
+
+// Born term of the excluded charge-bonddipole and bonddipole-bonddipole pairs of a flexible framework (all atoms strained)
+static void EwaldExcludedBondDipoleBornTermFramework(void)
+{
+  int f1,i,A,B;
+  REAL alpha=Alpha[CurrentSystem],charge,magA,magB;
+  PAIR pA,pB;
+  ATOM *atoms;
+  VECTOR zero={0.0,0.0,0.0},dr,uA,uB,posA,posB;
+
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    atoms=Framework[CurrentSystem].Atoms[f1];
+    for(i=0;i<Framework[CurrentSystem].NumberOfExcludedIntraChargeBondDipole[f1];i++)
+    {
+      A=Framework[CurrentSystem].ExcludedIntraChargeBondDipole[f1][i].A;
+      B=Framework[CurrentSystem].ExcludedIntraChargeBondDipole[f1][i].B;
+      pB=Framework[CurrentSystem].BondDipoles[f1][B];
+      charge=atoms[A].Charge;
+      magB=Framework[CurrentSystem].BondDipoleMagnitude[f1][B];
+      uB.x=atoms[pB.B].Position.x-atoms[pB.A].Position.x;
+      uB.y=atoms[pB.B].Position.y-atoms[pB.A].Position.y;
+      uB.z=atoms[pB.B].Position.z-atoms[pB.A].Position.z;
+      uB=ApplyBoundaryCondition(uB);
+      posB.x=atoms[pB.A].Position.x+0.5*uB.x; posB.y=atoms[pB.A].Position.y+0.5*uB.y; posB.z=atoms[pB.A].Position.z+0.5*uB.z;
+      dr.x=posB.x-atoms[A].Position.x; dr.y=posB.y-atoms[A].Position.y; dr.z=posB.z-atoms[A].Position.z;
+      dr=ApplyBoundaryCondition(dr);
+      EwaldExcludedChargeBondDipoleBornTerm(charge,magB,dr,zero,uB,zero,alpha);
+    }
+    for(i=0;i<Framework[CurrentSystem].NumberOfExcludedIntraBondDipoleBondDipole[f1];i++)
+    {
+      A=Framework[CurrentSystem].ExcludedIntraBondDipoleBondDipole[f1][i].A;
+      B=Framework[CurrentSystem].ExcludedIntraBondDipoleBondDipole[f1][i].B;
+      pA=Framework[CurrentSystem].BondDipoles[f1][A];
+      pB=Framework[CurrentSystem].BondDipoles[f1][B];
+      magA=Framework[CurrentSystem].BondDipoleMagnitude[f1][A];
+      magB=Framework[CurrentSystem].BondDipoleMagnitude[f1][B];
+      uA.x=atoms[pA.B].Position.x-atoms[pA.A].Position.x;
+      uA.y=atoms[pA.B].Position.y-atoms[pA.A].Position.y;
+      uA.z=atoms[pA.B].Position.z-atoms[pA.A].Position.z;
+      uA=ApplyBoundaryCondition(uA);
+      uB.x=atoms[pB.B].Position.x-atoms[pB.A].Position.x;
+      uB.y=atoms[pB.B].Position.y-atoms[pB.A].Position.y;
+      uB.z=atoms[pB.B].Position.z-atoms[pB.A].Position.z;
+      uB=ApplyBoundaryCondition(uB);
+      posA.x=atoms[pA.A].Position.x+0.5*uA.x; posA.y=atoms[pA.A].Position.y+0.5*uA.y; posA.z=atoms[pA.A].Position.z+0.5*uA.z;
+      posB.x=atoms[pB.A].Position.x+0.5*uB.x; posB.y=atoms[pB.A].Position.y+0.5*uB.y; posB.z=atoms[pB.A].Position.z+0.5*uB.z;
+      dr.x=posA.x-posB.x; dr.y=posA.y-posB.y; dr.z=posA.z-posB.z;
+      dr=ApplyBoundaryCondition(dr);
+      EwaldExcludedBondDipoleBondDipoleBornTerm(magA,magB,dr,zero,uA,zero,uB,zero,alpha);
+    }
+  }
+}
+
+/*********************************************************************************************************
+ * Name       | EwaldFourierBornTermMolecularCorrection                                                  *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | Adds the part of the Born term of the Fourier sum that comes from structure-factor terms  *
+ *            | that change with strain at fixed scaled coordinates:                                     *
+ *            |  - charges of rigid groups: r = h.R + o (the offset 'o' is not strained), the phase k.r   *
+ *            |    changes by k.(h^-1 o);                                                                *
+ *            |  - bond-dipoles: the prefactor k.mu = m (k.u)/|u| with u = h.U + D changes.               *
+ * Parameters | -                                                                                        *
+ * Note       | Per wave-vector the energy is A(k).P with P a sum of |S|^2-terms (S = S_charge + i S_bd). |
+ *            | 'EwaldFourierBornTerm' contains A''P; this routine adds A'P' + A'P' + A P'' (symmetrized)  |
+ *            | and the stress-term of the Born-term convention (as in 'AddRigidContributionToBornTerm'). |
+ *            | Without rigid groups and bond-dipoles it adds nothing.                                   |
+ *********************************************************************************************************/
+
+static void EwaldFourierBornTermMolecularCorrection(void)
+{
+  typedef struct
+  {
+    int group;            // 0: framework, 1: adsorbates, 2: cations
+    int is_dipole;
+    int has_offset;       // a charge of a rigid group
+    REAL q;               // charge, or dipole magnitude
+    VECTOR pos;           // position (charge) or midpoint (bond-dipole)
+    VECTOR o;             // rigid offset of 'pos'
+    VECTOR u,U,D;         // bond-dipole: u=U+D, U is strained, D is not
+  } BORN_SITE;
+
+  int i,n,m,f1,ii,jj,kk,p,q,a,b,c,d,X,Y,nvec,nr_sites,max_sites,type,has_derivatives;
+  int kmax_x,kmax_y,kmax_z;
+  REAL alpha,recip_cutoff,ksqr,rksq,inverse_lambda_squared,temp,charge,scaling;
+  REAL w[3][3],U2s[6][6],D2[9][9],sigma[9],Ap[9],Pp[9],Pp6[6],Ap6[6];
+  COMPLEX Sp6[3][6],H6[3][6];
+  static const int pa[6]={0,1,2,1,2,0};
+  static const int pb[6]={0,1,2,2,0,1};
+  int P6,Q6;
+  REAL k[3],theta[9];
+  VECTOR rk,R1,R2,o1,o2,*kvecs;
+  REAL *kfactor;
+  COMPLEX S[3],Sp[3][9],G[3],e,cc,cp[9],sp[9],spp,Q[3][3],W[3][6];
+  REAL V[3],T[3][3];
+  REAL phip[9],ku,kup[9],L,Lp[9],g0,gp[9],wq,wp[9];
+  REAL uu[3],UU[3],DD[3],oo[3];
+  COMPLEX *eikx,*eiky,*eikz,*eikr,*eikr_xy,H[3][9];
+  int nx,ny,nz;
+  VECTOR fpos;
+  BORN_SITE *site;
+  int mol_type,mol_atoms;
+  GROUP *mol_groups;
+  ATOM *atoms;
+  PAIR pair;
+  int any,nr_dipole_sites;
+
+  if((ChargeMethod!=EWALD)||OmitEwaldFourier) return;
+
+  // only needed when there are rigid groups with charges or bond-dipoles
+  any=FALSE;
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    if(Components[i].NumberOfBondDipoles>0) any=TRUE;
+    for(n=0;n<Components[i].NumberOfGroups;n++)
+      if(Components[i].Groups[n].Rigid&&(Components[i].Groups[n].NumberOfGroupAtoms>1)) any=TRUE;
+  }
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      if(Framework[CurrentSystem].NumberOfBondDipoles[f1]>0) any=TRUE;
+  if(!any) return;
+
+  // the same moving sites as in 'EwaldFourierBornTerm' (the fixed ones are in the pre-computed structure factors)
+  max_sites=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    max_sites+=Framework[CurrentSystem].NumberOfAtoms[f1]+Framework[CurrentSystem].NumberOfBondDipoles[f1];
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+    max_sites+=Adsorbates[CurrentSystem][m].NumberOfAtoms+Components[Adsorbates[CurrentSystem][m].Type].NumberOfBondDipoles;
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    max_sites+=Cations[CurrentSystem][m].NumberOfAtoms+Components[Cations[CurrentSystem][m].Type].NumberOfBondDipoles;
+  site=(BORN_SITE*)calloc(MAX2(max_sites,1),sizeof(BORN_SITE));
+
+  nr_sites=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+    {
+      type=Framework[CurrentSystem].Atoms[f1][i].Type;
+      charge=Framework[CurrentSystem].Atoms[f1][i].Charge;
+      if(((fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable))&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][i])))
+      {
+        site[nr_sites].group=0;
+        site[nr_sites].q=charge;
+        site[nr_sites].pos=Framework[CurrentSystem].Atoms[f1][i].Position;
+        nr_sites++;
+      }
+    }
+    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    {
+      for(i=0;i<Framework[CurrentSystem].NumberOfBondDipoles[f1];i++)
+      {
+        pair=Framework[CurrentSystem].BondDipoles[f1][i];
+        R1=Framework[CurrentSystem].Atoms[f1][pair.A].Position;
+        R2=Framework[CurrentSystem].Atoms[f1][pair.B].Position;
+        site[nr_sites].u.x=R2.x-R1.x; site[nr_sites].u.y=R2.y-R1.y; site[nr_sites].u.z=R2.z-R1.z;
+        site[nr_sites].u=ApplyBoundaryCondition(site[nr_sites].u);
+        site[nr_sites].U=site[nr_sites].u;
+        site[nr_sites].pos.x=R1.x+0.5*site[nr_sites].u.x;
+        site[nr_sites].pos.y=R1.y+0.5*site[nr_sites].u.y;
+        site[nr_sites].pos.z=R1.z+0.5*site[nr_sites].u.z;
+        site[nr_sites].group=0;
+        site[nr_sites].is_dipole=TRUE;
+        site[nr_sites].q=Framework[CurrentSystem].BondDipoleMagnitude[f1][i];
+        nr_sites++;
+      }
+    }
+  }
+  for(X=1;X<=2;X++)
+  {
+    int nr_molecules=(X==1)?NumberOfAdsorbateMolecules[CurrentSystem]:NumberOfCationMolecules[CurrentSystem];
+    for(m=0;m<nr_molecules;m++)
+    {
+      if(X==1)
+      {
+        mol_type=Adsorbates[CurrentSystem][m].Type; mol_atoms=Adsorbates[CurrentSystem][m].NumberOfAtoms;
+        mol_groups=Adsorbates[CurrentSystem][m].Groups; atoms=Adsorbates[CurrentSystem][m].Atoms;
+      }
+      else
+      {
+        mol_type=Cations[CurrentSystem][m].Type; mol_atoms=Cations[CurrentSystem][m].NumberOfAtoms;
+        mol_groups=Cations[CurrentSystem][m].Groups; atoms=Cations[CurrentSystem][m].Atoms;
+      }
+      if(Components[mol_type].HasCharges)
+      {
+        for(i=0;i<mol_atoms;i++)
+        {
+          int g=Components[mol_type].group[i];
+          int fixed=Components[mol_type].Groups[g].Rigid?EWALD_GROUP_FIXED(mol_groups[g]):EWALD_ATOM_FIXED(atoms[i]);
+          type=atoms[i].Type;
+          charge=atoms[i].Charge;
+          if(((fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable))&&(!fixed))
+          {
+            site[nr_sites].group=X;
+            site[nr_sites].q=charge*atoms[i].CFChargeScalingParameter;
+            site[nr_sites].pos=atoms[i].Position;
+            EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,i,&R1,&site[nr_sites].o);
+            nr_sites++;
+          }
+        }
+      }
+      for(i=0;i<Components[mol_type].NumberOfBondDipoles;i++)
+      {
+        pair=Components[mol_type].BondDipoles[i];
+        EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,pair.A,&R1,&o1);
+        EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,pair.B,&R2,&o2);
+        site[nr_sites].u.x=atoms[pair.B].Position.x-atoms[pair.A].Position.x;
+        site[nr_sites].u.y=atoms[pair.B].Position.y-atoms[pair.A].Position.y;
+        site[nr_sites].u.z=atoms[pair.B].Position.z-atoms[pair.A].Position.z;
+        site[nr_sites].U.x=R2.x-R1.x; site[nr_sites].U.y=R2.y-R1.y; site[nr_sites].U.z=R2.z-R1.z;
+        site[nr_sites].D.x=o2.x-o1.x; site[nr_sites].D.y=o2.y-o1.y; site[nr_sites].D.z=o2.z-o1.z;
+        site[nr_sites].pos.x=atoms[pair.A].Position.x+0.5*site[nr_sites].u.x;
+        site[nr_sites].pos.y=atoms[pair.A].Position.y+0.5*site[nr_sites].u.y;
+        site[nr_sites].pos.z=atoms[pair.A].Position.z+0.5*site[nr_sites].u.z;
+        site[nr_sites].o.x=0.5*(o1.x+o2.x); site[nr_sites].o.y=0.5*(o1.y+o2.y); site[nr_sites].o.z=0.5*(o1.z+o2.z);
+        site[nr_sites].group=X;
+        site[nr_sites].is_dipole=TRUE;
+        site[nr_sites].q=EWALD_BD_SCALING(atoms,pair)*Components[mol_type].BondDipoleMagnitude[i];
+        nr_sites++;
+      }
+    }
+  }
+
+  nr_dipole_sites=0;
+  for(n=0;n<nr_sites;n++)
+  {
+    site[n].has_offset=(site[n].o.x!=0.0)||(site[n].o.y!=0.0)||(site[n].o.z!=0.0);
+    if(site[n].is_dipole) nr_dipole_sites++;
+  }
+
+  // the weights of the products of the structure factors (as 'current_energy' in 'EwaldFourierBornTerm')
+  w[0][0]=(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)?1.0:0.0;
+  w[1][1]=OmitAdsorbateAdsorbateCoulombInteractions?0.0:1.0;
+  w[2][2]=OmitCationCationCoulombInteractions?0.0:1.0;
+  w[0][1]=w[1][0]=1.0;
+  w[0][2]=w[2][0]=1.0;
+  w[1][2]=w[2][1]=OmitAdsorbateCationCoulombInteractions?0.0:1.0;
+
+  for(p=0;p<9;p++)
+  {
+    sigma[p]=0.0;
+    for(q=0;q<9;q++) D2[p][q]=0.0;
+  }
+  for(P6=0;P6<6;P6++)
+    for(Q6=0;Q6<6;Q6++)
+      U2s[P6][Q6]=0.0;
+
+  alpha=Alpha[CurrentSystem];
+  kmax_x=kvec[CurrentSystem].x;
+  kmax_y=kvec[CurrentSystem].y;
+  kmax_z=kvec[CurrentSystem].z;
+  kvecs=KVectors[CurrentSystem];
+  kfactor=KFactor[CurrentSystem];
+  recip_cutoff=ReciprocalCutOffSquared[CurrentSystem];
+
+  // exp(i k.r)=exp(2 pi i ii s_a) exp(2 pi i jj s_b) exp(2 pi i kk s_c) with s the fractional position
+  nx=kmax_x+1; ny=2*kmax_y+1; nz=2*kmax_z+1;
+  eikx=(COMPLEX*)calloc((size_t)MAX2(nr_sites,1)*nx,sizeof(COMPLEX));
+  eiky=(COMPLEX*)calloc((size_t)MAX2(nr_sites,1)*ny,sizeof(COMPLEX));
+  eikz=(COMPLEX*)calloc((size_t)MAX2(nr_sites,1)*nz,sizeof(COMPLEX));
+  eikr=(COMPLEX*)calloc(MAX2(nr_sites,1),sizeof(COMPLEX));
+  eikr_xy=(COMPLEX*)calloc(MAX2(nr_sites,1),sizeof(COMPLEX));
+  for(n=0;n<nr_sites;n++)
+  {
+    fpos=ConvertFromXYZtoABC(site[n].pos);
+    for(i=0;i<nx;i++) { eikx[n*nx+i].re=cos(TWO_PI*i*fpos.x); eikx[n*nx+i].im=sin(TWO_PI*i*fpos.x); }
+    for(i=-kmax_y;i<=kmax_y;i++) { eiky[n*ny+i+kmax_y].re=cos(TWO_PI*i*fpos.y); eiky[n*ny+i+kmax_y].im=sin(TWO_PI*i*fpos.y); }
+    for(i=-kmax_z;i<=kmax_z;i++) { eikz[n*nz+i+kmax_z].re=cos(TWO_PI*i*fpos.z); eikz[n*nz+i+kmax_z].im=sin(TWO_PI*i*fpos.z); }
+  }
+
+  // the derivatives (index p=3a+b for strain element ab) of the coefficient 'cc' and phase of a site
+  #define SITE_FIRST_DERIVATIVES(st) \
+    { \
+      oo[0]=(st).o.x; oo[1]=(st).o.y; oo[2]=(st).o.z; \
+      for(a=0;a<3;a++) for(b=0;b<3;b++) phip[3*a+b]=-k[a]*oo[b]; \
+      if((st).is_dipole) \
+      { \
+        uu[0]=(st).u.x; uu[1]=(st).u.y; uu[2]=(st).u.z; \
+        UU[0]=(st).U.x; UU[1]=(st).U.y; UU[2]=(st).U.z; \
+        DD[0]=(st).D.x; DD[1]=(st).D.y; DD[2]=(st).D.z; \
+        L=sqrt(SQR(uu[0])+SQR(uu[1])+SQR(uu[2])); \
+        ku=k[0]*uu[0]+k[1]*uu[1]+k[2]*uu[2]; \
+        g0=1.0/L; \
+        for(a=0;a<3;a++) for(b=0;b<3;b++) \
+        { \
+          kup[3*a+b]=-k[a]*DD[b]; \
+          Lp[3*a+b]=uu[a]*UU[b]/L; \
+          gp[3*a+b]=-Lp[3*a+b]/(L*L); \
+        } \
+        wq=(st).q*ku*g0; \
+        for(p=0;p<9;p++) wp[p]=(st).q*(kup[p]*g0+ku*gp[p]); \
+        cc.re=0.0; cc.im=wq; \
+        for(p=0;p<9;p++) { cp[p].re=0.0; cp[p].im=wp[p]; } \
+      } \
+      else \
+      { \
+        cc.re=(st).q; cc.im=0.0; \
+        for(p=0;p<9;p++) { cp[p].re=0.0; cp[p].im=0.0; } \
+      } \
+    }
+
+  nvec=0;
+  for(ii=0;ii<=kmax_x;ii++)
+  {
+    for(jj=-kmax_y;jj<=kmax_y;jj++)
+    {
+      for(n=0;n<nr_sites;n++)
+      {
+        COMPLEX ex=eikx[n*nx+ii],ey=eiky[n*ny+jj+kmax_y];
+        eikr_xy[n].re=ex.re*ey.re-ex.im*ey.im;
+        eikr_xy[n].im=ex.re*ey.im+ex.im*ey.re;
+      }
+      for(kk=-kmax_z;kk<=kmax_z;kk++)
+      {
+        ksqr=SQR(ii)+SQR(jj)+SQR(kk);
+        if((ksqr!=0)&&(ksqr<recip_cutoff))
+        {
+          rk=kvecs[nvec];
+          temp=kfactor[nvec];
+          k[0]=rk.x; k[1]=rk.y; k[2]=rk.z;
+          rksq=SQR(rk.x)+SQR(rk.y)+SQR(rk.z);
+          inverse_lambda_squared=0.25/SQR(alpha)+1.0/rksq;
+          for(a=0;a<3;a++)
+            for(b=0;b<3;b++)
+              theta[3*a+b]=((a==b)?1.0:0.0)-2.0*k[a]*k[b]*inverse_lambda_squared;
+
+          // the pre-computed structure factors of the fixed charges and bond-dipoles
+          S[0]=StoreRigidChargeFramework[CurrentSystem][nvec];
+          if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)
+          {
+            S[0].re-=StoreRigidBondDipolesFramework[CurrentSystem][nvec].im;
+            S[0].im+=StoreRigidBondDipolesFramework[CurrentSystem][nvec].re;
+          }
+          S[1]=StoreRigidChargeAdsorbates[CurrentSystem][nvec];
+          S[2]=StoreRigidChargeCations[CurrentSystem][nvec];
+          for(X=0;X<3;X++)
+          {
+            for(p=0;p<9;p++)
+              Sp[X][p].re=Sp[X][p].im=0.0;
+            for(b=0;b<3;b++)
+              Q[X][b].re=Q[X][b].im=0.0;
+            for(b=0;b<6;b++)
+              W[X][b].re=W[X][b].im=0.0;
+          }
+
+          // first pass: S and dS/de per group
+          for(n=0;n<nr_sites;n++)
+          {
+            COMPLEX ez=eikz[n*nz+kk+kmax_z];
+            e.re=eikr_xy[n].re*ez.re-eikr_xy[n].im*ez.im;
+            e.im=eikr_xy[n].re*ez.im+eikr_xy[n].im*ez.re;
+            eikr[n]=e;
+            X=site[n].group;
+            if(!site[n].is_dipole)
+            {
+              // charges: S'_ab=-i k_a Q_b with Q_b=sum q o_b e
+              S[X].re+=site[n].q*e.re;
+              S[X].im+=site[n].q*e.im;
+              if(!site[n].has_offset) continue;
+              Q[X][0].re+=site[n].q*site[n].o.x*e.re; Q[X][0].im+=site[n].q*site[n].o.x*e.im;
+              Q[X][1].re+=site[n].q*site[n].o.y*e.re; Q[X][1].im+=site[n].q*site[n].o.y*e.im;
+              Q[X][2].re+=site[n].q*site[n].o.z*e.re; Q[X][2].im+=site[n].q*site[n].o.z*e.im;
+              {
+                // W_bd=sum q o_b o_d e (xx,yy,zz,yz,zx,xy)
+                REAL qo[6];
+                qo[0]=site[n].q*site[n].o.x*site[n].o.x; qo[1]=site[n].q*site[n].o.y*site[n].o.y; qo[2]=site[n].q*site[n].o.z*site[n].o.z;
+                qo[3]=site[n].q*site[n].o.y*site[n].o.z; qo[4]=site[n].q*site[n].o.z*site[n].o.x; qo[5]=site[n].q*site[n].o.x*site[n].o.y;
+                for(b=0;b<6;b++) { W[X][b].re+=qo[b]*e.re; W[X][b].im+=qo[b]*e.im; }
+              }
+              continue;
+            }
+            SITE_FIRST_DERIVATIVES(site[n])
+            S[X].re+=cc.re*e.re-cc.im*e.im;
+            S[X].im+=cc.re*e.im+cc.im*e.re;
+            for(p=0;p<9;p++)
+            {
+              // s'=(c'+i c phi') e
+              sp[p].re=cp[p].re-cc.im*phip[p];
+              sp[p].im=cp[p].im+cc.re*phip[p];
+              Sp[X][p].re+=sp[p].re*e.re-sp[p].im*e.im;
+              Sp[X][p].im+=sp[p].re*e.im+sp[p].im*e.re;
+            }
+          }
+
+          for(X=0;X<3;X++)
+            for(a=0;a<3;a++)
+              for(b=0;b<3;b++)
+              {
+                Sp[X][3*a+b].re+=k[a]*Q[X][b].im;
+                Sp[X][3*a+b].im-=k[a]*Q[X][b].re;
+              }
+
+          for(X=0;X<3;X++)
+          {
+            G[X].re=G[X].im=0.0;
+            for(Y=0;Y<3;Y++)
+            {
+              G[X].re+=w[X][Y]*S[Y].re;
+              G[X].im+=w[X][Y]*S[Y].im;
+            }
+          }
+
+          // P'=2 sum_X Re(S'_X G_X*)
+          for(p=0;p<9;p++)
+          {
+            Pp[p]=0.0;
+            for(X=0;X<3;X++)
+              Pp[p]+=2.0*(Sp[X][p].re*G[X].re+Sp[X][p].im*G[X].im);
+          }
+
+          // second pass: 2 sum_i Re(s''_i G_X(i)*)
+          // charges: V_d=sum_X Im(Q_X,d G_X*), T_bd=sum_X Re(W_X,bd G_X*)
+          for(a=0;a<3;a++)
+          {
+            V[a]=0.0;
+            for(b=0;b<3;b++) T[a][b]=0.0;
+          }
+          for(X=0;X<3;X++)
+          {
+            static const int wi[3][3]={{0,5,4},{5,1,3},{4,3,2}};
+            for(a=0;a<3;a++)
+            {
+              V[a]+=Q[X][a].im*G[X].re-Q[X][a].re*G[X].im;
+              for(b=0;b<3;b++)
+                T[a][b]+=W[X][wi[a][b]].re*G[X].re+W[X][wi[a][b]].im*G[X].im;
+            }
+          }
+          for(n=0;(nr_dipole_sites>0)&&(n<nr_sites);n++)
+          {
+            REAL phipp,kupp,Lpp,gpp,wpp;
+            COMPLEX cpp,t;
+
+            has_derivatives=site[n].is_dipole||(site[n].o.x!=0.0)||(site[n].o.y!=0.0)||(site[n].o.z!=0.0);
+            if(!has_derivatives) continue;
+
+            e=eikr[n];
+
+            if(!site[n].is_dipole) continue;   // charges: from Q and W below
+            SITE_FIRST_DERIVATIVES(site[n])
+            X=site[n].group;
+            // t = e G_X*
+            t.re=e.re*G[X].re+e.im*G[X].im;
+            t.im=e.im*G[X].re-e.re*G[X].im;
+
+            for(a=0;a<3;a++) for(b=0;b<3;b++)
+            {
+              p=3*a+b;
+              for(c=0;c<3;c++) for(d=0;d<3;d++)
+              {
+                q=3*c+d;
+                phipp=((b==c)?k[a]*oo[d]:0.0)+((d==a)?k[c]*oo[b]:0.0);
+                if(site[n].is_dipole)
+                {
+                  kupp=((b==c)?k[a]*DD[d]:0.0)+((d==a)?k[c]*DD[b]:0.0);
+                  Lpp=((a==c)?UU[b]*UU[d]/L:0.0)-Lp[p]*Lp[q]/L;
+                  gpp=-Lpp/(L*L)+2.0*Lp[p]*Lp[q]/(L*L*L);
+                  wpp=site[n].q*(kupp*g0+kup[p]*gp[q]+kup[q]*gp[p]+ku*gpp);
+                  cpp.re=0.0; cpp.im=wpp;
+                }
+                else
+                {
+                  cpp.re=cpp.im=0.0;
+                }
+                // s''=(c'' + i c'_p phi'_q + i c'_q phi'_p + i c phi'' - c phi'_p phi'_q) e
+                spp.re=cpp.re-cp[p].im*phip[q]-cp[q].im*phip[p]-cc.im*phipp-cc.re*phip[p]*phip[q];
+                spp.im=cpp.im+cp[p].re*phip[q]+cp[q].re*phip[p]+cc.re*phipp-cc.im*phip[p]*phip[q];
+                // linear in the structure factors: accumulated over all wave-vectors, symmetrized at the end
+                D2[p][q]+=2.0*temp*(spp.re*t.re-spp.im*t.im);
+              }
+            }
+          }
+
+          for(p=0;p<9;p++)
+          {
+            Ap[p]=-temp*theta[p];
+            sigma[p]+=temp*Pp[p];
+          }
+
+          // only the part symmetric in (ab) and in (cd) is needed: symmetrize the vectors before the products
+          for(P6=0;P6<6;P6++)
+          {
+            a=pa[P6]; b=pb[P6];
+            Pp6[P6]=0.5*(Pp[3*a+b]+Pp[3*b+a]);
+            Ap6[P6]=0.5*(Ap[3*a+b]+Ap[3*b+a]);
+            for(X=0;X<3;X++)
+            {
+              Sp6[X][P6].re=0.5*(Sp[X][3*a+b].re+Sp[X][3*b+a].re);
+              Sp6[X][P6].im=0.5*(Sp[X][3*a+b].im+Sp[X][3*b+a].im);
+            }
+          }
+          for(X=0;X<3;X++)
+            for(Q6=0;Q6<6;Q6++)
+            {
+              H6[X][Q6].re=H6[X][Q6].im=0.0;
+              for(Y=0;Y<3;Y++)
+              {
+                H6[X][Q6].re+=w[X][Y]*Sp6[Y][Q6].re;
+                H6[X][Q6].im+=w[X][Y]*Sp6[Y][Q6].im;
+              }
+            }
+          for(P6=0;P6<6;P6++)
+            for(Q6=P6;Q6<6;Q6++)
+            {
+              REAL Ppp,charge_term;
+              int a1=pa[P6],b1=pb[P6],c1=pa[Q6],d1=pb[Q6];
+
+              Ppp=0.0;
+              for(X=0;X<3;X++)
+                Ppp+=2.0*(Sp6[X][P6].re*H6[X][Q6].re+Sp6[X][P6].im*H6[X][Q6].im);
+
+              // charges: 2 sum Re(s'' G*), symmetrized over (ab) and (cd)
+              #define CHARGE_ACC2(a,b,c,d) (-((((b)==(c))?k[a]*V[d]:0.0)+(((d)==(a))?k[c]*V[b]:0.0))-k[a]*k[c]*T[b][d])
+              charge_term=0.25*(CHARGE_ACC2(a1,b1,c1,d1)+CHARGE_ACC2(b1,a1,c1,d1)+CHARGE_ACC2(a1,b1,d1,c1)+CHARGE_ACC2(b1,a1,d1,c1));
+              #undef CHARGE_ACC2
+
+              U2s[P6][Q6]+=Ap6[P6]*Pp6[Q6]+Ap6[Q6]*Pp6[P6]+temp*(Ppp+2.0*charge_term);
+            }
+
+          nvec++;
+        }
+      }
+    }
+  }
+  #undef SITE_FIRST_DERIVATIVES
+
+  free(eikx);
+  free(eiky);
+  free(eikz);
+  free(eikr);
+  free(eikr_xy);
+  free(site);
+
+  // symmetrize, and add the stress-term of the Born-term convention
+  {
+    REAL sym[3][3],C[6][6];
+
+    for(a=0;a<3;a++)
+      for(b=0;b<3;b++)
+        sym[a][b]=0.5*(sigma[3*a+b]+sigma[3*b+a]);
+    for(P6=0;P6<6;P6++)
+      for(Q6=P6;Q6<6;Q6++)
+      {
+        a=pa[P6]; b=pb[P6]; c=pa[Q6]; d=pb[Q6];
+        C[P6][Q6]=U2s[P6][Q6]+
+                0.25*(D2[3*a+b][3*c+d]+D2[3*b+a][3*c+d]+D2[3*a+b][3*d+c]+D2[3*b+a][3*d+c])+
+                0.25*(((a==c)?sym[b][d]:0.0)+((b==c)?sym[a][d]:0.0)+((a==d)?sym[b][c]:0.0)+((b==d)?sym[a][c]:0.0));
+      }
+
+    // order of the strain indices: xx,yy,zz,yz,zx,xy
+    BornTerm[CurrentSystem].xxxx+=C[0][0];
+    BornTerm[CurrentSystem].xxyy+=C[0][1];
+    BornTerm[CurrentSystem].xxzz+=C[0][2];
+    BornTerm[CurrentSystem].xxyz+=C[0][3];
+    BornTerm[CurrentSystem].xxzx+=C[0][4];
+    BornTerm[CurrentSystem].xxxy+=C[0][5];
+    BornTerm[CurrentSystem].yyyy+=C[1][1];
+    BornTerm[CurrentSystem].yyzz+=C[1][2];
+    BornTerm[CurrentSystem].yyyz+=C[1][3];
+    BornTerm[CurrentSystem].yyzx+=C[1][4];
+    BornTerm[CurrentSystem].yyxy+=C[1][5];
+    BornTerm[CurrentSystem].zzzz+=C[2][2];
+    BornTerm[CurrentSystem].zzyz+=C[2][3];
+    BornTerm[CurrentSystem].zzzx+=C[2][4];
+    BornTerm[CurrentSystem].zzxy+=C[2][5];
+    BornTerm[CurrentSystem].yzyz+=C[3][3];
+    BornTerm[CurrentSystem].yzzx+=C[3][4];
+    BornTerm[CurrentSystem].yzxy+=C[3][5];
+    BornTerm[CurrentSystem].zxzx+=C[4][4];
+    BornTerm[CurrentSystem].zxxy+=C[4][5];
+    BornTerm[CurrentSystem].xyxy+=C[5][5];
+  }
+}
+
 int EwaldFourierBornTerm(void)
 {
   int i,j,m,f1,ii,jj,kk,A,B;
@@ -4966,6 +5867,12 @@ int EwaldFourierBornTerm(void)
   // return immediately if the Ewald summation is not used
   if(ChargeMethod!=EWALD) return 0;
   if(OmitEwaldFourier) return 0;
+
+  // the parts of the Born term from rigid groups and bond-dipoles (structure factors that change with strain)
+  EwaldFourierBornTermMolecularCorrection();
+  // the Born term of the excluded charge-bonddipole and bonddipole-bonddipole pairs
+  EwaldExcludedBondDipoleBornTermFramework();
+  EwaldExcludedBondDipoleBornTermMolecules();
 
   alpha=Alpha[CurrentSystem];
   kmax_x=kvec[CurrentSystem].x;
@@ -6404,7 +7311,14 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         stress.bz+=temp*dr.y*dr.z;
         stress.cz+=temp*dr.z*dr.z;
 
-        AddContributionToBornTerm(DDF,DF,dr);
+        // atoms of the same rigid group: the pair vector is not strained (no contribution)
+        {
+          VECTOR RA,RB,oA,oB,drJI;
+          EwaldStrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
+          EwaldStrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
+          drJI.x=RA.x-RB.x; drJI.y=RA.y-RB.y; drJI.z=RA.z-RB.z;
+          EwaldAddRigidContributionToBornTerm(DDF,DF,dr,drJI);
+        }
       }
     }
 
@@ -6706,7 +7620,14 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         stress.bz+=temp*dr.y*dr.z;
         stress.cz+=temp*dr.z*dr.z;
 
-        AddContributionToBornTerm(DDF,DF,dr);
+        // atoms of the same rigid group: the pair vector is not strained (no contribution)
+        {
+          VECTOR RA,RB,oA,oB,drJI;
+          EwaldStrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
+          EwaldStrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
+          drJI.x=RA.x-RB.x; drJI.y=RA.y-RB.y; drJI.z=RA.z-RB.z;
+          EwaldAddRigidContributionToBornTerm(DDF,DF,dr,drJI);
+        }
 
       }
     }
