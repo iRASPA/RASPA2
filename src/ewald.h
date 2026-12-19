@@ -102,6 +102,8 @@ void SaveCurrentKVectors(int A,int B);
 void RetrieveStoredKVectors(int A,int B);
 void SaveCurrentEwaldStructureFactors(int A,int B);
 void RetrieveStoredEwaldStructureFactors(int A,int B);
+void SaveEwaldMoleculeStructureFactors(void);
+void RestoreEwaldMoleculeStructureFactors(void);
 void SwapEwaldSystem(int A,int B);
 
 int AllocateEwaldMemory(void);

@@ -1155,7 +1155,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
   REAL NumberOfMolecules;
   REAL PressureIdealGas;
   REAL PressureTail;
-  REAL UCFMCAdsorbate,UCFMCCation;
+  REAL UCFMC;
   REAL weight,lambda;
   int numberOfAbsoluteIntegerMoleculesForComponent;
   double numberOfExcessIntegerMoleculesForComponent;
@@ -1298,16 +1298,15 @@ void UpdateEnergyAveragesCurrentSystem(void)
     UOutOfPlaneDistanceConstraintsAccumulated[CurrentSystem][Block]+=weight*UOutOfPlaneDistanceConstraints[CurrentSystem];
     UExclusionConstraintsAccumulated[CurrentSystem][Block]+=weight*UExclusionConstraints[CurrentSystem];
 
-    UCFMCAdsorbate = ComputeEnergyOfFractionalMoleculesAdsorbates();
-    UCFMCCation = ComputeEnergyOfFractionalMoleculesCations();
-    UTotalAccumulated[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation);
+    UCFMC=ComputeEnergyOfFractionalMolecules();
+    UTotalAccumulated[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMC);
 
     // the total number of (integer) molecules: adsorbates and cations, like the per-component averages below
     // (a constant number of cations does not change the fluctuations <N^2>-<N>^2 and <U N>-<U><N>)
     NumberOfIntegerMoleculesAccumulated[CurrentSystem][Block]+=weight*TotalNumberOfIntegerMolecules();
 
     NumberOfMoleculesSquaredAccumulated[CurrentSystem][Block]+=weight*(SQR(TotalNumberOfIntegerMolecules()));
-    TotalEnergyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*((UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)*
+    TotalEnergyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*((UTotal[CurrentSystem]-UCFMC)*
                    TotalNumberOfIntegerMolecules());
 
     nr=NumberOfUnitCells[0].x*NumberOfUnitCells[0].y*NumberOfUnitCells[0].z;
@@ -1316,7 +1315,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
       REAL loading_i = (Components[i].NumberOfMolecules[CurrentSystem]
                       -(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)
                       -Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem]);
-      TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][i][Block]+=weight*((UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)*loading_i);
+      TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][i][Block]+=weight*((UTotal[CurrentSystem]-UCFMC)*loading_i);
       HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated[CurrentSystem][i][Block]+=weight*(UHostAdsorbate[CurrentSystem]*loading_i);
       AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[CurrentSystem][i][Block]+=weight*(UAdsorbateAdsorbate[CurrentSystem]*loading_i);
       for(j=0;j<NumberOfComponents;j++)
@@ -1440,12 +1439,12 @@ void UpdateEnergyAveragesCurrentSystem(void)
     TotalEnergyAccumulated[CurrentSystem][Block]+=weight*UTotal[CurrentSystem];
     TotalEnergySquaredAccumulated[CurrentSystem][Block]+=weight*SQR(UTotal[CurrentSystem]);
 
-    Enthalpy=(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)+Volume[CurrentSystem]*therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
+    Enthalpy=(UTotal[CurrentSystem]-UCFMC)+Volume[CurrentSystem]*therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
     EnthalpyAccumulated[CurrentSystem][Block]+=weight*Enthalpy;
     EnthalpySquaredAccumulated[CurrentSystem][Block]+=weight*SQR(Enthalpy);
 
     EnthalpyTimesVolumeAccumulated[CurrentSystem][Block]+=weight*Enthalpy*Volume[CurrentSystem];
-    EnthalpyTimesEnergyAccumulated[CurrentSystem][Block]+=weight*Enthalpy*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation);
+    EnthalpyTimesEnergyAccumulated[CurrentSystem][Block]+=weight*Enthalpy*(UTotal[CurrentSystem]-UCFMC);
     EnthalpyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*Enthalpy*NumberOfMolecules;
 
     if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)
@@ -1459,7 +1458,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
     if(NumberOfMolecules>0)
     {
       BlockWeightedCountNonEmpty[CurrentSystem][Block]+=weight;
-      EnergyPerMolecule[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)/NumberOfMolecules;
+      EnergyPerMolecule[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMC)/NumberOfMolecules;
       VolumePerMolecule[CurrentSystem][Block]+=weight*Volume[CurrentSystem]/NumberOfMolecules;
     }
 

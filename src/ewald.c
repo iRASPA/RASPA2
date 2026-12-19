@@ -12326,6 +12326,49 @@ void RetrieveStoredEwaldStructureFactors(int A,int B)
 }
 
 /*********************************************************************************************************
+ * Name       | SaveEwaldMoleculeStructureFactors, RestoreEwaldMoleculeStructureFactors                  *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | Saves/restores the total structure factors of the adsorbates and cations of the current  *
+ *            | system in private buffers.                                                               *
+ * Parameters |                                                                                          *
+ * Note       | Used to remove molecules temporarily (one after the other, with AcceptEwald*Move) e.g. to *
+ *            | compute the energy of the fractional molecules. Calls must come in pairs (no nesting).    *
+ *********************************************************************************************************/
+
+static COMPLEX *SavedTotalChargeAdsorbates=NULL;
+static COMPLEX *SavedTotalBondDipolesAdsorbates=NULL;
+static COMPLEX *SavedTotalChargeCations=NULL;
+static COMPLEX *SavedTotalBondDipolesCations=NULL;
+
+void SaveEwaldMoleculeStructureFactors(void)
+{
+  size_t size=MaxNumberOfWaveVectors*sizeof(COMPLEX);
+
+  SavedTotalChargeAdsorbates=(COMPLEX*)malloc(size);
+  SavedTotalBondDipolesAdsorbates=(COMPLEX*)malloc(size);
+  SavedTotalChargeCations=(COMPLEX*)malloc(size);
+  SavedTotalBondDipolesCations=(COMPLEX*)malloc(size);
+  memcpy(SavedTotalChargeAdsorbates,StoreTotalChargeAdsorbates[CurrentSystem],size);
+  memcpy(SavedTotalBondDipolesAdsorbates,StoreTotalBondDipolesAdsorbates[CurrentSystem],size);
+  memcpy(SavedTotalChargeCations,StoreTotalChargeCations[CurrentSystem],size);
+  memcpy(SavedTotalBondDipolesCations,StoreTotalBondDipolesCations[CurrentSystem],size);
+}
+
+void RestoreEwaldMoleculeStructureFactors(void)
+{
+  size_t size=MaxNumberOfWaveVectors*sizeof(COMPLEX);
+
+  memcpy(StoreTotalChargeAdsorbates[CurrentSystem],SavedTotalChargeAdsorbates,size);
+  memcpy(StoreTotalBondDipolesAdsorbates[CurrentSystem],SavedTotalBondDipolesAdsorbates,size);
+  memcpy(StoreTotalChargeCations[CurrentSystem],SavedTotalChargeCations,size);
+  memcpy(StoreTotalBondDipolesCations[CurrentSystem],SavedTotalBondDipolesCations,size);
+  free(SavedTotalChargeAdsorbates); SavedTotalChargeAdsorbates=NULL;
+  free(SavedTotalBondDipolesAdsorbates); SavedTotalBondDipolesAdsorbates=NULL;
+  free(SavedTotalChargeCations); SavedTotalChargeCations=NULL;
+  free(SavedTotalBondDipolesCations); SavedTotalBondDipolesCations=NULL;
+}
+
+/*********************************************************************************************************
  * Name       | SwapEwaldSystem                                                                          *
  * ----------------------------------------------------------------------------------------------------- *
  * Function   | Swaps the stored Ewald information for two systems.                                      *

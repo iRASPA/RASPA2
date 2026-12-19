@@ -138,8 +138,7 @@ enum {CF_INSERT_MOVE,CF_DELETE_MOVE,CF_MOVE};
 void InitializeMCMovesStatisticsAllSystems(void);
 
 
-REAL ComputeEnergyOfFractionalMoleculesAdsorbates();
-REAL ComputeEnergyOfFractionalMoleculesCations();
+REAL ComputeEnergyOfFractionalMolecules(void);
 
 void TranslationMove(void);
 void RandomTranslationMove(void);

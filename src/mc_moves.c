@@ -1135,9 +1135,9 @@ int ComputeNewPolarizationEnergy(int New,int excl_ads,int excl_cation)
 }
 
 /*********************************************************************************************************
- * Name       | ComputeEnergyOfFractionalMoleculesAdsorbates                                             *
+ * Name       | ComputeEnergyOfFractionalMolecules                                                       *
  * ----------------------------------------------------------------------------------------------------- *
- * Function   | Calculates the energy of the fractional adsorbate molecules                              *
+ * Function   | Calculates the energy of the fractional adsorbate and cation molecules                   *
  * Parameters | -                                                                                        *
  * Note       |                                                                                          *
  * Used       | in 'statistic.c' to correct the energy for CFCMC                                         *
@@ -1171,214 +1171,167 @@ static REAL IntraMolecularEnergyOfMolecule(int m,int IsCation)
   return U;
 }
 
-REAL ComputeEnergyOfFractionalMoleculesAdsorbates()
+REAL ComputeEnergyOfFractionalMolecules(void)
 {
-  int i,j,n,m;
+  int i,j,n,m,c,IsCation;
   REAL DeltaU,UIntra;
-  int StoredCurrentComponent;
-  int StoredCurrentMolecule=CurrentAdsorbateMolecule;
+  int StoredCurrentComponent=CurrentComponent;
+  int StoredCurrentAdsorbateMolecule=CurrentAdsorbateMolecule;
+  int StoredCurrentCationMolecule=CurrentCationMolecule;
   int NumberOfFractional;
-  int *FractionalMolecules;
-  REAL *ScalingNew,*ScalingOld;
+  int *FractionalMolecules,*FractionalIsCation;
   REAL **StoredVDWScaling,**StoredChargeScaling;
+  REAL StoredNetChargeSystem,StoredNetChargeAdsorbates,StoredNetChargeCations;
+  int UseFourier;
+  ATOM *atoms;
 
-  // The energy of the fractional molecules: all their interactions and their intra-molecular energy.
-  // With more than one fractional molecule the interaction between two fractional molecules may be counted only once:
-  // a molecule that has been handled is switched off (scaling zero) for the molecules that follow (restored at the end),
-  // and the Fourier-part is computed for the removal of all of the fractional molecules at once.
-  FractionalMolecules=(int*)calloc(NumberOfComponents,sizeof(int));
-  ScalingNew=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
-  ScalingOld=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
-  StoredVDWScaling=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
-  StoredChargeScaling=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
-
+  // The energy of all fractional molecules (adsorbates and cations): all their interactions and their intra-molecular energy.
+  // The interaction between two fractional molecules may be counted only once. The molecules are therefore removed one
+  // after the other: a molecule that has been handled is switched off (scaling zero) in real space, and the Ewald
+  // structure factors and net charges are updated for its removal, so the following molecules see the system without it.
+  // Everything is restored at the end. The sum of the removal energies is the exact energy of the fractional molecules.
   NumberOfFractional=0;
-  for(i=0;i<NumberOfComponents;i++)
-  {
-    m=Components[i].FractionalMolecule[CurrentSystem];
-    if((!Components[i].ExtraFrameworkMolecule) && (m>=0))
+  for(c=0;c<NumberOfComponents;c++)
+    if(Components[c].FractionalMolecule[CurrentSystem]>=0)
       NumberOfFractional++;
-  }
+  if(NumberOfFractional==0) return 0.0;
 
-  DeltaU=0;
+  FractionalMolecules=(int*)calloc(NumberOfFractional,sizeof(int));
+  FractionalIsCation=(int*)calloc(NumberOfFractional,sizeof(int));
+  StoredVDWScaling=(REAL**)calloc(NumberOfFractional,sizeof(REAL*));
+  StoredChargeScaling=(REAL**)calloc(NumberOfFractional,sizeof(REAL*));
+
+  UseFourier=((ChargeMethod==EWALD)&&(!OmitEwaldFourier));
+  StoredNetChargeSystem=NetChargeSystem[CurrentSystem];
+  StoredNetChargeAdsorbates=NetChargeAdsorbates[CurrentSystem];
+  StoredNetChargeCations=NetChargeCations[CurrentSystem];
+  if(UseFourier)
+    SaveEwaldMoleculeStructureFactors();
+
+  DeltaU=0.0;
   UIntra=0.0;
   n=0;
-  StoredCurrentComponent=CurrentComponent;
-  for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
-  { 
-    CurrentAdsorbateMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
-    if((!Components[CurrentComponent].ExtraFrameworkMolecule) && (CurrentAdsorbateMolecule>=0))
+  // first the fractional adsorbates, then the fractional cations
+  for(IsCation=0;IsCation<=1;IsCation++)
+  {
+    for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
     {
-      UIntra+=IntraMolecularEnergyOfMolecule(CurrentAdsorbateMolecule,FALSE);
+      m=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
+      if((m<0)||((Components[CurrentComponent].ExtraFrameworkMolecule?1:0)!=IsCation)) continue;
 
-      // compute inter-molecular energy differences
-      CalculateInterVDWEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterChargeChargeEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
+      UIntra+=IntraMolecularEnergyOfMolecule(m,IsCation);
 
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
-      CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,FALSE,TRUE);
+      if(IsCation)
+      {
+        CurrentCationMolecule=m;
+        CalculateInterVDWEnergyDifferenceCation(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterChargeChargeEnergyDifferenceCation(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterChargeBondDipoleEnergyDifferenceCation(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(m,CurrentComponent,FALSE,TRUE);
+
+        CalculateFrameworkCationVDWEnergyDifference(m,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+        CalculateFrameworkCationChargeChargeEnergyDifference(m,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+        CalculateFrameworkCationChargeBondDipoleEnergyDifference(m,CurrentComponent,FALSE,TRUE);
+        CalculateFrameworkCationBondDipoleBondDipoleEnergyDifference(m,CurrentComponent,FALSE,TRUE);
+      }
+      else
+      {
+        CurrentAdsorbateMolecule=m;
+        CalculateInterVDWEnergyDifferenceAdsorbate(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterChargeChargeEnergyDifferenceAdsorbate(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterChargeBondDipoleEnergyDifferenceAdsorbate(m,CurrentComponent,FALSE,TRUE);
+        CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(m,CurrentComponent,FALSE,TRUE);
+
+        CalculateFrameworkAdsorbateVDWEnergyDifference(m,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+        CalculateFrameworkAdsorbateChargeChargeEnergyDifference(m,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+        CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(m,CurrentComponent,FALSE,TRUE);
+        CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergyDifference(m,CurrentComponent,FALSE,TRUE);
+      }
 
       DeltaU+=UHostVDWDelta[CurrentSystem]+UAdsorbateVDWDelta[CurrentSystem]+UCationVDWDelta[CurrentSystem]+
               UHostChargeChargeRealDelta[CurrentSystem]+UAdsorbateChargeChargeRealDelta[CurrentSystem]+UCationChargeChargeRealDelta[CurrentSystem]+
               UHostChargeBondDipoleRealDelta[CurrentSystem]+UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+UCationChargeBondDipoleRealDelta[CurrentSystem]+
               UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+UAdsorbateBondDipoleBondDipoleRealDelta[CurrentSystem]+UCationBondDipoleBondDipoleRealDelta[CurrentSystem];
 
-      // compute the energy differenes in Fourier-space
-      if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)&&(NumberOfFractional==1))
+      // the Fourier-part of the removal of this molecule from the system without the molecules handled before,
+      // followed by the update of the structure factors and net charges as for an accepted removal
+      if(UseFourier)
       {
-        CalculateEwaldFourierAdsorbate(FALSE,TRUE,CurrentAdsorbateMolecule,0);
-        DeltaU+=UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
-                UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
-                UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem];
+        if(IsCation)
+        {
+          CalculateEwaldFourierCation(FALSE,TRUE,m,0);
+          DeltaU+=UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
+                  UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                  UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem];
+          AcceptEwaldCationMove(0);
+          NetChargeCations[CurrentSystem]+=NetChargeCationDelta;
+          NetChargeSystem[CurrentSystem]+=NetChargeCationDelta;
+        }
+        else
+        {
+          CalculateEwaldFourierAdsorbate(FALSE,TRUE,m,0);
+          DeltaU+=UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
+                  UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
+                  UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem];
+          AcceptEwaldAdsorbateMove(0);
+          NetChargeAdsorbates[CurrentSystem]+=NetChargeAdsorbateDelta;
+          NetChargeSystem[CurrentSystem]+=NetChargeAdsorbateDelta;
+        }
       }
 
       // switch the molecule off for the fractional molecules that follow
-      FractionalMolecules[n]=CurrentAdsorbateMolecule;
-      ScalingOld[n]=Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[0].CFChargeScalingParameter;
-      ScalingNew[n]=0.0;
+      atoms=IsCation?Cations[CurrentSystem][m].Atoms:Adsorbates[CurrentSystem][m].Atoms;
+      FractionalMolecules[n]=m;
+      FractionalIsCation[n]=IsCation;
       StoredVDWScaling[n]=(REAL*)calloc(Components[CurrentComponent].NumberOfAtoms,sizeof(REAL));
       StoredChargeScaling[n]=(REAL*)calloc(Components[CurrentComponent].NumberOfAtoms,sizeof(REAL));
       for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
       {
-        StoredVDWScaling[n][i]=Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[i].CFVDWScalingParameter;
-        StoredChargeScaling[n][i]=Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[i].CFChargeScalingParameter;
-        Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[i].CFVDWScalingParameter=0.0;
-        Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[i].CFChargeScalingParameter=0.0;
+        StoredVDWScaling[n][i]=atoms[i].CFVDWScalingParameter;
+        StoredChargeScaling[n][i]=atoms[i].CFChargeScalingParameter;
+        atoms[i].CFVDWScalingParameter=0.0;
+        atoms[i].CFChargeScalingParameter=0.0;
       }
       n++;
     }
   }
 
-  // restore the scaling of the fractional molecules
+  // restore the scaling of the fractional molecules, the structure factors and the net charges
   for(i=0;i<n;i++)
   {
     m=FractionalMolecules[i];
-    for(j=0;j<Adsorbates[CurrentSystem][m].NumberOfAtoms;j++)
+    if(FractionalIsCation[i])
     {
-      Adsorbates[CurrentSystem][m].Atoms[j].CFVDWScalingParameter=StoredVDWScaling[i][j];
-      Adsorbates[CurrentSystem][m].Atoms[j].CFChargeScalingParameter=StoredChargeScaling[i][j];
+      atoms=Cations[CurrentSystem][m].Atoms;
+      c=Cations[CurrentSystem][m].NumberOfAtoms;
+    }
+    else
+    {
+      atoms=Adsorbates[CurrentSystem][m].Atoms;
+      c=Adsorbates[CurrentSystem][m].NumberOfAtoms;
+    }
+    for(j=0;j<c;j++)
+    {
+      atoms[j].CFVDWScalingParameter=StoredVDWScaling[i][j];
+      atoms[j].CFChargeScalingParameter=StoredChargeScaling[i][j];
     }
     free(StoredVDWScaling[i]);
     free(StoredChargeScaling[i]);
   }
-
-  // the Fourier-part of the removal of all the fractional molecules at once
-  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)&&(NumberOfFractional>1))
-  {
-    CalculateEwaldFourierAdsorbateTupleLambda(n,FractionalMolecules,ScalingNew,ScalingOld,0);
-    DeltaU+=UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
-            UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
-            UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem];
-  }
+  if(UseFourier)
+    RestoreEwaldMoleculeStructureFactors();
+  NetChargeSystem[CurrentSystem]=StoredNetChargeSystem;
+  NetChargeAdsorbates[CurrentSystem]=StoredNetChargeAdsorbates;
+  NetChargeCations[CurrentSystem]=StoredNetChargeCations;
 
   free(FractionalMolecules);
-  free(ScalingNew);
-  free(ScalingOld);
+  free(FractionalIsCation);
   free(StoredVDWScaling);
   free(StoredChargeScaling);
 
   CurrentComponent=StoredCurrentComponent;
-  CurrentAdsorbateMolecule=StoredCurrentMolecule;
-
-  // the difference-routines were called with (New=FALSE,Old=TRUE) and return minus the energy of the molecule
-  return -DeltaU+UIntra;
-}
-
-/*********************************************************************************************************
- * Name       | ComputeEnergyOfFractionalMoleculesCations                                                *
- * ----------------------------------------------------------------------------------------------------- *
- * Function   | Calculates the energy of the fractional cations molecules                                *
- * Parameters | -                                                                                        *
- * Note       |                                                                                          *
- * Used       | in 'statistic.c' to correct the energy for CFCMC                                         *
- *********************************************************************************************************/
-
-REAL ComputeEnergyOfFractionalMoleculesCations()
-{
-  int i,j,n;
-  REAL DeltaU,UIntra;
-  int StoredCurrentComponent;
-  int StoredCurrentMolecule=CurrentCationMolecule;
-  int *FractionalMolecules;
-  REAL **StoredVDWScaling,**StoredChargeScaling;
-
-  // the energy of the fractional molecules: all their interactions and their intra-molecular energy
-  // (a molecule that has been handled is switched off for the fractional molecules that follow, restored at the end;
-  //  note: the Fourier-part of the interaction between two fractional cations is still counted for both)
-  FractionalMolecules=(int*)calloc(NumberOfComponents,sizeof(int));
-  StoredVDWScaling=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
-  StoredChargeScaling=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
-
-  DeltaU=0;
-  UIntra=0.0;
-  n=0;
-  StoredCurrentComponent=CurrentComponent;
-  for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
-  { 
-    CurrentCationMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
-    if((Components[CurrentComponent].ExtraFrameworkMolecule) && (CurrentCationMolecule>=0))
-    {
-      UIntra+=IntraMolecularEnergyOfMolecule(CurrentCationMolecule,TRUE);
-
-      CalculateInterVDWEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterChargeChargeEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterChargeBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-
-      // compute energy differences framework-cation
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
-      CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-      CalculateFrameworkCationBondDipoleBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,FALSE,TRUE);
-
-      // compute the energy differenes in Fourier-space
-      if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
-         CalculateEwaldFourierCation(FALSE,TRUE,CurrentCationMolecule,0);
-
-      DeltaU+=UHostVDWDelta[CurrentSystem]+UAdsorbateVDWDelta[CurrentSystem]+UCationVDWDelta[CurrentSystem]+
-              UHostChargeChargeRealDelta[CurrentSystem]+UAdsorbateChargeChargeRealDelta[CurrentSystem]+UCationChargeChargeRealDelta[CurrentSystem]+
-              UHostChargeBondDipoleRealDelta[CurrentSystem]+UAdsorbateChargeBondDipoleRealDelta[CurrentSystem]+UCationChargeBondDipoleRealDelta[CurrentSystem]+
-              UHostBondDipoleBondDipoleRealDelta[CurrentSystem]+UAdsorbateBondDipoleBondDipoleRealDelta[CurrentSystem]+UCationBondDipoleBondDipoleRealDelta[CurrentSystem]+
-              UHostCationChargeChargeFourierDelta[CurrentSystem]+UCationCationChargeChargeFourierDelta[CurrentSystem]+UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+
-              UHostCationChargeBondDipoleFourierDelta[CurrentSystem]+UCationCationChargeBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]+
-              UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem];
-
-      // switch the molecule off for the fractional molecules that follow
-      FractionalMolecules[n]=CurrentCationMolecule;
-      StoredVDWScaling[n]=(REAL*)calloc(Components[CurrentComponent].NumberOfAtoms,sizeof(REAL));
-      StoredChargeScaling[n]=(REAL*)calloc(Components[CurrentComponent].NumberOfAtoms,sizeof(REAL));
-      for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
-      {
-        StoredVDWScaling[n][i]=Cations[CurrentSystem][CurrentCationMolecule].Atoms[i].CFVDWScalingParameter;
-        StoredChargeScaling[n][i]=Cations[CurrentSystem][CurrentCationMolecule].Atoms[i].CFChargeScalingParameter;
-        Cations[CurrentSystem][CurrentCationMolecule].Atoms[i].CFVDWScalingParameter=0.0;
-        Cations[CurrentSystem][CurrentCationMolecule].Atoms[i].CFChargeScalingParameter=0.0;
-      }
-      n++;
-    }
-  }
-
-  // restore the scaling of the fractional molecules
-  for(i=0;i<n;i++)
-  {
-    for(j=0;j<Cations[CurrentSystem][FractionalMolecules[i]].NumberOfAtoms;j++)
-    {
-      Cations[CurrentSystem][FractionalMolecules[i]].Atoms[j].CFVDWScalingParameter=StoredVDWScaling[i][j];
-      Cations[CurrentSystem][FractionalMolecules[i]].Atoms[j].CFChargeScalingParameter=StoredChargeScaling[i][j];
-    }
-    free(StoredVDWScaling[i]);
-    free(StoredChargeScaling[i]);
-  }
-  free(FractionalMolecules);
-  free(StoredVDWScaling);
-  free(StoredChargeScaling);
-
-  CurrentComponent=StoredCurrentComponent;
-  CurrentCationMolecule=StoredCurrentMolecule;
+  CurrentAdsorbateMolecule=StoredCurrentAdsorbateMolecule;
+  CurrentCationMolecule=StoredCurrentCationMolecule;
 
   // the difference-routines were called with (New=FALSE,Old=TRUE) and return minus the energy of the molecule
   return -DeltaU+UIntra;
@@ -9948,7 +9901,6 @@ REAL WidomAdsorbateMove(void)
   int StoredNumberOfTrialPositions;
   int StoredNumberOfTrialPositionsFirstBead;
   REAL weight;
-  REAL UCFMCAdsorbate;
   int NumberOfMolecules;
 
   StoredNumberOfTrialPositions=NumberOfTrialPositions;
@@ -10032,8 +9984,6 @@ REAL WidomAdsorbateMove(void)
          UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
          UDeltaPolarization+UTailNew;
 
-  UCFMCAdsorbate=ComputeEnergyOfFractionalMoleculesAdsorbates();
-
   WidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*RosenbluthNew;
 
   WidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU)*RosenbluthNew;
@@ -10057,7 +10007,6 @@ REAL WidomCationMove(void)
   int StoredNumberOfTrialPositions;
   int StoredNumberOfTrialPositionsFirstBead;
   REAL weight;
-  REAL UCFMCCation;
   int NumberOfMolecules;
 
   StoredNumberOfTrialPositions=NumberOfTrialPositions;
@@ -10136,8 +10085,6 @@ REAL WidomCationMove(void)
          UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UCationCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]+
          UDeltaPolarization+UTailNew;
 
-
-  UCFMCCation=ComputeEnergyOfFractionalMoleculesCations();
 
   WidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*RosenbluthNew;
 
@@ -10845,8 +10792,8 @@ REAL GibbsWidomAdsorbateMove(void)
   int StoredNumberOfTrialPositions;
   int StoredNumberOfTrialPositionsFirstBead;
   int NumberOfMolecules;
-  REAL UCFMCAdsorbate;
   REAL weight;
+  REAL UCFMC;
 
   StoredNumberOfTrialPositions=NumberOfTrialPositions;
   StoredNumberOfTrialPositionsFirstBead=NumberOfTrialPositionsForTheFirstBead;
@@ -10863,8 +10810,8 @@ REAL GibbsWidomAdsorbateMove(void)
   GibbsWidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0));
 
   // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
-  UCFMCAdsorbate=ComputeEnergyOfFractionalMoleculesAdsorbates();
-  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate);
+  UCFMC=ComputeEnergyOfFractionalMolecules();
+  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMC);
   GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
@@ -10933,7 +10880,7 @@ REAL GibbsWidomAdsorbateMove(void)
 
   GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0))*RosenbluthNew;
 
-  GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMCAdsorbate)*RosenbluthNew;
+  GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMC)*RosenbluthNew;
 
   return RosenbluthNew;
 }
@@ -10945,8 +10892,8 @@ REAL GibbsWidomCationMove(void)
   int StoredNumberOfTrialPositions;
   int StoredNumberOfTrialPositionsFirstBead;
   int NumberOfMolecules;
-  REAL UCFMCCation;
   REAL weight;
+  REAL UCFMC;
 
   StoredNumberOfTrialPositions=NumberOfTrialPositions;
   StoredNumberOfTrialPositionsFirstBead=NumberOfTrialPositionsForTheFirstBead;
@@ -10963,8 +10910,8 @@ REAL GibbsWidomCationMove(void)
   GibbsWidomIdealGasAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0));
 
   // the energy of the system is averaged over all sampled configurations (also when the trial molecule overlaps)
-  UCFMCCation=ComputeEnergyOfFractionalMoleculesCations();
-  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMCCation);
+  UCFMC=ComputeEnergyOfFractionalMolecules();
+  GibbsWidomEnergyFrameworkAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]-UCFMC);
   GibbsWidomEnergyFrameworkCount[CurrentSystem][CurrentComponent][Block]+=weight;
 
   // set Continuous Fraction (CF) atomic scaling-factors to unity (probed as an integer molecule)
@@ -11030,7 +10977,7 @@ REAL GibbsWidomCationMove(void)
 
   GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(Volume[CurrentSystem]/(NumberOfMolecules+1.0))*RosenbluthNew;
 
-  GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMCCation)*RosenbluthNew;
+  GibbsWidomEnergyDifferenceAccumulated[CurrentSystem][CurrentComponent][Block]+=weight*(UTotal[CurrentSystem]+DeltaU-UCFMC)*RosenbluthNew;
 
   return RosenbluthNew;
 }
