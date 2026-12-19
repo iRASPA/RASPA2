@@ -318,25 +318,25 @@ QUATERNION RotationalMatrixToQuaternion(REAL_MATRIX3x3 R)
   switch(Switch)
   {
     case 0:
-      q.r=0.5*sqrt(trace+1.0);
+      q.r=0.5*sqrt(MAX2((REAL)0.0,trace+1.0));
       q.i=(R.cy-R.bz)/(4.0*q.r);
       q.j=(R.az-R.cx)/(4.0*q.r);
       q.k=(R.bx-R.ay)/(4.0*q.r);
       break;
     case 1:
-      q.i=0.5*sqrt(2.0*R.ax-trace+1.0);
+      q.i=0.5*sqrt(MAX2((REAL)0.0,2.0*R.ax-trace+1.0));
       q.r=(R.cy-R.bz)/(4.0*q.i);
       q.j=(R.bx+R.ay)/(4.0*q.i);
       q.k=(R.az+R.cx)/(4.0*q.i);
       break;
     case 2:
-      q.j=0.5*sqrt(2.0*R.by-trace+1.0);
+      q.j=0.5*sqrt(MAX2((REAL)0.0,2.0*R.by-trace+1.0));
       q.r=(R.az-R.cx)/(4.0*q.j);
       q.i=(R.bx+R.ay)/(4.0*q.j);
       q.k=(R.cy+R.bz)/(4.0*q.j);
       break;
     case 3:
-      q.k=0.5*sqrt(2.0*R.cz-trace+1.0);
+      q.k=0.5*sqrt(MAX2((REAL)0.0,2.0*R.cz-trace+1.0));
       q.r=(R.bx-R.ay)/(4.0*q.k);
       q.i=(R.az+R.cx)/(4.0*q.k);
       q.j=(R.cy+R.bz)/(4.0*q.k);
@@ -741,6 +741,32 @@ void ComputeEulerAxisFromQuaternionAdsorbate(int m)
       {
         EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
       }
+      else if(fabs(sin(theta))<1e-6)
+      {
+        // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
+        // the axis follows from the symmetric part R=2nn^T-I
+        EulerAxis.x=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.ax+1.0)));
+        EulerAxis.y=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.by+1.0)));
+        EulerAxis.z=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.cz+1.0)));
+        if((EulerAxis.x>=EulerAxis.y)&&(EulerAxis.x>=EulerAxis.z))
+        {
+          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.y=-EulerAxis.y;
+          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.z=-EulerAxis.z;
+        }
+        else if(EulerAxis.y>=EulerAxis.z)
+        {
+          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.x=-EulerAxis.x;
+          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.z=-EulerAxis.z;
+        }
+        else
+        {
+          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.x=-EulerAxis.x;
+          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.y=-EulerAxis.y;
+        }
+        EulerAxis.x*=theta;
+        EulerAxis.y*=theta;
+        EulerAxis.z*=theta;
+      }
       else
       {
         EulerAxis.x=theta*(RotationMatrix.cy-RotationMatrix.bz)/(2.0*sin(theta));
@@ -771,6 +797,32 @@ void ComputeEulerAxisFromQuaternionCation(int m)
       if(fabs(theta)<1e-8)
       {
         EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
+      }
+      else if(fabs(sin(theta))<1e-6)
+      {
+        // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
+        // the axis follows from the symmetric part R=2nn^T-I
+        EulerAxis.x=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.ax+1.0)));
+        EulerAxis.y=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.by+1.0)));
+        EulerAxis.z=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.cz+1.0)));
+        if((EulerAxis.x>=EulerAxis.y)&&(EulerAxis.x>=EulerAxis.z))
+        {
+          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.y=-EulerAxis.y;
+          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.z=-EulerAxis.z;
+        }
+        else if(EulerAxis.y>=EulerAxis.z)
+        {
+          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.x=-EulerAxis.x;
+          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.z=-EulerAxis.z;
+        }
+        else
+        {
+          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.x=-EulerAxis.x;
+          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.y=-EulerAxis.y;
+        }
+        EulerAxis.x*=theta;
+        EulerAxis.y*=theta;
+        EulerAxis.z*=theta;
       }
       else
       {
@@ -1392,7 +1444,9 @@ void NoSquishRotate(int k,REAL dt)
     Type=Adsorbates[CurrentSystem][i].Type;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
-      if(Components[Type].Groups[l].Rigid)
+      if((Components[Type].Groups[l].Rigid)&&
+         (!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&
+            Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)))
       {
         p=Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum;
         q=Adsorbates[CurrentSystem][i].Groups[l].Quaternion;
@@ -1453,7 +1507,9 @@ void NoSquishRotate(int k,REAL dt)
     Type=Cations[CurrentSystem][i].Type;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
-      if(Components[Type].Groups[l].Rigid)
+      if((Components[Type].Groups[l].Rigid)&&
+         (!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&
+            Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)))
       {
         p=Cations[CurrentSystem][i].Groups[l].QuaternionMomentum;
         q=Cations[CurrentSystem][i].Groups[l].Quaternion;
@@ -1803,8 +1859,8 @@ void NoSquishEvolvedt2Todt(void)
 
 void ComputeDegreesOfFreedom(void)
 {
-  int i,j,l,f1;
-  int Type;
+  int i,j,k,l,f1;
+  int Type,A,nr_free;
 
   for(j=0;j<NumberOfSystems;j++)
   {
@@ -1827,20 +1883,33 @@ void ComputeDegreesOfFreedom(void)
       {
         if(Components[Type].Groups[l].Rigid)
         {
-          DegreesOfFreedomAdsorbates[j]+=3;
-          DegreesOfFreedomTranslation[j]+=3;
-          DegreesOfFreedomTranslationalAdsorbates[j]+=3;
+          // the fixed directions of the center of mass have no degrees of freedom
+          nr_free=(Adsorbates[j][i].Groups[l].FixedCenterOfMass.x?0:1)+(Adsorbates[j][i].Groups[l].FixedCenterOfMass.y?0:1)+
+                  (Adsorbates[j][i].Groups[l].FixedCenterOfMass.z?0:1);
+          DegreesOfFreedomAdsorbates[j]+=nr_free;
+          DegreesOfFreedomTranslation[j]+=nr_free;
+          DegreesOfFreedomTranslationalAdsorbates[j]+=nr_free;
 
-          DegreesOfFreedomRotation[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
-          DegreesOfFreedomAdsorbates[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
-          DegreesOfFreedomRotationalAdsorbates[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
+          // a unit with a fixed orientation has no rotational degrees of freedom
+          nr_free=(Adsorbates[j][i].Groups[l].FixedOrientation.x&&Adsorbates[j][i].Groups[l].FixedOrientation.y&&
+                   Adsorbates[j][i].Groups[l].FixedOrientation.z)?0:Components[Type].Groups[l].RotationalDegreesOfFreedom;
+          DegreesOfFreedomRotation[j]+=nr_free;
+          DegreesOfFreedomAdsorbates[j]+=nr_free;
+          DegreesOfFreedomRotationalAdsorbates[j]+=nr_free;
 
         }
         else
         {
-          DegreesOfFreedomTranslation[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
-          DegreesOfFreedomAdsorbates[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
-          DegreesOfFreedomTranslationalAdsorbates[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
+          // the fixed directions of the atoms have no degrees of freedom
+          nr_free=0;
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            nr_free+=(Adsorbates[j][i].Atoms[A].Fixed.x?0:1)+(Adsorbates[j][i].Atoms[A].Fixed.y?0:1)+(Adsorbates[j][i].Atoms[A].Fixed.z?0:1);
+          }
+          DegreesOfFreedomTranslation[j]+=nr_free;
+          DegreesOfFreedomAdsorbates[j]+=nr_free;
+          DegreesOfFreedomTranslationalAdsorbates[j]+=nr_free;
         }
       }
 
@@ -1873,19 +1942,32 @@ void ComputeDegreesOfFreedom(void)
       {
         if(Components[Type].Groups[l].Rigid)
         {
-          DegreesOfFreedomCations[j]+=3;
-          DegreesOfFreedomTranslation[j]+=3;
-          DegreesOfFreedomTranslationalCations[j]+=3;
+          // the fixed directions of the center of mass have no degrees of freedom
+          nr_free=(Cations[j][i].Groups[l].FixedCenterOfMass.x?0:1)+(Cations[j][i].Groups[l].FixedCenterOfMass.y?0:1)+
+                  (Cations[j][i].Groups[l].FixedCenterOfMass.z?0:1);
+          DegreesOfFreedomCations[j]+=nr_free;
+          DegreesOfFreedomTranslation[j]+=nr_free;
+          DegreesOfFreedomTranslationalCations[j]+=nr_free;
 
-          DegreesOfFreedomRotation[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
-          DegreesOfFreedomCations[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
-          DegreesOfFreedomRotationalCations[j]+=Components[Type].Groups[l].RotationalDegreesOfFreedom;
+          // a unit with a fixed orientation has no rotational degrees of freedom
+          nr_free=(Cations[j][i].Groups[l].FixedOrientation.x&&Cations[j][i].Groups[l].FixedOrientation.y&&
+                   Cations[j][i].Groups[l].FixedOrientation.z)?0:Components[Type].Groups[l].RotationalDegreesOfFreedom;
+          DegreesOfFreedomRotation[j]+=nr_free;
+          DegreesOfFreedomCations[j]+=nr_free;
+          DegreesOfFreedomRotationalCations[j]+=nr_free;
         }
         else
         {
-          DegreesOfFreedomTranslation[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
-          DegreesOfFreedomCations[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
-          DegreesOfFreedomTranslationalCations[j]+=3*Components[Type].Groups[l].NumberOfGroupAtoms;
+          // the fixed directions of the atoms have no degrees of freedom
+          nr_free=0;
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            nr_free+=(Cations[j][i].Atoms[A].Fixed.x?0:1)+(Cations[j][i].Atoms[A].Fixed.y?0:1)+(Cations[j][i].Atoms[A].Fixed.z?0:1);
+          }
+          DegreesOfFreedomTranslation[j]+=nr_free;
+          DegreesOfFreedomCations[j]+=nr_free;
+          DegreesOfFreedomTranslationalCations[j]+=nr_free;
         }
       }
       DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintBonds;
@@ -2405,7 +2487,7 @@ REAL ReturnAngleConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Vba,VECTOR Vbc)
   length2=sqrt(length_squared2);
 
   CosTheta=(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(length1*length2);
-  SinTheta=sqrt(1.0-SQR(CosTheta));
+  SinTheta=sqrt(MAX2((REAL)0.0,1.0-SQR(CosTheta)));
 
   dot_product1=Rba.x*Vba.x+Rba.y*Vba.y+Rba.z*Vba.z;
   dot_product2=Rbc.x*Vbc.x+Rbc.y*Vbc.y+Rbc.z*Vbc.z;
@@ -2762,7 +2844,8 @@ REAL ReturnConstraintInversionBendAngle(VECTOR posA,VECTOR posB,VECTOR posC,VECT
       return (SinChiA+SinChiC+SinChiD)/3.0;
     default:
     case PHI:
-      return (asin(SinChiA)+asin(SinChiC)+asin(SinChiD))/3.0;
+      return (asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,SinChiA)))+asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,SinChiC)))+
+              asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,SinChiD))))/3.0;
   }
 }
 
@@ -2819,7 +2902,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_dc.y=Rbd.z*Rbc.x-Rbd.x*Rbc.z;
   cross_product_dc.z=Rbd.x*Rbc.y-Rbd.y*Rbc.x;
   dot_product=cross_product_dc.x*Rba.x+cross_product_dc.y*Rba.y+cross_product_dc.z*Rba.z;
-  ChiA=asin(dot_product/SinThetaA);
+  ChiA=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA)));
   CosChiA=cos(ChiA);
   SinChiA=sin(ChiA);
   TanChiA=tan(ChiA);
@@ -2828,7 +2911,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ad.y=Rba.z*Rbd.x-Rba.x*Rbd.z;
   cross_product_ad.z=Rba.x*Rbd.y-Rba.y*Rbd.x;
   dot_product=cross_product_ad.x*Rbc.x+cross_product_ad.y*Rbc.y+cross_product_ad.z*Rbc.z;
-  ChiC=asin(dot_product/sin(ReturnBendAngle(posA,posB,posD)));
+  ChiC=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posD)))));
   CosChiC=cos(ChiC);
   SinChiC=sin(ChiC);
   TanChiC=tan(ChiC);
@@ -2837,7 +2920,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ca.y=Rbc.z*Rba.x-Rbc.x*Rba.z;
   cross_product_ca.z=Rbc.x*Rba.y-Rbc.y*Rba.x;
   dot_product=cross_product_ca.x*Rbd.x+cross_product_ca.y*Rbd.y+cross_product_ca.z*Rbd.z;
-  ChiD=asin(dot_product/sin(ReturnBendAngle(posA,posB,posC)));
+  ChiD=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posC)))));
   CosChiD=cos(ChiD);
   SinChiD=sin(ChiD);
   TanChiD=tan(ChiD);
@@ -3001,17 +3084,17 @@ REAL ReturnInversionBendConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Rbd,VEC
   CosThetaCBD=(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbc*LengthRbd);
   CosThetaDBA=(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbd*LengthRba);
 
-  SinThetaABC=sqrt(1.0-SQR(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(LengthRbaSquared*LengthRbcSquared));
-  SinThetaCBD=sqrt(1.0-SQR(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbcSquared*LengthRbdSquared));
-  SinThetaDBA=sqrt(1.0-SQR(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbdSquared*LengthRbaSquared));
+  SinThetaABC=sqrt(MAX2((REAL)0.0,1.0-SQR(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(LengthRbaSquared*LengthRbcSquared)));
+  SinThetaCBD=sqrt(MAX2((REAL)0.0,1.0-SQR(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbcSquared*LengthRbdSquared)));
+  SinThetaDBA=sqrt(MAX2((REAL)0.0,1.0-SQR(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbdSquared*LengthRbaSquared)));
 
   SinChiA=(Rba.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rba.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rba.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x))/(LengthRba*SinThetaCBD*LengthRbc*LengthRbd);
   SinChiC=(Rbc.x*(Rba.y*Rbd.z-Rba.z*Rbd.y)+Rbc.y*(Rba.z*Rbd.x-Rba.x*Rbd.z)+Rbc.z*(Rba.x*Rbd.y-Rba.y*Rbd.x))/(LengthRba*SinThetaDBA*LengthRbc*LengthRbd);
   SinChiD=(Rbd.x*(Rbc.y*Rba.z-Rbc.z*Rba.y)+Rbd.y*(Rbc.z*Rba.x-Rbc.x*Rba.z)+Rbd.z*(Rbc.x*Rba.y-Rbc.y*Rba.x))/(LengthRba*SinThetaABC*LengthRbc*LengthRbd);
 
-  CosChiA=sqrt(1.0-SQR(SinChiA));
-  CosChiC=sqrt(1.0-SQR(SinChiC));
-  CosChiD=sqrt(1.0-SQR(SinChiD));
+  CosChiA=sqrt(MAX2((REAL)0.0,1.0-SQR(SinChiA)));
+  CosChiC=sqrt(MAX2((REAL)0.0,1.0-SQR(SinChiC)));
+  CosChiD=sqrt(MAX2((REAL)0.0,1.0-SQR(SinChiD)));
 
   // derivative for Sin(Chi^a)
   temp=SQR(CosThetaCBD)*(Rbc.x*Vbc.x + Rbc.y*Vbc.y + Rbc.z*Vbc.z)/LengthRbcSquared
@@ -4635,6 +4718,51 @@ void ShakeInMinimization(void)
 // target close to zero (as for the inversion-bend) where a relative error can not be reached
 #define RATTLE_RELATIVE_ERROR(sigma,target) ((fabs(target)>1e-4)?(0.5*fabs(sigma)/fabs(target)):(0.5*fabs(sigma)))
 
+// a multiplier of zero when the denominator vanishes (e.g. massless atoms or a degenerate geometry): avoids a division by zero
+#define RATTLE_SAFE_DIVIDE(a,b) ((fabs(b)>0.0)?((a)/(b)):0.0)
+
+// the maximum number of iterations of the two stages of RATTLE
+#define MAX_NUMBER_OF_RATTLE_STEPS 100000
+
+// the improper-dihedral constraints have their own constraint-type ('ImproperDihedralConstraintType'),
+// the value and gradients are the ones of a dihedral angle of that type
+static REAL ReturnWilsonVectorsImproperTorsionRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR posD,VECTOR *wa,VECTOR *wb,VECTOR *wc,VECTOR *wd)
+{
+  int StoredType;
+  REAL value;
+
+  StoredType=DihedralConstraintType;
+  DihedralConstraintType=ImproperDihedralConstraintType;
+  value=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,wa,wb,wc,wd);
+  DihedralConstraintType=StoredType;
+  return value;
+}
+
+// adds the strain-derivative of a constraint-force to the strain-derivative tensor:
+// the force on atom 'i' is -gamma times the gradient of the constraint with respect to the position of 'i'
+// (the sum of the gradients is zero, the positions are taken relative to the first atom of the constraint)
+static void AddRattleStrainDerivative(REAL gamma,VECTOR posA,VECTOR pos,VECTOR gradient)
+{
+  VECTOR dr;
+
+  dr.x=pos.x-posA.x;
+  dr.y=pos.y-posA.y;
+  dr.z=pos.z-posA.z;
+  dr=ApplyBoundaryCondition(dr);
+
+  StrainDerivativeTensor[CurrentSystem].ax+=gamma*dr.x*gradient.x;
+  StrainDerivativeTensor[CurrentSystem].bx+=gamma*dr.y*gradient.x;
+  StrainDerivativeTensor[CurrentSystem].cx+=gamma*dr.z*gradient.x;
+
+  StrainDerivativeTensor[CurrentSystem].ay+=gamma*dr.x*gradient.y;
+  StrainDerivativeTensor[CurrentSystem].by+=gamma*dr.y*gradient.y;
+  StrainDerivativeTensor[CurrentSystem].cy+=gamma*dr.z*gradient.y;
+
+  StrainDerivativeTensor[CurrentSystem].az+=gamma*dr.x*gradient.z;
+  StrainDerivativeTensor[CurrentSystem].bz+=gamma*dr.y*gradient.z;
+  StrainDerivativeTensor[CurrentSystem].cz+=gamma*dr.z*gradient.z;
+}
+
 void RattleStageOne(void)
 {
   int j,m;
@@ -4698,7 +4826,7 @@ void RattleStageOne(void)
           dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
           dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
 
-          gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB);
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -4716,18 +4844,6 @@ void RattleStageOne(void)
           Adsorbates[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
           Adsorbates[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
 
-          // add contribution to the stress tensor
-          StrainDerivativeTensor[CurrentSystem].ax-=gamma*dr.x*dr.x;
-          StrainDerivativeTensor[CurrentSystem].bx-=gamma*dr.y*dr.x;
-          StrainDerivativeTensor[CurrentSystem].cx-=gamma*dr.z*dr.x;
-
-          StrainDerivativeTensor[CurrentSystem].ay-=gamma*dr.x*dr.y;
-          StrainDerivativeTensor[CurrentSystem].by-=gamma*dr.y*dr.y;
-          StrainDerivativeTensor[CurrentSystem].cy-=gamma*dr.z*dr.y;
-
-          StrainDerivativeTensor[CurrentSystem].az-=gamma*dr.x*dr.z;
-          StrainDerivativeTensor[CurrentSystem].bz-=gamma*dr.y*dr.z;
-          StrainDerivativeTensor[CurrentSystem].cz-=gamma*dr.z*dr.z;
         }
       }
       for(j=0;j<Components[Type].NumberOfBends;j++)
@@ -4774,7 +4890,7 @@ void RattleStageOne(void)
           dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
           dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
 
-          gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC);
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -4850,7 +4966,7 @@ void RattleStageOne(void)
           dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
           dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
 
-          gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -4899,7 +5015,7 @@ void RattleStageOne(void)
           InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
           InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
 
-          switch(DihedralConstraintType)
+          switch(ImproperDihedralConstraintType)
           {
             case COS_PHI_SQUARED:
               ConstraintTarget=SQR(cos(Components[Type].ImproperTorsionArguments[j][0]));
@@ -4917,12 +5033,12 @@ void RattleStageOne(void)
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
           posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
           posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
-          ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+          ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
           posA=Adsorbates[CurrentSystem][m].Atoms[A].RattleReferencePosition;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].RattleReferencePosition;
           posC=Adsorbates[CurrentSystem][m].Atoms[C].RattleReferencePosition;
           posD=Adsorbates[CurrentSystem][m].Atoms[D].RattleReferencePosition;
-          ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+          ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
           sigma=ConstraintValue-ConstraintTarget;
 
@@ -4934,7 +5050,7 @@ void RattleStageOne(void)
           dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
           dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
 
-          gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5019,7 +5135,7 @@ void RattleStageOne(void)
           dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
           dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
 
-          gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5056,6 +5172,395 @@ void RattleStageOne(void)
       }
     }
 
+    for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    {
+      Type=Cations[CurrentSystem][m].Type;
+      for(j=0;j<Components[Type].NumberOfBonds;j++)
+      {
+        if(Components[Type].BondType[j]==FIXED_BOND)
+        {
+          A=Components[Type].Bonds[j].A;
+          B=Components[Type].Bonds[j].B;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+
+          switch(DistanceConstraintType)
+          {
+            case DISTANCE_R:
+              ConstraintTarget=Components[Type].BondArguments[j][0];
+              break;
+            default:
+            case DISTANCE_R_SQUARED:
+              ConstraintTarget=SQR(Components[Type].BondArguments[j][0]);
+              break;
+          }
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          ConstraintValue=ReturnWilsonVectorsDistanceRATTLE(posA,posB,&CurrentGradientA,&CurrentGradientB);
+
+          posA=Cations[CurrentSystem][m].Atoms[A].RattleReferencePosition;
+          posB=Cations[CurrentSystem][m].Atoms[B].RattleReferencePosition;
+          ReturnWilsonVectorsDistanceRATTLE(posA,posB,&ReferenceGradientA,&ReferenceGradientB);
+          dr.x=posA.x-posB.x;
+          dr.y=posA.y-posB.y;
+          dr.z=posA.z-posB.z;
+
+          sigma=ConstraintValue-ConstraintTarget;
+
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
+          max_error=MAX2(error,max_error);
+
+          dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+          dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB);
+
+          Cations[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfBends;j++)
+      {
+        if(Components[Type].BendType[j]==FIXED_BEND)
+        {
+          A=Components[Type].Bends[j].A;
+          B=Components[Type].Bends[j].B;
+          C=Components[Type].Bends[j].C;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+
+          switch(BendConstraintType)
+          {
+            case COS_THETA_SQUARED:
+              ConstraintTarget=SQR(cos(Components[Type].BendArguments[j][0]));
+              break;
+            case COS_THETA:
+              ConstraintTarget=cos(Components[Type].BendArguments[j][0]);
+              break;
+            default:
+            case THETA:
+              ConstraintTarget=Components[Type].BendArguments[j][0];
+              break;
+          }
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          ConstraintValue=ReturnWilsonVectorsBendRATTLE(posA,posB,posC,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC);
+          posA=Cations[CurrentSystem][m].Atoms[A].RattleReferencePosition;
+          posB=Cations[CurrentSystem][m].Atoms[B].RattleReferencePosition;
+          posC=Cations[CurrentSystem][m].Atoms[C].RattleReferencePosition;
+          ReturnWilsonVectorsBendRATTLE(posA,posB,posC,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC);
+
+          sigma=ConstraintValue-ConstraintTarget;
+
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
+          max_error=MAX2(error,max_error);
+
+          dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+          dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+          dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
+
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC);
+
+          Cations[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Position.x-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Position.y-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Position.z-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.z;
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfTorsions;j++)
+      {
+        if(Components[Type].TorsionType[j]==FIXED_DIHEDRAL)
+        {
+          A=Components[Type].Torsions[j].A;
+          B=Components[Type].Torsions[j].B;
+          C=Components[Type].Torsions[j].C;
+          D=Components[Type].Torsions[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          switch(DihedralConstraintType)
+          {
+            case COS_PHI_SQUARED:
+              ConstraintTarget=SQR(cos(Components[Type].TorsionArguments[j][0]));
+              break;
+            case COS_PHI:
+              ConstraintTarget=cos(Components[Type].TorsionArguments[j][0]);
+              break;
+            default:
+            case PHI:
+              ConstraintTarget=Components[Type].TorsionArguments[j][0];
+              break;
+          }
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+          posA=Cations[CurrentSystem][m].Atoms[A].RattleReferencePosition;
+          posB=Cations[CurrentSystem][m].Atoms[B].RattleReferencePosition;
+          posC=Cations[CurrentSystem][m].Atoms[C].RattleReferencePosition;
+          posD=Cations[CurrentSystem][m].Atoms[D].RattleReferencePosition;
+          ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+
+          sigma=ConstraintValue-ConstraintTarget;
+
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
+          max_error=MAX2(error,max_error);
+
+          dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+          dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+          dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
+          dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
+
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+
+          Cations[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Position.x-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Position.y-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Position.z-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Position.x-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Position.y-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Position.z-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.z;
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.z;
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfImproperTorsions;j++)
+      {
+        if(Components[Type].ImproperTorsionType[j]==FIXED_IMPROPER_DIHEDRAL)
+        {
+          A=Components[Type].ImproperTorsions[j].A;
+          B=Components[Type].ImproperTorsions[j].B;
+          C=Components[Type].ImproperTorsions[j].C;
+          D=Components[Type].ImproperTorsions[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          switch(ImproperDihedralConstraintType)
+          {
+            case COS_PHI_SQUARED:
+              ConstraintTarget=SQR(cos(Components[Type].ImproperTorsionArguments[j][0]));
+              break;
+            case COS_PHI:
+              ConstraintTarget=cos(Components[Type].ImproperTorsionArguments[j][0]);
+              break;
+            default:
+            case PHI:
+              ConstraintTarget=Components[Type].ImproperTorsionArguments[j][0];
+              break;
+          }
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+          posA=Cations[CurrentSystem][m].Atoms[A].RattleReferencePosition;
+          posB=Cations[CurrentSystem][m].Atoms[B].RattleReferencePosition;
+          posC=Cations[CurrentSystem][m].Atoms[C].RattleReferencePosition;
+          posD=Cations[CurrentSystem][m].Atoms[D].RattleReferencePosition;
+          ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+
+          sigma=ConstraintValue-ConstraintTarget;
+
+          error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
+          max_error=MAX2(error,max_error);
+
+          dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+          dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+          dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
+          dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
+
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+
+          Cations[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Position.x-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Position.y-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Position.z-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Position.x-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Position.y-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Position.z-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.z;
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.z;
+        }
+      }
+
+      for(j=0;j<Components[Type].NumberOfInversionBends;j++)
+      {
+        if(Components[Type].InversionBendType[j]==FIXED_INVERSION_BEND)
+        {
+          A=Components[Type].InversionBends[j].A;
+          B=Components[Type].InversionBends[j].B;
+          C=Components[Type].InversionBends[j].C;
+          D=Components[Type].InversionBends[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          switch(InversionBendConstraintType)
+          {
+            case SIN_CHI_SQUARED:
+              ConstraintTarget=SQR(sin(Components[Type].InversionBendArguments[j][0]));
+              break;
+            case SIN_CHI:
+              ConstraintTarget=sin(Components[Type].InversionBendArguments[j][0]);
+              break;
+            default:
+            case CHI:
+              ConstraintTarget=Components[Type].InversionBendArguments[j][0];
+              break;
+          }
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+          posA=Cations[CurrentSystem][m].Atoms[A].RattleReferencePosition;
+          posB=Cations[CurrentSystem][m].Atoms[B].RattleReferencePosition;
+          posC=Cations[CurrentSystem][m].Atoms[C].RattleReferencePosition;
+          posD=Cations[CurrentSystem][m].Atoms[D].RattleReferencePosition;
+          ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+
+          sigma=ConstraintValue-ConstraintTarget;
+
+          error=0.5*fabs(sigma);
+          max_error=MAX2(error,max_error);
+
+          dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+          dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+          dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
+          dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
+
+          gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+
+          Cations[CurrentSystem][m].Atoms[A].Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Position.x-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Position.y-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Position.z-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Position.x-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Position.y-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Position.z-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.z;
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.z;
+        }
+      }
+    }
+
     for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
     {
       InverseMassA=1.0/PseudoAtoms[DistanceConstraints[CurrentSystem][m][0]->Type].Mass;
@@ -5088,7 +5593,7 @@ void RattleStageOne(void)
       dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
       dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
 
-      gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB);
+      gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB);
 
       DistanceConstraints[CurrentSystem][m][0]->Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
       DistanceConstraints[CurrentSystem][m][0]->Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5145,7 +5650,7 @@ void RattleStageOne(void)
       dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
       dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
 
-      gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC);
+      gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC);
 
       AngleConstraints[CurrentSystem][m][0]->Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
       AngleConstraints[CurrentSystem][m][0]->Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5213,7 +5718,7 @@ void RattleStageOne(void)
       dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
       dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
 
-      gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+      gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
 
       DihedralConstraints[CurrentSystem][m][0]->Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
       DihedralConstraints[CurrentSystem][m][0]->Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5273,12 +5778,12 @@ void RattleStageOne(void)
       posB=ImproperDihedralConstraints[CurrentSystem][m][1]->Position;
       posC=ImproperDihedralConstraints[CurrentSystem][m][2]->Position;
       posD=ImproperDihedralConstraints[CurrentSystem][m][3]->Position;
-      ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+      ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
       posA=ImproperDihedralConstraints[CurrentSystem][m][0]->RattleReferencePosition;
       posB=ImproperDihedralConstraints[CurrentSystem][m][1]->RattleReferencePosition;
       posC=ImproperDihedralConstraints[CurrentSystem][m][2]->RattleReferencePosition;
       posD=ImproperDihedralConstraints[CurrentSystem][m][3]->RattleReferencePosition;
-      ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+      ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
       sigma=ConstraintValue-ConstraintTarget;
 
@@ -5290,7 +5795,7 @@ void RattleStageOne(void)
       dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
       dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
 
-      gamma=(2.0/SQR(DeltaT))*sigma/(InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+      gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
 
       ImproperDihedralConstraints[CurrentSystem][m][0]->Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
       ImproperDihedralConstraints[CurrentSystem][m][0]->Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
@@ -5325,8 +5830,91 @@ void RattleStageOne(void)
       ImproperDihedralConstraints[CurrentSystem][m][3]->Velocity.z-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.z;
     }
 
+    for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
+    {
+      InverseMassA=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][0]->Type].Mass;
+      InverseMassB=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][1]->Type].Mass;
+      InverseMassC=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][2]->Type].Mass;
+      InverseMassD=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][3]->Type].Mass;
+
+      switch(InversionBendConstraintType)
+      {
+        case SIN_CHI_SQUARED:
+          ConstraintTarget=SQR(sin(InversionBendConstraintParameter[CurrentSystem][m]));
+          break;
+        case SIN_CHI:
+          ConstraintTarget=sin(InversionBendConstraintParameter[CurrentSystem][m]);
+          break;
+        default:
+        case CHI:
+          ConstraintTarget=InversionBendConstraintParameter[CurrentSystem][m];
+          break;
+      }
+
+      posA=InversionBendConstraints[CurrentSystem][m][0]->Position;
+      posB=InversionBendConstraints[CurrentSystem][m][1]->Position;
+      posC=InversionBendConstraints[CurrentSystem][m][2]->Position;
+      posD=InversionBendConstraints[CurrentSystem][m][3]->Position;
+      ConstraintValue=ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+      posA=InversionBendConstraints[CurrentSystem][m][0]->RattleReferencePosition;
+      posB=InversionBendConstraints[CurrentSystem][m][1]->RattleReferencePosition;
+      posC=InversionBendConstraints[CurrentSystem][m][2]->RattleReferencePosition;
+      posD=InversionBendConstraints[CurrentSystem][m][3]->RattleReferencePosition;
+      ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
+
+      sigma=ConstraintValue-ConstraintTarget;
+
+      error=0.5*fabs(sigma);
+      max_error=MAX2(error,max_error);
+
+      dot_productA=CurrentGradientA.x*ReferenceGradientA.x+CurrentGradientA.y*ReferenceGradientA.y+CurrentGradientA.z*ReferenceGradientA.z;
+      dot_productB=CurrentGradientB.x*ReferenceGradientB.x+CurrentGradientB.y*ReferenceGradientB.y+CurrentGradientB.z*ReferenceGradientB.z;
+      dot_productC=CurrentGradientC.x*ReferenceGradientC.x+CurrentGradientC.y*ReferenceGradientC.y+CurrentGradientC.z*ReferenceGradientC.z;
+      dot_productD=CurrentGradientD.x*ReferenceGradientD.x+CurrentGradientD.y*ReferenceGradientD.y+CurrentGradientD.z*ReferenceGradientD.z;
+
+      gamma=RATTLE_SAFE_DIVIDE((2.0/SQR(DeltaT))*sigma,InverseMassA*dot_productA+InverseMassB*dot_productB+InverseMassC*dot_productC+InverseMassD*dot_productD);
+
+      InversionBendConstraints[CurrentSystem][m][0]->Position.x-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.x;
+      InversionBendConstraints[CurrentSystem][m][0]->Position.y-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.y;
+      InversionBendConstraints[CurrentSystem][m][0]->Position.z-=0.5*SQR(DeltaT)*InverseMassA*gamma*ReferenceGradientA.z;
+
+      InversionBendConstraints[CurrentSystem][m][1]->Position.x-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.x;
+      InversionBendConstraints[CurrentSystem][m][1]->Position.y-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.y;
+      InversionBendConstraints[CurrentSystem][m][1]->Position.z-=0.5*SQR(DeltaT)*InverseMassB*gamma*ReferenceGradientB.z;
+
+      InversionBendConstraints[CurrentSystem][m][2]->Position.x-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.x;
+      InversionBendConstraints[CurrentSystem][m][2]->Position.y-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.y;
+      InversionBendConstraints[CurrentSystem][m][2]->Position.z-=0.5*SQR(DeltaT)*InverseMassC*gamma*ReferenceGradientC.z;
+
+      InversionBendConstraints[CurrentSystem][m][3]->Position.x-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.x;
+      InversionBendConstraints[CurrentSystem][m][3]->Position.y-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.y;
+      InversionBendConstraints[CurrentSystem][m][3]->Position.z-=0.5*SQR(DeltaT)*InverseMassD*gamma*ReferenceGradientD.z;
+
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.x;
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.y;
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.z-=0.5*DeltaT*InverseMassA*gamma*ReferenceGradientA.z;
+
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.x-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.x;
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.y-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.y;
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.z-=0.5*DeltaT*InverseMassB*gamma*ReferenceGradientB.z;
+
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.x-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.x;
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.y-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.y;
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.z-=0.5*DeltaT*InverseMassC*gamma*ReferenceGradientC.z;
+
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.x-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.x;
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.y-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.y;
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.z-=0.5*DeltaT*InverseMassD*gamma*ReferenceGradientD.z;
+    }
 
     NumberOfRattleSteps++;
+    if(NumberOfRattleSteps>MAX_NUMBER_OF_RATTLE_STEPS)
+    {
+      fprintf(stderr,"ERROR: RATTLE (stage 1) did not converge in %d iterations (system %d, largest error: %g)\n",
+              MAX_NUMBER_OF_RATTLE_STEPS,CurrentSystem,(double)max_error);
+      fprintf(stderr,"       check the constraints (e.g. redundant or conflicting constraints) and the time step\n");
+      exit(0);
+    }
   }while(max_error>1e-8);
 
   NumberOfRattleCyclesStage1[CurrentSystem]+=NumberOfRattleSteps;
@@ -5341,7 +5929,7 @@ void RattleStageTwo(void)
   int Type;
   int NumberOfRattleSteps;
   VECTOR velA,velB,velC,velD;
-  REAL gamma;
+  REAL gamma,sigma_dot;
   REAL max_error;
   REAL ConstraintValue;
   REAL InverseMassA,InverseMassB,InverseMassC,InverseMassD;
@@ -5379,9 +5967,13 @@ void RattleStageTwo(void)
           dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
           dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
 
-          gamma=(2.0/DeltaT)*(dot_productA+dot_productB)/
+          sigma_dot=dot_productA+dot_productB;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
                  (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
-                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z)));
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5391,7 +5983,7 @@ void RattleStageTwo(void)
           Adsorbates[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
           Adsorbates[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
 
-          max_error=MAX2(fabs(gamma),max_error);
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
         }
       }
       for(j=0;j<Components[Type].NumberOfBends;j++)
@@ -5419,10 +6011,15 @@ void RattleStageTwo(void)
           dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
           dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
 
-          gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC)/
+          sigma_dot=dot_productA+dot_productB+dot_productC;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
                  (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
                   InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
-                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z)));
+                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5436,7 +6033,7 @@ void RattleStageTwo(void)
           Adsorbates[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
           Adsorbates[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
 
-          max_error=MAX2(fabs(gamma),max_error);
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
         }
       }
       for(j=0;j<Components[Type].NumberOfTorsions;j++)
@@ -5469,11 +6066,17 @@ void RattleStageTwo(void)
           dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
           dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
 
-          gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC+dot_productD)/
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
                  (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
                   InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
                   InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
-                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z)));
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5491,7 +6094,7 @@ void RattleStageTwo(void)
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
 
-          max_error=MAX2(fabs(gamma),max_error);
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
         }
       }
       for(j=0;j<Components[Type].NumberOfImproperTorsions;j++)
@@ -5517,18 +6120,24 @@ void RattleStageTwo(void)
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
           posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
           posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
-          ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+          ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
 
           dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
           dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
           dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
           dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
 
-          gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC+dot_productD)/
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
                  (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
                   InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
                   InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
-                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z)));
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5546,7 +6155,7 @@ void RattleStageTwo(void)
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
 
-          max_error=MAX2(fabs(gamma),max_error);
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
         }
       }
 
@@ -5580,11 +6189,17 @@ void RattleStageTwo(void)
           dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
           dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
 
-          gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC+dot_productD)/
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
                  (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
                   InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
                   InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
-                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z)));
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
 
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5602,7 +6217,287 @@ void RattleStageTwo(void)
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
           Adsorbates[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
 
-          max_error=MAX2(fabs(gamma),max_error);
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+        }
+      }
+    }
+
+    for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    {
+      Type=Cations[CurrentSystem][m].Type;
+
+      for(j=0;j<Components[Type].NumberOfBonds;j++)
+      {
+        if(Components[Type].BondType[j]==FIXED_BOND)
+        {
+          A=Components[Type].Bonds[j].A;
+          B=Components[Type].Bonds[j].B;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+
+          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
+          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+
+          ConstraintValue=ReturnWilsonVectorsDistanceRATTLE(posA,posB,&CurrentGradientA,&CurrentGradientB);
+
+          dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+          dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+
+          sigma_dot=dot_productA+dot_productB;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+                 (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfBends;j++)
+      {
+        if(Components[Type].BendType[j]==FIXED_BEND)
+        {
+          A=Components[Type].Bends[j].A;
+          B=Components[Type].Bends[j].B;
+          C=Components[Type].Bends[j].C;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+
+          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
+          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          ConstraintValue=ReturnWilsonVectorsBendRATTLE(posA,posB,posC,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC);
+
+          dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+          dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+          dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
+
+          sigma_dot=dot_productA+dot_productB+dot_productC;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+                 (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
+                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
+
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfTorsions;j++)
+      {
+        if(Components[Type].TorsionType[j]==FIXED_DIHEDRAL)
+        {
+          A=Components[Type].Torsions[j].A;
+          B=Components[Type].Torsions[j].B;
+          C=Components[Type].Torsions[j].C;
+          D=Components[Type].Torsions[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
+          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
+          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+
+          dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+          dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+          dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
+          dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
+
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+                 (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
+                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
+
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+        }
+      }
+      for(j=0;j<Components[Type].NumberOfImproperTorsions;j++)
+      {
+        if(Components[Type].ImproperTorsionType[j]==FIXED_IMPROPER_DIHEDRAL)
+        {
+          A=Components[Type].ImproperTorsions[j].A;
+          B=Components[Type].ImproperTorsions[j].B;
+          C=Components[Type].ImproperTorsions[j].C;
+          D=Components[Type].ImproperTorsions[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
+          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
+          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+
+          dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+          dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+          dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
+          dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
+
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+                 (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
+                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
+
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+        }
+      }
+
+      for(j=0;j<Components[Type].NumberOfInversionBends;j++)
+      {
+        if(Components[Type].InversionBendType[j]==FIXED_INVERSION_BEND)
+        {
+          A=Components[Type].InversionBends[j].A;
+          B=Components[Type].InversionBends[j].B;
+          C=Components[Type].InversionBends[j].C;
+          D=Components[Type].InversionBends[j].D;
+
+          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
+          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+
+          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
+          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
+          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+
+          posA=Cations[CurrentSystem][m].Atoms[A].Position;
+          posB=Cations[CurrentSystem][m].Atoms[B].Position;
+          posC=Cations[CurrentSystem][m].Atoms[C].Position;
+          posD=Cations[CurrentSystem][m].Atoms[D].Position;
+          ConstraintValue=ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+
+          dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+          dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+          dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
+          dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
+
+          sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+          gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+                 (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+                  InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
+                  InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
+                  InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+          // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+          AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+          AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+          AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
+
+          Cations[CurrentSystem][m].Atoms[A].Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+          Cations[CurrentSystem][m].Atoms[A].Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+          Cations[CurrentSystem][m].Atoms[B].Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+          Cations[CurrentSystem][m].Atoms[B].Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+          Cations[CurrentSystem][m].Atoms[C].Velocity.x-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.x;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
+          Cations[CurrentSystem][m].Atoms[C].Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
+
+          Cations[CurrentSystem][m].Atoms[D].Velocity.x-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.x;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
+          Cations[CurrentSystem][m].Atoms[D].Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
+
+          max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
         }
       }
     }
@@ -5622,9 +6517,13 @@ void RattleStageTwo(void)
       dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
       dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
 
-      gamma=(2.0/DeltaT)*(dot_productA+dot_productB)/
+      sigma_dot=dot_productA+dot_productB;
+      gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
             (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
-             InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z)));
+             InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))));
+
+      // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+      AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
 
       DistanceConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
       DistanceConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5634,7 +6533,7 @@ void RattleStageTwo(void)
       DistanceConstraints[CurrentSystem][m][1]->Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
       DistanceConstraints[CurrentSystem][m][1]->Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
 
-      max_error=MAX2(fabs(gamma),max_error);
+      max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
     }
 
     for(m=0;m<NumberOfAngleConstraints[CurrentSystem];m++)
@@ -5656,10 +6555,15 @@ void RattleStageTwo(void)
       dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
       dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
 
-      gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC)/
+      sigma_dot=dot_productA+dot_productB+dot_productC;
+      gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
             (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
              InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
-             InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z)));
+             InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))));
+
+      // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+      AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+      AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
 
       AngleConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
       AngleConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5673,7 +6577,7 @@ void RattleStageTwo(void)
       AngleConstraints[CurrentSystem][m][2]->Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
       AngleConstraints[CurrentSystem][m][2]->Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
 
-      max_error=MAX2(fabs(gamma),max_error);
+      max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
     }
 
     for(m=0;m<NumberOfDihedralConstraints[CurrentSystem];m++)
@@ -5699,11 +6603,17 @@ void RattleStageTwo(void)
       dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
       dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
 
-      gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC+dot_productD)/
+      sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+      gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
             (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
              InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
              InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
-             InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z)));
+             InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+      // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+      AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+      AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+      AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
 
       DihedralConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
       DihedralConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5721,7 +6631,7 @@ void RattleStageTwo(void)
       DihedralConstraints[CurrentSystem][m][3]->Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
       DihedralConstraints[CurrentSystem][m][3]->Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
 
-      max_error=MAX2(fabs(gamma),max_error);
+      max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
     }
 
     for(m=0;m<NumberOfImproperDihedralConstraints[CurrentSystem];m++)
@@ -5740,18 +6650,24 @@ void RattleStageTwo(void)
       posB=ImproperDihedralConstraints[CurrentSystem][m][1]->Position;
       posC=ImproperDihedralConstraints[CurrentSystem][m][2]->Position;
       posD=ImproperDihedralConstraints[CurrentSystem][m][3]->Position;
-      ConstraintValue=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+      ConstraintValue=ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
 
       dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
       dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
       dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
       dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
 
-      gamma=(2.0/DeltaT)*(dot_productA+dot_productB+dot_productC+dot_productD)/
+      sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+      gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
             (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
              InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
              InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
-             InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z)));
+             InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+      // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+      AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+      AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+      AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
 
       ImproperDihedralConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
       ImproperDihedralConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
@@ -5769,12 +6685,72 @@ void RattleStageTwo(void)
       ImproperDihedralConstraints[CurrentSystem][m][3]->Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
       ImproperDihedralConstraints[CurrentSystem][m][3]->Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
 
-      max_error=MAX2(fabs(gamma),max_error);
+      max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
+    }
+
+    for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
+    {
+      InverseMassA=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][0]->Type].Mass;
+      InverseMassB=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][1]->Type].Mass;
+      InverseMassC=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][2]->Type].Mass;
+      InverseMassD=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][3]->Type].Mass;
+
+      velA=InversionBendConstraints[CurrentSystem][m][0]->Velocity;
+      velB=InversionBendConstraints[CurrentSystem][m][1]->Velocity;
+      velC=InversionBendConstraints[CurrentSystem][m][2]->Velocity;
+      velD=InversionBendConstraints[CurrentSystem][m][3]->Velocity;
+
+      posA=InversionBendConstraints[CurrentSystem][m][0]->Position;
+      posB=InversionBendConstraints[CurrentSystem][m][1]->Position;
+      posC=InversionBendConstraints[CurrentSystem][m][2]->Position;
+      posD=InversionBendConstraints[CurrentSystem][m][3]->Position;
+      ConstraintValue=ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&CurrentGradientA,&CurrentGradientB,&CurrentGradientC,&CurrentGradientD);
+
+      dot_productA=CurrentGradientA.x*velA.x+CurrentGradientA.y*velA.y+CurrentGradientA.z*velA.z;
+      dot_productB=CurrentGradientB.x*velB.x+CurrentGradientB.y*velB.y+CurrentGradientB.z*velB.z;
+      dot_productC=CurrentGradientC.x*velC.x+CurrentGradientC.y*velC.y+CurrentGradientC.z*velC.z;
+      dot_productD=CurrentGradientD.x*velD.x+CurrentGradientD.y*velD.y+CurrentGradientD.z*velD.z;
+
+      sigma_dot=dot_productA+dot_productB+dot_productC+dot_productD;
+      gamma=RATTLE_SAFE_DIVIDE((2.0/DeltaT)*sigma_dot,
+             (InverseMassA*(SQR(CurrentGradientA.x)+SQR(CurrentGradientA.y)+SQR(CurrentGradientA.z))+
+              InverseMassB*(SQR(CurrentGradientB.x)+SQR(CurrentGradientB.y)+SQR(CurrentGradientB.z))+
+              InverseMassC*(SQR(CurrentGradientC.x)+SQR(CurrentGradientC.y)+SQR(CurrentGradientC.z))+
+              InverseMassD*(SQR(CurrentGradientD.x)+SQR(CurrentGradientD.y)+SQR(CurrentGradientD.z))));
+
+      // the strain-derivative of the constraint-forces (minus gamma times the gradient of the constraint)
+      AddRattleStrainDerivative(gamma,posA,posB,CurrentGradientB);
+      AddRattleStrainDerivative(gamma,posA,posC,CurrentGradientC);
+      AddRattleStrainDerivative(gamma,posA,posD,CurrentGradientD);
+
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.x-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.x;
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.y-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.y;
+      InversionBendConstraints[CurrentSystem][m][0]->Velocity.z-=0.5*DeltaT*InverseMassA*gamma*CurrentGradientA.z;
+
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.x-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.x;
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.y-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.y;
+      InversionBendConstraints[CurrentSystem][m][1]->Velocity.z-=0.5*DeltaT*InverseMassB*gamma*CurrentGradientB.z;
+
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.x-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.x;
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.y-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.y;
+      InversionBendConstraints[CurrentSystem][m][2]->Velocity.z-=0.5*DeltaT*InverseMassC*gamma*CurrentGradientC.z;
+
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.x-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.x;
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.y-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.y;
+      InversionBendConstraints[CurrentSystem][m][3]->Velocity.z-=0.5*DeltaT*InverseMassD*gamma*CurrentGradientD.z;
+
+      max_error=MAX2(RATTLE_RELATIVE_ERROR(DeltaT*sigma_dot,ConstraintValue),max_error);
     }
 
     NumberOfRattleSteps++;
-  }while(max_error>(1e-8/DeltaT));
-  //exit(0);
+    if(NumberOfRattleSteps>MAX_NUMBER_OF_RATTLE_STEPS)
+    {
+      fprintf(stderr,"ERROR: RATTLE (stage 2) did not converge in %d iterations (system %d, largest error: %g)\n",
+              MAX_NUMBER_OF_RATTLE_STEPS,CurrentSystem,(double)max_error);
+      fprintf(stderr,"       check the constraints (e.g. redundant or conflicting constraints) and the time step\n");
+      exit(0);
+    }
+  }while(max_error>1e-8);
 
   NumberOfRattleCyclesStage2[CurrentSystem]+=NumberOfRattleSteps;
   if(NumberOfRattleSteps>MaximumNumberOfRattleCyclesStage2[CurrentSystem])

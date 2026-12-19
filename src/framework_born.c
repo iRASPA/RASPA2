@@ -54,6 +54,39 @@
 #include "spacegroup.h"
 #include "spectra.h"
 
+// CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
+// numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
+// For integer p_1 and p_2=0 or pi (no cusp) sin(n*phi)/sin(phi) is the Chebyshev polynomial of the second kind
+// U_{n-1}(cos(phi)), so that DF=p_0*n*cos(p_2)*U_{n-1} and DDF=p_0*n*cos(p_2)*U'_{n-1} (evaluated by recurrence).
+// In all other cases the values are left unchanged.
+static inline void CVFFDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL *DDF)
+{
+  int k,n;
+  REAL U0,U1,U2,dU0,dU1,dU2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;        dU0=0.0;
+  U1=2.0*CosPhi; dU1=2.0;
+  if(n==1)
+  {
+    U1=U0;
+    dU1=dU0;
+  }
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    dU2=2.0*U1+2.0*CosPhi*dU1-dU0;
+    U0=U1; dU0=dU1;
+    U1=U2; dU1=dU2;
+  }
+
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+  *DDF=parms[0]*(REAL)n*cos(parms[2])*dU1;
+}
+
 void CalculateFrameworkBondBornTerm(void)
 {
   int i;   // loop variable
@@ -1065,7 +1098,8 @@ void CalculateFrameworkTorsionBornTerm(void)
           }
           else
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
-            DDF=-parms[0]*parms[1]*(parms[1]*cos(-parms[1]*Phi+parms[2])+sin(-parms[1]*Phi+parms[2])*CosPhi/SinPhi)/SQR(SinPhi);
+          DDF=-parms[0]*parms[1]*(parms[1]*cos(-parms[1]*Phi+parms[2])+sin(-parms[1]*Phi+parms[2])*CosPhi/SinPhi)/SQR(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -1767,6 +1801,7 @@ void CalculateFrameworkImproperTorsionBornTerm(void)
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -2568,37 +2603,58 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
 static void AddRigidContributionToBornTerm(REAL DDF,REAL DF,VECTOR dr,VECTOR dJI)
 {
   VECTOR drJI;
+  REAL Sxx,Syy,Szz,Syz,Szx,Sxy;
+  REAL Mxx,Myy,Mzz,Myz,Mzx,Mxy;
 
   drJI.x=dr.x+dJI.x;
   drJI.y=dr.y+dJI.y;
   drJI.z=dr.z+dJI.z;
 
-  BornTerm[CurrentSystem].xxxx+=DDF*drJI.x*dr.x*drJI.x*dr.x+DF*drJI.x*dr.x+DF*drJI.x*drJI.x;
-  BornTerm[CurrentSystem].xxyy+=DDF*drJI.x*dr.x*drJI.y*dr.y;
-  BornTerm[CurrentSystem].xxzz+=DDF*drJI.x*dr.x*drJI.z*dr.z;
-  BornTerm[CurrentSystem].xxyz+=0.5*DDF*drJI.x*dr.x*(drJI.y*dr.z+drJI.z*dr.y);
-  BornTerm[CurrentSystem].xxzx+=0.5*DDF*drJI.x*dr.x*(drJI.x*dr.z+drJI.z*dr.x)+0.5*DF*(drJI.x*dJI.z)+DF*(drJI.x*dr.z);
-  BornTerm[CurrentSystem].xxxy+=0.5*DDF*drJI.x*dr.x*(drJI.x*dr.y+drJI.y*dr.x)+0.5*DF*(drJI.x*dJI.y)+DF*drJI.x*dr.y;
+  // With dr -> dr+eps.drJI (the strain acts on the centers-of-mass) the second derivative with respect to strain is
+  //   C_abcd = DDF S_ab S_cd + (DF/4) (delta_ac M_bd + delta_bc M_ad + delta_ad M_bc + delta_bd M_ac)
+  //   S_ab = (dr_a drJI_b + dr_b drJI_a)/2,   M_ab = drJI_a drJI_b + S_ab
+  // which has the symmetry C_abcd = C_bacd = C_abdc = C_cdab that is assumed in 'FillInRemainingTermsInBornTerm'
+  // (for drJI=dr it reduces to 'AddContributionToBornTerm').
+  Sxx=dr.x*drJI.x;
+  Syy=dr.y*drJI.y;
+  Szz=dr.z*drJI.z;
+  Syz=0.5*(dr.y*drJI.z+dr.z*drJI.y);
+  Szx=0.5*(dr.z*drJI.x+dr.x*drJI.z);
+  Sxy=0.5*(dr.x*drJI.y+dr.y*drJI.x);
 
-  BornTerm[CurrentSystem].yyyy+=DDF*drJI.y*dr.y*dr.y*dr.y+2.0*DF*drJI.y*dr.y+DDF*drJI.y*dr.y*dJI.y*dr.y+DF*drJI.y*dJI.y;
-  BornTerm[CurrentSystem].yyzz+=0.5*DDF*(drJI.y*dr.y*dr.z*dr.z+dr.y*drJI.y*dr.z*dr.z)+0.5*DDF*drJI.y*dr.y*(dJI.z*dr.z+dJI.z*dr.z);
-  BornTerm[CurrentSystem].yyyz+=0.5*DDF*(drJI.y*dr.y*dr.y*dr.z+dr.y*drJI.y*dr.y*dr.z)+DF*(drJI.y*dr.z)+0.5*DDF*drJI.y*dr.y*(dJI.y*dr.z+dJI.z*dr.y)+0.5*DF*(drJI.y*dJI.z);
-  BornTerm[CurrentSystem].yyzx+=0.5*DDF*(drJI.x*dr.z*dr.y*dr.y+dr.x*drJI.z*dr.y*dr.y)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.y*dr.y+dJI.y*dr.y);
-  BornTerm[CurrentSystem].yyxy+=0.5*DDF*(drJI.x*dr.y*dr.y*dr.y+dr.x*drJI.y*dr.y*dr.y)+DF*(drJI.x*dr.y)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.y*dr.y+dJI.y*dr.y)+0.5*DF*(drJI.x*dJI.y);
+  Mxx=drJI.x*drJI.x+Sxx;
+  Myy=drJI.y*drJI.y+Syy;
+  Mzz=drJI.z*drJI.z+Szz;
+  Myz=drJI.y*drJI.z+Syz;
+  Mzx=drJI.z*drJI.x+Szx;
+  Mxy=drJI.x*drJI.y+Sxy;
 
-  BornTerm[CurrentSystem].zzzz+=DDF*drJI.z*dr.z*dr.z*dr.z+2.0*DF*drJI.z*dr.z+DDF*drJI.z*dr.z*dJI.z*dr.z+DF*drJI.z*dJI.z;
-  BornTerm[CurrentSystem].zzyz+=0.5*DDF*(drJI.y*dr.z*dr.z*dr.z+dr.y*drJI.z*dr.z*dr.z)+DF*(drJI.y*dr.z)+0.25*DDF*(drJI.y*dr.z+drJI.z*dr.y)*(dJI.z*dr.z+dJI.z*dr.z)+0.5*DF*(drJI.y*dJI.z);
-  BornTerm[CurrentSystem].zzzx+=0.5*DDF*(drJI.x*dr.z*dr.z*dr.z+dr.x*drJI.z*dr.z*dr.z)+DF*(drJI.x*dr.z)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.z*dr.z+dJI.z*dr.z)+0.5*DF*(drJI.x*dJI.z);
-  BornTerm[CurrentSystem].zzxy+=0.5*DDF*(drJI.x*dr.y*dr.z*dr.z+dr.x*drJI.y*dr.z*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.z*dr.z+dJI.z*dr.z);
+  BornTerm[CurrentSystem].xxxx+=DDF*Sxx*Sxx+DF*Mxx;
+  BornTerm[CurrentSystem].xxyy+=DDF*Sxx*Syy;
+  BornTerm[CurrentSystem].xxzz+=DDF*Sxx*Szz;
+  BornTerm[CurrentSystem].xxyz+=DDF*Sxx*Syz;
+  BornTerm[CurrentSystem].xxzx+=DDF*Sxx*Szx+0.5*DF*Mzx;
+  BornTerm[CurrentSystem].xxxy+=DDF*Sxx*Sxy+0.5*DF*Mxy;
 
-  BornTerm[CurrentSystem].yzyz+=0.5*DDF*(drJI.y*dr.z*dr.y*dr.z+dr.y*drJI.z*dr.y*dr.z)+0.5*DF*(drJI.z*dr.z+drJI.y*dr.y)+0.25*DDF*(drJI.y*dr.z+drJI.z*dr.y)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.z*dJI.z+drJI.y*dJI.y);
-  BornTerm[CurrentSystem].yzzx+=0.5*DDF*(drJI.x*dr.z*dr.y*dr.z+dr.x*drJI.z*dr.y*dr.z)+0.5*DF*(drJI.x*dr.y)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.x*dJI.y);
-  BornTerm[CurrentSystem].yzxy+=0.5*DDF*(drJI.x*dr.y*dr.y*dr.z+dr.x*drJI.y*dr.y*dr.z)+0.5*DF*(drJI.x*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.y*dr.z+dJI.z*dr.y)+0.25*DF*(drJI.x*dJI.z);
+  BornTerm[CurrentSystem].yyyy+=DDF*Syy*Syy+DF*Myy;
+  BornTerm[CurrentSystem].yyzz+=DDF*Syy*Szz;
+  BornTerm[CurrentSystem].yyyz+=DDF*Syy*Syz+0.5*DF*Myz;
+  BornTerm[CurrentSystem].yyzx+=DDF*Syy*Szx;
+  BornTerm[CurrentSystem].yyxy+=DDF*Syy*Sxy+0.5*DF*Mxy;
 
-  BornTerm[CurrentSystem].zxzx+=0.5*DDF*(drJI.x*dr.z*dr.x*dr.z+dr.x*drJI.z*dr.x*dr.z)+0.5*DF*(drJI.z*dr.z+drJI.x*dr.x)+0.25*DDF*(drJI.x*dr.z+drJI.z*dr.x)*(dJI.x*dr.z+dJI.z*dr.x)+0.25*DF*(drJI.z*dJI.z+drJI.x*dJI.x);
-  BornTerm[CurrentSystem].zxxy+=0.5*DDF*(drJI.x*dr.y*dr.x*dr.z+dr.x*drJI.y*dr.x*dr.z)+0.5*DF*(drJI.y*dr.z)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.x*dr.z+dJI.z*dr.x)+0.25*DF*(drJI.y*dJI.z);
+  BornTerm[CurrentSystem].zzzz+=DDF*Szz*Szz+DF*Mzz;
+  BornTerm[CurrentSystem].zzyz+=DDF*Szz*Syz+0.5*DF*Myz;
+  BornTerm[CurrentSystem].zzzx+=DDF*Szz*Szx+0.5*DF*Mzx;
+  BornTerm[CurrentSystem].zzxy+=DDF*Szz*Sxy;
 
-  BornTerm[CurrentSystem].xyxy+=0.5*DDF*(drJI.x*dr.y*dr.x*dr.y+dr.x*drJI.y*dr.x*dr.y)+0.5*DF*(drJI.y*dr.y+drJI.x*dr.x)+0.25*DDF*(drJI.x*dr.y+drJI.y*dr.x)*(dJI.x*dr.y+dJI.y*dr.x)+0.25*DF*(drJI.y*dJI.y+drJI.x*dJI.x);
+  BornTerm[CurrentSystem].yzyz+=DDF*Syz*Syz+0.25*DF*(Myy+Mzz);
+  BornTerm[CurrentSystem].yzzx+=DDF*Syz*Szx+0.25*DF*Mxy;
+  BornTerm[CurrentSystem].yzxy+=DDF*Syz*Sxy+0.25*DF*Mzx;
+
+  BornTerm[CurrentSystem].zxzx+=DDF*Szx*Szx+0.25*DF*(Mzz+Mxx);
+  BornTerm[CurrentSystem].zxxy+=DDF*Szx*Sxy+0.25*DF*Myz;
+
+  BornTerm[CurrentSystem].xyxy+=DDF*Sxy*Sxy+0.25*DF*(Mxx+Myy);
 }
 
 // returns TRUE when atom 'j' of adsorbate/cation 'i' is part of a rigid group, and then sets 'dJI'
@@ -2666,7 +2722,7 @@ void FrameworkAdsorbateVDWBornTerm(void)
             Adsorbates[CurrentSystem][i].Atoms[j].Force.y+=f.y;
             Adsorbates[CurrentSystem][i].Atoms[j].Force.z+=f.z;
 
-            if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+            if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
             {
               Framework[CurrentSystem].Atoms[f1][k].Force.x-=f.x;
               Framework[CurrentSystem].Atoms[f1][k].Force.y-=f.y;
@@ -2748,7 +2804,7 @@ void FrameworkCationVDWBornTerm(void)
             Cations[CurrentSystem][i].Atoms[j].Force.y+=f.y;
             Cations[CurrentSystem][i].Atoms[j].Force.z+=f.z;
 
-            if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+            if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
             {
               Framework[CurrentSystem].Atoms[f1][k].Force.x-=f.x;
               Framework[CurrentSystem].Atoms[f1][k].Force.y-=f.y;
@@ -2831,7 +2887,7 @@ void FrameworkAdsorbateChargeChargeBornTerm(void)
             Adsorbates[CurrentSystem][i].Atoms[j].Force.y-=f.y;
             Adsorbates[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-            if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+            if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
             {
               Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
               Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
@@ -2913,7 +2969,7 @@ void FrameworkCationChargeChargeBornTerm(void)
             Cations[CurrentSystem][i].Atoms[j].Force.y-=f.y;
             Cations[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-            if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+            if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
             {
               Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
               Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
@@ -3398,7 +3454,7 @@ void FrameworkAdsorbateReplicaVDWBornTerm(void)
                   Adsorbates[CurrentSystem][i].Atoms[j].Force.y-=f.y;
                   Adsorbates[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-                  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+                  if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
                   {
                     Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
                     Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
@@ -3492,7 +3548,7 @@ void FrameworkCationReplicaVDWBornTerm(void)
                   Cations[CurrentSystem][i].Atoms[j].Force.y-=f.y;
                   Cations[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-                  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+                  if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
                   {
                     Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
                     Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
@@ -3588,7 +3644,7 @@ void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
                   Adsorbates[CurrentSystem][i].Atoms[j].Force.y-=f.y;
                   Adsorbates[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-                  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+                  if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
                   {
                     Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
                     Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
@@ -3682,7 +3738,7 @@ void FrameworkCationReplicaChargeChargeBornTerm(void)
                   Cations[CurrentSystem][i].Atoms[j].Force.y-=f.y;
                   Cations[CurrentSystem][i].Atoms[j].Force.z-=f.z;
 
-                  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+                  if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
                   {
                     Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
                     Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;

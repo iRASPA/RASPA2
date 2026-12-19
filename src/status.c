@@ -42,6 +42,7 @@
 #include "molecule.h"
 #include "framework.h"
 #include "framework_energy.h"
+#include "inter_energy.h"
 #include "simulation.h"
 #include "ewald.h"
 #include "potentials.h"
@@ -7537,7 +7538,7 @@ void PrintInterChargeChargeEnergyStatus(void)
   REAL chargeA,chargeB;
   REAL energy;
   VECTOR posA,posB,dr;
-  REAL NetChargeB,UWolfCorrection;
+  REAL UWolfCorrection;
   REAL UAdsorbateAdsorbateChargeChargeReal;
   REAL UAdsorbateCationChargeChargeReal;
   REAL UCationCationChargeChargeReal;
@@ -7656,74 +7657,16 @@ void PrintInterChargeChargeEnergyStatus(void)
     }
   }
 
-  switch(ChargeMethod)
-  {
-    case WOLFS_METHOD:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetChargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetChargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetChargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UAdsorbateAdsorbateChargeChargeReal+=UWolfCorrection;
+  // Wolf's method: self-term per molecule (same routines as used for the energy)
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyAdsorbate(i);
+  UAdsorbateAdsorbateChargeChargeReal+=UWolfCorrection;
 
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetChargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetChargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetChargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UCationCationChargeChargeReal+=UWolfCorrection;
-      break;
-    case WOLFS_METHOD_DAMPED:
-    case WOLFS_METHOD_DAMPED_FG:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetChargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetChargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetChargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UAdsorbateAdsorbateChargeChargeReal+=UWolfCorrection;
-
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetChargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetChargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetChargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UCationCationChargeChargeReal+=UWolfCorrection;
-      break;
-    default:
-      break;
-  }
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyCation(i);
+  UCationCationChargeChargeReal+=UWolfCorrection;
 
   fprintf(OutputFilePtr[CurrentSystem],"\n");
   fprintf(OutputFilePtr[CurrentSystem],"Total interactions within cutoff-range: %d\n",nr);

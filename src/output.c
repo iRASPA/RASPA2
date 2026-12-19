@@ -3590,7 +3590,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"\tMolFraction:     %18.10lf [-]\n",(double)Components[i].MolFraction[system]);
       fprintf(FilePtr,"\tCompressibility: %18.10lf [-]\n",(double)Components[i].Compressibility[system]);
       fprintf(FilePtr,"\n");
-      fprintf(FilePtr,"\tDensity of the bulk fluid phase: %18.10lf [kg/m^3]\n",
+      fprintf(FilePtr,"\tDensity of the component in the bulk fluid phase: %18.10lf [kg/m^3]\n",
            (double)Components[i].BulkFluidDensity[system]);
       fprintf(FilePtr,"\n");
 
@@ -6167,13 +6167,13 @@ void PrintPreSimulationStatusCurrentSystem(int system)
   fprintf(FilePtr,"Framework Mass: %18.12lf [g/mol]\n",(double)Framework[system].FrameworkMass);
   fprintf(FilePtr,"Framework Density: %18.12lf [kg/m^3] %18.13lf [cm^3/g]\n",
        (double)(1e-3*Framework[system].FrameworkDensity),
-        (double)(1e6*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)/Framework[system].FrameworkMass);
+        (Framework[system].FrameworkMass>0.0)?(double)(1e6*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)/Framework[system].FrameworkMass:0.0);
   fprintf(FilePtr,"Helium void fraction: %13.8lf\n",(double)HeliumVoidFraction[system]);
   fprintf(FilePtr,"Available pore volume: %13.8lf [A^3] %13.8lf [cm^3/g]\n",(double)(HeliumVoidFraction[system]*Volume[system]),
-        HeliumVoidFraction[system]*(1e6*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)/Framework[system].FrameworkMass);
+        (Framework[system].FrameworkMass>0.0)?HeliumVoidFraction[system]*(1e6*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)/Framework[system].FrameworkMass:0.0);
   fprintf(FilePtr,"Conversion factor from molecule/unit cell -> kmol/m^3: %lg, kmol/m^3 accesible pore volume: %lg\n",
      1.0/(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT),
-     1.0/(HeliumVoidFraction[system]*(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)));
+     (HeliumVoidFraction[system]>0.0)?1.0/(HeliumVoidFraction[system]*(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)):0.0);
 
   if(NumberOfModificationRules>0)
   {

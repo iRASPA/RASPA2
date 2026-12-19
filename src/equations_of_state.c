@@ -147,10 +147,11 @@ void ComputeGasPropertiesForAllSystems(void)
     number_of_unit_cells=NumberOfUnitCells[CurrentSystem].x*NumberOfUnitCells[CurrentSystem].y*NumberOfUnitCells[CurrentSystem].z;
     for(i=0;i<NumberOfComponents;i++)
     {
+      // loadings per mass of framework are not defined without a framework (avoids inf/nan in the output)
       // molec/uc -> mol/kg
-      Components[i].MOLEC_PER_UC_TO_MOL_PER_KG[CurrentSystem]=1000.0*number_of_unit_cells/FrameworkMass;
+      Components[i].MOLEC_PER_UC_TO_MOL_PER_KG[CurrentSystem]=(FrameworkMass>0.0)?1000.0*number_of_unit_cells/FrameworkMass:0.0;
       // molec/uc -> mg/g
-      Components[i].MOLEC_PER_UC_TO_MILLIGRAM_PER_GRAM_OF_FRAMEWORK[CurrentSystem]=Components[i].Mass*1000.0*number_of_unit_cells/FrameworkMass;
+      Components[i].MOLEC_PER_UC_TO_MILLIGRAM_PER_GRAM_OF_FRAMEWORK[CurrentSystem]=(FrameworkMass>0.0)?Components[i].Mass*1000.0*number_of_unit_cells/FrameworkMass:0.0;
     }
 
     // use global pressure to compute partial pressures
@@ -198,6 +199,24 @@ void ComputeGasPropertiesForAllSystems(void)
 
     // here, use pressure in Pascal and temperature in Kelvin
     Pressure=therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR;
+
+    // no (i.e. a negative) total pressure: the partial pressures are given and checked above. The total pressure is
+    // their sum and the mol-fractions follow from the partial pressures. Previously the negative pressure was used
+    // in the equation of state and for the excess adsorption and the density of the bulk fluid (negative values).
+    if(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]<0.0)
+    {
+      Pressure=0.0;
+      for(i=0;i<NumberOfComponents;i++)
+        if(Components[i].Swapable)
+          Pressure+=Components[i].PartialPressure[CurrentSystem];
+      if(Pressure>0.0)
+      {
+        for(i=0;i<NumberOfComponents;i++)
+          if(Components[i].Swapable)
+            Components[i].MolFraction[CurrentSystem]=Components[i].PartialPressure[CurrentSystem]/Pressure;
+      }
+      Pressure*=PRESSURE_CONVERSION_FACTOR;
+    }
     Temperature=therm_baro_stats.ExternalTemperature[CurrentSystem];
 
     for(i=0;i<NumberOfComponents;i++)
@@ -417,7 +436,7 @@ void ComputeGasPropertiesForAllSystems(void)
           Components[i].AmountOfExcessMolecules[CurrentSystem]=
              Components[i].MolFraction[CurrentSystem]*AVOGADRO_CONSTANT*
              excess_volume*CUBE(ANGSTROM)*Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature);
-          Components[i].BulkFluidDensity[CurrentSystem]=(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
+          Components[i].BulkFluidDensity[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
                                                          Components[i].Mass/1000.0;
           Components[i].Compressibility[CurrentSystem]=Compressibility[0];
           if((Temperature>Components[i].CriticalTemperature)&&(Pressure>Components[i].CriticalPressure))
@@ -440,7 +459,7 @@ void ComputeGasPropertiesForAllSystems(void)
                 Components[i].FugacityCoefficient[CurrentSystem]=FugacityCoefficients[i][0];
               Components[i].AmountOfExcessMolecules[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*AVOGADRO_CONSTANT*
                 excess_volume*CUBE(ANGSTROM)*Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature);
-              Components[i].BulkFluidDensity[CurrentSystem]=(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
+              Components[i].BulkFluidDensity[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
                                                             Components[i].Mass/1000.0;
               Components[i].Compressibility[CurrentSystem]=Compressibility[0];
             }
@@ -452,7 +471,7 @@ void ComputeGasPropertiesForAllSystems(void)
                 Components[i].FugacityCoefficient[CurrentSystem]=FugacityCoefficients[i][2];
               Components[i].AmountOfExcessMolecules[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*AVOGADRO_CONSTANT*
                 excess_volume*CUBE(ANGSTROM)*Pressure/(Compressibility[2]*MOLAR_GAS_CONSTANT*Temperature);
-              Components[i].BulkFluidDensity[CurrentSystem]=(Pressure/(Compressibility[2]*MOLAR_GAS_CONSTANT*Temperature))*
+              Components[i].BulkFluidDensity[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*(Pressure/(Compressibility[2]*MOLAR_GAS_CONSTANT*Temperature))*
                                                             Components[i].Mass/1000.0;
               Components[i].Compressibility[CurrentSystem]=Compressibility[2];
             }
@@ -464,7 +483,7 @@ void ComputeGasPropertiesForAllSystems(void)
                 Components[i].FugacityCoefficient[CurrentSystem]=FugacityCoefficients[i][0];
               Components[i].AmountOfExcessMolecules[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*AVOGADRO_CONSTANT*
                 excess_volume*CUBE(ANGSTROM)*Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature);
-              Components[i].BulkFluidDensity[CurrentSystem]=(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
+              Components[i].BulkFluidDensity[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
                                                             Components[i].Mass/1000.0;
               Components[i].Compressibility[CurrentSystem]=Compressibility[0];
             }
@@ -475,7 +494,7 @@ void ComputeGasPropertiesForAllSystems(void)
               Components[i].FugacityCoefficient[CurrentSystem]=FugacityCoefficients[i][0];
             Components[i].AmountOfExcessMolecules[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*AVOGADRO_CONSTANT*
               excess_volume*CUBE(ANGSTROM)*Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature);
-            Components[i].BulkFluidDensity[CurrentSystem]=(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
+            Components[i].BulkFluidDensity[CurrentSystem]=Components[i].MolFraction[CurrentSystem]*(Pressure/(Compressibility[0]*MOLAR_GAS_CONSTANT*Temperature))*
                                                           Components[i].Mass/1000.0;
             Components[i].Compressibility[CurrentSystem]=Compressibility[0];
             if((Temperature>Components[i].CriticalTemperature)&&(Pressure>Components[i].CriticalPressure))
@@ -501,7 +520,7 @@ void ComputeGasPropertiesForAllSystems(void)
     for(i=0;i<NumberOfComponents;i++)
     {
       // molec/uc -> cm^3 (STP)/g
-      Components[i].MOLEC_PER_UC_TO_CC_STP_G[CurrentSystem]=1e6*(MOLAR_GAS_CONSTANT*273.15/ATM_TO_PA)*number_of_unit_cells/FrameworkMass;
+      Components[i].MOLEC_PER_UC_TO_CC_STP_G[CurrentSystem]=(FrameworkMass>0.0)?1e6*(MOLAR_GAS_CONSTANT*273.15/ATM_TO_PA)*number_of_unit_cells/FrameworkMass:0.0;
 
       // molec/uc -> cm^3 (STP)/cm^3
       Components[i].MOLEC_PER_UC_TO_CC_STP_CC[CurrentSystem]=number_of_unit_cells*(MOLAR_GAS_CONSTANT*273.15/ATM_TO_PA)

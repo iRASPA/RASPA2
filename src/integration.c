@@ -559,6 +559,55 @@ void CalculateEnergy(void)
          UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
 }
 
+// computes the configurational, kinetic and total stress-tensor, and the pressure of the current system from the
+// strain-derivative tensor and the current velocities.
+// Called at the end of 'CalculateForce' (in molecular dynamics the velocities are then still at half a time step),
+// and again at the end of 'Integration' with the velocities at the full time step (and including the strain-derivative
+// of the constraint-forces of RATTLE), such that the reported stress and pressure correspond to the same point in time
+// as the positions.
+static void ComputeStressTensorAndPressure(void)
+{
+  // compute the stress-tensor from the strain-derivative tensor
+  ConfigurationalStressTensor[CurrentSystem].ax=-StrainDerivativeTensor[CurrentSystem].ax/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].bx=-StrainDerivativeTensor[CurrentSystem].bx/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].cx=-StrainDerivativeTensor[CurrentSystem].cx/Volume[CurrentSystem];
+
+  ConfigurationalStressTensor[CurrentSystem].ay=-StrainDerivativeTensor[CurrentSystem].ay/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].by=-StrainDerivativeTensor[CurrentSystem].by/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].cy=-StrainDerivativeTensor[CurrentSystem].cy/Volume[CurrentSystem];
+
+  ConfigurationalStressTensor[CurrentSystem].az=-StrainDerivativeTensor[CurrentSystem].az/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].bz=-StrainDerivativeTensor[CurrentSystem].bz/Volume[CurrentSystem];
+  ConfigurationalStressTensor[CurrentSystem].cz=-StrainDerivativeTensor[CurrentSystem].cz/Volume[CurrentSystem];
+
+  KineticStressTensor[CurrentSystem]=GetKineticStressTensor();
+
+  KineticStressTensor[CurrentSystem].ax/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].ay/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].az/=Volume[CurrentSystem];
+
+  KineticStressTensor[CurrentSystem].bx/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].by/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].bz/=Volume[CurrentSystem];
+
+  KineticStressTensor[CurrentSystem].cx/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].cy/=Volume[CurrentSystem];
+  KineticStressTensor[CurrentSystem].cz/=Volume[CurrentSystem];
+
+  StressTensor[CurrentSystem].ax=ConfigurationalStressTensor[CurrentSystem].ax+KineticStressTensor[CurrentSystem].ax;
+  StressTensor[CurrentSystem].ay=ConfigurationalStressTensor[CurrentSystem].ay+KineticStressTensor[CurrentSystem].ay;
+  StressTensor[CurrentSystem].az=ConfigurationalStressTensor[CurrentSystem].az+KineticStressTensor[CurrentSystem].az;
+  StressTensor[CurrentSystem].bx=ConfigurationalStressTensor[CurrentSystem].bx+KineticStressTensor[CurrentSystem].bx;
+  StressTensor[CurrentSystem].by=ConfigurationalStressTensor[CurrentSystem].by+KineticStressTensor[CurrentSystem].by;
+  StressTensor[CurrentSystem].bz=ConfigurationalStressTensor[CurrentSystem].bz+KineticStressTensor[CurrentSystem].bz;
+  StressTensor[CurrentSystem].cx=ConfigurationalStressTensor[CurrentSystem].cx+KineticStressTensor[CurrentSystem].cx;
+  StressTensor[CurrentSystem].cy=ConfigurationalStressTensor[CurrentSystem].cy+KineticStressTensor[CurrentSystem].cy;
+  StressTensor[CurrentSystem].cz=ConfigurationalStressTensor[CurrentSystem].cz+KineticStressTensor[CurrentSystem].cz;
+
+  // compute the pressure from the trace of the stress tensor
+  Pressure[CurrentSystem]=(StressTensor[CurrentSystem].ax+StressTensor[CurrentSystem].by+StressTensor[CurrentSystem].cz)/3.0;
+}
+
 void CalculateForce(void)
 {
   int i,j,f1;
@@ -1116,45 +1165,8 @@ void CalculateForce(void)
     BornTerm[CurrentSystem].zzzz+=StrainDerivativeTailCorrection[CurrentSystem];
   }
 
-  // compute the stress-tensor from the strain-derivative tensor
-  ConfigurationalStressTensor[CurrentSystem].ax=-StrainDerivativeTensor[CurrentSystem].ax/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].bx=-StrainDerivativeTensor[CurrentSystem].bx/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].cx=-StrainDerivativeTensor[CurrentSystem].cx/Volume[CurrentSystem];
-
-  ConfigurationalStressTensor[CurrentSystem].ay=-StrainDerivativeTensor[CurrentSystem].ay/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].by=-StrainDerivativeTensor[CurrentSystem].by/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].cy=-StrainDerivativeTensor[CurrentSystem].cy/Volume[CurrentSystem];
-
-  ConfigurationalStressTensor[CurrentSystem].az=-StrainDerivativeTensor[CurrentSystem].az/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].bz=-StrainDerivativeTensor[CurrentSystem].bz/Volume[CurrentSystem];
-  ConfigurationalStressTensor[CurrentSystem].cz=-StrainDerivativeTensor[CurrentSystem].cz/Volume[CurrentSystem];
-
-  KineticStressTensor[CurrentSystem]=GetKineticStressTensor();
-
-  KineticStressTensor[CurrentSystem].ax/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].ay/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].az/=Volume[CurrentSystem];
-
-  KineticStressTensor[CurrentSystem].bx/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].by/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].bz/=Volume[CurrentSystem];
-
-  KineticStressTensor[CurrentSystem].cx/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].cy/=Volume[CurrentSystem];
-  KineticStressTensor[CurrentSystem].cz/=Volume[CurrentSystem];
-
-  StressTensor[CurrentSystem].ax=ConfigurationalStressTensor[CurrentSystem].ax+KineticStressTensor[CurrentSystem].ax;
-  StressTensor[CurrentSystem].ay=ConfigurationalStressTensor[CurrentSystem].ay+KineticStressTensor[CurrentSystem].ay;
-  StressTensor[CurrentSystem].az=ConfigurationalStressTensor[CurrentSystem].az+KineticStressTensor[CurrentSystem].az;
-  StressTensor[CurrentSystem].bx=ConfigurationalStressTensor[CurrentSystem].bx+KineticStressTensor[CurrentSystem].bx;
-  StressTensor[CurrentSystem].by=ConfigurationalStressTensor[CurrentSystem].by+KineticStressTensor[CurrentSystem].by;
-  StressTensor[CurrentSystem].bz=ConfigurationalStressTensor[CurrentSystem].bz+KineticStressTensor[CurrentSystem].bz;
-  StressTensor[CurrentSystem].cx=ConfigurationalStressTensor[CurrentSystem].cx+KineticStressTensor[CurrentSystem].cx;
-  StressTensor[CurrentSystem].cy=ConfigurationalStressTensor[CurrentSystem].cy+KineticStressTensor[CurrentSystem].cy;
-  StressTensor[CurrentSystem].cz=ConfigurationalStressTensor[CurrentSystem].cz+KineticStressTensor[CurrentSystem].cz;
-
-  // compute the pressure from the trace of the stress tensor
-  Pressure[CurrentSystem]=(StressTensor[CurrentSystem].ax+StressTensor[CurrentSystem].by+StressTensor[CurrentSystem].cz)/3.0;
+  // compute the stress-tensor and the pressure from the strain-derivative tensor and the current velocities
+  ComputeStressTensorAndPressure();
 
   UTotal[CurrentSystem]=
          // inter
@@ -1511,6 +1523,10 @@ void Integration(void)
 
   // for rigid units: create atomic velocities from com-velocity and quaternion-velocity
   CreateCartesianVelocities();
+
+  // the stress and pressure computed in 'CalculateForce' use the velocities at half a time step:
+  // recompute them with the velocities at the full time step
+  ComputeStressTensorAndPressure();
 
   ComputeNoseHooverEnergySystem();
 

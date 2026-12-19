@@ -1191,7 +1191,9 @@ void WriteIR(void)
 
     sprintf(buffer,"InfraRedSpectra/System_%d/IR%s.dat",k,FileNameAppend);
     FilePtr=fopen(buffer,"a");
-    fprintf(FilePtr,"%g 0.0\n",(double)((cor.x+cor.y+cor.z)/3.0));
+    // the three components of the total charge-weighted velocity: the spectrum is the sum of the power spectra of
+    // the components (not the power spectrum of the average (x+y+z)/3 of the components)
+    fprintf(FilePtr,"%g %g %g\n",(double)cor.x,(double)cor.y,(double)cor.z);
     fclose(FilePtr);
   }
 }
@@ -1540,9 +1542,10 @@ void CalculatePowderDiffractionPattern(void)
 
     for(j=0;j<n;j++)
     {
+      // the distance (in degrees) of grid point 'j' to the position of the peak. (The peak position is not rounded to
+      // the nearest grid point: that shifted every peak by up to half a grid spacing. Only a peak without width is
+      // assigned to the nearest grid point, see below.)
       dr=two_theta*RAD2DEG-Diffraction.two_theta_step*j-Diffraction.two_theta_min;
-
-      dr=(j-cur_peak)*Diffraction.two_theta_step;
 
       bf=1.0/Diffraction.two_theta_step;
 
@@ -1557,8 +1560,10 @@ void CalculatePowderDiffractionPattern(void)
             bf=fwhm/(2.0*M_PI*(SQR(dr)+0.25*SQR(fwhm)));
             break;
           case DIFFRACTION_PSEUDO_VOIGT:
+            // mixing of a Lorentzian and a Gaussian that are both normalized to unit area (the same expressions as
+            // the pure peak shapes above; the Gaussian is normalized by fwhm*sqrt(pi), not by fwhm*pi)
             bf=Diffraction.asym*2.0/(fwhm*M_PI*(1.0+4.0*(SQR(dr)/(SQR(fwhm)))))+
-               (1.0-Diffraction.asym)*sqrt(4.0*log(2.0))*exp(-4.0*log(2.0)*SQR(dr)/SQR(fwhm))/(fwhm*M_PI);
+               (1.0-Diffraction.asym)*sqrt(4.0*log(2.0))*exp(-4.0*log(2.0)*SQR(dr)/SQR(fwhm))/(fwhm*sqrt(M_PI));
             break;
         }
       }

@@ -1228,6 +1228,11 @@ int ComputeExternalEnergies(void)
           break;
         }
         CalculateFrameworkChargeEnergyAtPosition(posA,type,&EnergyHostChargeCharge,&EnergyHostChargeBondDipole,CFChargeScaling[BeadsToBePlaced[j]]);
+        if(EnergyHostChargeCharge>=EnergyOverlapCriteria)
+        {
+          TRIAL_OVERLAP=TRUE;
+          break;
+        }
 
         EnergiesHostVDW+=EnergyHostVDW;
         EnergiesHostChargeCharge+=EnergyHostChargeCharge;
@@ -1251,6 +1256,14 @@ int ComputeExternalEnergies(void)
         if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
           CalculateInterChargeEnergyCationAtPosition(posA,type,&EnergyCationChargeCharge,&EnergyCationChargeBondDipole,CurrentCationMolecule,CFChargeScaling[BeadsToBePlaced[j]] * PseudoAtoms[type].Charge1);
 
+        // an overlap with an adsorbate or a cation (the same criteria as for the first bead in 'HandleFirstBead')
+        if((EnergyAdsorbateVDW>=EnergyOverlapCriteria)||(EnergyAdsorbateChargeCharge>=EnergyOverlapCriteria)||
+           (EnergyCationVDW>=EnergyOverlapCriteria)||(EnergyCationChargeCharge>=EnergyOverlapCriteria))
+        {
+          TRIAL_OVERLAP=TRUE;
+          break;
+        }
+
         EnergiesAdsorbateVDW+=EnergyAdsorbateVDW;
         EnergiesAdsorbateChargeCharge+=EnergyAdsorbateChargeCharge;
         EnergiesAdsorbateChargeBondDipole+=EnergyAdsorbateChargeBondDipole;
@@ -1267,7 +1280,7 @@ int ComputeExternalEnergies(void)
       posA=TrialPositions[Itrial][A];
       B=Components[CurrentComponent].BondDipoles[BondDipoles[j]].B;
       posB=TrialPositions[Itrial][B];
-      Magnitude=Components[CurrentComponent].BondDipoleMagnitude[BondDipoles[j]];
+      Magnitude=0.5*(CFChargeScaling[A]+CFChargeScaling[B])*Components[CurrentComponent].BondDipoleMagnitude[BondDipoles[j]];
 
       EnergyAdsorbateChargeBondDipole=EnergyAdsorbateBondDipoleBondDipole=0.0;
       EnergyCationChargeBondDipole=EnergyCationBondDipoleBondDipole=0.0;
@@ -1600,6 +1613,7 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
 int GenerateTrialOrientationsMCScheme(int Old)
 {
   int i,j,k,jj,iu,choise,jjj,trialmove,jjopen,jjbranch,trialchi,A,B,C,D;
+  int SpinRigidBranch;
   VECTOR vec,prev_vec,dr;
   VECTOR va,vb,vc;
   REAL BondLengthNew,BondLengthOld;
@@ -1697,8 +1711,9 @@ int GenerateTrialOrientationsMCScheme(int Old)
         TrialPositions[0][BranchAtoms[jj][0]].z=TrialPositions[0][CurrentBead].z+bondlength*vec.z;
       }
 
-      // if one of the new branches is rigid, while the previous group is flexible, then place all of the atoms of the current group
-      if(Components[CurrentComponent].Groups[CurrentGroup].Rigid&&(!Components[CurrentComponent].Groups[PreviousGroup].Rigid))
+      // if the current bead is the first atom of a rigid group (it is grown from another group, flexible or rigid),
+      // then place all of the atoms of the current group
+      if(Components[CurrentComponent].Groups[CurrentGroup].Rigid&&(PreviousGroup!=CurrentGroup))
       {
         va.x=Components[CurrentComponent].Positions[CurrentBead].x;
         va.y=Components[CurrentComponent].Positions[CurrentBead].y;
@@ -2052,6 +2067,13 @@ int GenerateTrialOrientationsMCScheme(int Old)
           {
             jj=(int)(RandomNumber()*(REAL)NumberOfBranches);
 
+            // a rigid branch has three orientational degrees of freedom: the rotation around 'prev_vec' (trial move 3),
+            // the angle with 'prev_vec' (this trial move), and the rotation around its own axis. Without the latter
+            // the orientation of the rigid unit around its own axis would never change (it would be the one of the
+            // stored configuration). Half of the attempts on a rigid branch are therefore rotations around its own axis.
+            SpinRigidBranch=FALSE;
+            if(NumberOfBranchAtoms[jj]>1) SpinRigidBranch=(RandomNumber()<0.5);
+
             for(i=0;i<NumberOfBranchAtoms[jj];i++)
             {
               jjopen=BranchAtoms[jj][i];
@@ -2089,12 +2111,28 @@ int GenerateTrialOrientationsMCScheme(int Old)
               perpen[jj]=Perpendicular(dr,prev_vec);
 
               SinusOld=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
+
+              // the axis of the rigid unit (from the current bead to the center of the unit)
+              tmp=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+              if(tmp>1e-8)
+              {
+                dr.x/=tmp; dr.y/=tmp; dr.z/=tmp;
+              }
+              else SpinRigidBranch=FALSE;
             }
 
-            Components[CurrentComponent].CBMCChangeBendAngleAttempts[CurrentSystem][CurrentBead]+=1.0;
+            if(SpinRigidBranch)
+            {
+              // rotation around the axis of the rigid unit (the angle with 'prev_vec' does not change)
+              RotationAroundXYZAxis(dr,cord,NumberOfBranchAtoms[jj],(2.0*RandomNumber()-1.0)*M_PI);
+            }
+            else
+            {
+              Components[CurrentComponent].CBMCChangeBendAngleAttempts[CurrentSystem][CurrentBead]+=1.0;
 
-            RotationAroundXYZAxis(perpen[jj],cord,NumberOfBranchAtoms[jj],(2.0*RandomNumber()-1.0)*
-                 Components[CurrentComponent].MaximumCBMCChangeBendAngle[CurrentSystem][CurrentBead]);
+              RotationAroundXYZAxis(perpen[jj],cord,NumberOfBranchAtoms[jj],(2.0*RandomNumber()-1.0)*
+                   Components[CurrentComponent].MaximumCBMCChangeBendAngle[CurrentSystem][CurrentBead]);
+            }
 
             for(i=0;i<NumberOfBranchAtoms[jj];i++)
             {
@@ -2110,6 +2148,33 @@ int GenerateTrialOrientationsMCScheme(int Old)
             {
               SinusNew=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
             }
+            // The rotation is around an axis perpendicular to 'prev_vec', so the Jacobian is the sine of the angle with
+            // 'prev_vec'. With more than one previous bead (growing from a rigid unit) 'prev_vec' points to the center
+            // of the previous unit and not to 'PreviousBead': use the angle with 'prev_vec' itself.
+            if(NumberOfPreviousBeads>1)
+            {
+              VECTOR axis_old,axis_new;
+              REAL cos_old,cos_new;
+
+              axis_old.x=axis_old.y=axis_old.z=0.0;
+              axis_new.x=axis_new.y=axis_new.z=0.0;
+              for(i=0;i<NumberOfBranchAtoms[jj];i++)
+              {
+                axis_old.x+=store[i].x-TrialPositions[0][CurrentBead].x;
+                axis_old.y+=store[i].y-TrialPositions[0][CurrentBead].y;
+                axis_old.z+=store[i].z-TrialPositions[0][CurrentBead].z;
+                axis_new.x+=cord[i].x;
+                axis_new.y+=cord[i].y;
+                axis_new.z+=cord[i].z;
+              }
+              cos_old=(axis_old.x*prev_vec.x+axis_old.y*prev_vec.y+axis_old.z*prev_vec.z)/
+                      sqrt(SQR(axis_old.x)+SQR(axis_old.y)+SQR(axis_old.z));
+              cos_new=(axis_new.x*prev_vec.x+axis_new.y*prev_vec.y+axis_new.z*prev_vec.z)/
+                      sqrt(SQR(axis_new.x)+SQR(axis_new.y)+SQR(axis_new.z));
+              SinusOld=sqrt(MAX2(0.0,1.0-SQR(cos_old)));
+              SinusNew=sqrt(MAX2(0.0,1.0-SQR(cos_new)));
+            }
+            if(SpinRigidBranch) SinusNew=SinusOld;
 
             for(j=0;j<NumberOfBends;j++)
             {
@@ -2143,7 +2208,8 @@ int GenerateTrialOrientationsMCScheme(int Old)
 
             if(RandomNumber()<((SinusNew/SinusOld)*exp(-Beta[CurrentSystem]*(newbend+newbendbend+newureybradley+newinversionbend+newimpropertorsion))))
             {
-              Components[CurrentComponent].CBMCChangeBendAngleAccepted[CurrentSystem][CurrentBead]+=1.0;
+              if(!SpinRigidBranch)
+                Components[CurrentComponent].CBMCChangeBendAngleAccepted[CurrentSystem][CurrentBead]+=1.0;
 
               for(j=0;j<NumberOfBonds;j++)
                 eobond[j]=enbond[j];
@@ -2766,8 +2832,10 @@ void SetGrowingStatus(void)
     {
       // 'i' is group number that is a branch
 
-      // if the group of the current-bead is rigid and the attached group is rigid, then add all of the atoms
-      if((Components[CurrentComponent].Groups[CurrentGroup].Rigid)&&(Components[CurrentComponent].Groups[i].Rigid))
+      // if the current-bead is part of a rigid group that still has to be grown, then add all of the atoms of that group.
+      // (another rigid group that is attached to the current bead is handled like a flexible group: first only the
+      // atom that is connected to the current bead is grown, the rest of that rigid group follows from that atom)
+      if((i==CurrentGroup)&&(Components[CurrentComponent].Groups[CurrentGroup].Rigid))
       {
         // if the group is rigid, add all the elements
         for(j=0;j<Components[CurrentComponent].Groups[i].NumberOfGroupAtoms;j++)
@@ -3140,6 +3208,21 @@ REAL RetraceMolecule(int Iicode)
   else
     RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasOld+UChargeChargeCorrectionReplicasOld));
 
+  // replicas: the interaction of the bond-dipoles of the molecule with the replicas of its own bond-dipoles
+  // (for LJ-biasing it is included in the correction below, via 'U[Adsorbate/Cation]BondDipoleBondDipoleOld')
+  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  {
+    UCationBondDipoleBondDipoleOld[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule));
+  }
+  else
+  {
+    UAdsorbateBondDipoleBondDipoleOld[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule));
+  }
+
   // correction for certain cross-terms that can not be handled during the growth
   RosenbluthOld*=exp(-Beta[CurrentSystem]*(UBondBondOld[CurrentSystem]+UBondBendOld[CurrentSystem]));
 
@@ -3276,6 +3359,21 @@ REAL GrowMolecule(int Iicode)
   // the old config can be used as a starting point
   Components[CurrentComponent].LMCMOL=TRUE;
 
+  // replicas: the interaction of the bond-dipoles of the molecule with the replicas of its own bond-dipoles
+  // (for LJ-biasing it is included in the correction below, via 'U[Adsorbate/Cation]BondDipoleBondDipoleNew')
+  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  {
+    UCationBondDipoleBondDipoleNew[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(CurrentComponent);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthNew*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(CurrentComponent));
+  }
+  else
+  {
+    UAdsorbateBondDipoleBondDipoleNew[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(CurrentComponent);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthNew*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(CurrentComponent));
+  }
+
   // correction for certain cross-terms that can not be handled during the growth
   RosenbluthNew*=exp(-Beta[CurrentSystem]*(UBondBondNew[CurrentSystem]+UBondBendNew[CurrentSystem]));
 
@@ -3301,6 +3399,7 @@ void GrowReservoirMolecule(void)
   int GrowOverlap,RetraceOverlap;
   int j,k;
   REAL accepted,rejected;
+  int step;
   int FrameworkModel;
   int OmitInterMolecularInteractionsStored;
   int OmitInterMolecularVDWInteractionsStored;
@@ -3356,7 +3455,7 @@ void GrowReservoirMolecule(void)
   while(OVERLAP==TRUE);
 
 
-  for(accepted=0;accepted<20;accepted+=1.0)
+  for(step=0;step<20;step++)   // a fixed number of steps (the acceptance is counted separately in 'accepted')
   {
     for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
       StoredPosition[k]=NewPosition[CurrentSystem][k];
@@ -3403,6 +3502,7 @@ void GrowReservoirMolecules(int reaction)
   int GrowOverlap,RetraceOverlap;
   int j,k,n;
   REAL accepted,rejected;
+  int step;
   int mol_index;
   int FrameworkModel;
   int OmitInterMolecularInteractionsStored;
@@ -3463,7 +3563,7 @@ void GrowReservoirMolecules(int reaction)
       accepted=0.0;
       rejected=0.0;
 
-      for(accepted=0;accepted<20;accepted+=1.0)
+      for(step=0;step<20;step++)   // a fixed number of steps (the acceptance is counted separately in 'accepted')
       {
         for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
           StoredPosition[k]=NewPosition[CurrentSystem][k];
@@ -3515,6 +3615,7 @@ void GrowReservoirMolecules2(int reaction)
   int GrowOverlap,RetraceOverlap;
   int j,k,n;
   REAL accepted,rejected;
+  int step;
   int mol_index;
   int FrameworkModel;
   int OmitInterMolecularInteractionsStored;
@@ -3575,7 +3676,7 @@ void GrowReservoirMolecules2(int reaction)
       accepted=0.0;
       rejected=0.0;
 
-      for(accepted=0;accepted<20;accepted+=1.0)
+      for(step=0;step<20;step++)   // a fixed number of steps (the acceptance is counted separately in 'accepted')
       {
         for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
           StoredPosition[k]=NewPosition[CurrentSystem][k];

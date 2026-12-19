@@ -1323,6 +1323,8 @@ void SetUpNumberMoitiesExchangedAlchemicalReaction(void)
 		}
 		
 		// Initialize the vector to store index of chosen molecule to be replaced in the MC-move.
+		// (called again at every isotherm pressure)
+		free(ChosenMoleculeAlchemicalTransformation[CurrentAlchReaction]);
 		ChosenMoleculeAlchemicalTransformation[CurrentAlchReaction] = (int*)calloc(NumberTransientMoities[CurrentAlchReaction],sizeof(int));
 		
 		// Set up charge multiplicity to take account of ion ratio if charge differ from cation and anion.
@@ -3360,6 +3362,7 @@ void ReadComponentDefinition(int comp)
 
 void InsertAdsorbateAlchMolecule(void)
 {
+  int nr_constraints;
   int i,type,nr_atoms;
   int NewMolecule;
 
@@ -3436,6 +3439,15 @@ void InsertAdsorbateAlchMolecule(void)
       DegreesOfFreedom[CurrentSystem]+=3*Components[CurrentComponent].Groups[i].NumberOfGroupAtoms;
     }
   }
+
+  // constraints remove degrees of freedom (as in 'ComputeDegreesOfFreedom')
+  nr_constraints=Components[CurrentComponent].NumberOfConstraintBonds+Components[CurrentComponent].NumberOfConstraintBends+
+                 Components[CurrentComponent].NumberOfConstraintInversionBends+Components[CurrentComponent].NumberOfConstraintTorsions+
+                 Components[CurrentComponent].NumberOfConstraintImproperTorsions;
+  DegreesOfFreedomAdsorbates[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslation[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedom[CurrentSystem]-=nr_constraints;
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
@@ -3446,6 +3458,7 @@ void InsertAdsorbateAlchMolecule(void)
 
 void InsertAdsorbateMolecule(void)
 {
+  int nr_constraints;
   int i,type,nr_atoms;
   int NewMolecule;
 
@@ -3561,6 +3574,15 @@ void InsertAdsorbateMolecule(void)
       DegreesOfFreedom[CurrentSystem]+=3*Components[CurrentComponent].Groups[i].NumberOfGroupAtoms;
     }
   }
+
+  // constraints remove degrees of freedom (as in 'ComputeDegreesOfFreedom')
+  nr_constraints=Components[CurrentComponent].NumberOfConstraintBonds+Components[CurrentComponent].NumberOfConstraintBends+
+                 Components[CurrentComponent].NumberOfConstraintInversionBends+Components[CurrentComponent].NumberOfConstraintTorsions+
+                 Components[CurrentComponent].NumberOfConstraintImproperTorsions;
+  DegreesOfFreedomAdsorbates[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslation[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedom[CurrentSystem]-=nr_constraints;
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
@@ -3570,6 +3592,7 @@ void InsertAdsorbateMolecule(void)
 
 void RemoveAdsorbateMolecule(void)
 {
+  int nr_constraints;
   int i,j,k,type,nr_atoms;
   int LastMolecule;	
 
@@ -3655,6 +3678,15 @@ void RemoveAdsorbateMolecule(void)
       DegreesOfFreedom[CurrentSystem]-=3*Components[CurrentComponent].Groups[i].NumberOfGroupAtoms;
     }
   }
+
+  // constraints remove degrees of freedom (as in 'ComputeDegreesOfFreedom')
+  nr_constraints=Components[CurrentComponent].NumberOfConstraintBonds+Components[CurrentComponent].NumberOfConstraintBends+
+                 Components[CurrentComponent].NumberOfConstraintInversionBends+Components[CurrentComponent].NumberOfConstraintTorsions+
+                 Components[CurrentComponent].NumberOfConstraintImproperTorsions;
+  DegreesOfFreedomAdsorbates[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedomTranslation[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedom[CurrentSystem]+=nr_constraints;
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
@@ -3683,6 +3715,7 @@ void PrintAdsorbateMolecules(void)
 
 void InsertCationMolecule(void)
 {
+  int nr_constraints;
   int i,type,nr_atoms;
   int NewMolecule;
 
@@ -3798,6 +3831,15 @@ void InsertCationMolecule(void)
     }
   }
 
+  // constraints remove degrees of freedom (as in 'ComputeDegreesOfFreedom')
+  nr_constraints=Components[CurrentComponent].NumberOfConstraintBonds+Components[CurrentComponent].NumberOfConstraintBends+
+                 Components[CurrentComponent].NumberOfConstraintInversionBends+Components[CurrentComponent].NumberOfConstraintTorsions+
+                 Components[CurrentComponent].NumberOfConstraintImproperTorsions;
+  DegreesOfFreedomCations[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslation[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedomTranslationalCations[CurrentSystem]-=nr_constraints;
+  DegreesOfFreedom[CurrentSystem]-=nr_constraints;
+
   // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
@@ -3807,6 +3849,7 @@ void InsertCationMolecule(void)
 
 void RemoveCationMolecule(void)
 {
+  int nr_constraints;
   int i,type,nr_atoms;
   int LastMolecule;
 
@@ -3872,6 +3915,15 @@ void RemoveCationMolecule(void)
       DegreesOfFreedom[CurrentSystem]-=3*Components[CurrentComponent].Groups[i].NumberOfGroupAtoms;
     }
   }
+
+  // constraints remove degrees of freedom (as in 'ComputeDegreesOfFreedom')
+  nr_constraints=Components[CurrentComponent].NumberOfConstraintBonds+Components[CurrentComponent].NumberOfConstraintBends+
+                 Components[CurrentComponent].NumberOfConstraintInversionBends+Components[CurrentComponent].NumberOfConstraintTorsions+
+                 Components[CurrentComponent].NumberOfConstraintImproperTorsions;
+  DegreesOfFreedomCations[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedomTranslation[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedomTranslationalCations[CurrentSystem]+=nr_constraints;
+  DegreesOfFreedom[CurrentSystem]+=nr_constraints;
 
   // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
@@ -5801,10 +5853,12 @@ void CalculateAnisotropicSites(void)
                 drAL.x=posA.x-posL.x;
                 drAL.y=posA.y-posL.y;
                 drAL.z=posA.z-posL.z;
+                drAL=ApplyBoundaryCondition(drAL);
                 ral=sqrt(SQR(drAL.x)+SQR(drAL.y)+SQR(drAL.z));
                 drAR.x=posA.x-posR.x;
                 drAR.y=posA.y-posR.y;
                 drAR.z=posA.z-posR.z;
+                drAR=ApplyBoundaryCondition(drAR);
                 rar=sqrt(SQR(drAR.x)+SQR(drAR.y)+SQR(drAR.z));
                 vec.x=(rar*drAL.x+ral*drAR.x)/(ral+rar);
                 vec.y=(rar*drAL.y+ral*drAR.y)/(ral+rar);
@@ -5827,9 +5881,18 @@ void CalculateAnisotropicSites(void)
                 B=Framework[CurrentSystem].Neighbours[f1][i][1];
                 posL=Framework[CurrentSystem].Atoms[f1][A].Position;
                 posR=Framework[CurrentSystem].Atoms[f1][B].Position;
-                vec.x=posA.x-0.5*(posL.x+posR.x);
-                vec.y=posA.y-0.5*(posL.y+posR.y);
-                vec.z=posA.z-0.5*(posL.z+posR.z);
+                // the nearest image of each of the two neighbours is used
+                drAL.x=posA.x-posL.x;
+                drAL.y=posA.y-posL.y;
+                drAL.z=posA.z-posL.z;
+                drAL=ApplyBoundaryCondition(drAL);
+                drAR.x=posA.x-posR.x;
+                drAR.y=posA.y-posR.y;
+                drAR.z=posA.z-posR.z;
+                drAR=ApplyBoundaryCondition(drAR);
+                vec.x=0.5*(drAL.x+drAR.x);
+                vec.y=0.5*(drAL.y+drAR.y);
+                vec.z=0.5*(drAL.z+drAR.z);
                 length=sqrt(SQR(vec.x)+SQR(vec.y)+SQR(vec.z));
                 vec.x/=length;
                 vec.y/=length;

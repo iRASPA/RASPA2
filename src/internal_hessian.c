@@ -47,6 +47,39 @@
 #include "spectra.h"
 #include "minimization.h"
 
+// CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
+// numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
+// For integer p_1 and p_2=0 or pi (no cusp) sin(n*phi)/sin(phi) is the Chebyshev polynomial of the second kind
+// U_{n-1}(cos(phi)), so that DF=p_0*n*cos(p_2)*U_{n-1} and DDF=p_0*n*cos(p_2)*U'_{n-1} (evaluated by recurrence).
+// In all other cases the values are left unchanged.
+static inline void CVFFDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL *DDF)
+{
+  int k,n;
+  REAL U0,U1,U2,dU0,dU1,dU2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;        dU0=0.0;
+  U1=2.0*CosPhi; dU1=2.0;
+  if(n==1)
+  {
+    U1=U0;
+    dU1=dU0;
+  }
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    dU2=2.0*U1+2.0*CosPhi*dU1-dU0;
+    U0=U1; dU0=dU1;
+    U1=U2; dU1=dU2;
+  }
+
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+  *DDF=parms[0]*(REAL)n*cos(parms[2])*dU1;
+}
+
 // The first and second derivative of the potential with respect to separation distance are required:
 // DF=D[U[r],r]/r
 // DDF=D[D[U[r],r]/r,r]/r
@@ -100,6 +133,7 @@ static inline void HessianAtomicPositionStrain(REAL_MATRIX HessianMatrix,INT_VEC
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=f2*dr.x*dr.x*dr.x+2.0*f1*dr.x+f2*dr.y*dr.y*dr.x+f2*dr.z*dr.z*dr.x;
       if(index_i.y>=0) HessianMatrix.element[index_i.y][n]+=f2*dr.x*dr.x*dr.y+f2*dr.y*dr.y*dr.y+2.0*f1*dr.y+f2*dr.z*dr.z*dr.y;
       if(index_i.z>=0) HessianMatrix.element[index_i.z][n]+=f2*dr.x*dr.x*dr.z+f2*dr.y*dr.y*dr.z+f2*dr.z*dr.z*dr.z+2.0*f1*dr.z;
@@ -302,6 +336,7 @@ static inline void HessianAtomicStrainStrainLocal(REAL_MATRIX HessianMatrix,REAL
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=f2*dr.x*dr.x*dr.x*dr.x+2.0*f1*dr.x*dr.x+2.0*f2*dr.x*dr.x*dr.y*dr.y+2.0*f2*dr.x*dr.x*dr.z*dr.z+
                             f2*dr.y*dr.y*dr.y*dr.y+2.0*f1*dr.y*dr.y+2.0*f2*dr.y*dr.y*dr.z*dr.z+f2*dr.z*dr.z*dr.z*dr.z+2.0*f1*dr.z*dr.z;
       break;
@@ -497,6 +532,7 @@ static inline void GradientStrain(REAL *Gradient,REAL f1,VECTOR dr)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=f1*dr.x*dr.x+f1*dr.y*dr.y+f1*dr.z*dr.z;
       break;
     case NPTPR:
@@ -638,6 +674,7 @@ void HessianBendStrainPosition(INT_VECTOR3 index_i,INT_VECTOR3 index_j,INT_VECTO
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // contribution is zero (i.e. cancels out)
       break;
     case NPTPR:
@@ -1132,6 +1169,7 @@ void HessianBendStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR vec_v
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
                     -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
                     2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
@@ -1673,6 +1711,7 @@ static inline void GradientStrainBend(REAL *Gradient,REAL_MATRIX3x3 S)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=S.ax+S.by+S.cz;
       break;
     case NPTPR:
@@ -1749,6 +1788,7 @@ void HessianTorsionStrainPosition(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // contribution is zero (i.e. cancels out)
       break;
     case NPTPR:
@@ -2749,6 +2789,7 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
           HessianMatrix.element[n][n]+=
              DDF*T.ax*T.ax+
              DF*0.5*CosPhi*(
@@ -4083,6 +4124,7 @@ static inline void GradientStrainTorsion(REAL *Gradient,REAL_MATRIX3x3 S)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=S.ax+S.by+S.cz;
       break;
     case NPTPR:
@@ -5881,6 +5923,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -6704,6 +6747,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -7486,6 +7530,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -8268,6 +8313,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -11457,7 +11503,6 @@ void CalculateHarmonicDihedralConstraintHessian(REAL *Energy,REAL* Gradient,REAL
     sign=(Dcb.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dcb.y*(Pb.z*Pc.x-Pb.x*Pc.z)
           +Dcb.z*(Pc.y*Pb.x-Pc.x*Pb.y));
     Phi=SIGN(acos(CosPhi),sign);
-    fprintf(stderr, "Dihedral angle: %g %g %g\n",Phi*RAD2DEG,parms0,parms1*RAD2DEG);
     SinPhi=sin(Phi);
     Phi-=parms1;
     Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;

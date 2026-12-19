@@ -334,6 +334,7 @@ void MonteCarloSimulation(void)
           OptimizeVolumeChangeAcceptence();
           OptimizeGibbsVolumeChangeAcceptence();
           OptimizeTranslationAcceptence();
+          OptimizeTranslationInPlaneAcceptence();
           OptimizeRotationAcceptence();
           OptimizeFrameworkChangeAcceptence();
           OptimizeFrameworkShiftAcceptence();
@@ -448,8 +449,8 @@ void MonteCarloSimulation(void)
             }
             else if(ran<Components[CurrentComponent].ProbabilityCBCFSwapLambdaMove)
             {
-              CFWangLandauIteration(SAMPLE);
               CBCFSwapLambaMove();
+              CFWangLandauIteration(SAMPLE);
             }
             else if(ran<Components[CurrentComponent].ProbabilityWidomMove)
               ;
@@ -468,13 +469,13 @@ void MonteCarloSimulation(void)
               GibbsIdentityChangeMove();
             else if(ran<Components[CurrentComponent].ProbabilityCFGibbsChangeMove)
             {
-              CFWangLandauIteration(SAMPLE);
               CFGibbsParticleTransferMove();
+              CFWangLandauIteration(SAMPLE);
             }
             else if(ran<Components[CurrentComponent].ProbabilityCBCFGibbsChangeMove)
             {
-              CFWangLandauIteration(SAMPLE);
               CBCFGibbsParticleTransferMove();
+              CFWangLandauIteration(SAMPLE);
             }
             else if(ran<Components[CurrentComponent].ProbabilityExchangeFractionalParticleMove)
               ExchangeFractionalParticleMove();
@@ -537,6 +538,7 @@ void MonteCarloSimulation(void)
             OptimizeVolumeChangeAcceptence();
             OptimizeGibbsVolumeChangeAcceptence();
             OptimizeTranslationAcceptence();
+            OptimizeTranslationInPlaneAcceptence();
             OptimizeRotationAcceptence();
             OptimizeFrameworkChangeAcceptence();
             OptimizeFrameworkShiftAcceptence();
@@ -655,19 +657,26 @@ void MonteCarloSimulation(void)
         }
       }
 		 
+      // The number of MC-steps of a cycle is max(20,N). The properties are sampled once per cycle, therefore the
+      // number of steps may not depend on the current state of the system: with N the current number of molecules,
+      // the configurations with a low N would be sampled more often than the ones with a high N (the average number
+      // of molecules in a grand-canonical simulation of an ideal gas is then too low by Var(N)/<N>, i.e. one molecule).
+      // During the production run N is therefore the average number of molecules over the production cycles so far
+      // (for a constant number of molecules nothing changes; the sums are part of the binary restart-file).
+      for(j=0;j<NumberOfSystems;j++)
+        ProductionSumNumberOfMolecules[j]+=(REAL)(NumberOfAdsorbateMolecules[j]+NumberOfCationMolecules[j]);
+      ProductionCountNumberOfMolecules+=1.0;
+
+      NumberOfParticleMoves=MinimumInnerCycles;
+      for(j=0;j<NumberOfSystems;j++)
+        NumberOfParticleMoves=MAX2(NumberOfParticleMoves,(int)(ProductionSumNumberOfMolecules[j]/ProductionCountNumberOfMolecules+0.5));
+      NumberOfSteps=NumberOfParticleMoves*NumberOfComponents; // no particle moves without components (all moves are selected per component)
+
 	  // select MC moves
       for(i=0;i<NumberOfSystems;i++)
       {
         // choose a random system
         SelectedSystem=(int)(RandomNumber()*(REAL)NumberOfSystems);
-
-        //NumberOfParticleMoves=MAX2(MinimumInnerCycles,NumberOfAdsorbateMolecules[SelectedSystem]+NumberOfCationMolecules[SelectedSystem]);
-        NumberOfParticleMoves=MAX2(MinimumInnerCycles,NumberOfAdsorbateMolecules[0]+NumberOfCationMolecules[0]);
-        for(j=0;j<NumberOfSystems;j++)
-        {
-          NumberOfParticleMoves=MAX2(NumberOfParticleMoves,NumberOfAdsorbateMolecules[j]+NumberOfCationMolecules[j]);
-        }
-        NumberOfSteps=NumberOfParticleMoves*NumberOfComponents; // no particle moves without components (all moves are selected per component)
 
         // loop over the MC 'steps' per MC 'cycle' (21 for alchemical)
         for(j=0;j<NumberOfSteps;j++)
@@ -988,6 +997,7 @@ void MonteCarloSimulation(void)
           OptimizeVolumeChangeAcceptence();
           OptimizeGibbsVolumeChangeAcceptence();
           OptimizeTranslationAcceptence();
+          OptimizeTranslationInPlaneAcceptence();
           OptimizeRotationAcceptence();
           OptimizeFrameworkChangeAcceptence();
           OptimizeFrameworkShiftAcceptence();
@@ -1047,6 +1057,7 @@ void MonteCarloSimulation(void)
       OptimizeVolumeChangeAcceptence();
       OptimizeGibbsVolumeChangeAcceptence();
       OptimizeTranslationAcceptence();
+      OptimizeTranslationInPlaneAcceptence();
       OptimizeRotationAcceptence();
       OptimizeFrameworkChangeAcceptence();
       OptimizeFrameworkShiftAcceptence();

@@ -135,6 +135,9 @@ REAL QuadratureSimpson(CUBIC_SPLINE spline,REAL f(REAL),REAL a,REAL b)
 // for an odd as well as even number of intervals. The weights are equal except for the three points at the end.
 // For an even number of intervaks of length 'h', the error coefficient is 23/3 h^5, corresponding to 20/3 h^5 for Simpson's rule.
 
+// average of the data at point i (zero when no data were collected there)
+#define ORDERN_VALUE(i) ((count[i]>0.0)?data[i]/count[i]:0.0)
+
 REAL IntegrateGeneralizedSimpsonOrderN(REAL *data,REAL *count,REAL delta,int n)
 {
   int i;
@@ -145,21 +148,22 @@ REAL IntegrateGeneralizedSimpsonOrderN(REAL *data,REAL *count,REAL delta,int n)
     case 0:
       return 0.0;
     case 1:
-      return delta*data[0]/count[0];
+      // a single point has no interval
+      return 0.0;
     case 2:
-      return (delta/24.0)*(12.0*data[0]/count[0]+12.0*data[1]/count[1]);
+      return (delta/24.0)*(12.0*ORDERN_VALUE(0)+12.0*ORDERN_VALUE(1));
     case 3:
-      return (delta/24.0)*(8.0*data[0]/count[0]+32.0*data[1]/count[1]+8.0*data[2]/count[2]);
+      return (delta/24.0)*(8.0*ORDERN_VALUE(0)+32.0*ORDERN_VALUE(1)+8.0*ORDERN_VALUE(2));
     case 4:
-      return (delta/24.0)*(9.0*data[0]/count[0]+27.0*data[1]/count[1]+27.0*data[2]/count[2]+9.0*data[3]/count[3]);
+      return (delta/24.0)*(9.0*ORDERN_VALUE(0)+27.0*ORDERN_VALUE(1)+27.0*ORDERN_VALUE(2)+9.0*ORDERN_VALUE(3));
     case 5:
-      return (delta/24.0)*(9.0*data[0]/count[0]+28.0*data[1]/count[1]+22.0*data[2]/count[2]+28.0*data[3]/count[3]+9.0*data[4]/count[4]);
+      return (delta/24.0)*(9.0*ORDERN_VALUE(0)+28.0*ORDERN_VALUE(1)+22.0*ORDERN_VALUE(2)+28.0*ORDERN_VALUE(3)+9.0*ORDERN_VALUE(4));
     case 6:
-      return (delta/24.0)*(9.0*data[0]/count[0]+28.0*data[1]/count[1]+23.0*data[2]/count[2]+23.0*data[3]/count[3]+28.0*data[4]/count[4]+9.0*data[5]/count[5]);
+      return (delta/24.0)*(9.0*ORDERN_VALUE(0)+28.0*ORDERN_VALUE(1)+23.0*ORDERN_VALUE(2)+23.0*ORDERN_VALUE(3)+28.0*ORDERN_VALUE(4)+9.0*ORDERN_VALUE(5));
    default:
-      value=9.0*data[0]/count[0]+28.0*data[1]/count[1]+23.0*data[2]/count[2]+23.0*data[n-3]/count[n-3]+28.0*data[n-2]/count[n-2]+9.0*data[n-1]/count[n-1];
+      value=9.0*ORDERN_VALUE(0)+28.0*ORDERN_VALUE(1)+23.0*ORDERN_VALUE(2)+23.0*ORDERN_VALUE(n-3)+28.0*ORDERN_VALUE(n-2)+9.0*ORDERN_VALUE(n-1);
       for(i=3;i<n-3;i++)
-        value+=24.0*data[i]/count[i];
+        value+=24.0*ORDERN_VALUE(i);
       return (delta/24.0)*value;
   }
   return 0.0;

@@ -522,6 +522,7 @@ void HessianCenterOfMassStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // the first and second term of Eq. 39 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // ===========================================================================
       switch(Dimension)
@@ -1709,6 +1710,7 @@ void HessianOrientationStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i2,INT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // Eq. 40 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // ==============================================
       veci1=DVecX[index1]; vecj1=DVecX[index2];
@@ -2534,6 +2536,7 @@ void HessianAtomicStrainStrain(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,INT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       temp=0.0;
       // the first and second terms of Eq. 43 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // ============================================================================
@@ -3118,6 +3121,7 @@ static inline void GradientStrain(REAL *Gradient,REAL f1,VECTOR dr)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       switch(Dimension)
       {
         case 3:
@@ -3134,17 +3138,6 @@ static inline void GradientStrain(REAL *Gradient,REAL f1,VECTOR dr)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          switch(Dimension)
-          {
-            case 3:
-              Gradient[n+2]+=f1*dr.z*dr.z/Dimension;
-            case 2:
-              Gradient[n+1]+=f1*dr.y*dr.y/Dimension;
-            case 1:
-              Gradient[n]+=f1*dr.x*dr.x/Dimension;
-              break;
-          }
-          break;
         case ANISOTROPIC:
           switch(Dimension)
           {
@@ -3220,6 +3213,7 @@ void GradientStrainI(REAL *Gradient,REAL f1,VECTOR dr,VECTOR posA,VECTOR comA)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       switch(Dimension)
       {
         case 3:
@@ -3351,6 +3345,7 @@ void GradientStrainJ(REAL *Gradient,REAL f1,VECTOR dr,VECTOR posB,VECTOR comB)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       switch(Dimension)
       {
         case 3:
@@ -4828,10 +4823,13 @@ void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MA
   POINT posA,posB;
   VECTOR dr;
   INT_VECTOR3 index_i,index_j;
-  int ncell,k1,k2,k3;
   int typeA,typeB;
-  REAL f1,f2,ReplicaFactor,energy;
+  REAL f1,f2,energy;
+  REAL ChargeA,ChargeB;
 
+  // the interaction of the pair of a distance-constraint is excluded: minus the interaction of the pair itself
+  // (the nearest image, counted once), consistent with 'CalculateConstraintsExclusionEnergy' and
+  // 'CalculateConstraintsExclusionForce' (rigid.c)
   for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
   {
     index_i=DistanceConstraints[CurrentSystem][m][0]->HessianIndex;
@@ -4843,166 +4841,136 @@ void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MA
     typeA=DistanceConstraints[CurrentSystem][m][0]->Type;
     typeB=DistanceConstraints[CurrentSystem][m][1]->Type;
 
-    // TODO: FIX CHARGES
-    //ChargeA=PseudoAtoms[typeA].Charge;
-    //ChargeB=PseudoAtoms[typeB].Charge;
+    ChargeA=PseudoAtoms[typeA].Charge1;
+    ChargeB=PseudoAtoms[typeB].Charge1;
 
-    ncell=0;
-    for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
-      for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
-        for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
-        {
-          posB.x+=ReplicaShift[ncell].x;
-          posB.y+=ReplicaShift[ncell].y;
-          posB.z+=ReplicaShift[ncell].z;
+    dr.x=posA.x-posB.x;
+    dr.y=posA.y-posB.y;
+    dr.z=posA.z-posB.z;
+    dr=ApplyBoundaryCondition(dr);
+    rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+    r=sqrt(rr);
 
-          dr.x=posA.x-posB.x;
-          dr.y=posA.y-posB.y;
-          dr.z=posA.z-posB.z;
-          dr=ApplyReplicaBoundaryCondition(dr);
-          rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-          r=sqrt(rr);
+    if(rr<CutOffVDWSquared)
+    {
+      energy=f1=f2=0.0;
 
-          if(rr<CutOffVDWSquared)
+      PotentialSecondDerivative(typeA,typeB,rr,&energy,&f1,&f2,1.0);
+
+      (*Energy)-=energy;
+      f1=-f1;
+      f2=-f2;
+
+      StrainDerivative->ax+=f1*dr.x*dr.x;
+      StrainDerivative->ay+=f1*dr.x*dr.y;
+      StrainDerivative->az+=f1*dr.x*dr.z;
+
+      StrainDerivative->bx+=f1*dr.y*dr.x;
+      StrainDerivative->by+=f1*dr.y*dr.y;
+      StrainDerivative->bz+=f1*dr.y*dr.z;
+
+      StrainDerivative->cx+=f1*dr.z*dr.x;
+      StrainDerivative->cy+=f1*dr.z*dr.y;
+      StrainDerivative->cz+=f1*dr.z*dr.z;
+
+      // add contribution to the first derivatives
+      if(ComputeGradient)
+      {
+        if(index_i.x>=0) Gradient[index_i.x]+=f1*dr.x;
+        if(index_i.y>=0) Gradient[index_i.y]+=f1*dr.y;
+        if(index_i.z>=0) Gradient[index_i.z]+=f1*dr.z;
+
+        if(index_j.x>=0) Gradient[index_j.x]-=f1*dr.x;
+        if(index_j.y>=0) Gradient[index_j.y]-=f1*dr.y;
+        if(index_j.z>=0) Gradient[index_j.z]-=f1*dr.z;
+
+        GradientStrain(Gradient,f1,dr);
+      }
+
+      if(ComputeHessian)
+      {
+        HessianAtomicPositionPosition(HessianMatrix,index_i,index_j,f1,f2,dr,1.0);
+        HessianCenterOfMassStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,posA,posB,posB,FALSE,FALSE);
+        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,posA,posB,posB);
+      }
+    }
+
+    if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+    {
+      energy=f1=f2=0.0;
+
+      switch(ChargeMethod)
+      {
+        case SHIFTED_COULOMB:
+        case TRUNCATED_COULOMB:
+        case SMOOTHED_COULOMB:
+          PotentialSecondDerivativeCoulombic(ChargeA,ChargeB,rr,&energy,&f1,&f2);
+          break;
+        case EWALD:
+        default:
+          energy=COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*ChargeA*ChargeB/r;
+
+          f1=-COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
+              (erfc(Alpha[CurrentSystem]*r)+2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+              (r*rr);
+
+          f2=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
+              (((3.0*erfc(Alpha[CurrentSystem]*r)/(r*rr))+
+              (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
+              (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
+
+          if(!OmitEwaldFourier)
           {
-            energy=f1=f2=0.0;
-            if(ncell==0) ReplicaFactor=1.0;
-            else ReplicaFactor=0.5;
+            energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*ChargeA*ChargeB/r;
 
-            PotentialSecondDerivative(typeA,typeB,rr,&energy,&f1,&f2,1.0);
+            f1-=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
+                (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+                (r*rr);
 
-            (*Energy)-=ReplicaFactor*energy;
-            f1=-f1;
-            f2=-f2;
-
-            //if((index_i<0)&&(index_j<0)) continue;
-
-            StrainDerivative->ax+=ReplicaFactor*f1*dr.x*dr.x;
-            StrainDerivative->ay+=ReplicaFactor*f1*dr.x*dr.y;
-            StrainDerivative->az+=ReplicaFactor*f1*dr.x*dr.z;
-
-            StrainDerivative->bx+=ReplicaFactor*f1*dr.y*dr.x;
-            StrainDerivative->by+=ReplicaFactor*f1*dr.y*dr.y;
-            StrainDerivative->bz+=ReplicaFactor*f1*dr.y*dr.z;
-
-            StrainDerivative->cx+=ReplicaFactor*f1*dr.z*dr.x;
-            StrainDerivative->cy+=ReplicaFactor*f1*dr.z*dr.y;
-            StrainDerivative->cz+=ReplicaFactor*f1*dr.z*dr.z;
-
-            // add contribution to the first derivatives
-            if(ComputeGradient)
-            {
-              if(index_i.x>=0) Gradient[index_i.x]+=f1*dr.x;
-              if(index_i.y>=0) Gradient[index_i.y]+=f1*dr.y;
-              if(index_i.z>=0) Gradient[index_i.z]+=f1*dr.z;
-
-              if(ncell==0)
-              {
-                if(index_j.x>=0) Gradient[index_j.x]-=f1*dr.x;
-                if(index_j.y>=0) Gradient[index_j.y]-=f1*dr.y;
-                if(index_j.z>=0) Gradient[index_j.z]-=f1*dr.z;
-              }
-            }
-
-            if(ComputeHessian)
-            {
-              HessianAtomicPositionPosition(HessianMatrix,index_i,index_j,f1,f2,dr,ReplicaFactor);
-            }
+            f2-=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
+                 (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
+                 (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
+                 (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
           }
+          break;
+      }
 
-/*
-          if(rr<CutOffChargeChargeSquared)
-          {
-            energy=f1=f2=0.0;
-            if(ncell==0) ReplicaFactor=1.0;
-            else ReplicaFactor=0.5;
+      (*Energy)-=energy;
+      f1=-f1;
+      f2=-f2;
 
-            switch(ChargeMethod)
-            {
-              case SHIFTED_COULOMB:
-                *Energy-=ReplicaFactor*COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*(1.0/r-InverseCutOffChargeCharge);
-                f1=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB/(rr*r);
-                f2=-3.0*COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB/(SQR(rr)*r);
-                break;
-              case TRUNCATED_COULOMB:
-                *Energy-=ReplicaFactor*COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*(1.0/r);
-                f1=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB/(rr*r);
-                f2=-3.0*COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB/(SQR(rr)*r);
-                break;
-              case EWALD:
-              default:
-                (*Energy)-=ReplicaFactor*COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*
-                                                    ChargeA*ChargeB/r;
+      StrainDerivative->ax+=f1*dr.x*dr.x;
+      StrainDerivative->ay+=f1*dr.x*dr.y;
+      StrainDerivative->az+=f1*dr.x*dr.z;
 
-                f1+=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
-                    (erfc(Alpha[CurrentSystem]*r)+2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-                    (r*rr);
+      StrainDerivative->bx+=f1*dr.y*dr.x;
+      StrainDerivative->by+=f1*dr.y*dr.y;
+      StrainDerivative->bz+=f1*dr.y*dr.z;
 
-                f2-=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
-                    (((3.0*erfc(Alpha[CurrentSystem]*r)/(r*rr))+
-                    (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
-                    (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
+      StrainDerivative->cx+=f1*dr.z*dr.x;
+      StrainDerivative->cy+=f1*dr.z*dr.y;
+      StrainDerivative->cz+=f1*dr.z*dr.z;
 
-                if(!OmitEwaldFourier)
-                {
-                  (*Energy)-=ReplicaFactor*COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-                                   ChargeA*ChargeB/r;
+      // add contribution to the first derivatives
+      if(ComputeGradient)
+      {
+        if(index_i.x>=0) Gradient[index_i.x]+=f1*dr.x;
+        if(index_i.y>=0) Gradient[index_i.y]+=f1*dr.y;
+        if(index_i.z>=0) Gradient[index_i.z]+=f1*dr.z;
 
-                  f1+=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
-                      (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-                      (r*rr);
+        if(index_j.x>=0) Gradient[index_j.x]-=f1*dr.x;
+        if(index_j.y>=0) Gradient[index_j.y]-=f1*dr.y;
+        if(index_j.z>=0) Gradient[index_j.z]-=f1*dr.z;
 
-                  f2+=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
-                       (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
-                       (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
-                       (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
-                }
-                break;
-            }
+        GradientStrain(Gradient,f1,dr);
+      }
 
-            if((index_i<0)&&(index_j<0)) continue;
-
-            StrainDerivative->ax+=ReplicaFactor*f1*dr.x*dr.x;
-            StrainDerivative->ay+=ReplicaFactor*f1*dr.x*dr.y;
-            StrainDerivative->az+=ReplicaFactor*f1*dr.x*dr.z;
-
-            StrainDerivative->bx+=ReplicaFactor*f1*dr.y*dr.x;
-            StrainDerivative->by+=ReplicaFactor*f1*dr.y*dr.y;
-            StrainDerivative->bz+=ReplicaFactor*f1*dr.y*dr.z;
-
-            StrainDerivative->cx+=ReplicaFactor*f1*dr.z*dr.x;
-            StrainDerivative->cy+=ReplicaFactor*f1*dr.z*dr.y;
-            StrainDerivative->cz+=ReplicaFactor*f1*dr.z*dr.z;
-
-            // add contribution to the first derivatives
-            if(ComputeGradient)
-            {
-              if(index_i>=0)
-              {
-                Gradient[index_i]+=f1*dr.x;
-                Gradient[index_i+1]+=f1*dr.y;
-                Gradient[index_i+2]+=f1*dr.z;
-              }
-
-              if(ncell==0)
-              {
-                if(index_j>=0)
-                {
-                  Gradient[index_j]-=f1*dr.x;
-                  Gradient[index_j+1]-=f1*dr.y;
-                  Gradient[index_j+2]-=f1*dr.z;
-                }
-              }
-            }
-
-            if(ComputeHessian)
-            {
-              HessianAtomicPositionPosition(HessianMatrix,index_i,index_j,f1,f2,dr,ReplicaFactor);
-            }
-          }
-          ncell++;
-*/
-        }
+      if(ComputeHessian)
+      {
+        HessianAtomicPositionPosition(HessianMatrix,index_i,index_j,f1,f2,dr,1.0);
+        HessianCenterOfMassStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,posA,posB,posB,FALSE,FALSE);
+        HessianAtomicStrainStrain(HessianMatrix,index_i,index_j,f1,f2,dr,posA,posA,posB,posB);
+      }
+    }
   }
 }
-

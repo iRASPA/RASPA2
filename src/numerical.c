@@ -144,7 +144,6 @@ void NumericallyComputeGradient(int np,int nb,REAL *x,REAL *NumericalGradient)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          break;
         case ANISOTROPIC:
           switch(Dimension)
           {
@@ -2930,6 +2929,16 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   int StoredBoundaryCondition;
   int ncell,k1,k2,k3;
   const REAL delta=1e-8;
+  REAL dS[6][6];
+
+  // dS[s][t]: derivative of the (symmetrized) strain-derivative component 't' with respect to strain component 's';
+  // order of the components: xx, yy, zz, yz, zx, xy
+  #define FD_STRAIN_DERIVATIVE(c) ((-StrainDerivativeForward2.c+8.0*StrainDerivativeForward1.c-8.0*StrainDerivativeBackward1.c+StrainDerivativeBackward2.c)/(6.0*delta))
+  #define STORE_FD_STRAIN_DERIVATIVES(s) \
+    dS[s][0]=FD_STRAIN_DERIVATIVE(ax); dS[s][1]=FD_STRAIN_DERIVATIVE(by); dS[s][2]=FD_STRAIN_DERIVATIVE(cz); \
+    dS[s][3]=0.5*(FD_STRAIN_DERIVATIVE(bz)+FD_STRAIN_DERIVATIVE(cy)); \
+    dS[s][4]=0.5*(FD_STRAIN_DERIVATIVE(cx)+FD_STRAIN_DERIVATIVE(az)); \
+    dS[s][5]=0.5*(FD_STRAIN_DERIVATIVE(ay)+FD_STRAIN_DERIVATIVE(bx));
 
   StoredBox=Box[CurrentSystem];
   StoredReplicaBox=ReplicaBox[CurrentSystem];
@@ -3059,6 +3068,7 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StrainSecondDerivative.xxyz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
   StrainSecondDerivative.xxzx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
   StrainSecondDerivative.xxxy=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(0)
 
   // bx/ay-element
   strain.ax=1.0;       strain.bx=0.5*delta; strain.cx=0.0;
@@ -3170,6 +3180,7 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StrainSecondDerivative.yzxy=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
   StrainSecondDerivative.zxxy=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
   StrainSecondDerivative.zzxy=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(5)
 
   // cx/az-element
   strain.ax=1.0;       strain.bx=0.0; strain.cx=0.5*delta;
@@ -3279,6 +3290,7 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StrainSecondDerivative.zxzx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
   StrainSecondDerivative.zzzx=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
   StrainSecondDerivative.yzzx=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(4)
 
   // by-element
   strain.ax=1.0; strain.bx=0.0;       strain.cx=0.0;
@@ -3389,6 +3401,7 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StrainSecondDerivative.yyzz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
   StrainSecondDerivative.yyyz=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
   StrainSecondDerivative.yyzx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(1)
 
   // cy/bz-element
   strain.ax=1.0; strain.bx=0.0;       strain.cx=0.0;
@@ -3497,6 +3510,7 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
 
   StrainSecondDerivative.yzyz=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
   StrainSecondDerivative.zzyz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(3)
 
   // cz-element
   strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -3604,8 +3618,36 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
   StrainSecondDerivative.zzzz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+  STORE_FD_STRAIN_DERIVATIVES(2)
 
   // use symmetry Cijkl = Cjikl = Cijlk = Cjilk = Cklij
+  // The second derivative C_abcd is symmetric in (ab)<->(cd), as assumed in the fill-in below and in 'FillInRemainingTermsInBornTerm'.
+  // The derivative of the strain-derivative 'ab' with respect to strain 'cd' is not (rigid molecules with a net torque):
+  // use the symmetric part, with the symmetrized strain-derivative tensor. Without rigid molecules nothing changes.
+  StrainSecondDerivative.xxxx=0.5*(dS[0][0]+dS[0][0]);
+  StrainSecondDerivative.xxyy=0.5*(dS[0][1]+dS[1][0]);
+  StrainSecondDerivative.xxzz=0.5*(dS[0][2]+dS[2][0]);
+  StrainSecondDerivative.xxyz=0.5*(dS[0][3]+dS[3][0]);
+  StrainSecondDerivative.xxzx=0.5*(dS[0][4]+dS[4][0]);
+  StrainSecondDerivative.xxxy=0.5*(dS[0][5]+dS[5][0]);
+  StrainSecondDerivative.yyyy=0.5*(dS[1][1]+dS[1][1]);
+  StrainSecondDerivative.yyzz=0.5*(dS[1][2]+dS[2][1]);
+  StrainSecondDerivative.yyyz=0.5*(dS[1][3]+dS[3][1]);
+  StrainSecondDerivative.yyzx=0.5*(dS[1][4]+dS[4][1]);
+  StrainSecondDerivative.yyxy=0.5*(dS[1][5]+dS[5][1]);
+  StrainSecondDerivative.zzzz=0.5*(dS[2][2]+dS[2][2]);
+  StrainSecondDerivative.zzyz=0.5*(dS[2][3]+dS[3][2]);
+  StrainSecondDerivative.zzzx=0.5*(dS[2][4]+dS[4][2]);
+  StrainSecondDerivative.zzxy=0.5*(dS[2][5]+dS[5][2]);
+  StrainSecondDerivative.yzyz=0.5*(dS[3][3]+dS[3][3]);
+  StrainSecondDerivative.yzzx=0.5*(dS[3][4]+dS[4][3]);
+  StrainSecondDerivative.yzxy=0.5*(dS[3][5]+dS[5][3]);
+  StrainSecondDerivative.zxzx=0.5*(dS[4][4]+dS[4][4]);
+  StrainSecondDerivative.zxxy=0.5*(dS[4][5]+dS[5][4]);
+  StrainSecondDerivative.xyxy=0.5*(dS[5][5]+dS[5][5]);
+  #undef STORE_FD_STRAIN_DERIVATIVES
+  #undef FD_STRAIN_DERIVATIVE
+
   StrainSecondDerivative.yxxx=StrainSecondDerivative.xxxy;
   StrainSecondDerivative.xxyx=StrainSecondDerivative.xxxy;
   StrainSecondDerivative.yxyx=StrainSecondDerivative.xyxy;
@@ -4988,224 +5030,326 @@ void CalculateStrainDerivativeOfNumericalParts(void)
   }
 }
 
-void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
+// the part of 'CalculateStrainDerivativeOfNumericalParts' that depends on the position of a single atom:
+// a framework atom (kind=0), an atom of adsorbate 'm' (kind=1) or an atom of cation 'm' (kind=2).
+// For the molecules only the terms that are part of 'EvaluateDerivatives' and that have no analytical
+// position-strain derivatives (inversion-bend, and bond-bond for adsorbates) are used.
+static void CalculateStrainDerivativeOfNumericalPartsOfAtom(int kind,int m)
 {
-  int i,n;
-  INT_VECTOR3 index;
+  switch(kind)
+  {
+    case 0:
+      CalculateStrainDerivativeOfNumericalParts();
+      break;
+    case 1:
+      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
+      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
+      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
+      CalculateAdsorbateInversionBendForce(m);
+      CalculateAdsorbateBondBondForce(m);
+      break;
+    case 2:
+      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
+      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
+      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
+      CalculateCationInversionBendForce(m);
+      break;
+  }
+}
+
+// adds the position-strain derivatives of the atom at 'Position' with Hessian-index 'index' by central differences
+// of the strain-derivative
+static void AddCrossTermOfAtomNumerically(REAL_MATRIX HessianMatrix,VECTOR *Position,INT_VECTOR3 index,int kind,int m)
+{
+  int n;
   REAL_MATRIX3x3 StrainDerivativeForward1,StrainDerivativeForward2;
   REAL_MATRIX3x3 StrainDerivativeBackward1,StrainDerivativeBackward2;
   REAL_MATRIX3x3 StrainSecondDerivativeX,StrainSecondDerivativeY,StrainSecondDerivativeZ;
   const REAL delta=1e-6;
   VECTOR pos;
-  int type;
 
-  // only for flexible frameworks (the atoms of a rigid framework have no Hessian-index)
-  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return;
-  if(Framework[CurrentSystem].NumberOfFrameworks<1) return;
-  if(Framework[CurrentSystem].FrameworkModels[0]!=FLEXIBLE) return;
+  pos=*Position;
 
-  for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[0];i++)
+  // x-direction
+  Position->x=pos.x+delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
+
+  Position->x=pos.x+0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->x=pos.x-0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->x=pos.x-delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
+
+  StrainSecondDerivativeX.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
+  StrainSecondDerivativeX.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
+  StrainSecondDerivativeX.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
+  StrainSecondDerivativeX.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
+  StrainSecondDerivativeX.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
+  StrainSecondDerivativeX.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
+  StrainSecondDerivativeX.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
+  StrainSecondDerivativeX.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
+  StrainSecondDerivativeX.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+
+  // restore original position
+  Position->x=pos.x;
+
+  // y-direction
+  Position->y=pos.y+delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
+
+  Position->y=pos.y+0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->y=pos.y-0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->y=pos.y-delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
+
+  StrainSecondDerivativeY.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
+  StrainSecondDerivativeY.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
+  StrainSecondDerivativeY.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
+  StrainSecondDerivativeY.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
+  StrainSecondDerivativeY.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
+  StrainSecondDerivativeY.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
+  StrainSecondDerivativeY.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
+  StrainSecondDerivativeY.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
+  StrainSecondDerivativeY.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+
+  // restore original position
+  Position->y=pos.y;
+
+  // z-direction
+  Position->z=pos.z+delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
+
+  Position->z=pos.z+0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->z=pos.z-0.5*delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
+
+  Position->z=pos.z-delta;
+  CalculateStrainDerivativeOfNumericalPartsOfAtom(kind,m);
+  StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
+
+  StrainSecondDerivativeZ.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
+  StrainSecondDerivativeZ.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
+  StrainSecondDerivativeZ.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
+  StrainSecondDerivativeZ.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
+  StrainSecondDerivativeZ.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
+  StrainSecondDerivativeZ.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
+  StrainSecondDerivativeZ.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
+  StrainSecondDerivativeZ.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
+  StrainSecondDerivativeZ.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
+
+  // restore original position
+  Position->z=pos.z;
+
+  n=NumberOfCoordinatesMinimizationVariables;
+  switch(Ensemble[CurrentSystem])
   {
-    pos=Framework[CurrentSystem].Atoms[0][i].Position;
-    type=Framework[CurrentSystem].Atoms[0][i].Type;
-    index=Framework[CurrentSystem].Atoms[0][i].HessianIndex;
+    case NPT:
+    case NPH:
+      if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by+StrainSecondDerivativeX.cz;
+      if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by+StrainSecondDerivativeY.cz;
+      if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax+StrainSecondDerivativeZ.by+StrainSecondDerivativeZ.cz;
+      break;
+    case NPTPR:
+    case NPHPR:
+      switch(NPTPRCellType[CurrentSystem])
+      {
+        case ISOTROPIC:
+        case ANISOTROPIC:
+          if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+          if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
+          if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.cz;
+          if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+          if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
+          if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.cz;
+          if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+          if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
+          if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.cz;
+          break;
+          break;
+        case REGULAR:
+        case REGULAR_UPPER_TRIANGLE:
+          if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+          if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
+          if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.az;
+          if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.by;
+          if(index.x>=0) HessianMatrix.element[index.x][n+4]+=StrainSecondDerivativeX.bz;
+          if(index.x>=0) HessianMatrix.element[index.x][n+5]+=StrainSecondDerivativeX.cz;
+          if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+          if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
+          if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.az;
+          if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.by;
+          if(index.y>=0) HessianMatrix.element[index.y][n+4]+=StrainSecondDerivativeY.bz;
+          if(index.y>=0) HessianMatrix.element[index.y][n+5]+=StrainSecondDerivativeY.cz;
+          if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+          if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
+          if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.az;
+          if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.by;
+          if(index.z>=0) HessianMatrix.element[index.z][n+4]+=StrainSecondDerivativeZ.bz;
+          if(index.z>=0) HessianMatrix.element[index.z][n+5]+=StrainSecondDerivativeZ.cz;
+          break;
+        case MONOCLINIC:
+        case MONOCLINIC_UPPER_TRIANGLE:
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+              if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
+              if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.bz;
+              if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+              if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+              if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
+              if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.bz;
+              if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+              if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+              if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
+              if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.bz;
+              if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+              if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+              if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.az;
+              if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
+              if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+              if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+              if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.az;
+              if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
+              if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+              if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+              if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.az;
+              if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
+              if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+              if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
+              if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
+              if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
+              if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+              if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
+              if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
+              if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
+              if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
+              if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
+              if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
+              if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
+              break;
+          }
+          break;
+        default:
+          fprintf(stderr, "Unknown NPTPRCellType\n");
+          exit(0);
+          break;
+      }
+      break;
+    case NVT:
+    case NVE:
+      break;
+  }
+}
 
-    // x-direction
-    Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x+delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
+void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
+{
+  int i,l,m,f1,A,Type;
 
-    Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x+0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
+  switch(Ensemble[CurrentSystem])
+  {
+    case NVT:
+    case NVE:
+      return;
+    default:
+      break;
+  }
 
-    Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x-0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x-delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
-
-    StrainSecondDerivativeX.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
-    StrainSecondDerivativeX.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
-    StrainSecondDerivativeX.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
-    StrainSecondDerivativeX.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
-    StrainSecondDerivativeX.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
-    StrainSecondDerivativeX.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
-    StrainSecondDerivativeX.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
-    StrainSecondDerivativeX.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
-    StrainSecondDerivativeX.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
-
-    // restore original position
-    Framework[CurrentSystem].Atoms[0][i].Position.x=pos.x;
-
-    // y-direction
-    Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y+delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y+0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y-0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y-delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
-
-    StrainSecondDerivativeY.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
-    StrainSecondDerivativeY.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
-    StrainSecondDerivativeY.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
-    StrainSecondDerivativeY.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
-    StrainSecondDerivativeY.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
-    StrainSecondDerivativeY.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
-    StrainSecondDerivativeY.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
-    StrainSecondDerivativeY.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
-    StrainSecondDerivativeY.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
-
-    // restore original position
-    Framework[CurrentSystem].Atoms[0][i].Position.y=pos.y;
-
-    // z-direction
-    Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z+delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z+0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z-0.5*delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
-
-    Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z-delta;
-    CalculateStrainDerivativeOfNumericalParts();
-    StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
-
-    StrainSecondDerivativeZ.ax=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
-    StrainSecondDerivativeZ.ay=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
-    StrainSecondDerivativeZ.az=(-StrainDerivativeForward2.az+8.0*StrainDerivativeForward1.az-8.0*StrainDerivativeBackward1.az+StrainDerivativeBackward2.az)/(6.0*delta);
-    StrainSecondDerivativeZ.bx=(-StrainDerivativeForward2.bx+8.0*StrainDerivativeForward1.bx-8.0*StrainDerivativeBackward1.bx+StrainDerivativeBackward2.bx)/(6.0*delta);
-    StrainSecondDerivativeZ.by=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
-    StrainSecondDerivativeZ.bz=(-StrainDerivativeForward2.bz+8.0*StrainDerivativeForward1.bz-8.0*StrainDerivativeBackward1.bz+StrainDerivativeBackward2.bz)/(6.0*delta);
-    StrainSecondDerivativeZ.cx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
-    StrainSecondDerivativeZ.cy=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
-    StrainSecondDerivativeZ.cz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
-
-    // restore original position
-    Framework[CurrentSystem].Atoms[0][i].Position.z=pos.z;
-
-    n=NumberOfCoordinatesMinimizationVariables;
-    switch(Ensemble[CurrentSystem])
+  // the atoms of the flexible frameworks (the atoms of a rigid framework have no Hessian-index)
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
-      case NPT:
-        if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by+StrainSecondDerivativeX.cz;
-        if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by+StrainSecondDerivativeY.cz;
-        if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax+StrainSecondDerivativeZ.by+StrainSecondDerivativeZ.cz;
-        break;
-      case NPTPR:
-      case NPHPR:
-        switch(NPTPRCellType[CurrentSystem])
-        {
-          case ISOTROPIC:
-          case ANISOTROPIC:
-            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
-            if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.cz;
-            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
-            if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.cz;
-            if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-            if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
-            if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.cz;
-            break;
-            break;
-          case REGULAR:
-          case REGULAR_UPPER_TRIANGLE:
-            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
-            if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.az;
-            if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.by;
-            if(index.x>=0) HessianMatrix.element[index.x][n+4]+=StrainSecondDerivativeX.bz;
-            if(index.x>=0) HessianMatrix.element[index.x][n+5]+=StrainSecondDerivativeX.cz;
-            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
-            if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.az;
-            if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.by;
-            if(index.y>=0) HessianMatrix.element[index.y][n+4]+=StrainSecondDerivativeY.bz;
-            if(index.y>=0) HessianMatrix.element[index.y][n+5]+=StrainSecondDerivativeY.cz;
-            if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-            if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
-            if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.az;
-            if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.by;
-            if(index.z>=0) HessianMatrix.element[index.z][n+4]+=StrainSecondDerivativeZ.bz;
-            if(index.z>=0) HessianMatrix.element[index.z][n+5]+=StrainSecondDerivativeZ.cz;
-            break;
-          case MONOCLINIC:
-          case MONOCLINIC_UPPER_TRIANGLE:
-            switch(MonoclinicAngleType[CurrentSystem])
-            {
-              case MONOCLINIC_ALPHA_ANGLE:
-                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
-                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.bz;
-                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
-                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.bz;
-                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.by;
-                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.bz;
-                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
-                break;
-              case MONOCLINIC_BETA_ANGLE:
-                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.az;
-                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
-                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.az;
-                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
-                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.az;
-                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
-                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
-                break;
-              case MONOCLINIC_GAMMA_ANGLE:
-                if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
-                if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
-                if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
-                if(index.x>=0) HessianMatrix.element[index.x][n+3]+=StrainSecondDerivativeX.cz;
-                if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
-                if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
-                if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
-                if(index.y>=0) HessianMatrix.element[index.y][n+3]+=StrainSecondDerivativeY.cz;
-                if(index.z>=0) HessianMatrix.element[index.z][n]+=StrainSecondDerivativeZ.ax;
-                if(index.z>=0) HessianMatrix.element[index.z][n+1]+=StrainSecondDerivativeZ.ay;
-                if(index.z>=0) HessianMatrix.element[index.z][n+2]+=StrainSecondDerivativeZ.by;
-                if(index.z>=0) HessianMatrix.element[index.z][n+3]+=StrainSecondDerivativeZ.cz;
-                break;
-            }
-            break;
-          default:
-            fprintf(stderr, "Unknown NPTPRCellType\n");
-            exit(0);
-            break;
-        }
-        break;
-      case NVT:
-      case NVE:
-        break;
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+        AddCrossTermOfAtomNumerically(HessianMatrix,&Framework[CurrentSystem].Atoms[f1][i].Position,
+                                      Framework[CurrentSystem].Atoms[f1][i].HessianIndex,0,0);
     }
   }
 
+  // the atoms of the flexible groups of the adsorbates (inversion-bend and bond-bond)
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    Type=Adsorbates[CurrentSystem][m].Type;
+    if((Components[Type].NumberOfInversionBends==0)&&(Components[Type].NumberOfBondBonds==0)) continue;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      if(Components[Type].Groups[l].Rigid) continue;
+      for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+      {
+        A=Components[Type].Groups[l].Atoms[i];
+        AddCrossTermOfAtomNumerically(HessianMatrix,&Adsorbates[CurrentSystem][m].Atoms[A].Position,
+                                      Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex,1,m);
+      }
+    }
+  }
+
+  // the atoms of the flexible groups of the cations (inversion-bend)
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    if(Components[Type].NumberOfInversionBends==0) continue;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      if(Components[Type].Groups[l].Rigid) continue;
+      for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+      {
+        A=Components[Type].Groups[l].Atoms[i];
+        AddCrossTermOfAtomNumerically(HessianMatrix,&Cations[CurrentSystem][m].Atoms[A].Position,
+                                      Cations[CurrentSystem][m].Atoms[A].HessianIndex,2,m);
+      }
+    }
+  }
+}
+
+// the strain-derivative of the terms of 'EvaluateDerivatives' that have no analytical strain-strain derivatives:
+// bend-torsion and inversion-bend of the framework, inversion-bend and bond-bond of the adsorbates, inversion-bend of the cations
+static void CalculateStrainDerivativeOfNumericalBornParts(void)
+{
+  int m;
+
+  StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
+  StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
+  StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
+    CalculateFrameworkInversionBendForce();
+    CalculateFrameworkBendTorsionForce();
+  }
+
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    CalculateAdsorbateInversionBendForce(m);
+    CalculateAdsorbateBondBondForce(m);
+  }
+
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    CalculateCationInversionBendForce(m);
 }
 
 void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
@@ -5229,10 +5373,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
   InitializeMatrix9x9(&StrainSecondDerivative);
   InitializeMatrix9x9(&BornTerm[CurrentSystem]);
 
-  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-  {
-    CalculateFrameworkBendTorsionForce();
-  }
+  CalculateStrainDerivativeOfNumericalBornParts();
   StrainDerivativeCentral=StrainDerivativeTensor[CurrentSystem];
 
   SaveFrameworkPositionsToReferenceValues();
@@ -5251,13 +5392,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0+0.5*delta; strain.bx=0.0; strain.cx=0.0;
@@ -5268,13 +5403,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0-0.5*delta; strain.bx=0.0; strain.cx=0.0;
@@ -5285,13 +5414,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0-delta; strain.bx=0.0; strain.cx=0.0;
@@ -5302,13 +5425,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.xxxx=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
@@ -5327,13 +5444,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.25*delta; strain.cx=0.0;
@@ -5344,13 +5455,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;         strain.bx=-0.25*delta; strain.cx=0.0;
@@ -5361,13 +5466,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=-0.5*delta; strain.cx=0.0;
@@ -5378,13 +5477,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.xyxy=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
@@ -5402,13 +5495,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.0; strain.cx=0.25*delta;
@@ -5419,13 +5506,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;         strain.bx=0.0; strain.cx=-0.25*delta;
@@ -5436,13 +5517,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.0; strain.cx=-0.5*delta;
@@ -5453,13 +5528,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.zxzx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
@@ -5475,13 +5544,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;           strain.cx=0.0;
@@ -5492,13 +5555,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;           strain.cx=0.0;
@@ -5509,13 +5566,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;       strain.cx=0.0;
@@ -5526,13 +5577,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.yyyy=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
@@ -5549,13 +5594,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;        strain.cx=0.0;
@@ -5566,13 +5605,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;         strain.cx=0.0;
@@ -5583,13 +5616,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;        strain.cx=0.0;
@@ -5600,13 +5627,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.yzyz=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
@@ -5621,13 +5642,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -5638,13 +5653,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -5655,13 +5664,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -5672,13 +5675,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.zzzz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
@@ -5694,13 +5691,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-      StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-      StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0+0.5*delta; strain.bx=0.0; strain.cx=0.0;
@@ -5711,13 +5702,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0-0.5*delta; strain.bx=0.0; strain.cx=0.0;
@@ -5728,13 +5713,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0-delta; strain.bx=0.0; strain.cx=0.0;
@@ -5745,13 +5724,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.xxxx=(-StrainDerivativeForward2.ax+8.0*StrainDerivativeForward1.ax-8.0*StrainDerivativeBackward1.ax+StrainDerivativeBackward2.ax)/(6.0*delta);
@@ -5770,13 +5743,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.5*delta;  strain.cx=0.0;
@@ -5787,13 +5754,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;         strain.bx=-0.5*delta;  strain.cx=0.0;
@@ -5804,13 +5765,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=-delta;     strain.cx=0.0;
@@ -5821,13 +5776,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.xyxy=(-StrainDerivativeForward2.ay+8.0*StrainDerivativeForward1.ay-8.0*StrainDerivativeBackward1.ay+StrainDerivativeBackward2.ay)/(6.0*delta);
@@ -5845,13 +5794,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.0; strain.cx=0.5*delta;
@@ -5862,13 +5805,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;         strain.bx=0.0; strain.cx=-0.5*delta;
@@ -5879,13 +5816,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0;        strain.bx=0.0; strain.cx=-delta;
@@ -5896,13 +5827,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.zxzx=(-StrainDerivativeForward2.cx+8.0*StrainDerivativeForward1.cx-8.0*StrainDerivativeBackward1.cx+StrainDerivativeBackward2.cx)/(6.0*delta);
@@ -5918,13 +5843,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;           strain.cx=0.0;
@@ -5935,13 +5854,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;           strain.cx=0.0;
@@ -5952,13 +5865,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;       strain.cx=0.0;
@@ -5969,13 +5876,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.yyyy=(-StrainDerivativeForward2.by+8.0*StrainDerivativeForward1.by-8.0*StrainDerivativeBackward1.by+StrainDerivativeBackward2.by)/(6.0*delta);
@@ -5992,13 +5893,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;        strain.cx=0.0;
@@ -6009,13 +5904,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;         strain.cx=0.0;
@@ -6026,13 +5915,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0;        strain.cx=0.0;
@@ -6043,13 +5926,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.yzyz=(-StrainDerivativeForward2.cy+8.0*StrainDerivativeForward1.cy-8.0*StrainDerivativeBackward1.cy+StrainDerivativeBackward2.cy)/(6.0*delta);
@@ -6064,13 +5941,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -6081,13 +5952,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -6098,13 +5963,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
     strain.ax=1.0; strain.bx=0.0; strain.cx=0.0;
@@ -6115,13 +5974,7 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
     PlaceFrameworkInBoxFromReferenceValues();
     PlaceAdsorbateAtomsInBoxFromReferenceValues();
     PlaceCationAtomsInBoxFromReferenceValues();
-    StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
-    StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
-    StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    {
-      CalculateFrameworkBendTorsionForce();
-    }
+    CalculateStrainDerivativeOfNumericalBornParts();
     StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
     StrainSecondDerivative.zzzz=(-StrainDerivativeForward2.cz+8.0*StrainDerivativeForward1.cz-8.0*StrainDerivativeBackward1.cz+StrainDerivativeBackward2.cz)/(6.0*delta);
@@ -6197,13 +6050,16 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
+      // isotropic scaling: the sum over all the elements C_aabb
+      HessianMatrix.element[n][n]+=StrainSecondDerivative.xxxx+StrainSecondDerivative.yyyy+StrainSecondDerivative.zzzz+
+           2.0*(StrainSecondDerivative.xxyy+StrainSecondDerivative.xxzz+StrainSecondDerivative.yyzz);
       break;
     case NPTPR:
     case NPHPR:
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          break;
         case ANISOTROPIC:
           HessianMatrix.element[n][n]+=StrainSecondDerivative.xxxx;
           HessianMatrix.element[n][n+1]+=StrainSecondDerivative.xxyy;

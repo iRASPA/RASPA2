@@ -60,6 +60,39 @@
 #include "framework_hessian.h"
 #include "numerical.h"
 
+// CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
+// numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
+// For integer p_1 and p_2=0 or pi (no cusp) sin(n*phi)/sin(phi) is the Chebyshev polynomial of the second kind
+// U_{n-1}(cos(phi)), so that DF=p_0*n*cos(p_2)*U_{n-1} and DDF=p_0*n*cos(p_2)*U'_{n-1} (evaluated by recurrence).
+// In all other cases the values are left unchanged.
+static inline void CVFFDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL *DDF)
+{
+  int k,n;
+  REAL U0,U1,U2,dU0,dU1,dU2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;        dU0=0.0;
+  U1=2.0*CosPhi; dU1=2.0;
+  if(n==1)
+  {
+    U1=U0;
+    dU1=dU0;
+  }
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    dU2=2.0*U1+2.0*CosPhi*dU1-dU0;
+    U0=U1; dU0=dU1;
+    U1=U2; dU1=dU2;
+  }
+
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+  *DDF=parms[0]*(REAL)n*cos(parms[2])*dU1;
+}
+
 
 void CalculateDerivativesAtPositionVDW(VECTOR pos,int typeA,REAL *value,VECTOR *first_derivative,
                                        REAL_MATRIX3x3 *second_derivative,REAL *third_derivative)
@@ -207,17 +240,36 @@ static inline void HessianAtomicPositionPosition(REAL_MATRIX HessianMatrix,INT_V
   if((index_j.y>=0)&&(index_j.z>=0)) HessianMatrix.element[index_j.y][index_j.z]+=ReplicaFactor*Hessian.bz;
   if((index_j.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_j.z][index_j.z]+=ReplicaFactor*Hessian.cz;
 
+  // The off-diagonal block is stored in the upper triangle (the lower triangle is not used), also when index_i is
+  // larger than index_j (the shells of a core-shell framework are placed after the adsorbates and cations).
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
-    if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]-=Hessian.ax;
-    if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]-=Hessian.ay;
-    if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.x][index_j.z]-=Hessian.az;
-    if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.y][index_j.x]-=Hessian.ay;
-    if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.y][index_j.y]-=Hessian.by;
-    if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.y][index_j.z]-=Hessian.bz;
-    if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.z][index_j.x]-=Hessian.az;
-    if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.z][index_j.y]-=Hessian.bz;
-    if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.z][index_j.z]-=Hessian.cz;
+    if(ReplicaFactor<1.0)
+    {
+      // the pair is visited twice, as (i,j) and as (j,i): each visit only fills its upper-triangle elements
+      if((index_i.x>=0)&&(index_j.x>=0)&&(index_i.x<=index_j.x)) HessianMatrix.element[index_i.x][index_j.x]-=Hessian.ax;
+      if((index_i.x>=0)&&(index_j.y>=0)&&(index_i.x<=index_j.y)) HessianMatrix.element[index_i.x][index_j.y]-=Hessian.ay;
+      if((index_i.x>=0)&&(index_j.z>=0)&&(index_i.x<=index_j.z)) HessianMatrix.element[index_i.x][index_j.z]-=Hessian.az;
+      if((index_i.y>=0)&&(index_j.x>=0)&&(index_i.y<=index_j.x)) HessianMatrix.element[index_i.y][index_j.x]-=Hessian.ay;
+      if((index_i.y>=0)&&(index_j.y>=0)&&(index_i.y<=index_j.y)) HessianMatrix.element[index_i.y][index_j.y]-=Hessian.by;
+      if((index_i.y>=0)&&(index_j.z>=0)&&(index_i.y<=index_j.z)) HessianMatrix.element[index_i.y][index_j.z]-=Hessian.bz;
+      if((index_i.z>=0)&&(index_j.x>=0)&&(index_i.z<=index_j.x)) HessianMatrix.element[index_i.z][index_j.x]-=Hessian.az;
+      if((index_i.z>=0)&&(index_j.y>=0)&&(index_i.z<=index_j.y)) HessianMatrix.element[index_i.z][index_j.y]-=Hessian.bz;
+      if((index_i.z>=0)&&(index_j.z>=0)&&(index_i.z<=index_j.z)) HessianMatrix.element[index_i.z][index_j.z]-=Hessian.cz;
+    }
+    else
+    {
+      // the pair is visited once
+      if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.x)][MAX2(index_i.x,index_j.x)]-=Hessian.ax;
+      if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.y)][MAX2(index_i.x,index_j.y)]-=Hessian.ay;
+      if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.z)][MAX2(index_i.x,index_j.z)]-=Hessian.az;
+      if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.x)][MAX2(index_i.y,index_j.x)]-=Hessian.ay;
+      if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.y)][MAX2(index_i.y,index_j.y)]-=Hessian.by;
+      if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.z)][MAX2(index_i.y,index_j.z)]-=Hessian.bz;
+      if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.x)][MAX2(index_i.z,index_j.x)]-=Hessian.az;
+      if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.y)][MAX2(index_i.z,index_j.y)]-=Hessian.bz;
+      if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.z)][MAX2(index_i.z,index_j.z)]-=Hessian.cz;
+    }
   }
 }
 
@@ -388,6 +440,7 @@ static inline void HessianAtomicPositionStrain(REAL_MATRIX HessianMatrix,INT_VEC
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       {
         if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=f2*dr.x*dr.x*dr.x+2.0*f1*dr.x+f2*dr.y*dr.y*dr.x+f2*dr.z*dr.z*dr.x;   // xx x + yy x + zz x
@@ -610,6 +663,7 @@ static inline void HessianCenterOfMassStrainJ(REAL_MATRIX HessianMatrix,INT_VECT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       {
         if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=(posB.x-comB.x)*(f2*dr.x*dr.x+f1)+(posB.y-comB.y)*(f2*dr.x*dr.y)+(posB.z-comB.z)*(f2*dr.x*dr.z);
@@ -1003,6 +1057,7 @@ static inline void HessianOrientationStrainJ(REAL_MATRIX HessianMatrix,INT_VECTO
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(index_j2.x>=0)  HessianMatrix.element[index_j2.x][n]-=Hessian.ax*dr.x+Hessian.bx*dr.y+Hessian.cx*dr.z;
       if(index_j2.y>=0)  HessianMatrix.element[index_j2.y][n]-=Hessian.ay*dr.x+Hessian.by*dr.y+Hessian.cy*dr.z;
       if(index_j2.z>=0)  HessianMatrix.element[index_j2.z][n]-=Hessian.az*dr.x+Hessian.bz*dr.y+Hessian.cz*dr.z;
@@ -1218,6 +1273,7 @@ static inline void HessianOrientationStrainJ_FR(REAL_MATRIX HessianMatrix,INT_VE
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(index_j2.x>=0)  HessianMatrix.element[index_j2.x][n]-=(posB.x-comB.x)*Hessian.ax+(posB.y-comB.y)*Hessian.bx+(posB.z-comB.z)*Hessian.cx;
       if(index_j2.y>=0)  HessianMatrix.element[index_j2.y][n]-=(posB.x-comB.x)*Hessian.ay+(posB.y-comB.y)*Hessian.by+(posB.z-comB.z)*Hessian.cy;
       if(index_j2.z>=0)  HessianMatrix.element[index_j2.z][n]-=(posB.x-comB.x)*Hessian.az+(posB.y-comB.y)*Hessian.bz+(posB.z-comB.z)*Hessian.cz;
@@ -1414,6 +1470,7 @@ static inline void HessianAtomicStrainStrain(REAL_MATRIX HessianMatrix,REAL f1,R
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=f2*dr.x*dr.x*dr.x*dr.x+2.0*f1*dr.x*dr.x+2.0*f2*dr.x*dr.x*dr.y*dr.y+2.0*f2*dr.x*dr.x*dr.z*dr.z+
                             f2*dr.y*dr.y*dr.y*dr.y+2.0*f1*dr.y*dr.y+2.0*f2*dr.y*dr.y*dr.z*dr.z+f2*dr.z*dr.z*dr.z*dr.z+2.0*f1*dr.z*dr.z;
       break;
@@ -1619,6 +1676,7 @@ static inline void HessianCorrectionStrainStrain(REAL_MATRIX HessianMatrix,REAL 
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // atomic correction
       HessianMatrix.element[n][n]+=f2*dr.x*dB.x*dr.x*dr.x+2.0*f1*dB.x*dr.x; // xxxy
       HessianMatrix.element[n][n]+=2.0*f2*dr.x*dB.x*dr.y*dr.y;              // xxyy
@@ -1999,6 +2057,7 @@ static inline void GradientStrain(REAL *Gradient,REAL f1,VECTOR dr)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=f1*(dr.x*dr.x+dr.y*dr.y+dr.z*dr.z); // xx + yy + zz
       break;
     case NPTPR:
@@ -2065,6 +2124,7 @@ static inline void GradientStrainJ(REAL *Gradient,REAL f1,VECTOR dr,VECTOR posB,
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n  ]+=f1*(dr.x*(posB.x-comB.x)+dr.y*(posB.y-comB.y)+dr.z*(posB.z-comB.z)); // xx + yy + zz
       break;
     case NPTPR:
@@ -2923,7 +2983,8 @@ void ComputeFrameworkIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
 
                   if(rr<CutOffVDWSquared)
                   {
-                    if(ncell==0) ReplicaFactor=1.0;
+                    // pairs between different frameworks are counted once (f2>f1), only the f1==f2 replica-pairs are counted twice
+                    if((ncell==0)||(f1!=f2)) ReplicaFactor=1.0;
                     else ReplicaFactor=0.5;
 
                     PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,1.0);
@@ -2938,7 +2999,7 @@ void ComputeFrameworkIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                       if(index_i.y>=0) Gradient[index_i.y]+=DF*dr.y;
                       if(index_i.z>=0) Gradient[index_i.z]+=DF*dr.z;
 
-                      if(ncell==0)
+                      if((ncell==0)||(f1!=f2))
                       {
                         if(index_j.x>=0) Gradient[index_j.x]-=DF*dr.x;
                         if(index_j.y>=0) Gradient[index_j.y]-=DF*dr.y;
@@ -3114,7 +3175,8 @@ void ComputeFrameworkIntraChargeChargeHessian(REAL *Energy,REAL* Gradient,REAL_M
 
                   if(rr<CutOffChargeChargeSquared[CurrentSystem])
                   {
-                    if(ncell==0) ReplicaFactor=1.0;
+                    // pairs between different frameworks are counted once (f2>f1), only the f1==f2 replica-pairs are counted twice
+                    if((ncell==0)||(f1!=f2)) ReplicaFactor=1.0;
                     else ReplicaFactor=0.5;
 
                     PotentialSecondDerivativeCoulombic(ChargeA,ChargeB,rr,&U,&DF,&DDF);
@@ -3128,7 +3190,7 @@ void ComputeFrameworkIntraChargeChargeHessian(REAL *Energy,REAL* Gradient,REAL_M
                       if(index_i.y>=0) Gradient[index_i.y]+=DF*dr.y;
                       if(index_i.z>=0) Gradient[index_i.z]+=DF*dr.z;
 
-                      if(ncell==0)
+                      if((ncell==0)||(f1!=f2))
                       {
                         if(index_j.x>=0) Gradient[index_j.x]-=DF*dr.x;
                         if(index_j.y>=0) Gradient[index_j.y]-=DF*dr.y;
@@ -3675,6 +3737,7 @@ static inline void GradientStrainBend(REAL *Gradient,REAL_MATRIX3x3 S)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=S.ax+S.by+S.cz;
       break;
     case NPTPR:
@@ -4124,6 +4187,7 @@ static inline void GradientStrainTorsion(REAL *Gradient,REAL_MATRIX3x3 S)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]+=S.ax+S.by+S.cz;
       break;
     case NPTPR:
@@ -4470,6 +4534,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           else
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-parms[0]*parms[1]*(parms[1]*cos(-parms[1]*Phi+parms[2])+sin(-parms[1]*Phi+parms[2])*CosPhi/SinPhi)/SQR(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -5170,6 +5235,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           else
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-parms[0]*parms[1]*(parms[1]*cos(-parms[1]*Phi+parms[2])+sin(-parms[1]*Phi+parms[2])*CosPhi/SinPhi)/SQR(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -6704,6 +6770,7 @@ void ComputeFrameworkBendTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
         switch(Ensemble[CurrentSystem])
         {
           case NPT:
+          case NPH:
             Gradient[n]+=strain_derivative.ax+strain_derivative.by+strain_derivative.cz;
             break;
           case NPTPR:

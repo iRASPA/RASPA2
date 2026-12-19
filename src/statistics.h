@@ -40,8 +40,15 @@
 #define NR_BLOCKS 5
 #define STUDENTS_T_NUMBER 2.776
 
-#define AVERAGE(sum) (sum/((REAL)NR_BLOCKS))
-#define ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared) (2.776*sqrt(fabs((sum_squared/(REAL)NR_BLOCKS)-SQR(sum)/(REAL)SQR(NR_BLOCKS))/((REAL)(NR_BLOCKS-1))))
+// The average and the 95% confidence interval are taken over the blocks that contain samples: 'NumberOfFilledBlocks'
+// is the number of block-values that has been added to 'sum' (it is set to zero when the sum is reset and increased for
+// every block that is added). Blocks without samples (short runs, CFCMC with 'MeasureLambdaBelow', a property that was
+// not measured in a block) do not count as zeros. For NR_BLOCKS filled blocks the expressions are the original ones.
+extern int NumberOfFilledBlocks;
+extern const REAL StudentsTNumber95[NR_BLOCKS+1];
+
+#define AVERAGE(sum) ((NumberOfFilledBlocks>0)?((sum)/((REAL)NumberOfFilledBlocks)):0.0)
+#define ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared) ((NumberOfFilledBlocks>1)?(StudentsTNumber95[NumberOfFilledBlocks]*sqrt(fabs(((sum_squared)/(REAL)NumberOfFilledBlocks)-SQR(sum)/(REAL)SQR(NumberOfFilledBlocks))/((REAL)(NumberOfFilledBlocks-1)))):0.0)
 
 extern REAL ***WidomRosenbluthFactorAccumulated;
 extern REAL ***WidomIdealGasAccumulated;

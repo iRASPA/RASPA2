@@ -225,8 +225,9 @@ REAL ReturnInversionBendAngle(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR posD)
   dot_product=cross_product_ca.x*Ddb.x+cross_product_ca.y*Ddb.y+cross_product_ca.z*Ddb.z;
   ChiD=asin(dot_product/sin(ReturnBendAngle(posA,posB,posC)));
 
-  //return (ChiA+ChiC+ChiD)/3.0;
-  return ChiA;
+  // the average of the three angles: the definition that is differentiated by 'ReturnWilsonVectorsInversionBend'
+  // and that is used for the constraint (rigid.c, 'ReturnConstraintInversionBendAngle')
+  return (ChiA+ChiC+ChiD)/3.0;
 }
 
 REAL ReturnOutOfPlaneDistance(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR posD)

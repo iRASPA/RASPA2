@@ -70,7 +70,8 @@ REAL CalculateFrameworkVDWEnergyAtPosition(POINT posA,int typeA,REAL scaling)
 
   if(Framework[CurrentSystem].FrameworkModel!=NONE)
   {
-    if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA]))   // grid-interpolating for rigid frameworks
+    // the grid tabulates the unscaled potential: a scaled (CFCMC/RXMC fractional) bead is computed explicitly
+    if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(scaling==1.0))   // grid-interpolating for rigid frameworks
     {
       UVDW=InterpolateVDWGrid(typeA,posA);
       return UVDW;
@@ -197,7 +198,8 @@ void CalculateFrameworkChargeEnergyAtPosition(POINT posA,int typeA,REAL *UCharge
   chargeA=scaling*PseudoAtoms[typeA].Charge1;
   if(Framework[CurrentSystem].FrameworkModel!=NONE)
   {
-    if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid))
+    // the grid tabulates the unscaled charge: a scaled (CFCMC/RXMC fractional) bead is computed explicitly
+    if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(scaling==1.0))
     {
       (*UChargeCharge)=InterpolateCoulombGrid(typeA,posA);
     }
@@ -3033,6 +3035,7 @@ int CalculateFrameworkCationChargeChargeEnergy(void)
 
 int CalculateFrameworkAdsorbateChargeBondDipoleEnergy(void)
 {
+  int ncell;
   int i,j,k,f1;
   int A1,A2;
   int Type,TypeA;
@@ -3080,16 +3083,33 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergy(void)
           if(PseudoAtoms[Type].HasCharges)
           {
             posB=Adsorbates[CurrentSystem][j].Atoms[k].Position;
-            chargeB=Adsorbates[CurrentSystem][j].Atoms[k].Charge;
+            chargeB=Adsorbates[CurrentSystem][j].Atoms[k].CFChargeScalingParameter*Adsorbates[CurrentSystem][j].Atoms[k].Charge;
 
-            dr.x=posA.x-posB.x;
-            dr.y=posA.y-posB.y;
-            dr.z=posA.z-posB.z;
-            dr=ApplyBoundaryCondition(dr);
-            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+            if(UseReplicas[CurrentSystem])
+            {
+              for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+              {
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeBondDipoleSquared)
-              UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+                if(rr<CutOffChargeBondDipoleSquared)
+                  UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+              }
+            }
+            else
+            {
+              dr.x=posA.x-posB.x;
+              dr.y=posA.y-posB.y;
+              dr.z=posA.z-posB.z;
+              dr=ApplyBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+              if(rr<CutOffChargeBondDipoleSquared)
+                UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+            }
           }
         }
       }
@@ -3114,7 +3134,7 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergy(void)
       posA.z=posA1.z+0.5*dipoleA.z;
       ri2=SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z);
       length=sqrt(ri2);
-      temp=DipoleMagnitudeA/length;
+      temp=0.5*(Adsorbates[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Adsorbates[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter)*DipoleMagnitudeA/length;
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
@@ -3125,14 +3145,31 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergy(void)
           Type=Framework[CurrentSystem].Atoms[CurrentFramework][k].Type;
           chargeB=Framework[CurrentSystem].Atoms[CurrentFramework][k].Charge;
 
-          dr.x=posA.x-posB.x;
-          dr.y=posA.y-posB.y;
-          dr.z=posA.z-posB.z;
-          dr=ApplyBoundaryCondition(dr);
-          rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(UseReplicas[CurrentSystem])
+          {
+            for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+            {
+              dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+              dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+              dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+              dr=ApplyReplicaBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeBondDipoleSquared)
-            UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+              if(rr<CutOffChargeBondDipoleSquared)
+                UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+            }
+          }
+          else
+          {
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            if(rr<CutOffChargeBondDipoleSquared)
+              UHostAdsorbateChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+          }
         }
       }
     }
@@ -3143,6 +3180,7 @@ int CalculateFrameworkAdsorbateChargeBondDipoleEnergy(void)
 
 int CalculateFrameworkCationChargeBondDipoleEnergy(void)
 {
+  int ncell;
   int i,j,k,f1;
   int A1,A2;
   int Type,TypeA;
@@ -3190,16 +3228,33 @@ int CalculateFrameworkCationChargeBondDipoleEnergy(void)
           if(PseudoAtoms[Type].HasCharges)
           {
             posB=Cations[CurrentSystem][j].Atoms[k].Position;
-            chargeB=Cations[CurrentSystem][j].Atoms[k].Charge;
+            chargeB=Cations[CurrentSystem][j].Atoms[k].CFChargeScalingParameter*Cations[CurrentSystem][j].Atoms[k].Charge;
 
-            dr.x=posA.x-posB.x;
-            dr.y=posA.y-posB.y;
-            dr.z=posA.z-posB.z;
-            dr=ApplyBoundaryCondition(dr);
-            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+            if(UseReplicas[CurrentSystem])
+            {
+              for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+              {
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=ApplyReplicaBoundaryCondition(dr);
+                rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeBondDipoleSquared)
-              UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+                if(rr<CutOffChargeBondDipoleSquared)
+                  UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+              }
+            }
+            else
+            {
+              dr.x=posA.x-posB.x;
+              dr.y=posA.y-posB.y;
+              dr.z=posA.z-posB.z;
+              dr=ApplyBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+              if(rr<CutOffChargeBondDipoleSquared)
+                UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+            }
           }
         }
       }
@@ -3224,7 +3279,7 @@ int CalculateFrameworkCationChargeBondDipoleEnergy(void)
       posA.z=posA1.z+0.5*dipoleA.z;
       ri2=SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z);
       length=sqrt(ri2);
-      temp=DipoleMagnitudeA/length;
+      temp=0.5*(Cations[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Cations[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter)*DipoleMagnitudeA/length;
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
@@ -3235,14 +3290,31 @@ int CalculateFrameworkCationChargeBondDipoleEnergy(void)
           Type=Framework[CurrentSystem].Atoms[CurrentFramework][k].Type;
           chargeB=Framework[CurrentSystem].Atoms[CurrentFramework][k].Charge;
 
-          dr.x=posA.x-posB.x;
-          dr.y=posA.y-posB.y;
-          dr.z=posA.z-posB.z;
-          dr=ApplyBoundaryCondition(dr);
-          rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(UseReplicas[CurrentSystem])
+          {
+            for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+            {
+              dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+              dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+              dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+              dr=ApplyReplicaBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeBondDipoleSquared)
-            UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+              if(rr<CutOffChargeBondDipoleSquared)
+                UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+            }
+          }
+          else
+          {
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            if(rr<CutOffChargeBondDipoleSquared)
+              UHostCationChargeBondDipoleReal[CurrentSystem]-=PotentialValueChargeBondDipole(chargeB,dipoleA,dr,sqrt(rr));
+          }
         }
       }
     }
@@ -3252,6 +3324,7 @@ int CalculateFrameworkCationChargeBondDipoleEnergy(void)
 
 int CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergy(void)
 {
+  int ncell;
   int i,k,l,f1;
   int A1,A2,B1,B2;
   int TypeB;
@@ -3305,17 +3378,34 @@ int CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergy(void)
           posB.z=posB1.z+0.5*dipoleB.z;
           rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
           length=sqrt(rk2);
-          temp=DipoleMagnitudeB/length;
+          temp=0.5*(Adsorbates[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter+Adsorbates[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter)*DipoleMagnitudeB/length;
           dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
-          dr.x=posA.x-posB.x;
-          dr.y=posA.y-posB.y;
-          dr.z=posA.z-posB.z;
-          dr=ApplyBoundaryCondition(dr);
-          r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(UseReplicas[CurrentSystem])
+          {
+            for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+            {
+              dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+              dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+              dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+              dr=ApplyReplicaBoundaryCondition(dr);
+              r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(r2<CutOffBondDipoleBondDipoleSquared)
-            UHostAdsorbateBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+              if(r2<CutOffBondDipoleBondDipoleSquared)
+                UHostAdsorbateBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+            }
+          }
+          else
+          {
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            if(r2<CutOffBondDipoleBondDipoleSquared)
+              UHostAdsorbateBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+          }
         }
       }
     }
@@ -3325,6 +3415,7 @@ int CalculateFrameworkAdsorbateBondDipoleBondDipoleEnergy(void)
 
 int CalculateFrameworkCationBondDipoleBondDipoleEnergy(void)
 {
+  int ncell;
   int i,k,l,f1;
   int A1,A2,B1,B2;
   int TypeB;
@@ -3378,17 +3469,34 @@ int CalculateFrameworkCationBondDipoleBondDipoleEnergy(void)
           posB.z=posB1.z+0.5*dipoleB.z;
           rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
           length=sqrt(rk2);
-          temp=DipoleMagnitudeB/length;
+          temp=0.5*(Cations[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter+Cations[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter)*DipoleMagnitudeB/length;
           dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
-          dr.x=posA.x-posB.x;
-          dr.y=posA.y-posB.y;
-          dr.z=posA.z-posB.z;
-          dr=ApplyBoundaryCondition(dr);
-          r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+          if(UseReplicas[CurrentSystem])
+          {
+            for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+            {
+              dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+              dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+              dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+              dr=ApplyReplicaBoundaryCondition(dr);
+              r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(r2<CutOffBondDipoleBondDipoleSquared)
-            UHostCationBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+              if(r2<CutOffBondDipoleBondDipoleSquared)
+                UHostCationBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+            }
+          }
+          else
+          {
+            dr.x=posA.x-posB.x;
+            dr.y=posA.y-posB.y;
+            dr.z=posA.z-posB.z;
+            dr=ApplyBoundaryCondition(dr);
+            r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+            if(r2<CutOffBondDipoleBondDipoleSquared)
+              UHostCationBondDipoleBondDipoleReal[CurrentSystem]+=PotentialValueBondDipoleBondDipole(dipoleA,dipoleB,dr,sqrt(r2));
+          }
         }
       }
     }

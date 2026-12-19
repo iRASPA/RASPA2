@@ -265,6 +265,42 @@ void MolecularDynamicsSimulation(void)
     }
   }
 
+  // set the current ensemble to the initialization ensemble
+  // (before the thermo/barostats and the forces are initialized: the degrees of freedom and masses of the barostat,
+  //  the box-velocities, the symmetry of the strain-derivative and the conserved energy all depend on the ensemble)
+  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+    Ensemble[CurrentSystem]=InitEnsemble[CurrentSystem];
+  CurrentSystem=0;
+
+  // the intra-molecular constraints (fixed bonds, bends, etc.) are enforced by RATTLE, which is only available for the
+  // NVE-, NVT- and MuVT-ensemble. In the isobaric ensembles the positions and velocities are coupled to the cell and the
+  // constraints would silently be ignored (a fixed bond has no potential energy: the molecule would fall apart).
+  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+  {
+    for(j=0;j<2;j++)
+    {
+      k=(j==0)?InitEnsemble[CurrentSystem]:RunEnsemble[CurrentSystem];
+      if((k==NPT)||(k==NPH)||(k==MuPT)||(k==NPTPR)||(k==NPHPR)||(k==MuPTPR))
+      {
+        for(i=0;i<NumberOfComponents;i++)
+        {
+          if((Components[i].NumberOfMolecules[CurrentSystem]>0)&&
+             ((Components[i].NumberOfConstraintBonds>0)||(Components[i].NumberOfConstraintBends>0)||
+              (Components[i].NumberOfConstraintInversionBends>0)||(Components[i].NumberOfConstraintTorsions>0)||
+              (Components[i].NumberOfConstraintImproperTorsions>0)))
+          {
+            fprintf(stderr,"ERROR: component %d (%s) has fixed bonds/bends/dihedrals (RATTLE constraints), these are not\n"
+                           "       available in molecular dynamics for the isobaric ensembles (system %d); use NVE, NVT or MuVT\n",
+                           i,Components[i].Name,CurrentSystem);
+            exit(0);
+          }
+        }
+        break;
+      }
+    }
+  }
+  CurrentSystem=0;
+
   //InitializeNoseHooverCurrentSystem();
   InitializeNoseHooverAllSystems();
 
@@ -293,21 +329,6 @@ void MolecularDynamicsSimulation(void)
     }
   }
 */
-
-  // set the current ensemble to the initialization ensemble
-  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
-  {
-    if(Ensemble[CurrentSystem]!=InitEnsemble[CurrentSystem])
-    {
-      Ensemble[CurrentSystem]=InitEnsemble[CurrentSystem];
-
-      // the ensemble changed: the thermo/barostat settings and the conserved energy depend on the ensemble
-      SwitchEnsembleNoseHooverCurrentSystem();
-      ComputeNoseHooverEnergySystem();
-      ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
-    }
-  }
-  CurrentSystem=0;
 
   InitializesEnergyAveragesAllSystems();
 
@@ -356,7 +377,11 @@ void MolecularDynamicsSimulation(void)
       AdjustCoreShellVelocities();
 
       // update the current energy-drift
-      Drift[CurrentSystem]+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem]);
+      // (the absolute drift is used when the reference energy is zero, e.g. for an empty system)
+      if(ReferenceEnergy[CurrentSystem]!=0.0)
+        Drift[CurrentSystem]+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/ReferenceEnergy[CurrentSystem]);
+      else
+        Drift[CurrentSystem]+=fabs(ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem]);
     }
 
     if((CurrentCycle>0)&&(WriteBinaryRestartFileEvery>0)&&(CurrentCycle%WriteBinaryRestartFileEvery==0))
@@ -375,6 +400,11 @@ void MolecularDynamicsSimulation(void)
 
       // the ensemble changed: the thermo/barostat settings and the conserved energy depend on the ensemble
       SwitchEnsembleNoseHooverCurrentSystem();
+
+      // the strain-derivative (and hence the stress used by the barostat) depends on the ensemble:
+      // it is only symmetrized when the cell is not of the upper-triangular type
+      CalculateForce();
+
       ComputeNoseHooverEnergySystem();
       ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
     }
@@ -465,8 +495,12 @@ void MolecularDynamicsSimulation(void)
       Integration();
 
       // update the current energy-drift
-      Drift[CurrentSystem]+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/
-            ReferenceEnergy[CurrentSystem]);
+      // (the absolute drift is used when the reference energy is zero, e.g. for an empty system)
+      if(ReferenceEnergy[CurrentSystem]!=0.0)
+        Drift[CurrentSystem]+=fabs((ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem])/
+              ReferenceEnergy[CurrentSystem]);
+      else
+        Drift[CurrentSystem]+=fabs(ConservedEnergy[CurrentSystem]-ReferenceEnergy[CurrentSystem]);
 
       if(Drift[CurrentSystem]/(CurrentCycle+1.0)>1e2)
       {
@@ -558,38 +592,68 @@ void MolecularDynamicsSimulation(void)
   if(WriteBinaryRestartFileEvery>0)
     WriteBinaryRestartFiles();
 
-  // finalize and clean up
+  // output the sampled properties of the final state (as for Monte Carlo)
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    SampleRadialDistributionFunction(FINALIZE);
-    SampleProjectedLengthsDistributionFunction(FINALIZE);
-    SampleProjectedAnglesDistributionFunction(FINALIZE);
-    SampleNumberOfMoleculesHistogram(FINALIZE);
-    SamplePositionHistogram(FINALIZE);
-    SampleFreeEnergyProfile(FINALIZE);
-    SampleEndToEndDistanceHistogram(FINALIZE);
-    SampleEnergyHistogram(FINALIZE);
-    SampleFrameworkSpacingHistogram(FINALIZE);
-    SampleResidenceTimes(FINALIZE);
-    SampleDistanceHistogram(FINALIZE);
-    SampleBendAngleHistogram(FINALIZE);
-    SampleDihedralAngleHistogram(FINALIZE);
-    SampleAngleBetweenPlanesHistogram(FINALIZE);
-    SampleMoleculePropertyHistogram(FINALIZE);
-    SampleInfraRedSpectra(FINALIZE);
-    SampleMeanSquaredDisplacementOrderN(FINALIZE);
-    SampleVelocityAutoCorrelationFunctionOrderN(FINALIZE);
-    SampleRotationalVelocityAutoCorrelationFunctionOrderN(FINALIZE);
-    SampleMolecularOrientationAutoCorrelationFunctionOrderN(FINALIZE);
-    SampleBondOrientationAutoCorrelationFunctionOrderN(FINALIZE);
-    SampleMeanSquaredDisplacement(FINALIZE);
-    SampleVelocityAutoCorrelationFunction(FINALIZE);
-    SampleDensityProfile3DVTKGrid(FINALIZE);
-    SampleCOMDensityProfile3DVTKGrid(FINALIZE);
-    SampleCationAndAdsorptionSites(FINALIZE);
-    SampleDcTSTConfigurationFiles(FINALIZE);
-    SamplePDBMovies(FINALIZE,-1);
+    SampleRadialDistributionFunction(PRINT);
+    SampleProjectedLengthsDistributionFunction(PRINT);
+    SampleProjectedAnglesDistributionFunction(PRINT);
+    SampleNumberOfMoleculesHistogram(PRINT);
+    SamplePositionHistogram(PRINT);
+    SampleFreeEnergyProfile(PRINT);
+    SampleEndToEndDistanceHistogram(PRINT);
+    SampleEnergyHistogram(PRINT);
+    SampleFrameworkSpacingHistogram(PRINT);
+    SampleResidenceTimes(PRINT);
+    SampleDistanceHistogram(PRINT);
+    SampleBendAngleHistogram(PRINT);
+    SampleDihedralAngleHistogram(PRINT);
+    SampleAngleBetweenPlanesHistogram(PRINT);
+    SampleMoleculePropertyHistogram(PRINT);
+    SampleInfraRedSpectra(PRINT);
+    SampleMeanSquaredDisplacementOrderN(PRINT);
+    SampleVelocityAutoCorrelationFunctionOrderN(PRINT);
+    SampleRotationalVelocityAutoCorrelationFunctionOrderN(PRINT);
+    SampleMolecularOrientationAutoCorrelationFunctionOrderN(PRINT);
+    SampleBondOrientationAutoCorrelationFunctionOrderN(PRINT);
+    SampleMeanSquaredDisplacement(PRINT);
+    SampleVelocityAutoCorrelationFunction(PRINT);
+    SampleDensityProfile3DVTKGrid(PRINT);
+    SampleCOMDensityProfile3DVTKGrid(PRINT);
+    SampleCationAndAdsorptionSites(PRINT);
+    SampleDcTSTConfigurationFiles(PRINT);
   }
+
+  // finalize and clean up
+  // (each 'FINALIZE' frees the data of all the systems: call them once, not in a loop over the systems)
+  SampleRadialDistributionFunction(FINALIZE);
+  SampleProjectedLengthsDistributionFunction(FINALIZE);
+  SampleProjectedAnglesDistributionFunction(FINALIZE);
+  SampleNumberOfMoleculesHistogram(FINALIZE);
+  SamplePositionHistogram(FINALIZE);
+  SampleFreeEnergyProfile(FINALIZE);
+  SampleEndToEndDistanceHistogram(FINALIZE);
+  SampleEnergyHistogram(FINALIZE);
+  SampleFrameworkSpacingHistogram(FINALIZE);
+  SampleResidenceTimes(FINALIZE);
+  SampleDistanceHistogram(FINALIZE);
+  SampleBendAngleHistogram(FINALIZE);
+  SampleDihedralAngleHistogram(FINALIZE);
+  SampleAngleBetweenPlanesHistogram(FINALIZE);
+  SampleMoleculePropertyHistogram(FINALIZE);
+  SampleInfraRedSpectra(FINALIZE);
+  SampleMeanSquaredDisplacementOrderN(FINALIZE);
+  SampleVelocityAutoCorrelationFunctionOrderN(FINALIZE);
+  SampleRotationalVelocityAutoCorrelationFunctionOrderN(FINALIZE);
+  SampleMolecularOrientationAutoCorrelationFunctionOrderN(FINALIZE);
+  SampleBondOrientationAutoCorrelationFunctionOrderN(FINALIZE);
+  SampleMeanSquaredDisplacement(FINALIZE);
+  SampleVelocityAutoCorrelationFunction(FINALIZE);
+  SampleDensityProfile3DVTKGrid(FINALIZE);
+  SampleCOMDensityProfile3DVTKGrid(FINALIZE);
+  SampleCationAndAdsorptionSites(FINALIZE);
+  SampleDcTSTConfigurationFiles(FINALIZE);
+  SamplePDBMovies(FINALIZE,-1);
 
   // print post-status
   PrintPostSimulationStatus();

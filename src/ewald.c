@@ -59,6 +59,20 @@
 #define EWALD_GROUP_FIXED(group) ((group).FixedCenterOfMass.x&&(group).FixedCenterOfMass.y&&(group).FixedCenterOfMass.z&&\
                                   (group).FixedOrientation.x&&(group).FixedOrientation.y&&(group).FixedOrientation.z)
 
+// whether atom 'a' of molecule 'mol' is 'fixed' for the Ewald summation: an atom of a rigid group is fixed when the
+// group is fixed (the atoms of a rigid group have no 'Fixed'-flags of their own that are used in the minimization),
+// an atom of a flexible group when the atom itself is fixed. This is the complement of 'EWALD_SITE_ACTIVE'.
+#define EWALD_MOLECULE_ATOM_FIXED(mol,a) (Components[(mol).Type].Groups[Components[(mol).Type].group[a]].Rigid?\
+                                  EWALD_GROUP_FIXED((mol).Groups[Components[(mol).Type].group[a]]):EWALD_ATOM_FIXED((mol).Atoms[a]))
+
+// the scaling of a bond-dipole of a fractional molecule (CFCMC, CB/CFCMC, Gibbs-CFCMC): the average of the charge-scaling
+// factors of its two atoms (same convention as the real-space bond-dipole routines). 'EWALD_BD_SCALING' uses the atoms
+// of an existing molecule, 'EWALD_BD_SCALING_NEW' the global 'CFChargeScaling' of the trial molecule. For integer
+// molecules the scaling is exactly 1.0. 'EWALD_NONZERO' guards divisions by a (scaled) dipole magnitude that is zero.
+#define EWALD_BD_SCALING(atoms,p) (0.5*((atoms)[(p).A].CFChargeScalingParameter+(atoms)[(p).B].CFChargeScalingParameter))
+#define EWALD_BD_SCALING_NEW(p) (0.5*(CFChargeScaling[(p).A]+CFChargeScaling[(p).B]))
+#define EWALD_NONZERO(m) (((m)!=0.0)?(m):1.0)
+
 // whether atom 'a' of group 'g' of molecule 'mol' (of component 'comp') is part of the list of moving charges
 // used in 'CalculateEwaldFourierDerivatives' (the fixed ones are part of the pre-computed structure factors)
 #define EWALD_SITE_ACTIVE(mol,comp,g,a) (Components[comp].Groups[g].Rigid?(!EWALD_GROUP_FIXED((mol).Groups[g])):(!EWALD_ATOM_FIXED((mol).Atoms[a])))
@@ -941,7 +955,7 @@ int PrecomputeFixedEwaldContributions(void)
         scaling=Adsorbates[CurrentSystem][i].Atoms[j].CFChargeScalingParameter;
         considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
         charge*=scaling;
-        if(considered_charged&&(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z))
+        if(considered_charged&&EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j))
         {
           Charge[nr_of_coulombic_sites]=charge;
           Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
@@ -966,7 +980,7 @@ int PrecomputeFixedEwaldContributions(void)
         charge=Cations[CurrentSystem][i].Atoms[j].Charge;
         considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
         charge*=scaling;
-        if(considered_charged&&(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z))
+        if(considered_charged&&EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j))
         {
           Charge[nr_of_coulombic_sites]=charge;
           Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
@@ -1022,7 +1036,7 @@ int PrecomputeFixedEwaldContributions(void)
     {
       pair=Components[type_mol].BondDipoles[j];
       atom_pointer=Adsorbates[CurrentSystem][i].Atoms;
-      if(EWALD_ATOM_FIXED(atom_pointer[pair.A])&&EWALD_ATOM_FIXED(atom_pointer[pair.B]))
+      if(EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],pair.A)&&EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],pair.B))
       {
         posA=atom_pointer[pair.A].Position;
         posB=atom_pointer[pair.B].Position;
@@ -1032,7 +1046,7 @@ int PrecomputeFixedEwaldContributions(void)
         pos.x=posA.x+0.5*dipole.x;
         pos.y=posA.y+0.5*dipole.y;
         pos.z=posA.z+0.5*dipole.z;
-        temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+        temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
         DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
         DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
         DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -1054,7 +1068,7 @@ int PrecomputeFixedEwaldContributions(void)
     {
       pair=Components[type_mol].BondDipoles[j];
       atom_pointer=Cations[CurrentSystem][i].Atoms;
-      if(EWALD_ATOM_FIXED(atom_pointer[pair.A])&&EWALD_ATOM_FIXED(atom_pointer[pair.B]))
+      if(EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],pair.A)&&EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],pair.B))
       {
         posA=atom_pointer[pair.A].Position;
         posB=atom_pointer[pair.B].Position;
@@ -1064,7 +1078,7 @@ int PrecomputeFixedEwaldContributions(void)
         pos.x=posA.x+0.5*dipole.x;
         pos.y=posA.y+0.5*dipole.y;
         pos.z=posA.z+0.5*dipole.z;
-        temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+        temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
         DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
         DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
         DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -1567,7 +1581,7 @@ int PrecomputeTotalEwaldContributions(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -1596,7 +1610,7 @@ int PrecomputeTotalEwaldContributions(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -2010,7 +2024,7 @@ int EwaldFourierEnergy(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_adsorbate_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -2039,7 +2053,7 @@ int EwaldFourierEnergy(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_cation_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -2096,7 +2110,7 @@ int EwaldFourierEnergy(void)
     {
       pair=Components[type_mol].BondDipoles[j];
       atom_pointer=Adsorbates[CurrentSystem][i].Atoms;
-      if(!(EWALD_ATOM_FIXED(atom_pointer[pair.A])&&EWALD_ATOM_FIXED(atom_pointer[pair.B])))
+      if(!(EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],pair.A)&&EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],pair.B)))
       {
         posA=atom_pointer[pair.A].Position;
         posB=atom_pointer[pair.B].Position;
@@ -2106,7 +2120,7 @@ int EwaldFourierEnergy(void)
         pos.x=posA.x+0.5*dipole.x;
         pos.y=posA.y+0.5*dipole.y;
         pos.z=posA.z+0.5*dipole.z;
-        temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+        temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
         DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
         DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
         DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -2118,7 +2132,7 @@ int EwaldFourierEnergy(void)
         nr_of_bonddipole_sites++;
       }
       else // self-term of fixed bond-dipoles
-        energy_adsorbate_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(Components[type_mol].BondDipoleMagnitude[j])/(3.0*sqrt(M_PI));
+        energy_adsorbate_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j])/(3.0*sqrt(M_PI));
     }
   }
   nr_of_bonddipole_sites_adsorbate=nr_of_bonddipole_sites;
@@ -2131,7 +2145,7 @@ int EwaldFourierEnergy(void)
     {
       pair=Components[type_mol].BondDipoles[j];
       atom_pointer=Cations[CurrentSystem][i].Atoms;
-      if(!(EWALD_ATOM_FIXED(atom_pointer[pair.A])&&EWALD_ATOM_FIXED(atom_pointer[pair.B])))
+      if(!(EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],pair.A)&&EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],pair.B)))
       {
         posA=atom_pointer[pair.A].Position;
         posB=atom_pointer[pair.B].Position;
@@ -2141,7 +2155,7 @@ int EwaldFourierEnergy(void)
         pos.x=posA.x+0.5*dipole.x;
         pos.y=posA.y+0.5*dipole.y;
         pos.z=posA.z+0.5*dipole.z;
-        temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+        temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
         DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
         DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
         DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
@@ -2153,7 +2167,7 @@ int EwaldFourierEnergy(void)
         nr_of_bonddipole_sites++;
       }
       else // self-term of fixed bond-dipoles
-        energy_cation_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(Components[type_mol].BondDipoleMagnitude[j])/(3.0*sqrt(M_PI));
+        energy_cation_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j])/(3.0*sqrt(M_PI));
     }
   }
   nr_of_bonddipole_site_cation=nr_of_bonddipole_sites;
@@ -2660,7 +2674,7 @@ int EwaldFourierEnergy(void)
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -2700,7 +2714,7 @@ int EwaldFourierEnergy(void)
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -2712,7 +2726,7 @@ int EwaldFourierEnergy(void)
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -2793,7 +2807,7 @@ int EwaldFourierEnergy(void)
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -2833,7 +2847,7 @@ int EwaldFourierEnergy(void)
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -2845,7 +2859,7 @@ int EwaldFourierEnergy(void)
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -3082,7 +3096,7 @@ int EwaldFourierForce(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_adsorbate_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -3112,7 +3126,7 @@ int EwaldFourierForce(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_cation_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -3180,11 +3194,11 @@ int EwaldFourierForce(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_adsorbate_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -3214,11 +3228,11 @@ int EwaldFourierForce(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_cation_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -3648,11 +3662,11 @@ int EwaldFourierForce(void)
             // charge-bonddipole contribution
             fac1=temp*sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -3666,7 +3680,7 @@ int EwaldFourierForce(void)
             fac1=temp*dot_product*(sum_bonddipole.re*Eikr_bd[i].im-sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(sum_bonddipole.re*Eikr_bd[i].re+sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(sum_bonddipole.re*Eikr_bd[i].re+sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -3699,7 +3713,7 @@ int EwaldFourierForce(void)
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -3741,11 +3755,11 @@ int EwaldFourierForce(void)
             // charge-bonddipole contribution
             fac1=temp*temp_sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*temp_sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*temp_sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*temp_sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -3759,7 +3773,7 @@ int EwaldFourierForce(void)
             fac1=temp*dot_product*(temp_sum_bonddipole.re*Eikr_bd[i].im-temp_sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -3792,7 +3806,7 @@ int EwaldFourierForce(void)
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -3834,11 +3848,11 @@ int EwaldFourierForce(void)
             // charge-bonddipole contribution
             fac1=temp*temp_sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*temp_sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*temp_sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*temp_sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -3852,7 +3866,7 @@ int EwaldFourierForce(void)
             fac1=temp*dot_product*(temp_sum_bonddipole.re*Eikr_bd[i].im-temp_sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -3885,7 +3899,7 @@ int EwaldFourierForce(void)
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -3933,12 +3947,13 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-
+        // note: the factors are only evaluated for r>1e-4 (they diverge for r->0, the limiting values are used below)
         if(r>1e-4)
         {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+
           energy_framework_excluded-=chargeA*chargeB*Bt0;
 
           temp=chargeA*chargeB*Bt1;
@@ -4032,7 +4047,7 @@ int EwaldFourierForce(void)
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*fa1.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*fa1.y+fac1*dr.y-fac2*dipoleB.y;
@@ -4154,18 +4169,18 @@ int EwaldFourierForce(void)
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -4312,7 +4327,7 @@ int EwaldFourierForce(void)
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -4341,7 +4356,7 @@ int EwaldFourierForce(void)
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*fa1.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*fa1.y+fac1*dr.y-fac2*dipoleB.y;
@@ -4408,7 +4423,7 @@ int EwaldFourierForce(void)
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
-        dipole_magnitudeA=Components[type].BondDipoleMagnitude[A];
+        dipole_magnitudeA=EWALD_BD_SCALING(atom_pointer,pairA)*Components[type].BondDipoleMagnitude[A];
         lengthA=sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
         temp=dipole_magnitudeA/lengthA;
         dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
@@ -4423,7 +4438,7 @@ int EwaldFourierForce(void)
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -4451,18 +4466,18 @@ int EwaldFourierForce(void)
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -4609,7 +4624,7 @@ int EwaldFourierForce(void)
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -4641,7 +4656,7 @@ int EwaldFourierForce(void)
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*term.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*term.y+fac1*dr.y-fac2*dipoleB.y;
@@ -4709,7 +4724,7 @@ int EwaldFourierForce(void)
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
-        dipole_magnitudeA=Components[type].BondDipoleMagnitude[A];
+        dipole_magnitudeA=EWALD_BD_SCALING(atom_pointer,pairA)*Components[type].BondDipoleMagnitude[A];
         lengthA=sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
         temp=dipole_magnitudeA/lengthA;
         dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
@@ -4724,7 +4739,7 @@ int EwaldFourierForce(void)
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -4752,18 +4767,18 @@ int EwaldFourierForce(void)
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -5050,7 +5065,7 @@ int EwaldFourierBornTerm(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_adsorbate_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -5079,7 +5094,7 @@ int EwaldFourierBornTerm(void)
         {
           Charge[nr_of_coulombic_sites]=charge;
           energy_cation_self+=COULOMBIC_CONVERSION_FACTOR*SQR(charge)*alpha/sqrt(M_PI);
-          if(!(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z))
+          if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j))
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -5147,11 +5162,11 @@ int EwaldFourierBornTerm(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_adsorbate_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -5181,11 +5196,11 @@ int EwaldFourierBornTerm(void)
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_cation_self_bd+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -5736,11 +5751,11 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // charge-bonddipole contribution
             fac1=temp*sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -5754,7 +5769,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             fac1=temp*dot_product*(sum_bonddipole.re*Eikr_bd[i].im-sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(sum_bonddipole.re*Eikr_bd[i].re+sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(sum_bonddipole.re*Eikr_bd[i].re+sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -5787,7 +5802,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -5829,11 +5844,11 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // charge-bonddipole contribution
             fac1=temp*temp_sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*temp_sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*temp_sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*temp_sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -5847,7 +5862,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             fac1=temp*dot_product*(temp_sum_bonddipole.re*Eikr_bd[i].im-temp_sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -5880,7 +5895,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -5922,11 +5937,11 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // charge-bonddipole contribution
             fac1=temp*temp_sum.re*dot_product*Eikr_bd[i].re;
             fac2=2.0*temp*temp_sum.re*Eikr_bd[i].im*DipoleMagnitudeA/length;
-            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*DipoleMagnitudeA);
+            fac3=2.0*temp*temp_sum.re*Eikr_bd[i].im*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fac4=temp*temp_sum.im*dot_product*Eikr_bd[i].im;
             fac5=2.0*temp*temp_sum.im*Eikr_bd[i].re*DipoleMagnitudeA/length;
-            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*DipoleMagnitudeA);
+            fac6=2.0*temp*temp_sum.im*Eikr_bd[i].re*dot_product/(length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
             fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
@@ -5940,7 +5955,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             fac1=temp*dot_product*(temp_sum_bonddipole.re*Eikr_bd[i].im-temp_sum_bonddipole.im*Eikr_bd[i].re);
             fac2=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*DipoleMagnitudeA/length;
             fac3=2.0*temp*(temp_sum_bonddipole.re*Eikr_bd[i].re+temp_sum_bonddipole.im*Eikr_bd[i].im)*dot_product/
-                 (length*DipoleMagnitudeA);
+                 (length*EWALD_NONZERO(DipoleMagnitudeA));
 
             fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
             fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
@@ -5973,7 +5988,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
 
             // convert forces on atoms to 'molecular stress'
             // it is equivalent to: v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x); etc.
-            fac=0.5*(length/DipoleMagnitudeA);
+            fac=0.5*(length/EWALD_NONZERO(DipoleMagnitudeA));
             stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
             stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
             stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
@@ -6021,14 +6036,15 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-
+        // note: the factors are only evaluated for r>1e-4 (they diverge for r->0, the limiting values are used below)
         if(r>1e-4)
         {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+
           energy_framework_excluded-=chargeA*chargeB*Bt0;
 
           DF=-chargeA*chargeB*Bt1;
@@ -6132,7 +6148,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*fa1.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*fa1.y+fac1*dr.y-fac2*dipoleB.y;
@@ -6254,18 +6270,18 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -6417,7 +6433,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -6446,7 +6462,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*fa1.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*fa1.y+fac1*dr.y-fac2*dipoleB.y;
@@ -6513,7 +6529,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
-        dipole_magnitudeA=Components[type].BondDipoleMagnitude[A];
+        dipole_magnitudeA=EWALD_BD_SCALING(atom_pointer,pairA)*Components[type].BondDipoleMagnitude[A];
         lengthA=sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
         temp=dipole_magnitudeA/lengthA;
         dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
@@ -6528,7 +6544,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -6556,18 +6572,18 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -6720,7 +6736,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -6752,7 +6768,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         atom_pointer[A].Force.z+=fa1.z;
 
         fac1=chargeA*Bt1*dipole_magnitudeB/lengthB;
-        fac2=chargeA*Bt1*cosB/(dipole_magnitudeB*lengthB);
+        fac2=chargeA*Bt1*cosB/(EWALD_NONZERO(dipole_magnitudeB)*lengthB);
 
         fb1.x=0.5*term.x+fac1*dr.x-fac2*dipoleB.x;
         fb1.y=0.5*term.y+fac1*dr.y-fac2*dipoleB.y;
@@ -6820,7 +6836,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posA.x=posA1.x+0.5*dipoleA.x;
         posA.y=posA1.y+0.5*dipoleA.y;
         posA.z=posA1.z+0.5*dipoleA.z;
-        dipole_magnitudeA=Components[type].BondDipoleMagnitude[A];
+        dipole_magnitudeA=EWALD_BD_SCALING(atom_pointer,pairA)*Components[type].BondDipoleMagnitude[A];
         lengthA=sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
         temp=dipole_magnitudeA/lengthA;
         dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
@@ -6835,7 +6851,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
         lengthB=sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
-        dipole_magnitudeB=Components[type].BondDipoleMagnitude[B];
+        dipole_magnitudeB=EWALD_BD_SCALING(atom_pointer,pairB)*Components[type].BondDipoleMagnitude[B];
         temp=dipole_magnitudeB/lengthB;
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
@@ -6863,18 +6879,18 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         term.y=(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
         term.z=(Bt3*(cosA*cosB)*dr.z-Bt2*(cosAB*dr.z+cosB*dipoleA.z+cosA*dipoleB.z));
 
-        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*dipole_magnitudeA)+
+        termA.x=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.x/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.x-Bt1*dipoleB.x)*dipole_magnitudeA/lengthA;
-        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*dipole_magnitudeA)+
+        termA.y=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.y/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.y-Bt1*dipoleB.y)*dipole_magnitudeA/lengthA;
-        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*dipole_magnitudeA)+
+        termA.z=(-Bt2*cosA*cosB+Bt1*cosAB)*dipoleA.z/(lengthA*EWALD_NONZERO(dipole_magnitudeA))+
                 (Bt2*cosB*dr.z-Bt1*dipoleB.z)*dipole_magnitudeA/lengthA;
 
-        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*dipole_magnitudeB)+
+        termB.x=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.x/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.x-Bt1*dipoleA.x)*dipole_magnitudeB/lengthB;
-        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*dipole_magnitudeB)+
+        termB.y=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.y/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.y-Bt1*dipoleA.y)*dipole_magnitudeB/lengthB;
-        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*dipole_magnitudeB)+
+        termB.z=(Bt1*cosAB-Bt2*cosA*cosB)*dipoleB.z/(lengthB*EWALD_NONZERO(dipole_magnitudeB))+
                 (Bt2*cosA*dr.z-Bt1*dipoleA.z)*dipole_magnitudeB/lengthB;
 
         fa1.x=0.5*term.x+termA.x;
@@ -7168,11 +7184,11 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_old+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -7198,11 +7214,11 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[i];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_new+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -7525,7 +7541,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -7558,7 +7574,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[CurrentComponent].BondDipoles[B];
@@ -7570,7 +7586,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -7638,7 +7654,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -7670,7 +7686,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -7682,7 +7698,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -7942,7 +7958,7 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       chargeA_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Charge;
       considered_charged=(fabs(chargeA_old)>1e-10)||(PseudoAtoms[type].IsPolarizable);
       chargeA_old*=scalingA_old;
-      //if(considered_charged)
+      if(considered_charged)
       {
         Charge[nr_of_coulombic_sites]=chargeA_old;
         energy_self_old+=COULOMBIC_CONVERSION_FACTOR*SQR(chargeA_old)*alpha/sqrt(M_PI);
@@ -7966,7 +7982,9 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       scalingA_new=CFChargeScalingRXMC[m][k];
       chargeA_new=scalingA_new*Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Charge;
 
-      //if(PseudoAtoms[type].HasCharges)
+      // same criterion as for the 'old' list (based on the unscaled charge)
+      considered_charged=(fabs(Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[k].Charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+      if(considered_charged)
       {
         Charge[nr_of_coulombic_sites]=chargeA_new;
         energy_self_new+=COULOMBIC_CONVERSION_FACTOR*SQR(chargeA_new)*alpha/sqrt(M_PI);
@@ -8570,6 +8588,48 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       chargeA=scalingA_old*Components[TypeMolA].Charge[A];
       chargeB=scalingB_old*Components[TypeMolA].Charge[B];
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
+    }
+
+    // excluded charge-bonddipole pairs: the charge is scaled, the bond-dipole itself does not change in this move
+    // (the index of the bond-dipole is the second index 'B')
+    nr_of_excluded_pairs=Components[TypeMolA].NumberOfExcludedIntraChargeBondDipole;
+    for(i=0;i<nr_of_excluded_pairs;i++)
+    {
+      PAIR pairB;
+      VECTOR posB1,posB2,dipoleB;
+      REAL rr,Bt1,cosB;
+
+      A=Components[TypeMolA].ExcludedIntraChargeBondDipole[i].A;
+      B=Components[TypeMolA].ExcludedIntraChargeBondDipole[i].B;
+      scalingA_new=CFChargeScalingRXMC[m][A];
+      scalingA_old=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[A].CFChargeScalingParameter;
+      posA=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[A].Position;
+
+      pairB=Components[TypeMolA].BondDipoles[B];
+      posB1=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[pairB.A].Position;
+      posB2=Adsorbates[CurrentSystem][RXMCMoleculeNumbers[m]].Atoms[pairB.B].Position;
+      dipoleB.x=posB2.x-posB1.x;
+      dipoleB.y=posB2.y-posB1.y;
+      dipoleB.z=posB2.z-posB1.z;
+      posB.x=posB1.x+0.5*dipoleB.x;
+      posB.y=posB1.y+0.5*dipoleB.y;
+      posB.z=posB1.z+0.5*dipoleB.z;
+      temp=Components[TypeMolA].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+      dr.x=posB.x-posA.x;
+      dr.y=posB.y-posA.y;
+      dr.z=posB.z-posA.z;
+      dr=ApplyBoundaryCondition(dr);
+      rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+      r=sqrt(rr);
+
+      Bt0=-erf(alpha*r)/r;
+      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+
+      cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
+      energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*scalingA_new*Components[TypeMolA].Charge[A]*cosB;
+      energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*scalingA_old*Components[TypeMolA].Charge[A]*cosB;
     }
   }
 
@@ -9413,6 +9473,9 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   int nr_of_coulombic_sites,nr_of_coulombic_sites_old,nr_of_coulombic_sites_new;
   int nr_of_bonddipole_sites,nr_of_bonddipole_sites_old,nr_of_bonddipole_sites_new;
   COMPLEX sum_old,sum_new,sum_adsorbates;
+  COMPLEX sum_bonddipole_old,sum_bonddipole_new,sum_bonddipole_adsorbates;
+  VECTOR dipole,rk;
+  PAIR pair;
   REAL fac,energy_charge_adsorbates,energy_charge_adsorbates_cations,energy_charge_framework_adsorbates;
   REAL energy_bonddipole_adsorbates,energy_bonddipole_adsorbates_cations,energy_bonddipole_framework_adsorbates;
   REAL alpha,chargeA,chargeB,charge,r;
@@ -9424,6 +9487,8 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   REAL energy_charge_bonddipole_adsorbates,energy_charge_bonddipole_adsorbates_cations;
   REAL energy_charge_bonddipole_framework_adsorbates;
   REAL energy_excluded_new,energy_excluded_old;
+  REAL energy_excluded_c_bd_new,energy_excluded_c_bd_old;
+  REAL energy_excluded_bd_new,energy_excluded_bd_old;
   VECTOR pos,posA,posB,dr;
   VECTOR *kvecs;
   REAL *kfactor,recip_cutoff,ksqr;
@@ -9529,6 +9594,67 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   }
   nr_of_coulombic_sites_new=nr_of_coulombic_sites;
 
+  // the bond-dipoles of the molecules are scaled as well (by the same factor as the charges of the molecule)
+  // old
+  for(k=0;k<numberOfEwaldMolecules;k++)
+  {
+    int mol=Molecules[k];
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    for(j=0;j<Components[comp].NumberOfBondDipoles;j++)
+    {
+      pair=Components[comp].BondDipoles[j];
+      posA=Adsorbates[CurrentSystem][mol].Atoms[pair.A].Position;
+      posB=Adsorbates[CurrentSystem][mol].Atoms[pair.B].Position;
+      dipole.x=posB.x-posA.x;
+      dipole.y=posB.y-posA.y;
+      dipole.z=posB.z-posA.z;
+      pos.x=posA.x+0.5*dipole.x;
+      pos.y=posA.y+0.5*dipole.y;
+      pos.z=posA.z+0.5*dipole.z;
+      temp=CFChargeScalingOld[k]*Components[comp].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
+      DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
+      DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
+      energy_self_bd_old+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
+      BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
+      BondDipolePositions[nr_of_bonddipole_sites].x*=TWO_PI;
+      BondDipolePositions[nr_of_bonddipole_sites].y*=TWO_PI;
+      BondDipolePositions[nr_of_bonddipole_sites].z*=TWO_PI;
+      nr_of_bonddipole_sites++;
+    }
+  }
+  nr_of_bonddipole_sites_old=nr_of_bonddipole_sites;
+
+  // new
+  for(k=0;k<numberOfEwaldMolecules;k++)
+  {
+    int mol=Molecules[k];
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    for(j=0;j<Components[comp].NumberOfBondDipoles;j++)
+    {
+      pair=Components[comp].BondDipoles[j];
+      posA=Adsorbates[CurrentSystem][mol].Atoms[pair.A].Position;
+      posB=Adsorbates[CurrentSystem][mol].Atoms[pair.B].Position;
+      dipole.x=posB.x-posA.x;
+      dipole.y=posB.y-posA.y;
+      dipole.z=posB.z-posA.z;
+      pos.x=posA.x+0.5*dipole.x;
+      pos.y=posA.y+0.5*dipole.y;
+      pos.z=posA.z+0.5*dipole.z;
+      temp=CFChargeScalingNew[k]*Components[comp].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
+      DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
+      DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
+      energy_self_bd_new+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
+      BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
+      BondDipolePositions[nr_of_bonddipole_sites].x*=TWO_PI;
+      BondDipolePositions[nr_of_bonddipole_sites].y*=TWO_PI;
+      BondDipolePositions[nr_of_bonddipole_sites].z*=TWO_PI;
+      nr_of_bonddipole_sites++;
+    }
+  }
+  nr_of_bonddipole_sites_new=nr_of_bonddipole_sites;
+
   // set net-charge difference
   NetChargeAdsorbateDelta=net_charge_new-net_charge_old;
 
@@ -9590,6 +9716,58 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       Eikz[-j*MaxNumberOfCoulombicSites+i].im=-Eikz[j*MaxNumberOfCoulombicSites+i].im;
     }
 
+  // calculate kx,ky,kz=-1,0,1 explicitly
+  for(i=0;i<nr_of_bonddipole_sites;i++)
+  {
+    Eikx_bd[i].re=1.0; Eikx_bd[i].im=0.0;
+    Eiky_bd[i].re=1.0; Eiky_bd[i].im=0.0;
+    Eikz_bd[i].re=1.0; Eikz_bd[i].im=0.0;
+
+    pos=BondDipolePositions[i];
+
+    index_i=MaxNumberOfBondDipoleSites+i;
+    Eikx_bd[index_i].re=cos(pos.x);  Eikx_bd[index_i].im=sin(pos.x);
+    Eiky_bd[index_i].re=cos(pos.y);  Eiky_bd[index_i].im=sin(pos.y);
+    Eikz_bd[index_i].re=cos(pos.z);  Eikz_bd[index_i].im=sin(pos.z);
+
+    index_i=-MaxNumberOfBondDipoleSites+i;
+    Eikx_bd[index_i].re=cos(pos.x); Eikx_bd[index_i].im=-sin(pos.x);
+    Eiky_bd[index_i].re=cos(pos.y); Eiky_bd[index_i].im=-sin(pos.y);
+    Eikz_bd[index_i].re=cos(pos.z); Eikz_bd[index_i].im=-sin(pos.z);
+  }
+
+  // calculate remaining kx,jy,kz by a recurrence formula (to avoid using 'cos' and 'sin' explicitly)
+  // in the x-direction symmetry is used (-kx=kx) and only positive wavevectors are used
+  for(j=2;j<=kmax_x;j++)
+    for(i=0;i<nr_of_bonddipole_sites;i++)
+    {
+      Eikx_bd[j*MaxNumberOfBondDipoleSites+i].re=Eikx_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eikx_bd[MaxNumberOfBondDipoleSites+i].re-
+                                                 Eikx_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eikx_bd[MaxNumberOfBondDipoleSites+i].im;
+      Eikx_bd[j*MaxNumberOfBondDipoleSites+i].im=Eikx_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eikx_bd[MaxNumberOfBondDipoleSites+i].re+
+                                                 Eikx_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eikx_bd[MaxNumberOfBondDipoleSites+i].im;
+    }
+
+  for(j=2;j<=kmax_y;j++)
+    for(i=0;i<nr_of_bonddipole_sites;i++)
+    {
+      Eiky_bd[j*MaxNumberOfBondDipoleSites+i].re=Eiky_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eiky_bd[MaxNumberOfBondDipoleSites+i].re-
+                                                 Eiky_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eiky_bd[MaxNumberOfBondDipoleSites+i].im;
+      Eiky_bd[j*MaxNumberOfBondDipoleSites+i].im=Eiky_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eiky_bd[MaxNumberOfBondDipoleSites+i].re+
+                                                 Eiky_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eiky_bd[MaxNumberOfBondDipoleSites+i].im;
+      Eiky_bd[-j*MaxNumberOfBondDipoleSites+i].re=Eiky_bd[j*MaxNumberOfBondDipoleSites+i].re;
+      Eiky_bd[-j*MaxNumberOfBondDipoleSites+i].im=-Eiky_bd[j*MaxNumberOfBondDipoleSites+i].im;
+    }
+
+  for(j=2;j<=kmax_z;j++)
+    for(i=0;i<nr_of_bonddipole_sites;i++)
+    {
+      Eikz_bd[j*MaxNumberOfBondDipoleSites+i].re=Eikz_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eikz_bd[MaxNumberOfBondDipoleSites+i].re-
+                                                 Eikz_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eikz_bd[MaxNumberOfBondDipoleSites+i].im;
+      Eikz_bd[j*MaxNumberOfBondDipoleSites+i].im=Eikz_bd[(j-1)*MaxNumberOfBondDipoleSites+i].im*Eikz_bd[MaxNumberOfBondDipoleSites+i].re+
+                                                 Eikz_bd[(j-1)*MaxNumberOfBondDipoleSites+i].re*Eikz_bd[MaxNumberOfBondDipoleSites+i].im;
+      Eikz_bd[-j*MaxNumberOfBondDipoleSites+i].re=Eikz_bd[j*MaxNumberOfBondDipoleSites+i].re;
+      Eikz_bd[-j*MaxNumberOfBondDipoleSites+i].im=-Eikz_bd[j*MaxNumberOfBondDipoleSites+i].im;
+    }
 
   // Main loop of the Fourier-routine
   // ================================
@@ -9607,6 +9785,15 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
         index_j=jj*MaxNumberOfCoulombicSites+i;
         Eikr_xy[i].re=Eikx[index_i].re*Eiky[index_j].re-Eikx[index_i].im*Eiky[index_j].im;
         Eikr_xy[i].im=Eikx[index_i].im*Eiky[index_j].re+Eikx[index_i].re*Eiky[index_j].im;
+      }
+      for(i=0;i<nr_of_bonddipole_sites;i++)
+      {
+        // exp(-ik.r)=exp(-ik.kx)*exp(-ik.ky)*exp(-ik.kz)
+        // precompute exp(-ik.kx)*exp(-ik.ky) outside the 'kk' loop
+        index_i=ii*MaxNumberOfBondDipoleSites+i;
+        index_j=jj*MaxNumberOfBondDipoleSites+i;
+        Eikr_xy_bd[i].re=Eikx_bd[index_i].re*Eiky_bd[index_j].re-Eikx_bd[index_i].im*Eiky_bd[index_j].im;
+        Eikr_xy_bd[i].im=Eikx_bd[index_i].im*Eiky_bd[index_j].re+Eikx_bd[index_i].re*Eiky_bd[index_j].im;
       }
 
       for(kk=-kmax_z;kk<=kmax_z;kk++)
@@ -9643,8 +9830,42 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
             sum_new.im+=temp*Eikr[i].im;
           }
 
+          sum_bonddipole_old.re=0.0;
+          sum_bonddipole_old.im=0.0;
+          rk=kvecs[nvec];
+          for(i=0;i<nr_of_bonddipole_sites_old;i++)
+          {
+            // exp(-ik.r)=exp(-ik.kx)*exp(-ik.ky)*exp(-ik.kz)
+            index_k=kk*MaxNumberOfBondDipoleSites+i;
+            Eikr_bd[i].re=Eikr_xy_bd[i].re*Eikz_bd[index_k].re-Eikr_xy_bd[i].im*Eikz_bd[index_k].im;
+            Eikr_bd[i].im=Eikr_xy_bd[i].im*Eikz_bd[index_k].re+Eikr_xy_bd[i].re*Eikz_bd[index_k].im;
+
+            dipole=DipoleVector[i];
+            temp=dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z;
+            sum_bonddipole_old.re+=temp*Eikr_bd[i].re;
+            sum_bonddipole_old.im+=temp*Eikr_bd[i].im;
+          }
+
+          sum_bonddipole_new.re=0.0;
+          sum_bonddipole_new.im=0.0;
+          for(;i<nr_of_bonddipole_sites_new;i++)
+          {
+            // exp(-ik.r)=exp(-ik.kx)*exp(-ik.ky)*exp(-ik.kz)
+            index_k=kk*MaxNumberOfBondDipoleSites+i;
+            Eikr_bd[i].re=Eikr_xy_bd[i].re*Eikz_bd[index_k].re-Eikr_xy_bd[i].im*Eikz_bd[index_k].im;
+            Eikr_bd[i].im=Eikr_xy_bd[i].im*Eikz_bd[index_k].re+Eikr_xy_bd[i].re*Eikz_bd[index_k].im;
+
+            dipole=DipoleVector[i];
+            temp=dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z;
+            sum_bonddipole_new.re+=temp*Eikr_bd[i].re;
+            sum_bonddipole_new.im+=temp*Eikr_bd[i].im;
+          }
+
           sum_adsorbates.re=StoreTotalChargeAdsorbates[CurrentSystem][nvec].re+(sum_new.re-sum_old.re);
           sum_adsorbates.im=StoreTotalChargeAdsorbates[CurrentSystem][nvec].im+(sum_new.im-sum_old.im);
+
+          sum_bonddipole_adsorbates.re=StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re+(sum_bonddipole_new.re-sum_bonddipole_old.re);
+          sum_bonddipole_adsorbates.im=StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im+(sum_bonddipole_new.im-sum_bonddipole_old.im);
 
           temp=kfactor[nvec];
 
@@ -9654,24 +9875,49 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
             energy_charge_framework_adsorbates+=temp*
               (StoreTotalChargeFramework[CurrentSystem][nvec].re*(sum_adsorbates.re-StoreTotalChargeAdsorbates[CurrentSystem][nvec].re)
               +StoreTotalChargeFramework[CurrentSystem][nvec].im*(sum_adsorbates.im-StoreTotalChargeAdsorbates[CurrentSystem][nvec].im));
+
+            energy_charge_bonddipole_framework_adsorbates+=temp*
+              (StoreTotalChargeFramework[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.re-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re)
+              +StoreTotalChargeFramework[CurrentSystem][nvec].re*(StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im-sum_bonddipole_adsorbates.im)
+              +StoreTotalBondDipolesFramework[CurrentSystem][nvec].re*(sum_adsorbates.im-StoreTotalChargeAdsorbates[CurrentSystem][nvec].im)
+              +StoreTotalBondDipolesFramework[CurrentSystem][nvec].im*(StoreTotalChargeAdsorbates[CurrentSystem][nvec].re-sum_adsorbates.re));
+
+            energy_bonddipole_framework_adsorbates+=temp*
+              (StoreTotalBondDipolesFramework[CurrentSystem][nvec].re*(sum_bonddipole_adsorbates.re-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re)
+              +StoreTotalBondDipolesFramework[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.im-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im));
           }
 
           energy_charge_adsorbates+=temp*(SQR(sum_adsorbates.re)-SQR(StoreTotalChargeAdsorbates[CurrentSystem][nvec].re)+
                                           SQR(sum_adsorbates.im)-SQR(StoreTotalChargeAdsorbates[CurrentSystem][nvec].im));
+
+          energy_charge_bonddipole_adsorbates+=2.0*temp*
+                  (sum_adsorbates.im*sum_bonddipole_adsorbates.re-sum_adsorbates.re*sum_bonddipole_adsorbates.im
+                  -StoreTotalChargeAdsorbates[CurrentSystem][nvec].im*StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re
+                  +StoreTotalChargeAdsorbates[CurrentSystem][nvec].re*StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im);
+
+          energy_bonddipole_adsorbates+=temp*(SQR(sum_bonddipole_adsorbates.re)-SQR(StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re)+
+                                              SQR(sum_bonddipole_adsorbates.im)-SQR(StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im));
 
           if(NumberOfCationMolecules[CurrentSystem]>0)
           {
             energy_charge_adsorbates_cations+=temp*
               (StoreTotalChargeCations[CurrentSystem][nvec].re*(sum_adsorbates.re-StoreTotalChargeAdsorbates[CurrentSystem][nvec].re)
               +StoreTotalChargeCations[CurrentSystem][nvec].im*(sum_adsorbates.im-StoreTotalChargeAdsorbates[CurrentSystem][nvec].im));
+
+            energy_charge_bonddipole_adsorbates_cations+=temp*
+              (StoreTotalChargeCations[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.re-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re)
+              +StoreTotalChargeCations[CurrentSystem][nvec].re*(StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im-sum_bonddipole_adsorbates.im)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].re*(sum_adsorbates.im-StoreTotalChargeAdsorbates[CurrentSystem][nvec].im)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].im*(StoreTotalChargeAdsorbates[CurrentSystem][nvec].re-sum_adsorbates.re));
+
+            energy_bonddipole_adsorbates_cations+=temp*
+              (StoreTotalBondDipolesCations[CurrentSystem][nvec].re*(sum_bonddipole_adsorbates.re-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].re)
+              +StoreTotalBondDipolesCations[CurrentSystem][nvec].im*(sum_bonddipole_adsorbates.im-StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec].im));
           }
 
           // store the new sums, these will be the current ones on acceptance of the mc-move
           NewTotalChargeAdsorbates[store][nvec]=sum_adsorbates;
-
-          // the bond-dipoles do not change in this move, but 'AcceptEwaldAdsorbateMove' swaps the charge and the
-          // bond-dipole structure factors: the 'new' bond-dipole structure factors have to be valid
-          NewTotalBondDipolesAdsorbates[store][nvec]=StoreTotalBondDipolesAdsorbates[CurrentSystem][nvec];
+          NewTotalBondDipolesAdsorbates[store][nvec]=sum_bonddipole_adsorbates;
 
           // next wave-vector
           nvec++;
@@ -9732,10 +9978,122 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
     }
   }
 
+  // excluded charge-bonddipole pairs: both the charge and the bond-dipole are scaled by the scaling of the molecule
+  // (the index of the bond-dipole is the second index 'B')
+  energy_excluded_c_bd_new=0.0;
+  energy_excluded_c_bd_old=0.0;
+  for(k=0;k<numberOfEwaldMolecules;k++)
+  {
+    int mol=Molecules[k];
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    PAIR pairB;
+    VECTOR posB1,posB2,dipoleB;
+    REAL rr,Bt1,cosB;
+
+    nr_of_excluded_pairs=Components[comp].NumberOfExcludedIntraChargeBondDipole;
+    for(i=0;i<nr_of_excluded_pairs;i++)
+    {
+      A=Components[comp].ExcludedIntraChargeBondDipole[i].A;
+      B=Components[comp].ExcludedIntraChargeBondDipole[i].B;
+      posA=Adsorbates[CurrentSystem][mol].Atoms[A].Position;
+
+      pairB=Components[comp].BondDipoles[B];
+      posB1=Adsorbates[CurrentSystem][mol].Atoms[pairB.A].Position;
+      posB2=Adsorbates[CurrentSystem][mol].Atoms[pairB.B].Position;
+      dipoleB.x=posB2.x-posB1.x;
+      dipoleB.y=posB2.y-posB1.y;
+      dipoleB.z=posB2.z-posB1.z;
+      posB.x=posB1.x+0.5*dipoleB.x;
+      posB.y=posB1.y+0.5*dipoleB.y;
+      posB.z=posB1.z+0.5*dipoleB.z;
+      temp=Components[comp].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+      dr.x=posB.x-posA.x;
+      dr.y=posB.y-posA.y;
+      dr.z=posB.z-posA.z;
+      dr=ApplyBoundaryCondition(dr);
+      rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+      r=sqrt(rr);
+
+      Bt0=-erf(alpha*r)/r;
+      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+
+      cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
+      energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*SQR(CFChargeScalingNew[k])*Components[comp].Charge[A]*cosB;
+      energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*SQR(CFChargeScalingOld[k])*Components[comp].Charge[A]*cosB;
+    }
+  }
+
+  // excluded bonddipole-bonddipole pairs: both bond-dipoles are scaled by the scaling of the molecule
+  energy_excluded_bd_new=0.0;
+  energy_excluded_bd_old=0.0;
+  for(k=0;k<numberOfEwaldMolecules;k++)
+  {
+    int mol=Molecules[k];
+    int comp=Adsorbates[CurrentSystem][mol].Type;
+    PAIR pairA,pairB;
+    VECTOR posA1,posA2,posB1,posB2,dipoleA,dipoleB;
+    REAL rr,Bt1,Bt2,cosA,cosB,cosAB,energy;
+    nr_of_excluded_pairs=Components[comp].NumberOfExcludedIntraBondDipoleBondDipole;
+    for(i=0;i<nr_of_excluded_pairs;i++)
+    {
+      A=Components[comp].ExcludedIntraBondDipoleBondDipole[i].A;
+      B=Components[comp].ExcludedIntraBondDipoleBondDipole[i].B;
+
+      pairA=Components[comp].BondDipoles[A];
+      posA1=Adsorbates[CurrentSystem][mol].Atoms[pairA.A].Position;
+      posA2=Adsorbates[CurrentSystem][mol].Atoms[pairA.B].Position;
+      dipoleA.x=posA2.x-posA1.x;
+      dipoleA.y=posA2.y-posA1.y;
+      dipoleA.z=posA2.z-posA1.z;
+      posA.x=posA1.x+0.5*dipoleA.x;
+      posA.y=posA1.y+0.5*dipoleA.y;
+      posA.z=posA1.z+0.5*dipoleA.z;
+      temp=Components[comp].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
+
+      pairB=Components[comp].BondDipoles[B];
+      posB1=Adsorbates[CurrentSystem][mol].Atoms[pairB.A].Position;
+      posB2=Adsorbates[CurrentSystem][mol].Atoms[pairB.B].Position;
+      dipoleB.x=posB2.x-posB1.x;
+      dipoleB.y=posB2.y-posB1.y;
+      dipoleB.z=posB2.z-posB1.z;
+      posB.x=posB1.x+0.5*dipoleB.x;
+      posB.y=posB1.y+0.5*dipoleB.y;
+      posB.z=posB1.z+0.5*dipoleB.z;
+      temp=Components[comp].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+      dr.x=posA.x-posB.x;
+      dr.y=posA.y-posB.y;
+      dr.z=posA.z-posB.z;
+      dr=ApplyBoundaryCondition(dr);
+      rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+      r=sqrt(rr);
+
+      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+      Bt0=-erf(alpha*r)/r;
+      Bt1=temp+Bt0/rr;
+      temp*=2.0*SQR(alpha);
+      Bt2=temp+(3.0/rr)*Bt1;
+
+      cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
+      cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
+      cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
+      energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
+      energy_excluded_bd_new-=SQR(CFChargeScalingNew[k])*energy;
+      energy_excluded_bd_old-=SQR(CFChargeScalingOld[k])*energy;
+    }
+  }
+
   // set energy differences
   if(!OmitAdsorbateAdsorbateCoulombInteractions)
   {
     UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]=energy_charge_adsorbates-(energy_excluded_new-energy_excluded_old)-(energy_self_new-energy_self_old);
+    UAdsorbateAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]=energy_charge_bonddipole_adsorbates-(energy_excluded_c_bd_new-energy_excluded_c_bd_old);
+    UAdsorbateAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]=energy_bonddipole_adsorbates-(energy_self_bd_new-energy_self_bd_old)-
+                                     (energy_excluded_bd_new-energy_excluded_bd_old);
     UAdsorbateAdsorbateChargeChargeFourierDelta[CurrentSystem]+=UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]+NetChargeAdsorbateDelta)-
                                                                 UIon[CurrentSystem]*SQR(NetChargeAdsorbates[CurrentSystem]);
   }
@@ -9743,11 +10101,15 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
   if((!OmitInterMolecularInteractions)&&(!OmitAdsorbateCationCoulombInteractions))
   {
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_adsorbates_cations;
+    UAdsorbateCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_adsorbates_cations;
+    UAdsorbateCationBondDipoleBondDipoleFourierDelta[CurrentSystem]=2.0*energy_bonddipole_adsorbates_cations;
     UAdsorbateCationChargeChargeFourierDelta[CurrentSystem]+=2.0*UIon[CurrentSystem]*NetChargeCations[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeAdsorbateDelta)-
                                                              2.0*UIon[CurrentSystem]*NetChargeCations[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]);
   }
 
   UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]=2.0*energy_charge_framework_adsorbates;
+  UHostAdsorbateChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_framework_adsorbates;
+  UHostAdsorbateBondDipoleBondDipoleFourierDelta[CurrentSystem]=2.0*energy_bonddipole_framework_adsorbates;
   UHostAdsorbateChargeChargeFourierDelta[CurrentSystem]+=2.0*UIon[CurrentSystem]*NetChargeFramework[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeAdsorbateDelta)-
                                                          2.0*UIon[CurrentSystem]*NetChargeFramework[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]);
 
@@ -9895,11 +10257,11 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_old+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -9925,11 +10287,11 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[i];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_new+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -10252,7 +10614,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -10285,7 +10647,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[CurrentComponent].BondDipoles[B];
@@ -10297,7 +10659,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -10365,7 +10727,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -10397,7 +10759,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -10409,7 +10771,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Adsorbates[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -10605,11 +10967,11 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_old+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -10635,11 +10997,11 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[i];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_new+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -10962,7 +11324,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -10995,7 +11357,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[CurrentComponent].BondDipoles[B];
@@ -11007,7 +11369,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -11075,7 +11437,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -11107,7 +11469,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -11119,7 +11481,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -11314,11 +11676,11 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[j];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING(atom_pointer,pair)*Components[type_mol].BondDipoleMagnitude[j];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_old+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -11344,11 +11706,11 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       pos.x=posA.x+0.5*dipole.x;
       pos.y=posA.y+0.5*dipole.y;
       pos.z=posA.z+0.5*dipole.z;
-      temp=Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i]/sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       DipoleVector[nr_of_bonddipole_sites].x=temp*dipole.x;
       DipoleVector[nr_of_bonddipole_sites].y=temp*dipole.y;
       DipoleVector[nr_of_bonddipole_sites].z=temp*dipole.z;
-      BondDipoleMagnitude[nr_of_bonddipole_sites]=Components[type_mol].BondDipoleMagnitude[i];
+      BondDipoleMagnitude[nr_of_bonddipole_sites]=EWALD_BD_SCALING_NEW(pair)*Components[type_mol].BondDipoleMagnitude[i];
       BondLength[nr_of_bonddipole_sites]=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
       energy_self_bd_new+=COULOMBIC_CONVERSION_FACTOR*2.0*CUBE(alpha)*SQR(temp)*(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z))/(3.0*sqrt(M_PI));
       BondDipolePositions[nr_of_bonddipole_sites]=ConvertFromXYZtoABC(pos);
@@ -11671,7 +12033,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -11704,7 +12066,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[CurrentComponent].BondDipoles[B];
@@ -11716,7 +12078,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING_NEW(pair)*Components[CurrentComponent].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -11784,7 +12146,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posB.x-posA.x;
@@ -11816,7 +12178,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posA.x=posA1.x+0.5*dipoleA.x;
       posA.y=posA1.y+0.5*dipoleA.y;
       posA.z=posA1.z+0.5*dipoleA.z;
-      temp=Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[A]/sqrt(SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z));
       dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
       pair=Components[type].BondDipoles[B];
@@ -11828,7 +12190,7 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       posB.x=posB1.x+0.5*dipoleB.x;
       posB.y=posB1.y+0.5*dipoleB.y;
       posB.z=posB1.z+0.5*dipoleB.z;
-      temp=Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+      temp=EWALD_BD_SCALING(Cations[CurrentSystem][mol].Atoms,pair)*Components[type].BondDipoleMagnitude[B]/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
       dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
       dr.x=posA.x-posB.x;
@@ -13578,7 +13940,7 @@ int EwaldFourierStaticElectricField(void)
         if(considered_charged)
         {
           Charge[nr_of_coulombic_sites]=charge;
-          if(!(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z)||BackPolarization)
+          if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -13605,7 +13967,7 @@ int EwaldFourierStaticElectricField(void)
         if(considered_charged)
         {
           Charge[nr_of_coulombic_sites]=charge;
-          if(!(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z)||BackPolarization)
+          if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)
           {
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -14297,7 +14659,7 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           if(considered_charged)
           {
             Charge[nr_of_coulombic_sites]=charge;
-            if(!(Adsorbates[CurrentSystem][i].Atoms[j].Fixed.x&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.y&&Adsorbates[CurrentSystem][i].Atoms[j].Fixed.z)||BackPolarization)
+            if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)
             {
               Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
               Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -14343,7 +14705,7 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           if(considered_charged)
           {
             Charge[nr_of_coulombic_sites]=charge;
-            if(!(Cations[CurrentSystem][i].Atoms[j].Fixed.x&&Cations[CurrentSystem][i].Atoms[j].Fixed.y&&Cations[CurrentSystem][i].Atoms[j].Fixed.z)||BackPolarization)
+            if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)
             {
               Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
               Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -16441,6 +16803,7 @@ static inline void HessianAtomicPositionStrain(REAL_MATRIX HessianMatrix,INT_VEC
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // the first term of Eq. 41 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // ================================================================
       if(index_i.x>=0) HessianMatrix.element[index_i.x][n]-=fac*(Theta.ax*Rk.x+Theta.by*Rk.x+Theta.cz*Rk.x);    // xx x + yy x + zz x
@@ -16580,6 +16943,7 @@ static inline void HessianCenterOfMassStrainI(REAL_MATRIX HessianMatrix,INT_VECT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // the second term of Eq. 41 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // =================================================================
       if(index_i.x>=0) HessianMatrix.element[index_i.x][n]-=f2_I*(Rk.x*dI.x*Rk.x+Rk.y*dI.y*Rk.x+Rk.z*dI.z*Rk.x); // xx x + yy x + zz x
@@ -16800,6 +17164,7 @@ static inline void HessianCenterOfMassStrainJ(REAL_MATRIX HessianMatrix,INT_VECT
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // the third term of Eq. 41 of Ref. Dubbeldam, Krishna, Snurr, 2009
       // ================================================================
       if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=f2_IJ*(Rk.x*dJ.x*Rk.x+Rk.y*dJ.y*Rk.x+Rk.z*dJ.z*Rk.x); // xx x + yy x + zz x
@@ -17033,6 +17398,7 @@ static inline void HessianOrientationStrainI(REAL_MATRIX HessianMatrix,INT_VECTO
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       temp=f1I*Theta.ax+f2I*dI.x*Rk.x;
       if(index_i2.x>=0) HessianMatrix.element[index_i2.x][n]-=temp*dot_product.x+f1I*veci1.x*Rk.x; // xx x
       if(index_i2.y>=0) HessianMatrix.element[index_i2.y][n]-=temp*dot_product.y+f1I*veci2.x*Rk.x; // xx y
@@ -17323,6 +17689,7 @@ static inline void HessianOrientationStrainJ(REAL_MATRIX HessianMatrix,INT_VECTO
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       temp=f2_IJ*Rk.x*dJ.x;
       if(index_i2.x>=0) HessianMatrix.element[index_i2.x][n]+=temp*dot_product.x; // xx x
       if(index_i2.y>=0) HessianMatrix.element[index_i2.y][n]+=temp*dot_product.y; // xx y
@@ -17592,11 +17959,13 @@ static inline void HessianAtomicStrainStrainLocal(REAL_MATRIX HessianMatrix,REAL
                                              VECTOR Rk,REAL Rksq,REAL_MATRIX3x3 Theta)
 {
   int n;
+  REAL temp;
 
   n=NumberOfCoordinatesMinimizationVariables;
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=f*(Theta.ax*Theta.ax+(1.0+1.0)+
              4.0*Rk.x*Rk.x*Rk.x*Rk.x/(SQR(Rksq))-2.0*(4.0*Rk.x*Rk.x)*InverseLamdaSquared-2.0*Theta.ax);
       HessianMatrix.element[n][n]+=2.0*f*(Theta.ax*Theta.by+
@@ -17615,18 +17984,33 @@ static inline void HessianAtomicStrainStrainLocal(REAL_MATRIX HessianMatrix,REAL
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          HessianMatrix.element[n][n]+=f*(Theta.ax*Theta.ax+(1.0+1.0)+
+          temp=0.0;
+          temp+=f*(Theta.ax*Theta.ax+(1.0+1.0)+
                  4.0*Rk.x*Rk.x*Rk.x*Rk.x/(SQR(Rksq))-2.0*(4.0*Rk.x*Rk.x)*InverseLamdaSquared-2.0*Theta.ax);
-          HessianMatrix.element[n][n]+=2.0*f*(Theta.ax*Theta.by+
+          temp+=2.0*f*(Theta.ax*Theta.by+
                  4.0*Rk.x*Rk.x*Rk.y*Rk.y/(SQR(Rksq)));
-          HessianMatrix.element[n][n]+=2.0*f*(Theta.ax*Theta.cz+
+          temp+=2.0*f*(Theta.ax*Theta.cz+
                  4.0*Rk.x*Rk.x*Rk.z*Rk.z/(SQR(Rksq)));
-          HessianMatrix.element[n][n]+=f*(Theta.by*Theta.by+(1.0+1.0)+
+          temp+=f*(Theta.by*Theta.by+(1.0+1.0)+
                  4.0*Rk.y*Rk.y*Rk.y*Rk.y/(SQR(Rksq))-2.0*(4.0*Rk.y*Rk.y)*InverseLamdaSquared-2.0*Theta.by);
-          HessianMatrix.element[n][n]+=2.0*f*(Theta.by*Theta.cz+
+          temp+=2.0*f*(Theta.by*Theta.cz+
                  4.0*Rk.y*Rk.y*Rk.z*Rk.z/(SQR(Rksq)));
-          HessianMatrix.element[n][n]+=f*(Theta.cz*Theta.cz+(1.0+1.0)+
+          temp+=f*(Theta.cz*Theta.cz+(1.0+1.0)+
                  4.0*Rk.z*Rk.z*Rk.z*Rk.z/(SQR(Rksq))-2.0*(4.0*Rk.z*Rk.z)*InverseLamdaSquared-2.0*Theta.cz);
+          // all terms have to be summed before the elements are set (as in 'HessianAtomicStrainStrain' of inter_hessian.c)
+          switch(Dimension)
+          {
+            case 3:
+              HessianMatrix.element[n][n+2]+=temp/9.0;
+              HessianMatrix.element[n+1][n+2]+=temp/9.0;
+              HessianMatrix.element[n+2][n+2]+=temp/9.0;
+            case 2:
+              HessianMatrix.element[n][n+1]+=temp/9.0;
+              HessianMatrix.element[n+1][n+1]+=temp/9.0;
+            case 1:
+              HessianMatrix.element[n][n]+=temp/9.0;
+              break;
+          }
           break;
         case ANISOTROPIC:
             HessianMatrix.element[n][n]+=f*(Theta.ax*Theta.ax+(1.0+1.0)+
@@ -17831,6 +18215,7 @@ static inline void HessianAtomicStrainStrainLocal(REAL_MATRIX HessianMatrix,REAL
 static inline void HessianAtomicCorrectionStrainStrainI(REAL_MATRIX HessianMatrix,REAL f1_I,REAL f2_I,VECTOR posA,VECTOR comA,VECTOR Rk,REAL_MATRIX3x3 Theta)
 {
   int n;
+  REAL temp;
   REAL temp1;
   VECTOR dI;
 
@@ -17843,6 +18228,7 @@ static inline void HessianAtomicCorrectionStrainStrainI(REAL_MATRIX HessianMatri
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=2.0*f1_I*Theta.ax*dI.x*Rk.x;                         // xx xx
       HessianMatrix.element[n][n]+=2.0*(f1_I*Theta.ax*dI.y*Rk.y+f1_I*Theta.by*dI.x*Rk.x);   // xx yy
       HessianMatrix.element[n][n]+=2.0*(f1_I*Theta.ax*dI.z*Rk.z+f1_I*Theta.cz*dI.x*Rk.x);   // xx zz
@@ -17869,26 +18255,41 @@ static inline void HessianAtomicCorrectionStrainStrainI(REAL_MATRIX HessianMatri
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          HessianMatrix.element[n][n]+=2.0*f1_I*Theta.ax*dI.x*Rk.x;                         // xx xx
-          HessianMatrix.element[n][n]+=2.0*(f1_I*Theta.ax*dI.y*Rk.y+f1_I*Theta.by*dI.x*Rk.x);   // xx yy
-          HessianMatrix.element[n][n]+=2.0*(f1_I*Theta.ax*dI.z*Rk.z+f1_I*Theta.cz*dI.x*Rk.x);   // xx zz
-          HessianMatrix.element[n][n]+=2.0*f1_I*Theta.by*dI.y*Rk.y;                     // yy yy
-          HessianMatrix.element[n][n]+=2.0*(f1_I*Theta.by*dI.z*Rk.z+f1_I*Theta.cz*dI.y*Rk.y); // yy zz
-          HessianMatrix.element[n][n]+=2.0*f1_I*Theta.cz*dI.z*Rk.z;                     // zz zz
+          temp=0.0;
+          temp+=2.0*f1_I*Theta.ax*dI.x*Rk.x;                         // xx xx
+          temp+=2.0*(f1_I*Theta.ax*dI.y*Rk.y+f1_I*Theta.by*dI.x*Rk.x);   // xx yy
+          temp+=2.0*(f1_I*Theta.ax*dI.z*Rk.z+f1_I*Theta.cz*dI.x*Rk.x);   // xx zz
+          temp+=2.0*f1_I*Theta.by*dI.y*Rk.y;                     // yy yy
+          temp+=2.0*(f1_I*Theta.by*dI.z*Rk.z+f1_I*Theta.cz*dI.y*Rk.y); // yy zz
+          temp+=2.0*f1_I*Theta.cz*dI.z*Rk.z;                     // zz zz
 
           temp1=f2_I*dI.x*Rk.x;
-          HessianMatrix.element[n][n]+=temp1*dI.x*Rk.x;                     // xx xx
-          HessianMatrix.element[n][n]+=2.0*temp1*dI.y*Rk.y;                   // xx yy
-          HessianMatrix.element[n][n]+=2.0*temp1*dI.z*Rk.z;                   // xx zz
+          temp+=temp1*dI.x*Rk.x;                     // xx xx
+          temp+=2.0*temp1*dI.y*Rk.y;                   // xx yy
+          temp+=2.0*temp1*dI.z*Rk.z;                   // xx zz
           temp1=f2_I*dI.y*Rk.y;
-          HessianMatrix.element[n][n]+=temp1*dI.y*Rk.y;                 // yy yy
-          HessianMatrix.element[n][n]+=2.0*temp1*dI.z*Rk.z;                 // yy zz
+          temp+=temp1*dI.y*Rk.y;                 // yy yy
+          temp+=2.0*temp1*dI.z*Rk.z;                 // yy zz
           temp1=f2_I*(posA.z-comA.z)*Rk.z;
-          HessianMatrix.element[n][n]+=temp1*dI.z*Rk.z;                 // zz zz
+          temp+=temp1*dI.z*Rk.z;                 // zz zz
 
-          HessianMatrix.element[n][n]+=f1_I*Rk.x*dI.x;                      // xx xx
-          HessianMatrix.element[n][n]+=f1_I*Rk.y*dI.y;                  // yy yy
-          HessianMatrix.element[n][n]+=f1_I*Rk.z*dI.z;                  // zz zz
+          temp+=f1_I*Rk.x*dI.x;                      // xx xx
+          temp+=f1_I*Rk.y*dI.y;                  // yy yy
+          temp+=f1_I*Rk.z*dI.z;                  // zz zz
+          // all terms have to be summed before the elements are set (as in 'HessianAtomicStrainStrain' of inter_hessian.c)
+          switch(Dimension)
+          {
+            case 3:
+              HessianMatrix.element[n][n+2]+=temp/9.0;
+              HessianMatrix.element[n+1][n+2]+=temp/9.0;
+              HessianMatrix.element[n+2][n+2]+=temp/9.0;
+            case 2:
+              HessianMatrix.element[n][n+1]+=temp/9.0;
+              HessianMatrix.element[n+1][n+1]+=temp/9.0;
+            case 1:
+              HessianMatrix.element[n][n]+=temp/9.0;
+              break;
+          }
           break;
         case ANISOTROPIC:
           HessianMatrix.element[n][n]+=2.0*f1_I*Theta.ax*dI.x*Rk.x;                         // xx xx
@@ -18412,6 +18813,7 @@ static inline void HessianAtomicCorrectionStrainStrainI(REAL_MATRIX HessianMatri
 static inline void HessianAtomicCorrectionStrainStrainJ(REAL_MATRIX HessianMatrix,REAL f2_IJ,VECTOR posA,VECTOR comA,VECTOR posB,VECTOR comB,VECTOR Rk)
 {
   int n;
+  REAL temp;
   REAL temp1;
   VECTOR dI,dJ;
 
@@ -18428,6 +18830,7 @@ static inline void HessianAtomicCorrectionStrainStrainJ(REAL_MATRIX HessianMatri
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       temp1=f2_IJ*dI.x*Rk.x; // xx
       HessianMatrix.element[n][n]-=temp1*dJ.x*Rk.x;                     // xx xx
       HessianMatrix.element[n][n]-=2.0*temp1*dJ.y*Rk.y;                   // xx yy
@@ -18443,6 +18846,31 @@ static inline void HessianAtomicCorrectionStrainStrainJ(REAL_MATRIX HessianMatri
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
+          temp=0.0;
+          temp1=f2_IJ*dI.x*Rk.x; // xx
+          temp-=temp1*dJ.x*Rk.x;                     // xx xx
+          temp-=2.0*temp1*dJ.y*Rk.y;                   // xx yy
+          temp-=2.0*temp1*dJ.z*Rk.z;                   // xx zz
+          temp1=f2_IJ*dI.y*Rk.y; // yy
+          temp-=temp1*dJ.y*Rk.y;                 // yy yy
+          temp-=2.0*temp1*dJ.z*Rk.z;                 // yy zz
+          temp1=f2_IJ*dI.z*Rk.z; // zz
+          temp-=temp1*dJ.z*Rk.z;                 // zz zz
+          // all terms have to be summed before the elements are set (as in 'HessianAtomicStrainStrain' of inter_hessian.c)
+          switch(Dimension)
+          {
+            case 3:
+              HessianMatrix.element[n][n+2]+=temp/9.0;
+              HessianMatrix.element[n+1][n+2]+=temp/9.0;
+              HessianMatrix.element[n+2][n+2]+=temp/9.0;
+            case 2:
+              HessianMatrix.element[n][n+1]+=temp/9.0;
+              HessianMatrix.element[n+1][n+1]+=temp/9.0;
+            case 1:
+              HessianMatrix.element[n][n]+=temp/9.0;
+              break;
+          }
+          break;
         case ANISOTROPIC:
           temp1=f2_IJ*dI.x*Rk.x; // xx
           HessianMatrix.element[n][n]-=temp1*dJ.x*Rk.x;                     // xx xx
@@ -18687,6 +19115,7 @@ static inline void GradientStrain(REAL fac,REAL *Gradient,REAL_MATRIX3x3 Theta)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]-=fac*(Theta.ax+Theta.by+Theta.cz); // xx+yy+zz
       break;
     case NPTPR:
@@ -18694,6 +19123,11 @@ static inline void GradientStrain(REAL fac,REAL *Gradient,REAL_MATRIX3x3 Theta)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
+          // each of the isotropic variables gets its own diagonal element (the projection on the isotropic direction is done at the end of 'EvaluateDerivatives')
+          Gradient[n  ]-=fac*Theta.ax; // xx
+          Gradient[n+1]-=fac*Theta.by; // yy
+          Gradient[n+2]-=fac*Theta.cz; // zz
+          break;
         case ANISOTROPIC:
           Gradient[n  ]-=fac*Theta.ax; // xx
           Gradient[n+1]-=fac*Theta.by; // yy
@@ -18752,6 +19186,7 @@ static inline void GradientStrainILocal(REAL *Gradient,REAL fac,VECTOR Rk,VECTOR
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       Gradient[n]-=fac*Rk.x*(posA.x-comA.x)+fac*Rk.y*(posA.y-comA.y)+fac*Rk.z*(posA.z-comA.z); // xx+yy+zz
       break;
     case NPTPR:
@@ -18759,6 +19194,10 @@ static inline void GradientStrainILocal(REAL *Gradient,REAL fac,VECTOR Rk,VECTOR
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
+          Gradient[n  ]-=fac*Rk.x*(posA.x-comA.x); // xx
+          Gradient[n+1]-=fac*Rk.y*(posA.y-comA.y); // yy
+          Gradient[n+2]-=fac*Rk.z*(posA.z-comA.z); // zz
+          break;
         case ANISOTROPIC:
           Gradient[n  ]-=fac*Rk.x*(posA.x-comA.x); // xx
           Gradient[n+1]-=fac*Rk.y*(posA.y-comA.y); // yy
@@ -18846,6 +19285,7 @@ static inline void HessianAtomicPositionStrainExcluded(REAL_MATRIX HessianMatrix
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       if(index_i.x>=0) HessianMatrix.element[index_i.x][n]+=f2*dr.x*dr.x*dr.x+2.0*f1*dr.x+f2*dr.y*dr.y*dr.x+f2*dr.z*dr.z*dr.x;
       if(index_i.y>=0) HessianMatrix.element[index_i.y][n]+=f2*dr.x*dr.x*dr.y+f2*dr.y*dr.y*dr.y+2.0*f1*dr.y+f2*dr.z*dr.z*dr.y;
       if(index_i.z>=0) HessianMatrix.element[index_i.z][n]+=f2*dr.x*dr.x*dr.z+f2*dr.y*dr.y*dr.z+f2*dr.z*dr.z*dr.z+2.0*f1*dr.z;
@@ -19042,11 +19482,13 @@ static inline void HessianAtomicPositionStrainExcluded(REAL_MATRIX HessianMatrix
 static inline void HessianAtomicStrainStrainLocalExcluded(REAL_MATRIX HessianMatrix,REAL f1,REAL f2,VECTOR dr)
 {
   int n;
+  REAL temp;
 
   n=NumberOfCoordinatesMinimizationVariables;
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       HessianMatrix.element[n][n]+=f2*dr.x*dr.x*dr.x*dr.x+2.0*f1*dr.x*dr.x+2.0*f2*dr.x*dr.x*dr.y*dr.y+2.0*f2*dr.x*dr.x*dr.z*dr.z+
                             f2*dr.y*dr.y*dr.y*dr.y+2.0*f1*dr.y*dr.y+2.0*f2*dr.y*dr.y*dr.z*dr.z+f2*dr.z*dr.z*dr.z*dr.z+2.0*f1*dr.z*dr.z;
       break;
@@ -19055,6 +19497,24 @@ static inline void HessianAtomicStrainStrainLocalExcluded(REAL_MATRIX HessianMat
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
+          temp=0.0;
+          temp+=f2*dr.x*dr.x*dr.x*dr.x+2.0*f1*dr.x*dr.x+2.0*f2*dr.x*dr.x*dr.y*dr.y+2.0*f2*dr.x*dr.x*dr.z*dr.z+
+                                f2*dr.y*dr.y*dr.y*dr.y+2.0*f1*dr.y*dr.y+2.0*f2*dr.y*dr.y*dr.z*dr.z+f2*dr.z*dr.z*dr.z*dr.z+2.0*f1*dr.z*dr.z;
+          // all terms have to be summed before the elements are set (as in 'HessianAtomicStrainStrain' of inter_hessian.c)
+          switch(Dimension)
+          {
+            case 3:
+              HessianMatrix.element[n][n+2]+=temp/9.0;
+              HessianMatrix.element[n+1][n+2]+=temp/9.0;
+              HessianMatrix.element[n+2][n+2]+=temp/9.0;
+            case 2:
+              HessianMatrix.element[n][n+1]+=temp/9.0;
+              HessianMatrix.element[n+1][n+1]+=temp/9.0;
+            case 1:
+              HessianMatrix.element[n][n]+=temp/9.0;
+              break;
+          }
+          break;
         case ANISOTROPIC:
           HessianMatrix.element[n][n]+=f2*dr.x*dr.x*dr.x*dr.x+2.0*f1*dr.x*dr.x;  // xxxx
           HessianMatrix.element[n][n+1]+=f2*dr.x*dr.x*dr.y*dr.y;                 // xxyy
@@ -19241,6 +19701,32 @@ static inline void HessianAtomicStrainStrainLocalExcluded(REAL_MATRIX HessianMat
  * Parameters |                                                                                          *
  *********************************************************************************************************/
 
+// returns the lowest index into the Hessian of the variables of atom 'A' of a molecule (the variables of the group for an atom
+// of a rigid group). Used to order an intra-molecular pair: only the upper triangle of the Hessian is used, and the order
+// of the variables follows the order of the groups (and the order of the atoms within the group), not the atom-order.
+static inline int EwaldLowestHessianIndex(ATOM *Atoms,GROUP *Groups,int Type,int A)
+{
+  int k,grp,lowest;
+  int indices[6];
+
+  grp=Components[Type].group[A];
+  if(Components[Type].Groups[grp].Rigid)
+  {
+    indices[0]=Groups[grp].HessianIndex.x; indices[1]=Groups[grp].HessianIndex.y; indices[2]=Groups[grp].HessianIndex.z;
+    indices[3]=Groups[grp].HessianIndexOrientation.x; indices[4]=Groups[grp].HessianIndexOrientation.y; indices[5]=Groups[grp].HessianIndexOrientation.z;
+  }
+  else
+  {
+    indices[0]=Atoms[A].HessianIndex.x; indices[1]=Atoms[A].HessianIndex.y; indices[2]=Atoms[A].HessianIndex.z;
+    indices[3]=indices[4]=indices[5]=-1;
+  }
+
+  lowest=-1;
+  for(k=0;k<6;k++)
+    if((indices[k]>=0)&&((lowest<0)||(indices[k]<lowest))) lowest=indices[k];
+  return lowest;
+}
+
 int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianMatrix,REAL_MATRIX3x3 *StrainFirstDerivative,int ComputeGradient,int ComputeHessian)
 {
   int i,j,l,m,f1,f2;
@@ -19300,8 +19786,9 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   Stress.ay=Stress.by=Stress.cy=0.0;
   Stress.az=Stress.bz=Stress.cz=0.0;
 
+  // note: the framework atoms are only part of the list for a flexible framework-model (as in the main loop below)
   nr_of_coulombic_sites=0;
-  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  for(f1=0;(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&(f1<Framework[CurrentSystem].NumberOfFrameworks);f1++)
   {
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
@@ -19708,6 +20195,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                   type=Framework[CurrentSystem].Atoms[f1][i].Type;
                   charge=Framework[CurrentSystem].Atoms[f1][i].Charge;
                   considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+                  considered_charged=considered_charged&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][i])); // skip the fixed ones (not part of the list)
                   if(considered_charged)
                   {
                     index_i=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
@@ -19895,6 +20383,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                   type=Framework[CurrentSystem].Atoms[f1][i].Type;
                   charge=Framework[CurrentSystem].Atoms[f1][i].Charge;
                   considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+                  considered_charged=considered_charged&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][i])); // skip the fixed ones (not part of the list)
                   if(considered_charged)
                   {
                     index_i=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
@@ -19923,6 +20412,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                         type=Framework[CurrentSystem].Atoms[f2][j].Type;
                         charge=Framework[CurrentSystem].Atoms[f2][j].Charge;
                         considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+                        considered_charged=considered_charged&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f2][j])); // skip the fixed ones (not part of the list)
                         if(considered_charged)
                         {
                           index_j=Framework[CurrentSystem].Atoms[f2][j].HessianIndex;
@@ -19945,6 +20435,8 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                       }
                     }
 
+                    // note: the shells of a core-shell framework are ordered after the adsorbates and cations, the upper triangle
+                    //       of the Hessian is used (hence the MIN2/MAX2 for the framework-molecule elements)
                     for(J=0;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
                     {
                       TypeMolB=Adsorbates[CurrentSystem][J].Type;
@@ -19993,28 +20485,28 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                             if(Components[TypeMolB].Groups[jg].Rigid)
                               HessianCenterOfMassStrainJ(HessianMatrix,index_i,f2_IJ,posB,comB,Rk);
 
-                            if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]-=f2_IJ*Rk.x*Rk.x;
-                            if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]-=f2_IJ*Rk.x*Rk.y;
-                            if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.x][index_j.z]-=f2_IJ*Rk.x*Rk.z;
-                            if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.y][index_j.x]-=f2_IJ*Rk.y*Rk.x;
-                            if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.y][index_j.y]-=f2_IJ*Rk.y*Rk.y;
-                            if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.y][index_j.z]-=f2_IJ*Rk.y*Rk.z;
-                            if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.z][index_j.x]-=f2_IJ*Rk.z*Rk.x;
-                            if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.z][index_j.y]-=f2_IJ*Rk.z*Rk.y;
-                            if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.z][index_j.z]-=f2_IJ*Rk.z*Rk.z;
+                            if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.x)][MAX2(index_i.x,index_j.x)]-=f2_IJ*Rk.x*Rk.x;
+                            if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.y)][MAX2(index_i.x,index_j.y)]-=f2_IJ*Rk.x*Rk.y;
+                            if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.z)][MAX2(index_i.x,index_j.z)]-=f2_IJ*Rk.x*Rk.z;
+                            if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.x)][MAX2(index_i.y,index_j.x)]-=f2_IJ*Rk.y*Rk.x;
+                            if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.y)][MAX2(index_i.y,index_j.y)]-=f2_IJ*Rk.y*Rk.y;
+                            if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.z)][MAX2(index_i.y,index_j.z)]-=f2_IJ*Rk.y*Rk.z;
+                            if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.x)][MAX2(index_i.z,index_j.x)]-=f2_IJ*Rk.z*Rk.x;
+                            if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.y)][MAX2(index_i.z,index_j.y)]-=f2_IJ*Rk.z*Rk.y;
+                            if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.z)][MAX2(index_i.z,index_j.z)]-=f2_IJ*Rk.z*Rk.z;
 
                             // com of I with orientation of J
                             if(Components[TypeMolB].Groups[jg].Rigid)
                             {
-                              if((index_i.x>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.x][index_j2.x]-=f2_IJ*Rk.x*dot_product_j.x;
-                              if((index_i.x>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.x][index_j2.y]-=f2_IJ*Rk.x*dot_product_j.y;
-                              if((index_i.x>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.x][index_j2.z]-=f2_IJ*Rk.x*dot_product_j.z;
-                              if((index_i.y>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.y][index_j2.x]-=f2_IJ*Rk.y*dot_product_j.x;
-                              if((index_i.y>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.y][index_j2.y]-=f2_IJ*Rk.y*dot_product_j.y;
-                              if((index_i.y>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.y][index_j2.z]-=f2_IJ*Rk.y*dot_product_j.z;
-                              if((index_i.z>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.z][index_j2.x]-=f2_IJ*Rk.z*dot_product_j.x;
-                              if((index_i.z>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.z][index_j2.y]-=f2_IJ*Rk.z*dot_product_j.y;
-                              if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.z][index_j2.z]-=f2_IJ*Rk.z*dot_product_j.z;
+                              if((index_i.x>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.x)][MAX2(index_i.x,index_j2.x)]-=f2_IJ*Rk.x*dot_product_j.x;
+                              if((index_i.x>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.y)][MAX2(index_i.x,index_j2.y)]-=f2_IJ*Rk.x*dot_product_j.y;
+                              if((index_i.x>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.z)][MAX2(index_i.x,index_j2.z)]-=f2_IJ*Rk.x*dot_product_j.z;
+                              if((index_i.y>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.x)][MAX2(index_i.y,index_j2.x)]-=f2_IJ*Rk.y*dot_product_j.x;
+                              if((index_i.y>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.y)][MAX2(index_i.y,index_j2.y)]-=f2_IJ*Rk.y*dot_product_j.y;
+                              if((index_i.y>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.z)][MAX2(index_i.y,index_j2.z)]-=f2_IJ*Rk.y*dot_product_j.z;
+                              if((index_i.z>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.x)][MAX2(index_i.z,index_j2.x)]-=f2_IJ*Rk.z*dot_product_j.x;
+                              if((index_i.z>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.y)][MAX2(index_i.z,index_j2.y)]-=f2_IJ*Rk.z*dot_product_j.y;
+                              if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.z)][MAX2(index_i.z,index_j2.z)]-=f2_IJ*Rk.z*dot_product_j.z;
                             }
 
                             if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
@@ -20072,28 +20564,28 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                             if(Components[TypeMolB].Groups[jg].Rigid)
                               HessianCenterOfMassStrainJ(HessianMatrix,index_i,f2_IJ,posB,comB,Rk);
 
-                            if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]-=f2_IJ*Rk.x*Rk.x;
-                            if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]-=f2_IJ*Rk.x*Rk.y;
-                            if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.x][index_j.z]-=f2_IJ*Rk.x*Rk.z;
-                            if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.y][index_j.x]-=f2_IJ*Rk.y*Rk.x;
-                            if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.y][index_j.y]-=f2_IJ*Rk.y*Rk.y;
-                            if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.y][index_j.z]-=f2_IJ*Rk.y*Rk.z;
-                            if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.z][index_j.x]-=f2_IJ*Rk.z*Rk.x;
-                            if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.z][index_j.y]-=f2_IJ*Rk.z*Rk.y;
-                            if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_i.z][index_j.z]-=f2_IJ*Rk.z*Rk.z;
+                            if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.x)][MAX2(index_i.x,index_j.x)]-=f2_IJ*Rk.x*Rk.x;
+                            if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.y)][MAX2(index_i.x,index_j.y)]-=f2_IJ*Rk.x*Rk.y;
+                            if((index_i.x>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j.z)][MAX2(index_i.x,index_j.z)]-=f2_IJ*Rk.x*Rk.z;
+                            if((index_i.y>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.x)][MAX2(index_i.y,index_j.x)]-=f2_IJ*Rk.y*Rk.x;
+                            if((index_i.y>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.y)][MAX2(index_i.y,index_j.y)]-=f2_IJ*Rk.y*Rk.y;
+                            if((index_i.y>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j.z)][MAX2(index_i.y,index_j.z)]-=f2_IJ*Rk.y*Rk.z;
+                            if((index_i.z>=0)&&(index_j.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.x)][MAX2(index_i.z,index_j.x)]-=f2_IJ*Rk.z*Rk.x;
+                            if((index_i.z>=0)&&(index_j.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.y)][MAX2(index_i.z,index_j.y)]-=f2_IJ*Rk.z*Rk.y;
+                            if((index_i.z>=0)&&(index_j.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j.z)][MAX2(index_i.z,index_j.z)]-=f2_IJ*Rk.z*Rk.z;
 
                               // com of I with orientation of J
                             if(Components[TypeMolB].Groups[jg].Rigid)
                             {
-                              if((index_i.x>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.x][index_j2.x]-=f2_IJ*Rk.x*dot_product_j.x;
-                              if((index_i.x>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.x][index_j2.y]-=f2_IJ*Rk.x*dot_product_j.y;
-                              if((index_i.x>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.x][index_j2.z]-=f2_IJ*Rk.x*dot_product_j.z;
-                              if((index_i.y>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.y][index_j2.x]-=f2_IJ*Rk.y*dot_product_j.x;
-                              if((index_i.y>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.y][index_j2.y]-=f2_IJ*Rk.y*dot_product_j.y;
-                              if((index_i.y>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.y][index_j2.z]-=f2_IJ*Rk.y*dot_product_j.z;
-                              if((index_i.z>=0)&&(index_j2.x>=0)) HessianMatrix.element[index_i.z][index_j2.x]-=f2_IJ*Rk.z*dot_product_j.x;
-                              if((index_i.z>=0)&&(index_j2.y>=0)) HessianMatrix.element[index_i.z][index_j2.y]-=f2_IJ*Rk.z*dot_product_j.y;
-                              if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i.z][index_j2.z]-=f2_IJ*Rk.z*dot_product_j.z;
+                              if((index_i.x>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.x)][MAX2(index_i.x,index_j2.x)]-=f2_IJ*Rk.x*dot_product_j.x;
+                              if((index_i.x>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.y)][MAX2(index_i.x,index_j2.y)]-=f2_IJ*Rk.x*dot_product_j.y;
+                              if((index_i.x>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.x,index_j2.z)][MAX2(index_i.x,index_j2.z)]-=f2_IJ*Rk.x*dot_product_j.z;
+                              if((index_i.y>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.x)][MAX2(index_i.y,index_j2.x)]-=f2_IJ*Rk.y*dot_product_j.x;
+                              if((index_i.y>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.y)][MAX2(index_i.y,index_j2.y)]-=f2_IJ*Rk.y*dot_product_j.y;
+                              if((index_i.y>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.y,index_j2.z)][MAX2(index_i.y,index_j2.z)]-=f2_IJ*Rk.y*dot_product_j.z;
+                              if((index_i.z>=0)&&(index_j2.x>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.x)][MAX2(index_i.z,index_j2.x)]-=f2_IJ*Rk.z*dot_product_j.x;
+                              if((index_i.z>=0)&&(index_j2.y>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.y)][MAX2(index_i.z,index_j2.y)]-=f2_IJ*Rk.z*dot_product_j.y;
+                              if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.z)][MAX2(index_i.z,index_j2.z)]-=f2_IJ*Rk.z*dot_product_j.z;
                             }
 
                             if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
@@ -20222,6 +20714,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                            type=Framework[CurrentSystem].Atoms[f1][j].Type;
                            charge=Framework[CurrentSystem].Atoms[f1][j].Charge;
                            considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+                           considered_charged=considered_charged&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][j])); // skip the fixed ones (not part of the list)
                            if(considered_charged)
                            {
                              index_j=Framework[CurrentSystem].Atoms[f1][j].HessianIndex;
@@ -20585,6 +21078,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                            type=Framework[CurrentSystem].Atoms[f1][j].Type;
                            charge=Framework[CurrentSystem].Atoms[f1][j].Charge;
                            considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+                           considered_charged=considered_charged&&(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][j])); // skip the fixed ones (not part of the list)
                            if(!considered_charged) continue;
 
                            index_j=Framework[CurrentSystem].Atoms[f1][j].HessianIndex;
@@ -20901,6 +21395,15 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
         A=MIN2(Components[Type].ExcludedIntraChargeCharge[i].A,Components[Type].ExcludedIntraChargeCharge[i].B);
         B=MAX2(Components[Type].ExcludedIntraChargeCharge[i].A,Components[Type].ExcludedIntraChargeCharge[i].B);
 
+        // order the pair on the index into the Hessian: the routines below fill in the element [index of A][index of B]
+        // and only the upper triangle is used
+        index1=EwaldLowestHessianIndex(Adsorbates[CurrentSystem][m].Atoms,Adsorbates[CurrentSystem][m].Groups,Type,A);
+        index2=EwaldLowestHessianIndex(Adsorbates[CurrentSystem][m].Atoms,Adsorbates[CurrentSystem][m].Groups,Type,B);
+        if((index1>=0)&&(index2>=0)&&(index2<index1))
+        {
+          index=A; A=B; B=index;
+        }
+
         TypeA=Adsorbates[CurrentSystem][m].Atoms[A].Type;
         ChargeA=Adsorbates[CurrentSystem][m].Atoms[A].Charge;
         considered_charged=(fabs(ChargeA)>1e-10)||(PseudoAtoms[TypeA].IsPolarizable);
@@ -21077,6 +21580,15 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
       {
         A=MIN2(Components[Type].ExcludedIntraChargeCharge[i].A,Components[Type].ExcludedIntraChargeCharge[i].B);
         B=MAX2(Components[Type].ExcludedIntraChargeCharge[i].A,Components[Type].ExcludedIntraChargeCharge[i].B);
+
+        // order the pair on the index into the Hessian: the routines below fill in the element [index of A][index of B]
+        // and only the upper triangle is used
+        index1=EwaldLowestHessianIndex(Cations[CurrentSystem][m].Atoms,Cations[CurrentSystem][m].Groups,Type,A);
+        index2=EwaldLowestHessianIndex(Cations[CurrentSystem][m].Atoms,Cations[CurrentSystem][m].Groups,Type,B);
+        if((index1>=0)&&(index2>=0)&&(index2<index1))
+        {
+          index=A; A=B; B=index;
+        }
 
         TypeA=Cations[CurrentSystem][m].Atoms[A].Type;
         ChargeA=Cations[CurrentSystem][m].Atoms[A].Charge;

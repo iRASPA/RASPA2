@@ -45,6 +45,39 @@
 #include "matrix.h"
 #include "spectra.h"
 
+// CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
+// numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
+// For integer p_1 and p_2=0 or pi (no cusp) sin(n*phi)/sin(phi) is the Chebyshev polynomial of the second kind
+// U_{n-1}(cos(phi)), so that DF=p_0*n*cos(p_2)*U_{n-1} and DDF=p_0*n*cos(p_2)*U'_{n-1} (evaluated by recurrence).
+// In all other cases the values are left unchanged.
+static inline void CVFFDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL *DDF)
+{
+  int k,n;
+  REAL U0,U1,U2,dU0,dU1,dU2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;        dU0=0.0;
+  U1=2.0*CosPhi; dU1=2.0;
+  if(n==1)
+  {
+    U1=U0;
+    dU1=dU0;
+  }
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    dU2=2.0*U1+2.0*CosPhi*dU1-dU0;
+    U0=U1; dU0=dU1;
+    U1=U2; dU1=dU2;
+  }
+
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+  *DDF=parms[0]*(REAL)n*cos(parms[2])*dU1;
+}
+
 // The first and second derivative of the potential with respect to separation distance are required:
 // DF=D[U[r],r]/r
 // DDF=D[D[U[r],r]/r,r]/r
@@ -1726,6 +1759,7 @@ void CalculateAdsorbateTorsionBornTerm(void)
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -2461,6 +2495,7 @@ void CalculateCationTorsionBornTerm(void)
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -3157,6 +3192,7 @@ void CalculateAdsorbateImproperTorsionBornTerm(void)
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -3856,6 +3892,7 @@ void CalculateCationImproperTorsionBornTerm(void)
           U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
           DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
           DDF=-(SinPhi*parms[0]*SQR(parms[1])*cos(parms[1]*Phi-parms[2])-parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])*CosPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case OPLS_IMPROPER_DIHEDRAL:
           // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))

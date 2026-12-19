@@ -69,6 +69,11 @@ REAL **BlockWeightedCount;
 REAL **BlockCount;
 int Block;
 
+// the number of blocks that contributed to the current sum (used by the macros AVERAGE and ERROR_CONFIDENCE_INTERVAL_95)
+int NumberOfFilledBlocks;
+// two-sided 95% Student's t-value as a function of the number of blocks (n-1 degrees of freedom)
+const REAL StudentsTNumber95[NR_BLOCKS+1]={0.0,0.0,12.706,4.303,3.182,2.776};
+
 REAL MeasureLambdaBelow;
 
 // average energies
@@ -202,6 +207,8 @@ static REAL **EnthalpyAccumulated;
 static REAL **EnthalpySquaredAccumulated;
 static REAL **EnthalpyTimesVolumeAccumulated;
 static REAL **EnthalpyTimesEnergyAccumulated;
+static REAL **EnthalpyTimesNumberOfMoleculesAccumulated;   // <H N>, to remove the fluctuations of N from the heat capacity
+static REAL **BlockWeightedCountNonEmpty;                  // the (weighted) number of samples with at least one molecule
 
 static REAL **TemperatureAccumulated;
 static REAL **TemperatureCellAccumulated;
@@ -1098,6 +1105,8 @@ void InitializesEnergyAveragesAllSystems(void)
 
       EnthalpyTimesVolumeAccumulated[k][i]=0.0;
       EnthalpyTimesEnergyAccumulated[k][i]=0.0;
+      EnthalpyTimesNumberOfMoleculesAccumulated[k][i]=0.0;
+      BlockWeightedCountNonEmpty[k][i]=0.0;
 
       UNoseHooverAccumulated[k][i]=0.0;
 
@@ -1293,11 +1302,13 @@ void UpdateEnergyAveragesCurrentSystem(void)
     UCFMCCation = ComputeEnergyOfFractionalMoleculesCations();
     UTotalAccumulated[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation);
 
-    NumberOfIntegerMoleculesAccumulated[CurrentSystem][Block]+=weight*TotalNumberOfIntegerAdsorbates();
+    // the total number of (integer) molecules: adsorbates and cations, like the per-component averages below
+    // (a constant number of cations does not change the fluctuations <N^2>-<N>^2 and <U N>-<U><N>)
+    NumberOfIntegerMoleculesAccumulated[CurrentSystem][Block]+=weight*TotalNumberOfIntegerMolecules();
 
-    NumberOfMoleculesSquaredAccumulated[CurrentSystem][Block]+=weight*(SQR(TotalNumberOfIntegerAdsorbates()));
+    NumberOfMoleculesSquaredAccumulated[CurrentSystem][Block]+=weight*(SQR(TotalNumberOfIntegerMolecules()));
     TotalEnergyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*((UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)*
-                   TotalNumberOfIntegerAdsorbates());
+                   TotalNumberOfIntegerMolecules());
 
     nr=NumberOfUnitCells[0].x*NumberOfUnitCells[0].y*NumberOfUnitCells[0].z;
     for(i=0;i<NumberOfComponents;i++)
@@ -1335,22 +1346,31 @@ void UpdateEnergyAveragesCurrentSystem(void)
     InverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/((REAL)TotalNumberOfIntegerMolecules()+1.0));
     GibbsInverseDensityAccumulated[CurrentSystem][Block]+=weight*(Volume[CurrentSystem]/(TotalNumberOfIntegerMolecules()+1.0));
 
-    TemperatureAccumulated[CurrentSystem][Block]+=weight*(2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]));
+    // a temperature is only defined for a non-zero number of degrees of freedom (avoids 0/0=nan in the averages)
+    if(DegreesOfFreedom[CurrentSystem]>0)
+      TemperatureAccumulated[CurrentSystem][Block]+=weight*(2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]));
     TemperatureCellAccumulated[CurrentSystem][Block]+=weight*GetCellTemperature();
-    TemperatureTranslationAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem]+
+    if(DegreesOfFreedomTranslation[CurrentSystem]>0)
+      TemperatureTranslationAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem]+
            UCationTranslationalKinetic[CurrentSystem]+UHostKinetic[CurrentSystem])/(K_B*DegreesOfFreedomTranslation[CurrentSystem]));
-    TemperatureRotationAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateRotationalKinetic[CurrentSystem]+
+    if(DegreesOfFreedomRotation[CurrentSystem]>0)
+      TemperatureRotationAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateRotationalKinetic[CurrentSystem]+
            UCationRotationalKinetic[CurrentSystem])/(K_B*DegreesOfFreedomRotation[CurrentSystem]));
-    TemperatureRotationAdsorbateAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateRotationalKinetic[CurrentSystem])/
+    if(DegreesOfFreedomRotationalAdsorbates[CurrentSystem]>0)
+      TemperatureRotationAdsorbateAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateRotationalKinetic[CurrentSystem])/
            (K_B*DegreesOfFreedomRotationalAdsorbates[CurrentSystem]));
-    TemperatureTranslationAdsorbateAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem])/
+    if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
+      TemperatureTranslationAdsorbateAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem])/
            (K_B*DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]));
 
-    TemperatureAdsorbatesAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem]+
+    if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
+      TemperatureAdsorbatesAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem]+
                 UAdsorbateRotationalKinetic[CurrentSystem])/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem]));
-    TemperatureCationsAccumulated[CurrentSystem][Block]+=weight*(2.0*UCationKinetic[CurrentSystem]/
+    if(DegreesOfFreedomCations[CurrentSystem]>0)
+      TemperatureCationsAccumulated[CurrentSystem][Block]+=weight*(2.0*UCationKinetic[CurrentSystem]/
                                                (K_B*DegreesOfFreedomCations[CurrentSystem]));
-    TemperatureFrameworkAccumulated[CurrentSystem][Block]+=weight*(2.0*UHostKinetic[CurrentSystem]/
+    if(DegreesOfFreedomFramework[CurrentSystem]>0)
+      TemperatureFrameworkAccumulated[CurrentSystem][Block]+=weight*(2.0*UHostKinetic[CurrentSystem]/
                                                (K_B*DegreesOfFreedomFramework[CurrentSystem]));
 
     NumberOfMolecules=TotalNumberOfIntegerMolecules();
@@ -1426,13 +1446,20 @@ void UpdateEnergyAveragesCurrentSystem(void)
 
     EnthalpyTimesVolumeAccumulated[CurrentSystem][Block]+=weight*Enthalpy*Volume[CurrentSystem];
     EnthalpyTimesEnergyAccumulated[CurrentSystem][Block]+=weight*Enthalpy*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation);
+    EnthalpyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*Enthalpy*NumberOfMolecules;
 
-    HeatOfVaporization[CurrentSystem][Block]+=weight*(therm_baro_stats.ExternalTemperature[CurrentSystem]-
+    if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)
+      HeatOfVaporization[CurrentSystem][Block]+=weight*(therm_baro_stats.ExternalTemperature[CurrentSystem]-
                                 (UAdsorbateAdsorbate[CurrentSystem]+UCationCation[CurrentSystem])/
                                 (NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]));
+
+    // Properties per molecule are undefined for an empty system (e.g. the vapour box in the Gibbs ensemble): these
+    // samples are skipped and the averages are taken over the samples with molecules ('BlockWeightedCountNonEmpty').
+    // The energy is, like 'UTotalAccumulated', the energy of the integer molecules.
     if(NumberOfMolecules>0)
     {
-      EnergyPerMolecule[CurrentSystem][Block]+=weight*UTotal[CurrentSystem]/NumberOfMolecules;
+      BlockWeightedCountNonEmpty[CurrentSystem][Block]+=weight;
+      EnergyPerMolecule[CurrentSystem][Block]+=weight*(UTotal[CurrentSystem]-UCFMCAdsorbate-UCFMCCation)/NumberOfMolecules;
       VolumePerMolecule[CurrentSystem][Block]+=weight*Volume[CurrentSystem]/NumberOfMolecules;
     }
 
@@ -2288,7 +2315,7 @@ REAL GetAverageCompressibility(void)
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
       sum1+=CompressibilityAccumulated[CurrentSystem][i];
-      sum2+=BlockWeightedCount[CurrentSystem][i];
+      sum2+=BlockWeightedCountNonEmpty[CurrentSystem][i];  // samples of an empty system are not part of the sum
     }
   if(sum2>0.0)
     return sum1/sum2;
@@ -2414,7 +2441,9 @@ REAL GetAverageVolumeSquared(void)
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
-  return sum/count;
+  if(count>0.0)
+    return sum/count;
+  else return 0.0;
 }
 
 
@@ -2597,7 +2626,8 @@ REAL GetAverageHenryCoefficient(int comp)
       count+=WidomRosenbluthFactorCount[CurrentSystem][comp][i];
     }
   }
-  if(count>0.0)
+  // the Henry coefficient per kg of framework is not defined without a framework
+  if((count>0.0)&&(FrameworkDensity>0.0))
     return (1.0/(MOLAR_GAS_CONSTANT*Temperature*FrameworkDensity))*(sum/count);
   else return 0.0;
 }
@@ -2846,21 +2876,23 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
   REAL_MATRIX6x6 BornTermVoigt,StressFluctuationTermVoigt,IdealGasTermVoigt;
   VECTOR InertiaAverage;
   REAL count;
+  // no framework (mass zero): no surface area per gram of framework
+  REAL convert_to_m2_g=(Framework[CurrentSystem].FrameworkMass>0.0)?SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass):0.0;
 
   fprintf(FilePtr,"Average Properties at Current cycle: %lld out of %lld\n",CurrentCycle,NumberOfCycles);
   fprintf(FilePtr,"========================================================================================\n\n");
   fprintf(FilePtr,"Framework surface area: %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10lf [A^2]\n",
-        (double)(GetAverageFrameworkSurfaceArea()*SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass)),
+        (double)(GetAverageFrameworkSurfaceArea()*convert_to_m2_g),
         (double)(1.0e4*GetAverageFrameworkSurfaceArea()/Volume[CurrentSystem]),(double)GetAverageFrameworkSurfaceArea());
   for(i=0;i<Framework[CurrentSystem].NumberOfFrameworks;i++)
     fprintf(FilePtr,"\tFramework %d individual surface area: %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10f [A^2]\n",i,
-        (double)(GetAverageFrameworksSurfaceArea(i)*SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass)),
+        (double)(GetAverageFrameworksSurfaceArea(i)*convert_to_m2_g),
         (double)(1.0e4*GetAverageFrameworksSurfaceArea(i)/Volume[CurrentSystem]),(double)GetAverageFrameworksSurfaceArea(i));
   fprintf(FilePtr,"\tCation surface area:                 %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10f [A^2]\n",
-        (double)(GetAverageCationSurfaceArea()*SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass)),
+        (double)(GetAverageCationSurfaceArea()*convert_to_m2_g),
         (double)(1.0e4*GetAverageCationSurfaceArea()/Volume[CurrentSystem]),(double)GetAverageCationSurfaceArea());
 
-  fprintf(FilePtr,"Compressibility: %18.10lf [-]\n",(double)GetAverageWeightedProperty(CompressibilityAccumulated));
+  fprintf(FilePtr,"Compressibility: %18.10lf [-]\n",(double)GetAverageCompressibility());
 
   fprintf(FilePtr,"Henry coefficients\n");
   for(i=0;i<NumberOfComponents;i++)
@@ -2953,6 +2985,8 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
           count+=PrincipleMomentsOfInertiaCount[CurrentSystem][k][i];
         }
       }
+      // no samples yet (or no molecules of this component)
+      if(!(count>0.0)) count=1.0;
       fprintf(FilePtr,"Component [%s]: %g %g %g\n",
          Components[k].Name,InertiaAverage.x/count,InertiaAverage.y/count,InertiaAverage.z/count);
     }
@@ -3397,6 +3431,7 @@ void PrintProperty(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"%s",string);
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3404,6 +3439,7 @@ void PrintProperty(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
       REAL tmp=conv_factor*(Property[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf %s\n",i,(double)tmp,units);
     }
     else
@@ -3427,6 +3463,7 @@ void PrintEnergies(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
   fprintf(FilePtr,"%s",string);
   sum=sum_vdw=sum_coul=0.0;
   sum_squared=sum_vdw_squared=sum_coul_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3440,6 +3477,7 @@ void PrintEnergies(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
       sum_coul+=tmp_coul;
 
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       sum_vdw_squared+=SQR(tmp_vdw);
       sum_coul_squared+=SQR(tmp_coul);
 
@@ -3475,6 +3513,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average temperature:\n");
   fprintf(FilePtr,"====================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3482,6 +3521,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=TemperatureAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [K]\n",i,(double)tmp);
     }
     else
@@ -3500,6 +3540,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       fprintf(FilePtr,"Average Pressure:\n");
       fprintf(FilePtr,"=================\n");
       sum=sum_squared=0.0;
+      NumberOfFilledBlocks=0;
       for(int i=0;i<NR_BLOCKS;i++)
       {
         if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3509,6 +3550,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 
           sum+=tmp;
           sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\tBlock[%2d] %18.5lf [Pa]\n",i,(double)tmp);
         }
         else
@@ -3526,6 +3568,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       fprintf(FilePtr,"Average Pressure:\n");
       fprintf(FilePtr,"=================\n");
       sum=sum_squared=0.0;
+      NumberOfFilledBlocks=0;
       for(int i=0;i<NR_BLOCKS;i++)
       {
         if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3534,6 +3577,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                (3.0*BlockWeightedCount[CurrentSystem][i]))*PRESSURE_CONVERSION_FACTOR;
           sum+=tmp;
           sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\tBlock[%2d] %18.5lf [Pa]\n",i,(double)tmp);
         }
         else
@@ -3556,6 +3600,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average Volume:\n");
   fprintf(FilePtr,"=================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3563,6 +3608,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(VolumeAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3578,6 +3624,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average Box-lengths:\n");
   fprintf(FilePtr,"====================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3585,6 +3632,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(BoxAccumulated[CurrentSystem][i].x/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3596,6 +3644,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\tAverage Box.ax  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
 
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3603,6 +3652,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(BoxAccumulated[CurrentSystem][i].y/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3614,6 +3664,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\tAverage Box.by  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
 
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3621,6 +3672,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(BoxAccumulated[CurrentSystem][i].z/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3632,6 +3684,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\tAverage Box.cz  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
 
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3639,6 +3692,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(AlphaAngleAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3651,6 +3705,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 
 
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3658,6 +3713,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(BetaAngleAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3670,6 +3726,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 
 
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3677,6 +3734,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(GammaAngleAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]);
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
     }
     else
@@ -3695,6 +3753,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(SurfaceAreaCount[CurrentSystem][i]>0.0)
@@ -3702,6 +3761,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         REAL tmp=SurfaceAreaFrameworkAccumulated[CurrentSystem][i]/SurfaceAreaCount[CurrentSystem][i];
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lf [-]\n",i,(double)tmp);
       }
       else
@@ -3711,7 +3771,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
     fprintf(FilePtr,"\tAverage surface area:   %lf +/- %lf [A^2]\n", avg, error);
-    REAL convert_to_m2_g = SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass);
+    REAL convert_to_m2_g = (Framework[CurrentSystem].FrameworkMass>0.0)?SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass):0.0;
     fprintf(FilePtr,"\t                        %lf +/- %lf [m^2/g]\n", avg * convert_to_m2_g, error * convert_to_m2_g);
     REAL convert_to_m2_cm3 = 1.0e4/Volume[CurrentSystem];
     fprintf(FilePtr,"\t                        %lf +/- %lf [m^2/cm^3]\n\n", avg * convert_to_m2_cm3, error * convert_to_m2_cm3);
@@ -3722,6 +3782,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average density:\n");
   fprintf(FilePtr,"=================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3729,6 +3790,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL tmp=(DensityAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i])*DENSITY_CONVERSION_FACTOR;
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [kg/m^3]\n",i,(double)tmp);
     }
     else
@@ -3746,6 +3808,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"\t-------------------------------------------------------------\n");
 
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3753,6 +3816,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         REAL tmp=(DensityPerComponentAccumulated[CurrentSystem][j][i]/BlockWeightedCount[CurrentSystem][i])*DENSITY_CONVERSION_FACTOR;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\t\tBlock[%2d] %18.5lf [kg/m^3]\n",i,(double)tmp);
       }
@@ -3770,13 +3834,16 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"Average compressibility Z:\n");
   fprintf(FilePtr,"=========================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
-    if(BlockWeightedCount[CurrentSystem][i]>0.0)
+    // averaged over the samples with at least one molecule (the compressibility is undefined for an empty system)
+    if(BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)
     {
-      REAL tmp=CompressibilityAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+      REAL tmp=CompressibilityAccumulated[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i];
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
       fprintf(FilePtr,"\tBlock[%2d] %18.5lf [-]\n",i,(double)tmp);
     }
     else
@@ -3794,19 +3861,21 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"Heat of vaporization:\n");
     fprintf(FilePtr,"=====================\n");
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     REAL N=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       N+=Framework[CurrentSystem].TotalNumberOfAtoms;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
+      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
       {
-        REAL tmp=ENERGY_TO_KELVIN*(fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]))
+        REAL tmp=ENERGY_TO_KELVIN*(fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]))
                  +((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
                  MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
-                 fabs((VolumePerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i])));
+                 fabs((VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i])));
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
       }
@@ -3825,13 +3894,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"Heat of vaporization term (U_v/N_v-U_l/N_l):\n");
     fprintf(FilePtr,"============================================\n");
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
+      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
       {
-        REAL tmp=ENERGY_TO_KELVIN*fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]));
+        REAL tmp=ENERGY_TO_KELVIN*fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
       }
@@ -3849,18 +3920,20 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"Heat of vaporization term p (V_v-V_l), [is approximately RT]:\n");
     fprintf(FilePtr,"=============================================================\n");
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     N=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       N+=Framework[CurrentSystem].TotalNumberOfAtoms;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(BlockWeightedCount[1-CurrentSystem][i]>0.0))
+      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
       {
         REAL tmp=ENERGY_TO_KELVIN*fabs(((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
                  MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
-                 (VolumePerMolecule[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCount[1-CurrentSystem][i]));
+                 (VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
       }
@@ -3876,20 +3949,42 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   }
 
   // heat capacity
+  // The fluctuation formula gives the heat capacity of the whole system: C=[<H^2>-<H>^2]/(kB T^2) with H=U+pV.
+  // It is converted to a molar quantity by dividing by the average number of molecules <N>.
+  // When the number of molecules fluctuates (grand-canonical, Gibbs), the part of the enthalpy fluctuations that is
+  // caused by the fluctuations of N is removed (see e.g. Allen & Tildesley, section 2.5):
+  //   C=[<dH^2>-<dH dN>^2/<dN^2>]/(kB T^2)
+  // U is the potential energy: the kinetic (ideal-gas) contribution of the molecular degrees of freedom is not included.
   fprintf(FilePtr,"\n");
-  fprintf(FilePtr,"Average Heat Capacity (MC-NPT-ensemble): [1/(kB T^2)]*[<H^2>-<H>^2]\n");
-  fprintf(FilePtr,"===================================================================\n");
+  fprintf(FilePtr,"Average Heat Capacity (fluctuation formula, per mole of molecules): [1/(<N> kB T^2)]*[<H^2>-<H>^2-<dH dN>^2/<dN^2>]\n");
+  fprintf(FilePtr,"===================================================================================================================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
+  REAL sum_system=0.0,sum_system_squared=0.0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
       REAL H2=EnthalpySquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
       REAL H=EnthalpyAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+      REAL HN=EnthalpyTimesNumberOfMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+      REAL N=NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+      REAL N2=NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
       REAL T=therm_baro_stats.ExternalTemperature[CurrentSystem];
-      REAL tmp=HEAT_CAPACITY_CONVERSION_FACTOR*((H2-SQR(H))/(K_B*SQR(T)));
+      REAL fluctuation=H2-SQR(H);
+
+      // remove the contribution of the fluctuations of the number of molecules
+      if(N2-SQR(N)>1e-10*MAX2((REAL)1.0,N2))
+        fluctuation-=SQR(HN-H*N)/(N2-SQR(N));
+
+      // the heat capacity of the system (extensive), and per molecule
+      REAL tmp_system=HEAT_CAPACITY_CONVERSION_FACTOR*(fluctuation/(K_B*SQR(T)));
+      REAL tmp=(N>0.0)?tmp_system/N:0.0;
       sum+=tmp;
       sum_squared+=SQR(tmp);
+      NumberOfFilledBlocks++;
+      sum_system+=tmp_system;
+      sum_system_squared+=SQR(tmp_system);
       fprintf(FilePtr,"\tBlock[%2d] %lf [J/mol/K]\n",i,(double)tmp);
     }
     else
@@ -3900,12 +3995,20 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
   fprintf(FilePtr,"\tAverage   %18.5lf [J/mol/K] +/- %18.5lf [J/mol/K]\n", avg, error);
   fprintf(FilePtr,"\tAverage   %18.5lf [cal/mol/K] +/- %18.5lf [cal/mol/K]\n", avg * J_TO_CAL, error * J_TO_CAL);
+  avg=AVERAGE(sum_system);
+  error=ERROR_CONFIDENCE_INTERVAL_95(sum_system,sum_system_squared);
+  fprintf(FilePtr,"\tWhole system (not divided by the number of molecules): %18.5lf [J/K per mol of simulation cells] +/- %18.5lf\n", avg, error);
+  fprintf(FilePtr,"\tNote: per mole of molecules (adsorbates and cations), H=U+pV with U the potential energy\n");
+  fprintf(FilePtr,"\tNote: the kinetic (ideal-gas) part is NOT included, add (f/2)R for f quadratic degrees of freedom per molecule\n");
+  fprintf(FilePtr,"\t      (e.g. 3/2 R for a mono-atomic molecule, 3 R for a rigid non-linear molecule)\n");
+  fprintf(FilePtr,"\tNote: constant pressure (NPT, Gibbs): Cp, includes the pV-term (R for an ideal gas); constant volume: Cv\n");
 
   // enthalpy of desorption
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"Enthalpy of adsorption:\n");
   fprintf(FilePtr,"=======================\n\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
 
   if(NumberOfComponents==1)
   {
@@ -3913,6 +4016,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"\t----------------------------\n");
    
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(BlockWeightedCount[CurrentSystem][i]>0.0)
@@ -3922,10 +4026,17 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         REAL N = NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
         REAL NSquared = NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
 
-        REAL tmp=ENERGY_TO_KELVIN*((UTotalTimesN - UTotal*N)/(NSquared - SQR(N)))-therm_baro_stats.ExternalTemperature[CurrentSystem];
-        sum+=tmp;
-        sum_squared+=SQR(tmp);
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+        // undefined (0/0) when the number of molecules does not fluctuate in this block
+        if(NSquared-SQR(N)>1e-10*MAX2((REAL)1.0,NSquared))
+        {
+          REAL tmp=ENERGY_TO_KELVIN*((UTotalTimesN - UTotal*N)/(NSquared - SQR(N)))-therm_baro_stats.ExternalTemperature[CurrentSystem];
+          sum+=tmp;
+          sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
+          fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+        }
+        else
+          fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K] (the number of molecules does not fluctuate)\n",i,(double)0.0);
       }
       else
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
@@ -4014,6 +4125,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         if(ActiveComponents[a1]==k1) active=TRUE;
 
       sum=sum_squared=0.0;
+      NumberOfFilledBlocks=0;
       fprintf(FilePtr,"\tEnthalpy of adsorption component %d [%s]\n",k1,Components[k1].Name);
       fprintf(FilePtr,"\t-------------------------------------------------------------\n");
       if(!active)
@@ -4028,6 +4140,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
           REAL tmp=HeatOfAdsorptionPerComponent[k1][i];
           sum+=tmp;
           sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,tmp);
         }
         else
@@ -4043,6 +4156,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     }
 
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     fprintf(FilePtr,"\tTotal enthalpy of adsorption from components and measured mol-fraction\n");
     fprintf(FilePtr,"\t----------------------------------------------------------------------\n");
     if(NumberOfActiveComponents==0)
@@ -4064,10 +4178,12 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
           {
             int k1=ActiveComponents[a1];
             double loading_i = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i];
-            sumc+=(loading_i/loading_total)*HeatOfAdsorptionPerComponent[k1][i];
+            if(loading_total>0.0)
+              sumc+=(loading_i/loading_total)*HeatOfAdsorptionPerComponent[k1][i];
           }
           sum+=sumc;
           sum_squared+=SQR(sumc);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,(double)sumc);
         }
         else
@@ -4092,16 +4208,25 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"derivative of the chemical potential with respect to density (constant T,V):\n");
   fprintf(FilePtr,"============================================================================\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
-      REAL tmp=(Volume[CurrentSystem]*therm_baro_stats.ExternalTemperature[CurrentSystem]/
-               (NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i]-
-               SQR(NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i])));
-      sum+=tmp;
-      sum_squared+=SQR(tmp);
-      fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3]\n",i,(double)tmp);
+      REAL N=NumberOfIntegerMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+      REAL NSquared=NumberOfMoleculesSquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
+
+      // undefined (division by zero) when the number of molecules does not fluctuate in this block
+      if(NSquared-SQR(N)>1e-10*MAX2((REAL)1.0,NSquared))
+      {
+        REAL tmp=(Volume[CurrentSystem]*therm_baro_stats.ExternalTemperature[CurrentSystem]/(NSquared-SQR(N)));
+        sum+=tmp;
+        sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
+        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3]\n",i,(double)tmp);
+      }
+      else
+        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3] (the number of molecules does not fluctuate)\n",i,(double)0.0);
     }
     else
       fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K A^3]\n",i,(double)0.0);
@@ -4127,6 +4252,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sumv2.x=0.0;
       sumv2.y=0.0;
       sumv2.z=0.0;
+      NumberOfFilledBlocks=0;
       for(int i=0;i<NR_BLOCKS;i++)
       {
         if(PrincipleMomentsOfInertiaCount[CurrentSystem][j][i]>0.0)
@@ -4140,6 +4266,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
           sumv2.x+=SQR(av.x);
           sumv2.y+=SQR(av.y);
           sumv2.z+=SQR(av.z);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\tBlock[%2d] %-lg %-lg %-lg [-]\n",i,(double)av.x,(double)av.y,(double)av.z);
         }
         else
@@ -4383,6 +4510,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     // absolute adsorption
     sum=0.0;
     sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     REAL nr=NumberOfUnitCells[CurrentSystem].x*NumberOfUnitCells[CurrentSystem].y*NumberOfUnitCells[CurrentSystem].z;
     for(int i=0;i<NR_BLOCKS;i++)
     {
@@ -4391,6 +4519,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         REAL tmp=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i]/(nr * BlockWeightedCount[CurrentSystem][i]);;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i, tmp * nr);
       }
@@ -4419,6 +4548,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     // excess adsorption
     sum=0.0;
     sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     nr=NumberOfUnitCells[CurrentSystem].x*NumberOfUnitCells[CurrentSystem].y*NumberOfUnitCells[CurrentSystem].z;
     for(int i=0;i<NR_BLOCKS;i++)
     {
@@ -4427,6 +4557,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         REAL tmp=(NumberOfExcessMoleculesPerComponentAccumulated[CurrentSystem][j][i]/(nr * BlockWeightedCount[CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
 
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i, tmp * nr);
       }
@@ -4453,6 +4584,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4461,6 +4593,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                  WidomRosenbluthFactorCount[CurrentSystem][j][i];
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4480,6 +4613,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4490,6 +4624,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                        WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4509,6 +4644,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4517,6 +4653,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                      WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4536,6 +4673,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4544,6 +4682,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                   WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4564,6 +4703,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4572,6 +4712,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                  GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i];
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4592,6 +4733,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4600,6 +4742,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                   GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4618,6 +4761,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"Average osmostat calibration for alchemical transformation:\n");
   sum=sum_squared=0.0;
+  NumberOfFilledBlocks=0;
   fprintf(FilePtr,"=======================================\n"); 
    
   if((NumberAlchemicalReactions>0)&&(WidomOsmostat[CurrentSystem][0]>0.0))
@@ -4635,6 +4779,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 		
 		REAL increase;
 		sum=sum_squared=0.0;
+		NumberOfFilledBlocks=0;
 		
 		int blocksize=floor(SizeAlchemicalWorkStore/NR_BLOCKS);
 
@@ -4649,6 +4794,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 			REAL tmp=-(log((RatioSpecies)*(increase/blocksize))/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
 			sum+=tmp;
 			sum_squared+=SQR(tmp);
+			NumberOfFilledBlocks++;
 			fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
 		}
    }
@@ -4678,6 +4824,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4686,6 +4833,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                   GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4705,6 +4853,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4715,6 +4864,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                       GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
       }
       else
@@ -4737,15 +4887,18 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   for(int j=0;j<NumberOfComponents;j++)
   {
     sum=sum_squared=0.0;
+    NumberOfFilledBlocks=0;
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
+      // (the Henry coefficient per kg of framework is not defined without a framework)
+      if((WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)&&(FrameworkDensity>0.0))
       {
         REAL tmp=(1.0/(MOLAR_GAS_CONSTANT*Temperature*FrameworkDensity))*
                  WidomRosenbluthFactorAccumulated[CurrentSystem][j][i]/
                  (Components[j].IdealGasRosenbluthWeight[CurrentSystem]*WidomRosenbluthFactorCount[CurrentSystem][j][i]);
         sum+=tmp;
         sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
         fprintf(FilePtr,"\tBlock[%2d] %-lg [mol/kg/Pa]\n",i,(double)tmp);
       }
       else
@@ -4769,6 +4922,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     if(Components[j].Widom)
     {
       sum=sum_squared=0.0;
+      NumberOfFilledBlocks=0;
       for(int i=0;i<NR_BLOCKS;i++)
       {
         if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
@@ -4777,6 +4931,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
                     WidomEnergyFrameworkAccumulated[CurrentSystem][j][i]/WidomEnergyFrameworkCount[CurrentSystem][j][i])*ENERGY_TO_KELVIN;
           sum+=tmp;
           sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
           fprintf(FilePtr,"\tBlock[%2d] %-18.10lf [K]\n",i,(double)tmp);
         }
         else
@@ -4929,6 +5084,8 @@ void WriteRestartStatistics(FILE *FilePtr)
     fwrite(EnthalpySquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(EnthalpyTimesVolumeAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(EnthalpyTimesEnergyAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fwrite(EnthalpyTimesNumberOfMoleculesAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fwrite(BlockWeightedCountNonEmpty[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
     fwrite(TemperatureAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fwrite(TemperatureCellAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
@@ -5132,6 +5289,8 @@ void AllocateStatisticsMemory(void)
   EnthalpySquaredAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   EnthalpyTimesVolumeAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   EnthalpyTimesEnergyAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
+  EnthalpyTimesNumberOfMoleculesAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
+  BlockWeightedCountNonEmpty=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
 
   TemperatureAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   TemperatureCellAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
@@ -5317,6 +5476,8 @@ void AllocateStatisticsMemory(void)
     EnthalpySquaredAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     EnthalpyTimesVolumeAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     EnthalpyTimesEnergyAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
+    EnthalpyTimesNumberOfMoleculesAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
+    BlockWeightedCountNonEmpty[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
 
     TemperatureAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     TemperatureCellAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
@@ -5568,6 +5729,8 @@ void ReadRestartStatistics(FILE *FilePtr)
     fread(EnthalpySquaredAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(EnthalpyTimesVolumeAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(EnthalpyTimesEnergyAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fread(EnthalpyTimesNumberOfMoleculesAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
+    fread(BlockWeightedCountNonEmpty[i],sizeof(REAL),NumberOfBlocks,FilePtr);
 
     fread(TemperatureAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);
     fread(TemperatureCellAccumulated[i],sizeof(REAL),NumberOfBlocks,FilePtr);

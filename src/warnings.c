@@ -158,6 +158,21 @@ void CheckForErrors(void)
     }
   }
 
+  // the reaction-ensemble (CFC-RXMC) energy routines do not contain bond-dipole interactions
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if((Components[i].RXMCMoleculesPresent[j])&&(Components[i].NumberOfBondDipoles>0))
+      {
+        fprintf(stderr, "ERROR: component '%s' takes part in a reaction (CFC-RXMC) and has bond dipoles:\n",Components[i].Name);
+        fprintf(stderr, "       bond dipoles are not supported in the reaction ensemble.\n");
+        exit(1);
+      }
+    }
+  }
+
+
   // check fractional molecules of components with a net charge
   // The Ewald net-charge terms are not carried along the steps of the CFCMC, CB/CFCMC and CFC-RXMC moves
   // (the energy difference misses a term and the net charge of the system is not updated).

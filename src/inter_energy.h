@@ -50,6 +50,14 @@ REAL CalculateInterChargeChargeSelfEnergyCorrectionNew(void);
 REAL CalculateInterChargeChargeSelfEnergyCorrectionAdsorbateOld(int mol);
 REAL CalculateInterChargeChargeSelfEnergyCorrectionCationOld(int mol);
 
+REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(int comp);
+REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(int mol);
+REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(int mol);
+
+REAL CalculateInterChargeChargeWolfSelfEnergyAdsorbate(int m);
+REAL CalculateInterChargeChargeWolfSelfEnergyCation(int m);
+REAL CalculateInterChargeChargeWolfSelfEnergyNew(int comp,REAL *scaling);
+
 REAL CalculateInterVDWEnergyAdsorbateAtPosition(POINT posA,int typeA,int exclude,REAL scaling);
 int CalculateInterChargeEnergyAdsorbateAtPosition(POINT posA,int typeA,REAL *UChargeCharge,REAL *UChargeBondDipole,int exclude,REAL scaling);
 int CalculateInterBondDipoleEnergyAdsorbateAtPosition(POINT posA1,POINT posA2,REAL DipoleMagnitudeA,REAL *UChargeBondDipole,REAL *UBondDipoleBondDipole,int exclude);

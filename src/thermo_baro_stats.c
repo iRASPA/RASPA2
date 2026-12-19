@@ -628,23 +628,94 @@ void InitializeNoseHooverCurrentSystem(void)
 
 }
 
+// computes the forces on all the elements of the thermostat- and barostat-chains of the current system from the current state
+// (the kinetic energies and the velocities of the chains). The integration-routines keep these forces up-to-date, but the forces
+// have to be set at the start (otherwise the first step uses zero forces for the elements 1..M-1), after switching the ensemble,
+// and after resetting the chains.
+static void ComputeChainForcesCurrentSystem(void)
+{
+  int k;
+  int M,N;
+  REAL UKinetic2;
+
+  M=therm_baro_stats.ThermostatChainLength;
+  N=therm_baro_stats.BarostatChainLength;
+
+  // framework
+  ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
+  if(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)
+    ThermostatForceTranslationFramework[CurrentSystem][0]=
+         (2.0*GetTranslationKineticEnergyFramework()-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
+                ThermostatMassTranslationFramework[CurrentSystem][0];
+  for(k=0;k<M-1;k++)
+    ThermostatForceTranslationFramework[CurrentSystem][k+1]=
+        (ThermostatMassTranslationFramework[CurrentSystem][k]*SQR(ThermostatVelocityTranslationFramework[CurrentSystem][k])-
+         ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][k+1])/ThermostatMassTranslationFramework[CurrentSystem][k+1];
+
+  // adsorbates
+  ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
+  if(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)
+    ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
+         (2.0*GetTranslationKineticEnergyAdsorbates()-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
+                ThermostatMassTranslationAdsorbates[CurrentSystem][0];
+  for(k=0;k<M-1;k++)
+    ThermostatForceTranslationAdsorbates[CurrentSystem][k+1]=
+        (ThermostatMassTranslationAdsorbates[CurrentSystem][k]*SQR(ThermostatVelocityTranslationAdsorbates[CurrentSystem][k])-
+         ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][k+1])/ThermostatMassTranslationAdsorbates[CurrentSystem][k+1];
+
+  // cations
+  ThermostatForceTranslationCations[CurrentSystem][0]=0.0;
+  if(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)
+    ThermostatForceTranslationCations[CurrentSystem][0]=
+         (2.0*GetTranslationKineticEnergyCations()-ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][0])/
+                ThermostatMassTranslationCations[CurrentSystem][0];
+  for(k=0;k<M-1;k++)
+    ThermostatForceTranslationCations[CurrentSystem][k+1]=
+        (ThermostatMassTranslationCations[CurrentSystem][k]*SQR(ThermostatVelocityTranslationCations[CurrentSystem][k])-
+         ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][k+1])/ThermostatMassTranslationCations[CurrentSystem][k+1];
+
+  // rotation (the mass of the rotational thermostat is never zero)
+  ThermostatForceRotation[CurrentSystem][0]=(2.0*GetRotationalKineticEnergy()-ThermostatDegreesOfFreedomRotation[CurrentSystem][0])/
+                ThermostatMassRotation[CurrentSystem][0];
+  for(k=0;k<M-1;k++)
+    ThermostatForceRotation[CurrentSystem][k+1]=(ThermostatMassRotation[CurrentSystem][k]*SQR(ThermostatVelocityRotation[CurrentSystem][k])-
+                                  ThermostatDegreesOfFreedomRotation[CurrentSystem][k+1])/ThermostatMassRotation[CurrentSystem][k+1];
+
+  // barostat: twice the kinetic energy of the volume or of the cell
+  switch(Ensemble[CurrentSystem])
+  {
+    case NPTPR:
+    case MuPTPR:
+    case NPHPR:
+      UKinetic2=CellMass[CurrentSystem]*
+         (SQR(CellVelocity[CurrentSystem].ax)+SQR(CellVelocity[CurrentSystem].ay)+SQR(CellVelocity[CurrentSystem].az)+
+          SQR(CellVelocity[CurrentSystem].bx)+SQR(CellVelocity[CurrentSystem].by)+SQR(CellVelocity[CurrentSystem].bz)+
+          SQR(CellVelocity[CurrentSystem].cx)+SQR(CellVelocity[CurrentSystem].cy)+SQR(CellVelocity[CurrentSystem].cz));
+      break;
+    default:
+      UKinetic2=LnVolumeMass[CurrentSystem]*SQR(LnVolumeVelocity[CurrentSystem]);
+      break;
+  }
+  BarostatForce[CurrentSystem][0]=(UKinetic2-BarostatDegreesOfFreedom[CurrentSystem][0])/BarostatMass[CurrentSystem][0];
+  for(k=0;k<N-1;k++)
+    BarostatForce[CurrentSystem][k+1]=(BarostatMass[CurrentSystem][k]*SQR(BarostatVelocity[CurrentSystem][k])-
+                              BarostatDegreesOfFreedom[CurrentSystem][k+1])/BarostatMass[CurrentSystem][k+1];
+}
+
 // called when the ensemble of the current system is switched during a molecular dynamics run
 // (e.g. from 'InitEnsemble' to 'RunEnsemble'): the degrees of freedom and masses of the barostat
 // (and the box-velocities for the Parrinello-Rahman ensembles) depend on the ensemble.
 // The mass of the volume is kept as set in 'InitializeNoseHooverAllSystems'.
 void SwitchEnsembleNoseHooverCurrentSystem(void)
 {
-  int k;
-
   InitializeNoseHooverCurrentSystem();
 
   // 'InitializeNoseHooverCurrentSystem' leaves the velocity of the volume untouched for NPT and MuPT
   if((Ensemble[CurrentSystem]==NPT)||(Ensemble[CurrentSystem]==MuPT))
     InitializeBoxVelocities();
 
-  // the forces on the chains belong to the previous ensemble
-  for(k=0;k<therm_baro_stats.BarostatChainLength;k++)
-    BarostatForce[CurrentSystem][k]=0.0;
+  // the forces on the chains belong to the previous ensemble: recompute them for the current ensemble
+  ComputeChainForcesCurrentSystem();
 }
 
 // resets the state of the thermostat- and barostat-chains of the current system (positions, velocities and forces),
@@ -680,13 +751,15 @@ void ResetNoseHooverStateCurrentSystem(void)
     BarostatVelocity[CurrentSystem][k]=0.0;
     BarostatPosition[CurrentSystem][k]=0.0;
   }
+
+  // the forces that correspond to the reset state
+  ComputeChainForcesCurrentSystem();
 }
 
 void InitializeNoseHooverAllSystems(void)
 {
   int i,k;
   int M,N;
-  REAL UKineticCell;
 
   M=therm_baro_stats.ThermostatChainLength;
   N=therm_baro_stats.BarostatChainLength;
@@ -853,6 +926,15 @@ void InitializeNoseHooverAllSystems(void)
       ThermostatVelocityRotation[CurrentSystem][k]=0.0;
       ThermostatPositionTranslation[CurrentSystem][k]=0.0;
       ThermostatPositionRotation[CurrentSystem][k]=0.0;
+      ThermostatForceTranslationFramework[CurrentSystem][k]=0.0;
+      ThermostatVelocityTranslationFramework[CurrentSystem][k]=0.0;
+      ThermostatPositionTranslationFramework[CurrentSystem][k]=0.0;
+      ThermostatForceTranslationAdsorbates[CurrentSystem][k]=0.0;
+      ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]=0.0;
+      ThermostatPositionTranslationAdsorbates[CurrentSystem][k]=0.0;
+      ThermostatForceTranslationCations[CurrentSystem][k]=0.0;
+      ThermostatVelocityTranslationCations[CurrentSystem][k]=0.0;
+      ThermostatPositionTranslationCations[CurrentSystem][k]=0.0;
     }
     for(k=0;k<N;k++)
     {
@@ -861,76 +943,38 @@ void InitializeNoseHooverAllSystems(void)
       BarostatPosition[CurrentSystem][k]=0.0;
     }
 
+    // the velocities of the thermostats are drawn from the Maxwell-Boltzmann distribution: every element 'k' of a chain
+    // is a single degree of freedom with mass Q_k, i.e. the variance is k_B T/Q_k
+    // (note: 'ThermostatDegreesOfFreedom[k]' is N_f k_B T for the first element of the chain, using it would inflate the variance by N_f)
     for(k=0;k<M;k++)
     {
-      ThermostatVelocity[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedom[CurrentSystem][k]/ThermostatMass[CurrentSystem][k]);
-      ThermostatVelocityTranslation[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslation[CurrentSystem][k]/ThermostatMassTranslation[CurrentSystem][k]);
-      ThermostatVelocityRotation[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomRotation[CurrentSystem][k]/ThermostatMassTranslation[CurrentSystem][k]);
+      ThermostatVelocity[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMass[CurrentSystem][k]);
+      ThermostatVelocityTranslation[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMassTranslation[CurrentSystem][k]);
+      ThermostatVelocityRotation[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMassRotation[CurrentSystem][k]);
 
-      ThermostatVelocityTranslationFramework[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][k]/ThermostatMassTranslationFramework[CurrentSystem][k]);
-      ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][k]/ThermostatMassTranslationAdsorbates[CurrentSystem][k]);
-      ThermostatVelocityTranslationCations[CurrentSystem][k]=RandomGaussianNumber()*sqrt(ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][k]/ThermostatMassTranslationCations[CurrentSystem][k]);
+      ThermostatVelocityTranslationFramework[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMassTranslationFramework[CurrentSystem][k]);
+      ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMassTranslationAdsorbates[CurrentSystem][k]);
+      ThermostatVelocityTranslationCations[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ThermostatMassTranslationCations[CurrentSystem][k]);
     }
 
-    // a thermostat without degrees of freedom has a zero mass: avoid 0/0 (the first element of the chain is not used)
+    // a thermostat without degrees of freedom has a zero mass: avoid a division by zero (the first element of the chain is not used)
     if(!(ThermostatMass[CurrentSystem][0]>0.0)) ThermostatVelocity[CurrentSystem][0]=0.0;
-    if(!(ThermostatMassTranslation[CurrentSystem][0]>0.0))
-    {
-      ThermostatVelocityTranslation[CurrentSystem][0]=0.0;
-      for(k=0;k<M;k++)
-        if(!isfinite(ThermostatVelocityRotation[CurrentSystem][k])) ThermostatVelocityRotation[CurrentSystem][k]=0.0;
-    }
+    if(!(ThermostatMassTranslation[CurrentSystem][0]>0.0)) ThermostatVelocityTranslation[CurrentSystem][0]=0.0;
+    if(!(ThermostatDegreesOfFreedomRotation[CurrentSystem][0]>0.0)) ThermostatVelocityRotation[CurrentSystem][0]=0.0;
     if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationFramework[CurrentSystem][0]=0.0;
     if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationAdsorbates[CurrentSystem][0]=0.0;
     if(!(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)) ThermostatVelocityTranslationCations[CurrentSystem][0]=0.0;
 
     for(k=0;k<N;k++)
-      BarostatVelocity[CurrentSystem][k]=RandomGaussianNumber()*sqrt(BarostatDegreesOfFreedom[CurrentSystem][k]/BarostatMass[CurrentSystem][k]);
+      BarostatVelocity[CurrentSystem][k]=RandomGaussianNumber()*sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/BarostatMass[CurrentSystem][k]);
 
 
     // initialize the cell velocities
     InitializeBoxVelocities();
 
-    switch(Ensemble[CurrentSystem])
-    {
-      case NPTPR:
-      case MuPTPR:
-      case NPHPR:
-        ThermostatForceTranslationFramework[CurrentSystem][0]=
-             (2.0*GetTranslationKineticEnergyFramework()-ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][0])/
-                    ThermostatMassTranslationFramework[CurrentSystem][0];
-        if(!(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)) ThermostatForceTranslationFramework[CurrentSystem][0]=0.0;
-        for(k=0;k<M-1;k++)
-        {
-          ThermostatForceTranslationFramework[CurrentSystem][k+1]=
-              (ThermostatMassTranslationFramework[CurrentSystem][k]*SQR(ThermostatVelocityTranslationFramework[CurrentSystem][k])-
-               ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][k+1])/ThermostatMassTranslationFramework[CurrentSystem][k+1];
-        }
-        ThermostatForceTranslationAdsorbates[CurrentSystem][0]=
-             (2.0*GetTranslationKineticEnergyAdsorbates()-ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][0])/
-                    ThermostatMassTranslationAdsorbates[CurrentSystem][0];
-        if(!(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)) ThermostatForceTranslationAdsorbates[CurrentSystem][0]=0.0;
-        for(k=0;k<M-1;k++)
-        {
-          ThermostatForceTranslationAdsorbates[CurrentSystem][k+1]=
-              (ThermostatMassTranslationAdsorbates[CurrentSystem][k]*SQR(ThermostatVelocityTranslationAdsorbates[CurrentSystem][k])-
-               ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][k+1])/ThermostatMassTranslationAdsorbates[CurrentSystem][k+1];
-        }
-
-        UKineticCell=CellMass[CurrentSystem]*
-           (SQR(CellVelocity[CurrentSystem].ax)+SQR(CellVelocity[CurrentSystem].ay)+SQR(CellVelocity[CurrentSystem].az)+
-            SQR(CellVelocity[CurrentSystem].bx)+SQR(CellVelocity[CurrentSystem].by)+SQR(CellVelocity[CurrentSystem].bz)+
-            SQR(CellVelocity[CurrentSystem].cx)+SQR(CellVelocity[CurrentSystem].cy)+SQR(CellVelocity[CurrentSystem].cz));
-
-        BarostatForce[CurrentSystem][0]=(UKineticCell-BarostatDegreesOfFreedom[CurrentSystem][0])/BarostatMass[CurrentSystem][0];
-
-        for(k=0;k<N-1;k++)
-          BarostatForce[CurrentSystem][k+1]=(BarostatMass[CurrentSystem][k]*SQR(BarostatVelocity[CurrentSystem][k])-
-                                    BarostatDegreesOfFreedom[CurrentSystem][k+1])/BarostatMass[CurrentSystem][k+1];
-      default:
-        break;
-  }
-
+    // the forces on the elements of the chains are a function of the current state (the kinetic energies and the
+    // velocities of the chains): initialize them for all ensembles, such that the first step uses the proper forces
+    ComputeChainForcesCurrentSystem();
   }
 }
 
@@ -1648,7 +1692,9 @@ REAL GetRotationalKineticEnergy(void)
     Type=Adsorbates[CurrentSystem][i].Type;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
-      if(Components[Type].Groups[l].Rigid)
+      if((Components[Type].Groups[l].Rigid)&&
+         (!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&
+            Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)))
       {
         I=Components[Type].Groups[l].InverseInertiaVector;
         p=Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum;
@@ -1664,7 +1710,9 @@ REAL GetRotationalKineticEnergy(void)
     Type=Cations[CurrentSystem][i].Type;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
-      if(Components[Type].Groups[l].Rigid)
+      if((Components[Type].Groups[l].Rigid)&&
+         (!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&
+            Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)))
       {
         I=Components[Type].Groups[l].InverseInertiaVector;
         p=Cations[CurrentSystem][i].Groups[l].QuaternionMomentum;
@@ -1883,9 +1931,9 @@ void NoseHooverNVTAdsorbates(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x*=ScaleTranslationAdsorbates;
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y*=ScaleTranslationAdsorbates;
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z*=ScaleTranslationAdsorbates;
+        if(!Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x*=ScaleTranslationAdsorbates;
+        if(!Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y*=ScaleTranslationAdsorbates;
+        if(!Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z*=ScaleTranslationAdsorbates;
       }
       else
       {
@@ -1893,9 +1941,9 @@ void NoseHooverNVTAdsorbates(void)
         for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
         {
           A=Components[Type].Groups[l].Atoms[j];
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.x*=ScaleTranslationAdsorbates;
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.y*=ScaleTranslationAdsorbates;
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.z*=ScaleTranslationAdsorbates;
+          if(!Adsorbates[CurrentSystem][i].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][i].Atoms[A].Velocity.x*=ScaleTranslationAdsorbates;
+          if(!Adsorbates[CurrentSystem][i].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][i].Atoms[A].Velocity.y*=ScaleTranslationAdsorbates;
+          if(!Adsorbates[CurrentSystem][i].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][i].Atoms[A].Velocity.z*=ScaleTranslationAdsorbates;
         }
       }
     }
@@ -1975,18 +2023,18 @@ void NoseHooverNVTCations(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x*=ScaleTranslationCations;
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y*=ScaleTranslationCations;
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z*=ScaleTranslationCations;
+        if(!Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x*=ScaleTranslationCations;
+        if(!Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y*=ScaleTranslationCations;
+        if(!Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z*=ScaleTranslationCations;
       }
       else
       {
         for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
         {
           A=Components[Type].Groups[l].Atoms[j];
-          Cations[CurrentSystem][i].Atoms[A].Velocity.x*=ScaleTranslationCations;
-          Cations[CurrentSystem][i].Atoms[A].Velocity.y*=ScaleTranslationCations;
-          Cations[CurrentSystem][i].Atoms[A].Velocity.z*=ScaleTranslationCations;
+          if(!Cations[CurrentSystem][i].Atoms[A].Fixed.x) Cations[CurrentSystem][i].Atoms[A].Velocity.x*=ScaleTranslationCations;
+          if(!Cations[CurrentSystem][i].Atoms[A].Fixed.y) Cations[CurrentSystem][i].Atoms[A].Velocity.y*=ScaleTranslationCations;
+          if(!Cations[CurrentSystem][i].Atoms[A].Fixed.z) Cations[CurrentSystem][i].Atoms[A].Velocity.z*=ScaleTranslationCations;
         }
      }
     }
@@ -2061,10 +2109,10 @@ void NoseHooverNVTRotation(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.r*=ScaleRotation;
-        Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.i*=ScaleRotation;
-        Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.j*=ScaleRotation;
-        Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.k*=ScaleRotation;
+        if(!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)) Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.r*=ScaleRotation;
+        if(!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)) Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.i*=ScaleRotation;
+        if(!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)) Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.j*=ScaleRotation;
+        if(!(Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.y&&Adsorbates[CurrentSystem][i].Groups[l].FixedOrientation.z)) Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum.k*=ScaleRotation;
       }
     }
   }
@@ -2076,10 +2124,10 @@ void NoseHooverNVTRotation(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.r*=ScaleRotation;
-        Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.i*=ScaleRotation;
-        Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.j*=ScaleRotation;
-        Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.k*=ScaleRotation;
+        if(!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)) Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.r*=ScaleRotation;
+        if(!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)) Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.i*=ScaleRotation;
+        if(!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)) Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.j*=ScaleRotation;
+        if(!(Cations[CurrentSystem][i].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.y&&Cations[CurrentSystem][i].Groups[l].FixedOrientation.z)) Cations[CurrentSystem][i].Groups[l].QuaternionMomentum.k*=ScaleRotation;
       }
     }
   }
@@ -2276,9 +2324,9 @@ void NoseHooverNPTPR(void)
         {
           if(Components[Type].Groups[l].Rigid)
           {
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
           }
           else
           {
@@ -2286,9 +2334,9 @@ void NoseHooverNPTPR(void)
               for(m=0;m<Components[Type].Groups[l].NumberOfGroupAtoms;m++)
               {
                 A=Components[Type].Groups[l].Atoms[m];
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
               }
           }
         }
@@ -2302,9 +2350,9 @@ void NoseHooverNPTPR(void)
         {
           if(Components[Type].Groups[l].Rigid)
           {
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
           }
           else
           {
@@ -2312,9 +2360,9 @@ void NoseHooverNPTPR(void)
               for(m=0;m<Components[Type].Groups[l].NumberOfGroupAtoms;m++)
               {
                 A=Components[Type].Groups[l].Atoms[m];
-                Cations[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
-                Cations[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
-                Cations[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
               }
           }
         }
@@ -2356,7 +2404,9 @@ void NoseHooverNPTPR(void)
                     +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
               vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
               vel.z=vel.z*vexpdt.z;
-              Framework[CurrentSystem].Atoms[f1][k].Velocity=vel;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
             }
           }
 
@@ -2373,7 +2423,9 @@ void NoseHooverNPTPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
-                Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -2387,7 +2439,9 @@ void NoseHooverNPTPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
-                    Adsorbates[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -2406,7 +2460,9 @@ void NoseHooverNPTPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
-                Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -2420,7 +2476,9 @@ void NoseHooverNPTPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
-                    Cations[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -2451,7 +2509,9 @@ void NoseHooverNPTPR(void)
               vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
               vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
               vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-              Framework[CurrentSystem].Atoms[f1][k].Velocity=vel;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
             }
           }
 
@@ -2472,7 +2532,9 @@ void NoseHooverNPTPR(void)
                 vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                 vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                 vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -2490,7 +2552,9 @@ void NoseHooverNPTPR(void)
                     vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                     vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                     vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                    Adsorbates[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -2513,7 +2577,9 @@ void NoseHooverNPTPR(void)
                 vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                 vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                 vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -2531,7 +2597,9 @@ void NoseHooverNPTPR(void)
                     vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                     vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                     vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                    Cations[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -2560,9 +2628,9 @@ void NoseHooverNPTPR(void)
         {
           if(Components[Type].Groups[l].Rigid)
           {
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
-            Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
+            if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
           }
           else
           {
@@ -2570,9 +2638,9 @@ void NoseHooverNPTPR(void)
               for(m=0;m<Components[Type].Groups[l].NumberOfGroupAtoms;m++)
               {
                 A=Components[Type].Groups[l].Atoms[m];
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
-                Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
+                if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
               }
           }
         }
@@ -2586,9 +2654,9 @@ void NoseHooverNPTPR(void)
         {
           if(Components[Type].Groups[l].Rigid)
           {
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
-            Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y*=AA;
+            if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z*=AA;
           }
           else
           {
@@ -2596,9 +2664,9 @@ void NoseHooverNPTPR(void)
               for(m=0;m<Components[Type].Groups[l].NumberOfGroupAtoms;m++)
               {
                 A=Components[Type].Groups[l].Atoms[m];
-                Cations[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
-                Cations[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
-                Cations[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y*=AA;
+                if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z*=AA;
               }
           }
         }
@@ -2818,6 +2886,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
           {
             pos=Framework[CurrentSystem].Atoms[f1][i].Position;
             vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
+            if(Framework[CurrentSystem].Atoms[f1][i].Fixed.x) vel.x=0.0;
+            if(Framework[CurrentSystem].Atoms[f1][i].Fixed.y) vel.y=0.0;
+            if(Framework[CurrentSystem].Atoms[f1][i].Fixed.z) vel.z=0.0;
 
             //  Evolve the postitions from 0 to dt with exp(iL_corr*dt/2)
             pos.x+=(CellVelocity[CurrentSystem].bx*pos.y*dt2_res+0.5*vg48*dt24_res*pos.z
@@ -2845,6 +2916,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
             if(Components[Type].Groups[l].Rigid)
             {
               vel=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
+              if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) vel.x=0.0;
+              if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) vel.y=0.0;
+              if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) vel.z=0.0;
               pos=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition;
 
               //  Evolve the postitions from 0 to dt with exp(iL_corr*dt/2)
@@ -2871,6 +2945,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
                 {
                   A=Components[Type].Groups[l].Atoms[j];
                   vel=Adsorbates[CurrentSystem][i].Atoms[A].Velocity;
+                  if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.x) vel.x=0.0;
+                  if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.y) vel.y=0.0;
+                  if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.z) vel.z=0.0;
                   pos=Adsorbates[CurrentSystem][i].Atoms[A].Position;
 
                   //  Evolve the postitions from 0 to dt with exp(iL_corr*dt/2)
@@ -2902,6 +2979,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
             if(Components[Type].Groups[l].Rigid)
             {
               vel=Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
+              if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) vel.x=0.0;
+              if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) vel.y=0.0;
+              if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) vel.z=0.0;
               pos=Cations[CurrentSystem][i].Groups[l].CenterOfMassPosition;
 
               //  Evolve the postitions from 0 to dt with exp(iL_corr*dt/2)
@@ -2928,6 +3008,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
                 {
                   A=Components[Type].Groups[l].Atoms[j];
                   vel=Cations[CurrentSystem][i].Atoms[A].Velocity;
+                  if(Cations[CurrentSystem][i].Atoms[A].Fixed.x) vel.x=0.0;
+                  if(Cations[CurrentSystem][i].Atoms[A].Fixed.y) vel.y=0.0;
+                  if(Cations[CurrentSystem][i].Atoms[A].Fixed.z) vel.z=0.0;
                   pos=Cations[CurrentSystem][i].Atoms[A].Position;
 
                   //  Evolve the postitions from 0 to dt with exp(iL_corr*dt/2)
@@ -2993,6 +3076,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
         for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
         {
           vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
+          if(Framework[CurrentSystem].Atoms[f1][i].Fixed.x) vel.x=0.0;
+          if(Framework[CurrentSystem].Atoms[f1][i].Fixed.y) vel.y=0.0;
+          if(Framework[CurrentSystem].Atoms[f1][i].Fixed.z) vel.z=0.0;
           pos=Framework[CurrentSystem].Atoms[f1][i].Position;
           u.x=eigenvectors.ax*pos.x+eigenvectors.bx*pos.y+eigenvectors.cx*pos.z;
           u.y=eigenvectors.ay*pos.x+eigenvectors.by*pos.y+eigenvectors.cy*pos.z;
@@ -3019,6 +3105,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
           if(Components[Type].Groups[l].Rigid)
           {
             vel=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
+            if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) vel.x=0.0;
+            if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) vel.y=0.0;
+            if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) vel.z=0.0;
             pos=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition;
             u.x=eigenvectors.ax*pos.x+eigenvectors.bx*pos.y+eigenvectors.cx*pos.z;
             u.y=eigenvectors.ay*pos.x+eigenvectors.by*pos.y+eigenvectors.cy*pos.z;
@@ -3041,6 +3130,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
               {
                 A=Components[Type].Groups[l].Atoms[j];
                 vel=Adsorbates[CurrentSystem][i].Atoms[A].Velocity;
+                if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.x) vel.x=0.0;
+                if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.y) vel.y=0.0;
+                if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.z) vel.z=0.0;
                 pos=Adsorbates[CurrentSystem][i].Atoms[A].Position;
                 u.x=eigenvectors.ax*pos.x+eigenvectors.bx*pos.y+eigenvectors.cx*pos.z;
                 u.y=eigenvectors.ay*pos.x+eigenvectors.by*pos.y+eigenvectors.cy*pos.z;
@@ -3068,6 +3160,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
           if(Components[Type].Groups[l].Rigid)
           {
             vel=Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
+            if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.x) vel.x=0.0;
+            if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.y) vel.y=0.0;
+            if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) vel.z=0.0;
             pos=Cations[CurrentSystem][i].Groups[l].CenterOfMassPosition;
             u.x=eigenvectors.ax*pos.x+eigenvectors.bx*pos.y+eigenvectors.cx*pos.z;
             u.y=eigenvectors.ay*pos.x+eigenvectors.by*pos.y+eigenvectors.cy*pos.z;
@@ -3090,6 +3185,9 @@ void UpdatePositionsVelocitiesNPTPR(void)
               {
                 A=Components[Type].Groups[l].Atoms[j];
                 vel=Cations[CurrentSystem][i].Atoms[A].Velocity;
+                if(Cations[CurrentSystem][i].Atoms[A].Fixed.x) vel.x=0.0;
+                if(Cations[CurrentSystem][i].Atoms[A].Fixed.y) vel.y=0.0;
+                if(Cations[CurrentSystem][i].Atoms[A].Fixed.z) vel.z=0.0;
                 pos=Cations[CurrentSystem][i].Atoms[A].Position;
                 u.x=eigenvectors.ax*pos.x+eigenvectors.bx*pos.y+eigenvectors.cx*pos.z;
                 u.y=eigenvectors.ay*pos.x+eigenvectors.by*pos.y+eigenvectors.cy*pos.z;
@@ -3269,7 +3367,9 @@ void NoseHooverNPHPR(void)
                     +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
               vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
               vel.z=vel.z*vexpdt.z;
-              Framework[CurrentSystem].Atoms[f1][k].Velocity=vel;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
             }
           }
 
@@ -3286,7 +3386,9 @@ void NoseHooverNPHPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
-                Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -3300,7 +3402,9 @@ void NoseHooverNPHPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
-                    Adsorbates[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -3319,7 +3423,9 @@ void NoseHooverNPHPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
-                Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -3333,7 +3439,9 @@ void NoseHooverNPHPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
-                    Cations[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -3364,7 +3472,9 @@ void NoseHooverNPHPR(void)
               vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
               vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
               vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-              Framework[CurrentSystem].Atoms[f1][k].Velocity=vel;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
+              if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
             }
           }
 
@@ -3385,7 +3495,9 @@ void NoseHooverNPHPR(void)
                 vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                 vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                 vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -3403,7 +3515,9 @@ void NoseHooverNPHPR(void)
                     vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                     vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                     vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                    Adsorbates[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }
@@ -3426,7 +3540,9 @@ void NoseHooverNPHPR(void)
                 vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                 vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                 vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity=vel;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
+                if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
               }
               else
               {
@@ -3444,7 +3560,9 @@ void NoseHooverNPHPR(void)
                     vel.x=tempv.x*eigenvectors.ax+tempv.y*eigenvectors.ay+tempv.z*eigenvectors.az;
                     vel.y=tempv.x*eigenvectors.bx+tempv.y*eigenvectors.by+tempv.z*eigenvectors.bz;
                     vel.z=tempv.x*eigenvectors.cx+tempv.y*eigenvectors.cy+tempv.z*eigenvectors.cz;
-                    Cations[CurrentSystem][k].Atoms[A].Velocity=vel;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
+                    if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
                   }
               }
             }

@@ -81,6 +81,10 @@ int *RDFHistogramSize;
 REAL *RDFRange;
 static REAL ****RadialDistributionFunction;
 static REAL ***RadialDistributionFunctionWithFramework;
+// the normalization of the rdf accumulated per sample: the sum over the samples of (number of pairs)/volume
+// (the volume and the number of atoms fluctuate in the NPT, grand-canonical and Gibbs ensembles)
+static REAL ***RDFNormalization;
+static REAL **RDFNormalizationFramework;
 
 int *ComputeProjectedLengths;
 int *WriteProjectedLengthsEvery;
@@ -478,6 +482,8 @@ void SampleRadialDistributionFunction(int Switch)
       // allocate mememory for the rdf's, a 4D array
       RadialDistributionFunction=(REAL****)calloc(NumberOfSystems,sizeof(REAL***));
       RadialDistributionFunctionWithFramework=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
+      RDFNormalization=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
+      RDFNormalizationFramework=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
       CountRDF=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
       for(i=0;i<NumberOfSystems;i++)
       {
@@ -485,8 +491,11 @@ void SampleRadialDistributionFunction(int Switch)
         {
           RadialDistributionFunctionWithFramework[i]=(REAL**)calloc(NumberOfPseudoAtoms,sizeof(REAL*));
           RadialDistributionFunction[i]=(REAL***)calloc(NumberOfPseudoAtoms,sizeof(REAL**));
+          RDFNormalization[i]=(REAL**)calloc(NumberOfPseudoAtoms,sizeof(REAL*));
+          RDFNormalizationFramework[i]=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
           for(j=0;j<NumberOfPseudoAtoms;j++)
           {
+            RDFNormalization[i][j]=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
             RadialDistributionFunctionWithFramework[i][j]=(REAL*)calloc(RDFHistogramSize[i],sizeof(REAL));
             RadialDistributionFunction[i][j]=(REAL**)calloc(NumberOfPseudoAtoms,sizeof(REAL*));
             for(k=0;k<NumberOfPseudoAtoms;k++)
@@ -726,6 +735,19 @@ void SampleRadialDistributionFunction(int Switch)
           }
         }
       }
+      // the normalization of this sample: (number of pairs)/volume, for the volume and number of atoms of this sample
+      for(i=0;i<NumberOfPseudoAtoms;i++)
+      {
+        if(NumberOfPseudoAtomsType[CurrentSystem][i]>0)
+        {
+          RDFNormalizationFramework[CurrentSystem][i]+=((REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*
+                  (REAL)Framework[CurrentSystem].TotalNumberOfAtoms)/Volume[CurrentSystem];
+          for(j=0;j<NumberOfPseudoAtoms;j++)
+            RDFNormalization[CurrentSystem][i][j]+=(REAL)((NumberOfPseudoAtomsType[CurrentSystem][i]-(i==j?1.0:0.0))*
+                  NumberOfPseudoAtomsType[CurrentSystem][j])/Volume[CurrentSystem];
+        }
+      }
+
       CountRDF[CurrentSystem]+=2.0;
       break;
     case PRINT:
@@ -745,14 +767,17 @@ void SampleRadialDistributionFunction(int Switch)
       {
         if(PseudoAtoms[i].PrintToPDB)
         {
+          // g(r) = (number of pairs found in the shell)/(number of pairs expected for an ideal gas in the shell);
+          // the expected number is the exact volume of the shell (4 pi/3)[(k+1)^3-k^3] deltaR^3 times the accumulated
+          // (number of pairs)/volume of the samples. For a constant volume and number of atoms this is the previous
+          // normalization, except that the shell volume was approximated by 4 pi (k+1/2)^2 deltaR^3.
           // no pairs (e.g. no framework atoms): avoid 0*inf=nan in the output
-          if((NumberOfPseudoAtomsType[CurrentSystem][i]>0)&&(Framework[CurrentSystem].TotalNumberOfAtoms>0)&&(CountRDF[CurrentSystem]>0.0))
-            normalization=Volume[CurrentSystem]/(2.0*M_PI*pow(deltaR,(REAL)3.0)*
-                  ((REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*(REAL)Framework[CurrentSystem].TotalNumberOfAtoms)*CountRDF[CurrentSystem]);
+          if(RDFNormalizationFramework[CurrentSystem][i]>0.0)
+            normalization=1.0/((4.0*M_PI/3.0)*pow(deltaR,(REAL)3.0)*RDFNormalizationFramework[CurrentSystem][i]);
           else
             normalization=0.0;
 
-          if(NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)
+          if((NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)||(RDFNormalizationFramework[CurrentSystem][i]>0.0))
           {
             sprintf(buffer,"RadialDistributionFunctions/System_%d/RDF_Framework_%s%s.dat",
                   CurrentSystem,PseudoAtoms[i].Name,FileNameAppend);
@@ -760,12 +785,13 @@ void SampleRadialDistributionFunction(int Switch)
             fprintf(FilePtr,"# column 1: index\n");
             fprintf(FilePtr,"# column 2: distance [A]\n");
             fprintf(FilePtr,"# column 3: RDF histogram\n");
-            fprintf(FilePtr,"# column 4: unnormalized distance histogram\n");
+            fprintf(FilePtr,"# column 4: unnormalized distance histogram (average number of pairs per sample)\n");
             for(k=0;k<RDFHistogramSize[CurrentSystem];k++)
             {
+              // the number of samples is CountRDF/2
               fprintf(FilePtr,"%d %lf %lf %lf\n",
-                k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunctionWithFramework[CurrentSystem][i][k]*normalization/SQR(k+0.5)),
-                                           (double)(RadialDistributionFunctionWithFramework[CurrentSystem][i][k]/CountRDF[CurrentSystem]));
+                k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunctionWithFramework[CurrentSystem][i][k]*normalization/(CUBE(k+1.0)-CUBE((REAL)k))),
+                                           (double)((CountRDF[CurrentSystem]>0.0)?RadialDistributionFunctionWithFramework[CurrentSystem][i][k]/(0.5*CountRDF[CurrentSystem]):0.0));
             }
             fclose(FilePtr);
           }
@@ -776,13 +802,13 @@ void SampleRadialDistributionFunction(int Switch)
             if(PseudoAtoms[j].PrintToPDB)
             {
               // no pairs (e.g. a single atom of this type): avoid 0*inf=nan in the output
-              if(((NumberOfPseudoAtomsType[CurrentSystem][i]-(i==j?1.0:0.0))*NumberOfPseudoAtomsType[CurrentSystem][j]>0.0)&&(CountRDF[CurrentSystem]>0.0))
-                normalization=Volume[CurrentSystem]/(2.0*M_PI*pow(deltaR,(REAL)3.0)*
-                  (REAL)((NumberOfPseudoAtomsType[CurrentSystem][i]-(i==j?1.0:0.0))*NumberOfPseudoAtomsType[CurrentSystem][j])*CountRDF[CurrentSystem]);
+              if(RDFNormalization[CurrentSystem][i][j]>0.0)
+                normalization=1.0/((4.0*M_PI/3.0)*pow(deltaR,(REAL)3.0)*RDFNormalization[CurrentSystem][i][j]);
               else
                 normalization=0.0;
 
-              if((NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)&&(NumberOfPseudoAtomsType[CurrentSystem][j]>0.0))
+              if(((NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)&&(NumberOfPseudoAtomsType[CurrentSystem][j]>0.0))||
+                 (RDFNormalization[CurrentSystem][i][j]>0.0))
               {
                 sprintf(buffer,"RadialDistributionFunctions/System_%d/RDF_%s_%s%s.dat",
                       CurrentSystem,PseudoAtoms[i].Name,PseudoAtoms[j].Name,FileNameAppend);
@@ -790,12 +816,13 @@ void SampleRadialDistributionFunction(int Switch)
                 fprintf(FilePtr,"# column 1: index\n");
                 fprintf(FilePtr,"# column 2: distance [A]\n");
                 fprintf(FilePtr,"# column 3: RDF histogram\n");
-                fprintf(FilePtr,"# column 4: unnormalized distance histogram\n");
+                fprintf(FilePtr,"# column 4: unnormalized distance histogram (average number of pairs per sample)\n");
                 for(k=0;k<RDFHistogramSize[CurrentSystem];k++)
                 {
+                  // a pair of atoms of the same type is stored twice in the histogram, the number of samples is CountRDF/2
                   fprintf(FilePtr,"%d %lf %lf %lf\n",
-                    k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunction[CurrentSystem][i][j][k]*normalization/SQR(k+0.5)),
-                                               (double)(RadialDistributionFunction[CurrentSystem][i][j][k]/CountRDF[CurrentSystem]));
+                    k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunction[CurrentSystem][i][j][k]*normalization/(CUBE(k+1.0)-CUBE((REAL)k))),
+                                               (double)((CountRDF[CurrentSystem]>0.0)?RadialDistributionFunction[CurrentSystem][i][j][k]/((i==j?1.0:0.5)*CountRDF[CurrentSystem]):0.0));
                 }
                 fclose(FilePtr);
               }
@@ -805,6 +832,8 @@ void SampleRadialDistributionFunction(int Switch)
       }
       break;
     case FINALIZE:
+      // (can be called more than once: once per system in the MD-routine)
+      if(!RadialDistributionFunction) break;
       for(i=0;i<NumberOfSystems;i++)
       {
         if(ComputeRDF[i])
@@ -814,12 +843,25 @@ void SampleRadialDistributionFunction(int Switch)
             for(k=0;k<NumberOfPseudoAtoms;k++)
               free(RadialDistributionFunction[i][j][k]);
             free(RadialDistributionFunction[i][j]);
+            free(RadialDistributionFunctionWithFramework[i][j]);
+            free(RDFNormalization[i][j]);
           }
           free(RadialDistributionFunction[i]);
+          free(RadialDistributionFunctionWithFramework[i]);
+          free(RDFNormalization[i]);
+          free(RDFNormalizationFramework[i]);
         }
       }
       free(RadialDistributionFunction);
+      free(RadialDistributionFunctionWithFramework);
+      free(RDFNormalization);
+      free(RDFNormalizationFramework);
       free(CountRDF);
+      RadialDistributionFunction=NULL;
+      RadialDistributionFunctionWithFramework=NULL;
+      RDFNormalization=NULL;
+      RDFNormalizationFramework=NULL;
+      CountRDF=NULL;
       break;
   }
 }
@@ -2964,7 +3006,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)   // note the '<='
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];        // the last element of index is actually taken to be the value at 0
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][0]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][0]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][0]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][0]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][0]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][0]))/
@@ -2990,7 +3032,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][1]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][1]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][1]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][1]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][1]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][1]))/
@@ -3016,7 +3058,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][2]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][2]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][2]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][2]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][2]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][2]))/
@@ -3039,7 +3081,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)   // note the '<='
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];        // the last element of index is actually taken to be the value at 0
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][0]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][0]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][0]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][0]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][0]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][0]))/
@@ -3063,7 +3105,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][1]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][1]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][1]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][1]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][1]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][1]))/
@@ -3087,7 +3129,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][2]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][2]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][2]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][2]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][2]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][2]))/
@@ -3113,7 +3155,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][3]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][3]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][3]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][3]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][3]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][3]))/
@@ -3139,7 +3181,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][4]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][4]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][4]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][4]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][4]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][4]))/
@@ -3165,7 +3207,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][5]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][5]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][5]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][5]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][5]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][5]))/
@@ -3191,7 +3233,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][6]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][6]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][6]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][6]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][6]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][6]))/
@@ -3217,7 +3259,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][7]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][7]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][7]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][7]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][7]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][7]))/
@@ -3243,7 +3285,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][8]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][8]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][8]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][8]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][8]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][8]))/
@@ -3269,7 +3311,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][9]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][9]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][9]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][9]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][9]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][9]))/
@@ -3295,7 +3337,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][10]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][10]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][10]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][10]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][10]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][10]))/
@@ -3321,7 +3363,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][11]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][11]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][11]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][11]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][11]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][11]))/
@@ -3347,7 +3389,7 @@ void SampleFreeEnergyProfile(int Switch)
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)
               {
                 index=j%FreeEnergyHistogramSize[CurrentSystem];
-                if(RosenBinCount[CurrentSystem][CurrentComponent][index][12]>0.5)
+                if((RosenBinCount[CurrentSystem][CurrentComponent][index][12]>0.5)&&(RosenBinSum[CurrentSystem][CurrentComponent][index][12]>0.0))
                 {
                   error=sqrt(fabs(RosenBinCount[CurrentSystem][CurrentComponent][index][12]*RosenBinSumSquared[CurrentSystem][CurrentComponent][index][12]-
                        SQR(RosenBinSum[CurrentSystem][CurrentComponent][index][12]))/
@@ -3580,8 +3622,8 @@ void SamplePoreSizeDistribution(int Switch)
       }
 
       fprintf(FilePtr,"# column 1: diameter d [A]\n");
-      fprintf(FilePtr,"# column 2: cumulative pore volume\n");
-      fprintf(FilePtr,"# column 3: PSD\n");
+      fprintf(FilePtr,"# column 2: cumulative pore volume (fraction of the volume that is part of a pore of at least diameter d)\n");
+      fprintf(FilePtr,"# column 3: PSD: minus the derivative of column 2 with respect to the diameter d [1/A]\n");
       fprintf(FilePtr,"# value at d=0 is related to the void-fraction\n");
 
       // avoid a division by zero (nan/inf in the file) when printing at cycle zero
@@ -3589,27 +3631,32 @@ void SamplePoreSizeDistribution(int Switch)
 
       for(k=0;k<PSDHistogramSize[CurrentSystem];k++)
       {
-        if(k==0)
+        // Element k of the histogram is the number of points that are part of a pore with a radius of at least k*deltaR,
+        // i.e. the cumulative distribution at the diameter d=2*k*deltaR. The PSD is its derivative with respect to the
+        // diameter (the spacing of the diameters is 2*deltaR), like column 1.
+        mid=PoreSizeDistributionHistogram[CurrentSystem][k]/NumberOfSamples;
+        if(PSDHistogramSize[CurrentSystem]<2)
         {
-          mid=PoreSizeDistributionHistogram[CurrentSystem][k]/NumberOfSamples;
+          // a single element: no derivative (and no neighbouring elements to read)
+          deriv=0.0;
+        }
+        else if(k==0)
+        {
           right=PoreSizeDistributionHistogram[CurrentSystem][k+1]/NumberOfSamples;
-          deriv=(right-mid)/(deltaR);
+          deriv=(right-mid)/(2.0*deltaR);
         }
         else if(k==(PSDHistogramSize[CurrentSystem]-1))
         {
           left=PoreSizeDistributionHistogram[CurrentSystem][k-1]/NumberOfSamples;
-          mid=PoreSizeDistributionHistogram[CurrentSystem][k]/NumberOfSamples;
-          deriv=(mid-left)/(deltaR);
+          deriv=(mid-left)/(2.0*deltaR);
         }
         else
         {
           left=PoreSizeDistributionHistogram[CurrentSystem][k-1]/NumberOfSamples;
-          mid=PoreSizeDistributionHistogram[CurrentSystem][k]/NumberOfSamples;
           right=PoreSizeDistributionHistogram[CurrentSystem][k+1]/NumberOfSamples;
-          deriv=(right-left)/(2.0*deltaR);
+          deriv=(right-left)/(4.0*deltaR);
         }
-
-        fprintf(FilePtr,"%g %g %g\n",2.0*deltaR*(k+0.5),mid,-deriv);
+        fprintf(FilePtr,"%g %g %g\n",2.0*deltaR*k,mid,-deriv);
       }
       fclose(FilePtr);
       break;
@@ -5547,13 +5594,43 @@ void SampleMoleculePropertyHistogram(int Switch)
 
 #define FFT_WINDOW(j,m) SQUARE((double)j,(double)m)    /* use Weltch window */
 
+// Adds the power spectrum |FFT(w*x)|^2 of the (windowed) time-series 'series' of 4*m points to 'average' and shifts the
+// series down by half a frame (2*m points), i.e. the frames are half-overlapping.
+static void AddPowerSpectrumOfFrame(REAL *series,REAL *average,REAL (*SpectrumBuffer)[2],int m)
+{
+  int i;
+  int fft_size,half_fft_size;
+  REAL w;
+
+  fft_size=4*m;
+  half_fft_size=2*m;
+
+  // fill even (real) part, and "window" the data
+  for(i=0;i<fft_size;i++)
+  {
+    w=FFT_WINDOW(i,half_fft_size);
+    SpectrumBuffer[i][0]=w*series[i];
+    SpectrumBuffer[i][1]=0.0;
+  }
+
+  // FFT the frame
+  FastFourierTransform(SpectrumBuffer,fft_size,1);
+  for(i=0;i<fft_size;i++)
+    average[i]+=SQR(SpectrumBuffer[i][0])+SQR(SpectrumBuffer[i][1]);
+
+  // shift data down by half_fft_size
+  for(i=0;i<half_fft_size;i++)
+    series[i]=series[i+half_fft_size];
+}
+
 void SampleInfraRedSpectra(int Switch)
 {
-  int i,j,k,l,m,n;
+  int i,j,k,l,m,n,c;
   int index,Type;
-  REAL Charge,w;
-  REAL corrvacf,corrfvacf,corravacf,corrcvacf;
-  REAL corr,corrf,corra,corrc;
+  REAL Charge;
+  VECTOR series_unweighted[4],series_weighted[4];
+  REAL component_unweighted[3],component_weighted[3];
+  REAL window_power,normalization;
   VECTOR vel,drift_system;
   FILE *FilePtr;
   char buffer[256];
@@ -5587,66 +5664,63 @@ void SampleInfraRedSpectra(int Switch)
       {
         if(ComputeInfraRedSpectra[k])
         {
-          Spectrum[k]=(REAL ***)calloc(4,sizeof(REAL**));
+          // The time-series of the three Cartesian components are stored separately: index 3*l+c for the
+          // group l (0: all, 1: framework, 2: adsorbates, 3: cations) and direction c. The averaged spectrum of a
+          // group is the sum of the power spectra of the three components.
+          Spectrum[k]=(REAL ***)calloc(12,sizeof(REAL**));
           SpectrumAverage[k]=(REAL ***)calloc(4,sizeof(REAL**));
-          UnweightedSpectrum[k]=(REAL ***)calloc(4,sizeof(REAL**));
+          UnweightedSpectrum[k]=(REAL ***)calloc(12,sizeof(REAL**));
           UnweightedSpectrumAverage[k]=(REAL ***)calloc(4,sizeof(REAL**));
-          SpectrumPseudoAtoms[k]=(REAL ****)calloc(2,sizeof(REAL***));
+          // pseudo-atoms: index c (charge-weighted) and 3+c (unweighted) for the time-series
+          SpectrumPseudoAtoms[k]=(REAL ****)calloc(6,sizeof(REAL***));
           SpectrumPseudoAtomsAverage[k]=(REAL ****)calloc(2,sizeof(REAL***));
           SpectrumCount[k]=(REAL *)calloc(5,sizeof(REAL));
-          for(i=0;i<4;i++)
+          for(i=0;i<12;i++)
           {
             Spectrum[k][i]=(REAL **)malloc(5*sizeof(REAL*));
-            Spectrum[k][i][0]=(REAL *)calloc(4*2048,sizeof(REAL));
-            Spectrum[k][i][1]=(REAL *)calloc(4*4096,sizeof(REAL));
-            Spectrum[k][i][2]=(REAL *)calloc(4*8192,sizeof(REAL));
-            Spectrum[k][i][3]=(REAL *)calloc(4*16384,sizeof(REAL));
-            Spectrum[k][i][4]=(REAL *)calloc(4*32768,sizeof(REAL));
-
-            SpectrumAverage[k][i]=(REAL **)malloc(5*sizeof(REAL*));
-            SpectrumAverage[k][i][0]=(REAL *)calloc(4*2048+1,sizeof(REAL));
-            SpectrumAverage[k][i][1]=(REAL *)calloc(4*4096+1,sizeof(REAL));
-            SpectrumAverage[k][i][2]=(REAL *)calloc(4*8192+1,sizeof(REAL));
-            SpectrumAverage[k][i][3]=(REAL *)calloc(4*16384+1,sizeof(REAL));
-            SpectrumAverage[k][i][4]=(REAL *)calloc(4*32768+1,sizeof(REAL));
-
             UnweightedSpectrum[k][i]=(REAL **)malloc(5*sizeof(REAL*));
-            UnweightedSpectrum[k][i][0]=(REAL *)calloc(4*2048+1,sizeof(REAL));
-            UnweightedSpectrum[k][i][1]=(REAL *)calloc(4*4096+1,sizeof(REAL));
-            UnweightedSpectrum[k][i][2]=(REAL *)calloc(4*8192+1,sizeof(REAL));
-            UnweightedSpectrum[k][i][3]=(REAL *)calloc(4*16384+1,sizeof(REAL));
-            UnweightedSpectrum[k][i][4]=(REAL *)calloc(4*32768+1,sizeof(REAL));
-
+            for(j=0;j<5;j++)
+            {
+              Spectrum[k][i][j]=(REAL *)calloc(4*(2048<<j)+1,sizeof(REAL));
+              UnweightedSpectrum[k][i][j]=(REAL *)calloc(4*(2048<<j)+1,sizeof(REAL));
+            }
+          }
+          for(i=0;i<4;i++)
+          {
+            SpectrumAverage[k][i]=(REAL **)malloc(5*sizeof(REAL*));
             UnweightedSpectrumAverage[k][i]=(REAL **)malloc(5*sizeof(REAL*));
-            UnweightedSpectrumAverage[k][i][0]=(REAL *)calloc(4*2048+1,sizeof(REAL));
-            UnweightedSpectrumAverage[k][i][1]=(REAL *)calloc(4*4096+1,sizeof(REAL));
-            UnweightedSpectrumAverage[k][i][2]=(REAL *)calloc(4*8192+1,sizeof(REAL));
-            UnweightedSpectrumAverage[k][i][3]=(REAL *)calloc(4*16384+1,sizeof(REAL));
-            UnweightedSpectrumAverage[k][i][4]=(REAL *)calloc(4*32768+1,sizeof(REAL));
+            for(j=0;j<5;j++)
+            {
+              SpectrumAverage[k][i][j]=(REAL *)calloc(4*(2048<<j)+1,sizeof(REAL));
+              UnweightedSpectrumAverage[k][i][j]=(REAL *)calloc(4*(2048<<j)+1,sizeof(REAL));
+            }
+          }
+          // (the pointers of the pseudo-atoms that are not present remain NULL)
+          for(i=0;i<6;i++)
+          {
+            SpectrumPseudoAtoms[k][i]=(REAL ***)calloc(NumberOfPseudoAtoms,sizeof(REAL**));
+            for(j=0;j<NumberOfPseudoAtoms;j++)
+            {
+              if(NumberOfPseudoAtomsType[k][j]>0)
+              {
+                SpectrumPseudoAtoms[k][i][j]=(REAL **)malloc(5*sizeof(REAL*));
+                for(l=0;l<5;l++)
+                  SpectrumPseudoAtoms[k][i][j][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
+              }
+            }
           }
           for(i=0;i<2;i++)
           {
-            SpectrumPseudoAtoms[k][i]=(REAL ***)malloc(NumberOfPseudoAtoms*sizeof(REAL**));
-            SpectrumPseudoAtomsAverage[k][i]=(REAL ***)malloc(NumberOfPseudoAtoms*sizeof(REAL**));
+            SpectrumPseudoAtomsAverage[k][i]=(REAL ***)calloc(NumberOfPseudoAtoms,sizeof(REAL**));
             for(j=0;j<NumberOfPseudoAtoms;j++)
             {
-               if(NumberOfPseudoAtomsType[k][j]>0)
-               {
-                 SpectrumPseudoAtoms[k][i][j]=(REAL **)malloc(5*sizeof(REAL*));
-                 SpectrumPseudoAtoms[k][i][j][0]=(REAL *)calloc(4*2048+1,sizeof(REAL));
-                 SpectrumPseudoAtoms[k][i][j][1]=(REAL *)calloc(4*4096+1,sizeof(REAL));
-                 SpectrumPseudoAtoms[k][i][j][2]=(REAL *)calloc(4*8192+1,sizeof(REAL));
-                 SpectrumPseudoAtoms[k][i][j][3]=(REAL *)calloc(4*16384+1,sizeof(REAL));
-                 SpectrumPseudoAtoms[k][i][j][4]=(REAL *)calloc(4*32768+1,sizeof(REAL));
-
-                 SpectrumPseudoAtomsAverage[k][i][j]=(REAL **)malloc(5*sizeof(REAL*));
-                 SpectrumPseudoAtomsAverage[k][i][j][0]=(REAL *)calloc(4*2048+1,sizeof(REAL));
-                 SpectrumPseudoAtomsAverage[k][i][j][1]=(REAL *)calloc(4*4096+1,sizeof(REAL));
-                 SpectrumPseudoAtomsAverage[k][i][j][2]=(REAL *)calloc(4*8192+1,sizeof(REAL));
-                 SpectrumPseudoAtomsAverage[k][i][j][3]=(REAL *)calloc(4*16384+1,sizeof(REAL));
-                 SpectrumPseudoAtomsAverage[k][i][j][4]=(REAL *)calloc(4*32768+1,sizeof(REAL));
-               }
-             }
+              if(NumberOfPseudoAtomsType[k][j]>0)
+              {
+                SpectrumPseudoAtomsAverage[k][i][j]=(REAL **)malloc(5*sizeof(REAL*));
+                for(l=0;l<5;l++)
+                  SpectrumPseudoAtomsAverage[k][i][j][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
+              }
+            }
           }
         }
       }
@@ -5807,24 +5881,20 @@ void SampleInfraRedSpectra(int Switch)
           corr_pseudoatoms[Type].z+=Charge*vel.z;
         }
       }
-      corrvacf=(corrvacf_all.x+corrvacf_all.y+corrvacf_all.z)/3.0;
-      corrfvacf=(corrvacf_framework.x+corrvacf_framework.y+corrvacf_framework.z)/3.0;
-      corravacf=(corrvacf_adsorbates.x+corrvacf_adsorbates.y+corrvacf_adsorbates.z)/3.0;
-      corrcvacf=(corrvacf_cations.x+corrvacf_cations.y+corrvacf_cations.z)/3.0;
+      // The spectrum is the Fourier transform of the autocorrelation function <J(0).J(t)> of the total (charge-weighted)
+      // velocity J(t)=sum_i q_i v_i(t). Because <J(0).J(t)>=<Jx(0)Jx(t)>+<Jy(0)Jy(t)>+<Jz(0)Jz(t)>, it is the sum of the
+      // power spectra of the three Cartesian components. (Averaging the components to the scalar (Jx+Jy+Jz)/3 before the
+      // transform gives the spectrum of the projection on the (1,1,1)-direction: it contains the cross-terms
+      // <Jx(0)Jy(t)> and depends on the orientation of the system.)
+      series_unweighted[0]=corrvacf_all;
+      series_unweighted[1]=corrvacf_framework;
+      series_unweighted[2]=corrvacf_adsorbates;
+      series_unweighted[3]=corrvacf_cations;
 
-      corr=(corr_all.x+corr_all.y+corr_all.z)/3.0;
-      corrf=(corr_framework.x+corr_framework.y+corr_framework.z)/3.0;
-      corra=(corr_adsorbates.x+corr_adsorbates.y+corr_adsorbates.z)/3.0;
-      corrc=(corr_cations.x+corr_cations.y+corr_cations.z)/3.0;
-
-      for(n=0;n<NumberOfPseudoAtoms;n++)
-      {
-        if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
-        {
-          corrvacf_pseudoatoms_isotropic[n]=(corrvacf_pseudoatoms[n].x+corrvacf_pseudoatoms[n].y+corrvacf_pseudoatoms[n].z)/3.0;
-          corr_pseudoatoms_isotropic[n]=(corr_pseudoatoms[n].x+corr_pseudoatoms[n].y+corr_pseudoatoms[n].z)/3.0;
-        }
-      }
+      series_weighted[0]=corr_all;
+      series_weighted[1]=corr_framework;
+      series_weighted[2]=corr_adsorbates;
+      series_weighted[3]=corr_cations;
 
       // the index of the sample (identical to the cycle for 'SampleEveryInfraRed' equal to one)
       SampleIndex=CurrentCycle/SampleEveryInfraRed;
@@ -5833,26 +5903,7 @@ void SampleInfraRedSpectra(int Switch)
       for(k=0;k<5;k++)
       {
         if(SampleIndex<4*m)
-        {
-          UnweightedSpectrum[CurrentSystem][0][k][SampleIndex]=corrvacf;
-          UnweightedSpectrum[CurrentSystem][1][k][SampleIndex]=corrfvacf;
-          UnweightedSpectrum[CurrentSystem][2][k][SampleIndex]=corravacf;
-          UnweightedSpectrum[CurrentSystem][3][k][SampleIndex]=corrcvacf;
-
-          Spectrum[CurrentSystem][0][k][SampleIndex]=corr;
-          Spectrum[CurrentSystem][1][k][SampleIndex]=corrf;
-          Spectrum[CurrentSystem][2][k][SampleIndex]=corra;
-          Spectrum[CurrentSystem][3][k][SampleIndex]=corrc;
-
-          for(n=0;n<NumberOfPseudoAtoms;n++)
-          {
-            if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
-            {
-              SpectrumPseudoAtoms[CurrentSystem][0][n][k][SampleIndex]=corr_pseudoatoms_isotropic[n];
-              SpectrumPseudoAtoms[CurrentSystem][1][n][k][SampleIndex]=corrvacf_pseudoatoms_isotropic[n];
-            }
-          }
-        }
+          index=(int)SampleIndex;
         else
         {
           index=(int)(SampleIndex%(2*m));
@@ -5861,148 +5912,62 @@ void SampleInfraRedSpectra(int Switch)
             SpectrumCount[CurrentSystem][k]+=1.0;
             for(l=0;l<4;l++)
             {
-              //================================================================
-              // FFT of the velocity autocorrelation function (unweighted)
-              //================================================================
-              fft_size=4*m;
-              half_fft_size=2*m;
-
-              // fill even (real) part
-              for (i=0;i<fft_size;i++)
+              for(c=0;c<3;c++)
               {
-                SpectrumBuffer[i][0]=UnweightedSpectrum[CurrentSystem][l][k][i];
-                SpectrumBuffer[i][1]=0.0;
-              }
+                // FFT of the velocity autocorrelation function (unweighted)
+                AddPowerSpectrumOfFrame(UnweightedSpectrum[CurrentSystem][3*l+c][k],UnweightedSpectrumAverage[CurrentSystem][l][k],SpectrumBuffer,m);
 
-              // "window" the data
-              for(i=0;i<fft_size;i++)
-              {
-                w=FFT_WINDOW(i,half_fft_size);
-                SpectrumBuffer[i][0]*=w;
-              }
-
-              // FFT the frame
-              FastFourierTransform(SpectrumBuffer,fft_size,1);
-              for(i=0;i<fft_size;i++)
-                UnweightedSpectrumAverage[CurrentSystem][l][k][i]+=SQR(SpectrumBuffer[i][0])+SQR(SpectrumBuffer[i][1]);
-
-              // shift data down by half_fft_size
-              for(i=0;i<2*m;i++)
-                UnweightedSpectrum[CurrentSystem][l][k][i]=UnweightedSpectrum[CurrentSystem][l][k][i+2*m];
-
-              //================================================================
-              // charge weighted FFT of the velocity autocorrelation function
-              //================================================================
-
-              // fill even (real) part
-              for (i=0;i<fft_size;i++)
-              {
-                SpectrumBuffer[i][0]=Spectrum[CurrentSystem][l][k][i];
-                SpectrumBuffer[i][1]=0.0;
-              }
-
-              // "window" the data
-              for(i=0;i<fft_size;i++)
-              {
-                w=FFT_WINDOW(i,half_fft_size);
-                SpectrumBuffer[i][0]*=w;
-              }
-
-              // FFT the frame
-              FastFourierTransform(SpectrumBuffer,fft_size,1);
-              for(i=0;i<fft_size;i++)
-                SpectrumAverage[CurrentSystem][l][k][i]+=SQR(SpectrumBuffer[i][0])+SQR(SpectrumBuffer[i][1]);
-
-              for(i=0;i<2*m;i++)
-                Spectrum[CurrentSystem][l][k][i]=Spectrum[CurrentSystem][l][k][i+2*m];
-            }
-
-            //================================================================
-            // FFT of the velocity autocorrelation function (unweighted)
-            //================================================================
-
-            for(n=0;n<NumberOfPseudoAtoms;n++)
-            {
-              if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
-              {
-                // fill even (real) part
-                for (i=0;i<fft_size;i++)
-                {
-                  SpectrumBuffer[i][0]=SpectrumPseudoAtoms[CurrentSystem][0][n][k][i];
-                  SpectrumBuffer[i][1]=0.0;
-                }
-
-                // "window" the data
-                for(i=0;i<fft_size;i++)
-                {
-                  w=FFT_WINDOW(i,half_fft_size);
-                  SpectrumBuffer[i][0]*=w;
-                }
-
-                // FFT the frame
-                FastFourierTransform(SpectrumBuffer,fft_size,1);
-                for(i=0;i<fft_size;i++)
-                  SpectrumPseudoAtomsAverage[CurrentSystem][0][n][k][i]+=SQR(SpectrumBuffer[i][0])+SQR(SpectrumBuffer[i][1]);
-
-                for(i=0;i<2*m;i++)
-                  SpectrumPseudoAtoms[CurrentSystem][0][n][k][i]=SpectrumPseudoAtoms[CurrentSystem][0][n][k][i+2*m];
+                // charge weighted FFT of the velocity autocorrelation function
+                AddPowerSpectrumOfFrame(Spectrum[CurrentSystem][3*l+c][k],SpectrumAverage[CurrentSystem][l][k],SpectrumBuffer,m);
               }
             }
 
-            //================================================================
-            // charge weighted FFT of the velocity autocorrelation function
-            //================================================================
-
             for(n=0;n<NumberOfPseudoAtoms;n++)
             {
-              if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
+              if(SpectrumPseudoAtoms[CurrentSystem][0][n])
               {
-                // fill even (real) part
-                for (i=0;i<fft_size;i++)
+                for(c=0;c<3;c++)
                 {
-                  SpectrumBuffer[i][0]=SpectrumPseudoAtoms[CurrentSystem][1][n][k][i];
-                  SpectrumBuffer[i][1]=0.0;
+                  // charge weighted
+                  AddPowerSpectrumOfFrame(SpectrumPseudoAtoms[CurrentSystem][c][n][k],SpectrumPseudoAtomsAverage[CurrentSystem][0][n][k],SpectrumBuffer,m);
+
+                  // unweighted
+                  AddPowerSpectrumOfFrame(SpectrumPseudoAtoms[CurrentSystem][3+c][n][k],SpectrumPseudoAtomsAverage[CurrentSystem][1][n][k],SpectrumBuffer,m);
                 }
-
-                // "window" the data
-                for(i=0;i<fft_size;i++)
-                {
-                  w=FFT_WINDOW(i,half_fft_size);
-                  SpectrumBuffer[i][0]*=w;
-                }
-
-                // FFT the frame
-                FastFourierTransform(SpectrumBuffer,fft_size,1);
-                for(i=0;i<fft_size;i++)
-                  SpectrumPseudoAtomsAverage[CurrentSystem][1][n][k][i]+=SQR(SpectrumBuffer[i][0])+SQR(SpectrumBuffer[i][1]);
-
-                // shift down by
-                for(i=0;i<2*m;i++)
-                  SpectrumPseudoAtoms[CurrentSystem][1][n][k][i]=SpectrumPseudoAtoms[CurrentSystem][1][n][k][i+2*m];
               }
             }
           }
 
-          // store the current sample (also the first one of a new half frame)
+          // the current sample is stored in the second half of the frame (also the first one of a new half frame)
+          index+=2*m;
+        }
+
+        // store the current sample
+        for(l=0;l<4;l++)
+        {
+          component_unweighted[0]=series_unweighted[l].x;
+          component_unweighted[1]=series_unweighted[l].y;
+          component_unweighted[2]=series_unweighted[l].z;
+          component_weighted[0]=series_weighted[l].x;
+          component_weighted[1]=series_weighted[l].y;
+          component_weighted[2]=series_weighted[l].z;
+          for(c=0;c<3;c++)
           {
-            UnweightedSpectrum[CurrentSystem][0][k][index+2*m]=corrvacf;
-            UnweightedSpectrum[CurrentSystem][1][k][index+2*m]=corrfvacf;
-            UnweightedSpectrum[CurrentSystem][2][k][index+2*m]=corravacf;
-            UnweightedSpectrum[CurrentSystem][3][k][index+2*m]=corrcvacf;
+            UnweightedSpectrum[CurrentSystem][3*l+c][k][index]=component_unweighted[c];
+            Spectrum[CurrentSystem][3*l+c][k][index]=component_weighted[c];
+          }
+        }
 
-            Spectrum[CurrentSystem][0][k][index+2*m]=corr;
-            Spectrum[CurrentSystem][1][k][index+2*m]=corrf;
-            Spectrum[CurrentSystem][2][k][index+2*m]=corra;
-            Spectrum[CurrentSystem][3][k][index+2*m]=corrc;
-
-            for(n=0;n<NumberOfPseudoAtoms;n++)
-            {
-              if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
-              {
-                SpectrumPseudoAtoms[CurrentSystem][0][n][k][index+2*m]=corr_pseudoatoms_isotropic[n];
-                SpectrumPseudoAtoms[CurrentSystem][1][n][k][index+2*m]=corrvacf_pseudoatoms_isotropic[n];
-              }
-            }
+        for(n=0;n<NumberOfPseudoAtoms;n++)
+        {
+          if(SpectrumPseudoAtoms[CurrentSystem][0][n])
+          {
+            SpectrumPseudoAtoms[CurrentSystem][0][n][k][index]=corr_pseudoatoms[n].x;
+            SpectrumPseudoAtoms[CurrentSystem][1][n][k][index]=corr_pseudoatoms[n].y;
+            SpectrumPseudoAtoms[CurrentSystem][2][n][k][index]=corr_pseudoatoms[n].z;
+            SpectrumPseudoAtoms[CurrentSystem][3][n][k][index]=corrvacf_pseudoatoms[n].x;
+            SpectrumPseudoAtoms[CurrentSystem][4][n][k][index]=corrvacf_pseudoatoms[n].y;
+            SpectrumPseudoAtoms[CurrentSystem][5][n][k][index]=corrvacf_pseudoatoms[n].z;
           }
         }
         m*=2;
@@ -6031,6 +5996,20 @@ void SampleInfraRedSpectra(int Switch)
         fft_size=4*m;
         half_fft_size=2*m;
 
+        // Normalization: the estimate of the power spectral density (the Fourier transform of the autocorrelation
+        // function <x(0)x(t)>) from frames of N points with sampling time dt and window w is
+        //   dt*|sum_j w_j x_j exp(-i omega t_j)|^2 / sum_j w_j^2
+        // averaged over the frames. Units: [x]^2 ps, i.e. e^2 A^2/ps (charge-weighted) or A^2/ps (unweighted).
+        // The integral over all frequencies (sum over all the 4*m points times 1/(4*m*dt)) is the mean square <x^2>.
+        window_power=0.0;
+        for(i=0;i<fft_size;i++)
+          window_power+=SQR(FFT_WINDOW(i,half_fft_size));
+        sumw[k]=window_power;
+        if(SpectrumCount[CurrentSystem][k]>0.0)
+          normalization=DeltaT*SampleEveryInfraRed/(window_power*SpectrumCount[CurrentSystem][k]);
+        else
+          normalization=0.0;
+
         //================================================================
         // FFT of the velocity autocorrelation function (unweighted)
         //================================================================
@@ -6039,40 +6018,40 @@ void SampleInfraRedSpectra(int Switch)
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][0][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][0][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][1][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][1][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][2][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][2][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][3][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][3][k][i]*normalization);
         fclose(FilePtr);
 
 
@@ -6084,70 +6063,70 @@ void SampleInfraRedSpectra(int Switch)
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][0][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][0][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][1][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][1][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][2][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][2][k][i]*normalization);
         fclose(FilePtr);
 
         sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-        fprintf(FilePtr,"# column 2: intensity\n");
+        fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
         for(i=0;i<half_fft_size;i++)
           if(SpectrumCount[CurrentSystem][k]>0.0)
-            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][3][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+            fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][3][k][i]*normalization);
         fclose(FilePtr);
 
         for(n=0;n<NumberOfPseudoAtoms;n++)
         {
-          if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
+          if(SpectrumPseudoAtoms[CurrentSystem][0][n])
           {
             sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
             FilePtr=fopen(buffer,"w");
             fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
             fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-            fprintf(FilePtr,"# column 2: intensity\n");
+            fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
             for(i=0;i<half_fft_size;i++)
               if(SpectrumCount[CurrentSystem][k]>0.0)
-                fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumPseudoAtomsAverage[CurrentSystem][0][n][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+                fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumPseudoAtomsAverage[CurrentSystem][0][n][k][i]*normalization);
             fclose(FilePtr);
           }
         }
 
         for(n=0;n<NumberOfPseudoAtoms;n++)
         {
-          if(NumberOfPseudoAtomsType[CurrentSystem][n]>0)
+          if(SpectrumPseudoAtoms[CurrentSystem][0][n])
           {
             sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
             FilePtr=fopen(buffer,"w");
             fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
             fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
-            fprintf(FilePtr,"# column 2: intensity\n");
+            fprintf(FilePtr,"# column 2: intensity (power spectral density, sum of the spectra of the x,y,z-components) [units^2 ps]\n");
             for(i=0;i<half_fft_size;i++)
               if(SpectrumCount[CurrentSystem][k]>0.0)
-                fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumPseudoAtomsAverage[CurrentSystem][1][n][k][i]/(m*SpectrumCount[CurrentSystem][k]));
+                fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumPseudoAtomsAverage[CurrentSystem][1][n][k][i]*normalization);
             fclose(FilePtr);
           }
         }
@@ -6155,65 +6134,56 @@ void SampleInfraRedSpectra(int Switch)
       }
       break;
     case FINALIZE:
-      // allocate all the needed memory
+      // free all the memory (can be called more than once: once per system in the MD-routine)
+      if(!Spectrum) break;
       for(k=0;k<NumberOfSystems;k++)
       {
         if(ComputeInfraRedSpectra[k])
         {
+          for(i=0;i<12;i++)
+          {
+            for(j=0;j<5;j++)
+            {
+              free(Spectrum[k][i][j]);
+              free(UnweightedSpectrum[k][i][j]);
+            }
+            free(Spectrum[k][i]);
+            free(UnweightedSpectrum[k][i]);
+          }
           for(i=0;i<4;i++)
           {
-            free(Spectrum[k][i][0]);
-            free(Spectrum[k][i][1]);
-            free(Spectrum[k][i][2]);
-            free(Spectrum[k][i][3]);
-            free(Spectrum[k][i][4]);
-
-            free(SpectrumAverage[k][i][0]);
-            free(SpectrumAverage[k][i][1]);
-            free(SpectrumAverage[k][i][2]);
-            free(SpectrumAverage[k][i][3]);
-            free(SpectrumAverage[k][i][4]);
-
-            free(UnweightedSpectrum[k][i][0]);
-            free(UnweightedSpectrum[k][i][1]);
-            free(UnweightedSpectrum[k][i][2]);
-            free(UnweightedSpectrum[k][i][3]);
-            free(UnweightedSpectrum[k][i][4]);
-
-            free(UnweightedSpectrumAverage[k][i][0]);
-            free(UnweightedSpectrumAverage[k][i][1]);
-            free(UnweightedSpectrumAverage[k][i][2]);
-            free(UnweightedSpectrumAverage[k][i][3]);
-            free(UnweightedSpectrumAverage[k][i][4]);
-
-            free(Spectrum[k][i]);
+            for(j=0;j<5;j++)
+            {
+              free(SpectrumAverage[k][i][j]);
+              free(UnweightedSpectrumAverage[k][i][j]);
+            }
             free(SpectrumAverage[k][i]);
-            free(UnweightedSpectrum[k][i]);
             free(UnweightedSpectrumAverage[k][i]);
+          }
+          for(i=0;i<6;i++)
+          {
+            for(j=0;j<NumberOfPseudoAtoms;j++)
+            {
+              if(SpectrumPseudoAtoms[k][i][j])
+              {
+                for(l=0;l<5;l++)
+                  free(SpectrumPseudoAtoms[k][i][j][l]);
+                free(SpectrumPseudoAtoms[k][i][j]);
+              }
+            }
+            free(SpectrumPseudoAtoms[k][i]);
           }
           for(i=0;i<2;i++)
           {
             for(j=0;j<NumberOfPseudoAtoms;j++)
             {
-              if(NumberOfPseudoAtomsType[k][j]>0)
+              if(SpectrumPseudoAtomsAverage[k][i][j])
               {
-                free(SpectrumPseudoAtoms[k][i][j][0]);
-                free(SpectrumPseudoAtoms[k][i][j][1]);
-                free(SpectrumPseudoAtoms[k][i][j][2]);
-                free(SpectrumPseudoAtoms[k][i][j][3]);
-                free(SpectrumPseudoAtoms[k][i][j][4]);
-
-                free(SpectrumPseudoAtomsAverage[k][i][j][0]);
-                free(SpectrumPseudoAtomsAverage[k][i][j][1]);
-                free(SpectrumPseudoAtomsAverage[k][i][j][2]);
-                free(SpectrumPseudoAtomsAverage[k][i][j][3]);
-                free(SpectrumPseudoAtomsAverage[k][i][j][4]);
-
-                free(SpectrumPseudoAtoms[k][i][j]);
+                for(l=0;l<5;l++)
+                  free(SpectrumPseudoAtomsAverage[k][i][j][l]);
                 free(SpectrumPseudoAtomsAverage[k][i][j]);
               }
             }
-            free(SpectrumPseudoAtoms[k][i]);
             free(SpectrumPseudoAtomsAverage[k][i]);
           }
           free(Spectrum[k]);
@@ -6230,6 +6200,7 @@ void SampleInfraRedSpectra(int Switch)
       free(corr_pseudoatoms_isotropic);
       free(corrvacf_pseudoatoms_isotropic);
       free(Spectrum);
+      Spectrum=NULL;
       free(SpectrumAverage);
       free(UnweightedSpectrum);
       free(UnweightedSpectrumAverage);
@@ -6890,7 +6861,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
         {
           if(MsdOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]>0.0)
           {
-             fac=1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*MsdOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]);
+             fac=(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)?1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*MsdOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]):0.0;
              fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                 (double)(l*dt),
                 (double)(fac*MsdOrderNTotalOnsagerDirAvg[CurrentSystem][CurrentBlock][l]),
@@ -6928,7 +6899,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
             {
               if(MsdOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]>0.0)
               {
-                fac=1.0/(Components[j].NumberOfMolecules[CurrentSystem]*MsdOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]);
+                fac=(Components[j].NumberOfMolecules[CurrentSystem]>0)?1.0/(Components[j].NumberOfMolecules[CurrentSystem]*MsdOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]):0.0;
                 fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                     (double)(l*dt),
                     (double)(fac*MsdOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k][l]),
@@ -7076,6 +7047,46 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
   }
 }
 
+
+/*********************************************************************************************************
+ * Name       | IntegrateCorrelationFunctionOrderN                                                       *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | The contribution of block 'block' to the time-integral of a correlation function that is *
+ *            | sampled with the order-N scheme.                                                         *
+ * Note       | Element j of block b is the correlation at time j*dt_b with dt_b=dt_0*n^b (n the number  *
+ *            | of block elements). Block 0 covers [0,(n-1)*dt_0] including t=0 (element 0); a higher    *
+ *            | block covers [dt_b,(n-1)*dt_b] (its element 0 is t=0 again) plus the interval between    *
+ *            | the last point of the previous block, (n-1)*dt_(b-1), and its own first point dt_b       *
+ *            | (trapezoidal rule). The sum over the blocks is then the integral from zero to the last   *
+ *            | sampled time without gaps. Returns zero when there is no data.                           *
+ *********************************************************************************************************/
+
+static REAL IntegrateCorrelationFunctionOrderN(REAL *data,REAL *count,REAL *data_previous,REAL *count_previous,
+                                               int block,int length,int number_of_block_elements,REAL dt)
+{
+  int j,first;
+  REAL integral;
+
+  first=(block==0)?0:1;
+
+  // nothing sampled (e.g. a component without molecules)
+  if(length<=first) return 0.0;
+  for(j=first;j<length;j++)
+    if(!(count[j]>0.0)) return 0.0;
+
+  integral=0.0;
+
+  // the points of this block (a single point spans no interval)
+  if(length-first>=2)
+    integral+=IntegrateGeneralizedSimpsonOrderN(&data[first],&count[first],dt,length-first);
+
+  // from the last point of the previous block to the first point of this block
+  if((block>0)&&data_previous&&count_previous&&(count_previous[number_of_block_elements-1]>0.0))
+    integral+=0.5*(dt/number_of_block_elements)*(data_previous[number_of_block_elements-1]/count_previous[number_of_block_elements-1]+
+                                                 data[1]/count[1]);
+
+  return integral;
+}
 
 /*********************************************************************************************************
  * Name       | SampleVelocityAutoCorrelationFunctionOrderN                                              *
@@ -7386,7 +7397,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
         dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-        for(j=1;j<CurrentBlocklength;j++)
+        for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
         {
           count=0.0;
           value_dir_avg=0.0;
@@ -7441,8 +7452,9 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           if(CurrentBlocklength>0)
           {
             fac=DIFFUSION_CONVERSION_FACTOR/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&VacfOrderNDirAvg[CurrentSystem][CurrentBlock][i][1],
-                        &VacfOrderNCount[CurrentSystem][CurrentBlock][i][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(VacfOrderNDirAvg[CurrentSystem][CurrentBlock][i],VacfOrderNCount[CurrentSystem][CurrentBlock][i],
+                        (CurrentBlock>0)?VacfOrderNDirAvg[CurrentSystem][CurrentBlock-1][i]:NULL,(CurrentBlock>0)?VacfOrderNCount[CurrentSystem][CurrentBlock-1][i]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [m^2/s] contribution of this block: %g [m^2/s]\n",CurrentBlock,D,Integral);
           }
@@ -7452,7 +7464,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
         {
           CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
           dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-          for(j=1;j<CurrentBlocklength;j++)
+          for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
           {
             if(VacfOrderNCount[CurrentSystem][CurrentBlock][i][j]>0.0)
             {
@@ -7497,8 +7509,9 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
             fac=DIFFUSION_CONVERSION_FACTOR/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][i][1],
-                        &VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][i],VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i],
+                        (CurrentBlock>0)?VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock-1][i]:NULL,(CurrentBlock>0)?VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock-1][i]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [m^2/s] contribution of this block: %g [m^2/s]\n",CurrentBlock,D,Integral);
           }
@@ -7509,7 +7522,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-            for(j=1;j<CurrentBlocklength;j++)
+            for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
             {
               if(VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i][j]>0.0)
               {
@@ -7555,8 +7568,9 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
             fac=DIFFUSION_CONVERSION_FACTOR/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][index][1],
-                        &VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][index],VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index],
+                        (CurrentBlock>0)?VacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock-1][index]:NULL,(CurrentBlock>0)?VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock-1][index]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [m^2/s] contribution of this block: %g [m^2/s]\n",CurrentBlock,D,Integral);
           }
@@ -7565,7 +7579,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-            for(j=1;j<CurrentBlocklength;j++)
+            for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
             {
               if(VacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index][j]>0.0)
               {
@@ -7604,11 +7618,11 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
         dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-        for(l=1;l<CurrentBlocklength;l++)
+        for(l=(CurrentBlock==0?0:1);l<CurrentBlocklength;l++)
         {
           if(VacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]>0.0)
           {
-             fac=1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*VacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]);
+             fac=(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)?1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*VacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]):0.0;
              fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                 (double)(l*dt),
                 (double)(fac*VacfOrderNTotalOnsagerDirAvg[CurrentSystem][CurrentBlock][l]),
@@ -7644,9 +7658,10 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-            fac=DIFFUSION_CONVERSION_FACTOR/(3.0*Components[j].NumberOfMolecules[CurrentSystem]);
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&VacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k][1],
-                            &VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][1],dt,MAX2(CurrentBlocklength-1,0));
+            fac=(Components[j].NumberOfMolecules[CurrentSystem]>0)?DIFFUSION_CONVERSION_FACTOR/(3.0*Components[j].NumberOfMolecules[CurrentSystem]):0.0;
+            Integral=fac*IntegrateCorrelationFunctionOrderN(VacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k],VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j],
+                        (CurrentBlock>0)?VacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock-1][j][k]:NULL,(CurrentBlock>0)?VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock-1][j]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [m^2/s] contribution of this block: %g [m^2/s]\n",CurrentBlock,D,Integral);
           }
@@ -7655,11 +7670,11 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsVACFOrderN);
             dt=SampleVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsVACFOrderN,CurrentBlock);
-            for(l=1;l<CurrentBlocklength;l++)
+            for(l=(CurrentBlock==0?0:1);l<CurrentBlocklength;l++)
             {
               if(VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]>0.0)
               {
-                fac=1.0/(Components[j].NumberOfMolecules[CurrentSystem]*VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]);
+                fac=(Components[j].NumberOfMolecules[CurrentSystem]>0)?1.0/(Components[j].NumberOfMolecules[CurrentSystem]*VacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]):0.0;
                 fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                     (double)(l*dt),
                     (double)(fac*VacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k][l]),
@@ -8081,7 +8096,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
         dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-        for(j=1;j<CurrentBlocklength;j++)
+        for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
         {
           count=0.0;
           value_dir_avg=0.0;
@@ -8137,8 +8152,9 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           if(CurrentBlocklength>0)
           {
             fac=(1.0/TIME_CONVERSION_FACTOR)/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&RvacfOrderNDirAvg[CurrentSystem][CurrentBlock][i][1],
-                        &RvacfOrderNCount[CurrentSystem][CurrentBlock][i][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(RvacfOrderNDirAvg[CurrentSystem][CurrentBlock][i],RvacfOrderNCount[CurrentSystem][CurrentBlock][i],
+                        (CurrentBlock>0)?RvacfOrderNDirAvg[CurrentSystem][CurrentBlock-1][i]:NULL,(CurrentBlock>0)?RvacfOrderNCount[CurrentSystem][CurrentBlock-1][i]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsRVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [1/s] contribution of this block: %g [1/s]\n",CurrentBlock,D,Integral);
           }
@@ -8148,7 +8164,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
         {
           CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
           dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-          for(j=1;j<CurrentBlocklength;j++)
+          for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
           {
             if(RvacfOrderNCount[CurrentSystem][CurrentBlock][i][j]>0.0)
             {
@@ -8193,8 +8209,9 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
             fac=(1.0/TIME_CONVERSION_FACTOR)/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][i][1],
-                        &RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][i],RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i],
+                        (CurrentBlock>0)?RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock-1][i]:NULL,(CurrentBlock>0)?RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock-1][i]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsRVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [1/s] contribution of this block: %g [1/s]\n",CurrentBlock,D,Integral);
           }
@@ -8205,7 +8222,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-            for(j=1;j<CurrentBlocklength;j++)
+            for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
             {
               if(RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][i][j]>0.0)
               {
@@ -8251,8 +8268,9 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
             fac=(1.0/TIME_CONVERSION_FACTOR)/3.0;
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][index][1],
-                        &RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index][1],dt,MAX2(CurrentBlocklength-1,0));
+            Integral=fac*IntegrateCorrelationFunctionOrderN(RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock][index],RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index],
+                        (CurrentBlock>0)?RvacfOrderNPerMoleculeDirAvg[CurrentSystem][CurrentBlock-1][index]:NULL,(CurrentBlock>0)?RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock-1][index]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsRVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [1/s] contribution of this block: %g [1/s]\n",CurrentBlock,D,Integral);
           }
@@ -8261,7 +8279,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-            for(j=1;j<CurrentBlocklength;j++)
+            for(j=(CurrentBlock==0?0:1);j<CurrentBlocklength;j++)
             {
               if(RvacfOrderNCountPerMolecule[CurrentSystem][CurrentBlock][index][j]>0.0)
               {
@@ -8300,11 +8318,11 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
         dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-        for(l=1;l<CurrentBlocklength;l++)
+        for(l=(CurrentBlock==0?0:1);l<CurrentBlocklength;l++)
         {
           if(RvacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]>0.0)
           {
-             fac=1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*RvacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]);
+             fac=(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)?1.0/((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem])*RvacfOrderNTotalOnsagerCount[CurrentSystem][CurrentBlock][l]):0.0;
              fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                 (double)(l*dt),
                 (double)(fac*RvacfOrderNTotalOnsagerDirAvg[CurrentSystem][CurrentBlock][l]),
@@ -8340,9 +8358,10 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-            fac=(1.0/TIME_CONVERSION_FACTOR)/(3.0*Components[j].NumberOfMolecules[CurrentSystem]);
-            Integral=fac*IntegrateGeneralizedSimpsonOrderN(&RvacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k][1],
-                            &RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][1],dt,MAX2(CurrentBlocklength-1,0));
+            fac=(Components[j].NumberOfMolecules[CurrentSystem]>0)?(1.0/TIME_CONVERSION_FACTOR)/(3.0*Components[j].NumberOfMolecules[CurrentSystem]):0.0;
+            Integral=fac*IntegrateCorrelationFunctionOrderN(RvacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k],RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j],
+                        (CurrentBlock>0)?RvacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock-1][j][k]:NULL,(CurrentBlock>0)?RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock-1][j]:NULL,
+                        CurrentBlock,CurrentBlocklength,NumberOfBlockElementsRVACFOrderN,dt);
             D+=Integral;
             fprintf(FilePtr,"# Block: %d D %g [1/s] contribution of this block: %g [1/s]\n",CurrentBlock,D,Integral);
           }
@@ -8351,11 +8370,11 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           {
             CurrentBlocklength=MIN2(BlockLengthRVACFOrderN[CurrentSystem][CurrentBlock],NumberOfBlockElementsRVACFOrderN);
             dt=SampleRVACFOrderNEvery[CurrentSystem]*DeltaT*pow((REAL)NumberOfBlockElementsRVACFOrderN,CurrentBlock);
-            for(l=1;l<CurrentBlocklength;l++)
+            for(l=(CurrentBlock==0?0:1);l<CurrentBlocklength;l++)
             {
               if(RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]>0.0)
               {
-                fac=1.0/(Components[j].NumberOfMolecules[CurrentSystem]*RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]);
+                fac=(Components[j].NumberOfMolecules[CurrentSystem]>0)?1.0/(Components[j].NumberOfMolecules[CurrentSystem]*RvacfOrderNOnsagerCount[CurrentSystem][CurrentBlock][j][l]):0.0;
                 fprintf(FilePtr,"%g %g %g %g %g (count: %g)\n",
                     (double)(l*dt),
                     (double)(fac*RvacfOrderNOnsagerDirAvg[CurrentSystem][CurrentBlock][j][k][l]),
@@ -9842,8 +9861,10 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
         fprintf(FilePtr,"SCALARS scalars double\n");
         fprintf(FilePtr,"LOOKUP_TABLE default\n");
 
+        // the minimum over all grid points (a fixed start value of 65536 is smaller than the counts of a long run,
+        // which gave negative values)
         max_value=0.0;
-        min_value=65536.0;
+        min_value=DBL_MAX;
         for(z=0;z<DensityProfile3DVTKGridPoints.z;z++)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
@@ -9859,7 +9880,10 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
               index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-              if(COMDensityProfile3D[CurrentSystem][i][index]>0.0)
+              // all the grid points have the same value: no range to scale with (division by zero)
+              if((COMDensityProfile3D[CurrentSystem][i][index]>0.0)&&(!(max_value>min_value)))
+                fprintf(FilePtr,"%g\n",1.0);
+              else if(COMDensityProfile3D[CurrentSystem][i][index]>0.0)
                 fprintf(FilePtr,"%g\n",(REAL)((COMDensityProfile3D[CurrentSystem][i][index]-min_value)/(fabs(max_value-min_value))));
               else
                 fprintf(FilePtr,"%g\n",0.0);
@@ -9868,12 +9892,19 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
       }
       break;
     case FINALIZE:
+      // (can be called more than once: once per system in the MD-routine)
+      if(!COMDensityProfile3D) break;
       for(i=0;i<NumberOfSystems;i++)
       {
         if(ComputeDensityProfile3DVTKGrid[i])
+        {
           for(j=0;j<NumberOfComponents;j++)
             free(COMDensityProfile3D[i][j]);
+          free(COMDensityProfile3D[i]);
+        }
       }
+      free(COMDensityProfile3D);
+      COMDensityProfile3D=NULL;
       break;
   }
 }
@@ -10131,8 +10162,10 @@ void SampleDensityProfile3DVTKGrid(int Switch)
         fprintf(FilePtr,"SCALARS scalars double\n");
         fprintf(FilePtr,"LOOKUP_TABLE default\n");
 
+        // the minimum over all grid points (a fixed start value of 65536 is smaller than the counts of a long run,
+        // which gave negative values)
         max_value=0.0;
-        min_value=65536.0;
+        min_value=DBL_MAX;
         for(z=0;z<DensityProfile3DVTKGridPoints.z;z++)
           for(y=0;y<DensityProfile3DVTKGridPoints.y;y++)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
@@ -10148,7 +10181,10 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             for(x=0;x<DensityProfile3DVTKGridPoints.x;x++)
             {
               index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
-              if(DensityProfile3D[CurrentSystem][i][index]>0.0)
+              // all the grid points have the same value: no range to scale with (division by zero)
+              if((DensityProfile3D[CurrentSystem][i][index]>0.0)&&(!(max_value>min_value)))
+                fprintf(FilePtr,"%g\n",1.0);
+              else if(DensityProfile3D[CurrentSystem][i][index]>0.0)
                 fprintf(FilePtr,"%g\n",(REAL)((DensityProfile3D[CurrentSystem][i][index]-min_value)/(fabs(max_value-min_value))));
               else
                 fprintf(FilePtr,"%g\n",0.0);
@@ -10157,12 +10193,19 @@ void SampleDensityProfile3DVTKGrid(int Switch)
       }
       break;
     case FINALIZE:
+      // (can be called more than once: once per system in the MD-routine)
+      if(!DensityProfile3D) break;
       for(i=0;i<NumberOfSystems;i++)
       {
         if(ComputeDensityProfile3DVTKGrid[i])
+        {
           for(j=0;j<NumberOfComponents;j++)
             free(DensityProfile3D[i][j]);
+          free(DensityProfile3D[i]);
+        }
       }
+      free(DensityProfile3D);
+      DensityProfile3D=NULL;
       break;
   }
 }
@@ -10181,7 +10224,7 @@ void SampleCationAndAdsorptionSites(int Switch)
   int closest,nr_sites,starting_bead;
   VECTOR pos,dr,posB;
   REAL distance;
-  REAL count,count2;
+  REAL count,count2,total_count;
   REAL AverageDistance;
   FILE *FilePtr;
   char buffer[1024];
@@ -10226,7 +10269,8 @@ void SampleCationAndAdsorptionSites(int Switch)
 
           crystallographic_stats[CurrentSystem].RelativeOccupation[ion_type]+=1.0;
           nr_sites=crystallographic_stats[CurrentSystem].NumberOfCationSites[ion_type];
-          crystallographic_stats[CurrentSystem].Occupation[ion_type]+=1.0/nr_sites;
+          if(nr_sites>0)
+            crystallographic_stats[CurrentSystem].Occupation[ion_type]+=1.0/nr_sites;
           crystallographic_stats[CurrentSystem].Count[ion_type]+=1.0;
 
           crystallographic_stats[CurrentSystem].TemperatureFactor[ion_type].ax+=dr.x;
@@ -10257,18 +10301,22 @@ void SampleCationAndAdsorptionSites(int Switch)
       sprintf(buffer,"CationAndAdsorptionSites/System_%d/crystalographic%s.data",CurrentSystem,FileNameAppend);
       FilePtr=fopen(buffer,"w");
 
-      count=crystallographic_stats[CurrentSystem].count;
+      // nothing sampled yet (e.g. printing at cycle zero), or no cations: print zeros instead of nan
+      total_count=crystallographic_stats[CurrentSystem].count;
+      if(!(total_count>0.0)) total_count=1.0;
       count2=crystallographic_stats[CurrentSystem].count2;
+      if(!(count2>0.0)) count2=1.0;
       fprintf(FilePtr,"\n");
       fprintf(FilePtr,"Crystallographic data\n");
       fprintf(FilePtr,"=================================================\n\n");
       fprintf(FilePtr,"Average unclassified: %lf\n\n",
          (double)((REAL)NumberOfCationMolecules[CurrentSystem]*
          crystallographic_stats[CurrentSystem].Unclassified/
-            (REAL)crystallographic_stats[CurrentSystem].count));
+            total_count));
       for(i=0;i<Framework[CurrentSystem].NumberOfAsymmetricIons;i++)
       {
         count=crystallographic_stats[CurrentSystem].Count[i];
+        if(!(count>0.0)) count=1.0;  // site never occupied
         pos=crystallographic_stats[CurrentSystem].Position[i];
         pos.x/=count;
         pos.y/=count;
@@ -10289,10 +10337,10 @@ void SampleCationAndAdsorptionSites(int Switch)
 
         fprintf(FilePtr,"Relative Occupation %10.6lf Ions %5.3lf Occupation %10.6lf\n",
             (double)(crystallographic_stats[CurrentSystem].RelativeOccupation[i]/
-               (REAL)crystallographic_stats[CurrentSystem].count),
+               total_count),
             (double)((REAL)NumberOfCationMolecules[CurrentSystem]*
                 crystallographic_stats[CurrentSystem].RelativeOccupation[i]/
-               (REAL)crystallographic_stats[CurrentSystem].count),
+               total_count),
             (double)(crystallographic_stats[CurrentSystem].Occupation[i]/count2));
 
         posB=ConvertIonsToAsymetricUnitCell(ConvertFromABCtoXYZ(Framework[CurrentSystem].IonsAsymmetric[i].Position));
@@ -10305,10 +10353,11 @@ void SampleCationAndAdsorptionSites(int Switch)
           (double)(pos.y),
           (double)(pos.z));
         fprintf(FilePtr,"  distances [x] %10.6f [y] %10.6f [z] %10.6f [xyz] %10.6f %10.6f count: %f\n",
-          (double)dr.x,(double)dr.y,(double)dr.z,(double)(sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z))),(double)AverageDistance,(double)count);
+          (double)dr.x,(double)dr.y,(double)dr.z,(double)(sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z))),(double)AverageDistance,(double)crystallographic_stats[CurrentSystem].Count[i]);
 
         fprintf(FilePtr,"B-factor:\n");
         count=crystallographic_stats[CurrentSystem].Count[i];
+        if(!(count>0.0)) count=1.0;  // site never occupied
         fprintf(FilePtr,"%10.6lf %10.6lf %10.6lf\n",
           (double)((crystallographic_stats[CurrentSystem].TemperatureFactor[i].bx/count)-
           (crystallographic_stats[CurrentSystem].TemperatureFactor[i].ax/count)*
@@ -10807,6 +10856,9 @@ void WriteRestartSample(FILE *FilePtr)
       for(j=0;j<NumberOfPseudoAtoms;j++)
         for(k=0;k<NumberOfPseudoAtoms;k++)
           fwrite(RadialDistributionFunction[i][j][k],RDFHistogramSize[i],sizeof(REAL),FilePtr);
+      fwrite(RDFNormalizationFramework[i],NumberOfPseudoAtoms,sizeof(REAL),FilePtr);
+      for(j=0;j<NumberOfPseudoAtoms;j++)
+        fwrite(RDFNormalization[i][j],NumberOfPseudoAtoms,sizeof(REAL),FilePtr);
     }
   }
 
@@ -11136,44 +11188,37 @@ void WriteRestartSample(FILE *FilePtr)
     if(ComputeInfraRedSpectra[i])
     {
       fwrite(SpectrumCount[i],5,sizeof(REAL),FilePtr);
+      // the time-series (4 groups, 3 directions) and the accumulated spectra (4 groups)
+      for(j=0;j<12;j++)
+      {
+        for(l=0;l<5;l++)
+        {
+          fwrite(Spectrum[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          fwrite(UnweightedSpectrum[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+        }
+      }
       for(j=0;j<4;j++)
       {
-        fwrite(Spectrum[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fwrite(Spectrum[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fwrite(Spectrum[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fwrite(Spectrum[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fwrite(Spectrum[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fwrite(SpectrumAverage[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fwrite(SpectrumAverage[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fwrite(SpectrumAverage[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fwrite(SpectrumAverage[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fwrite(SpectrumAverage[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fwrite(UnweightedSpectrum[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrum[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrum[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrum[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrum[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fwrite(UnweightedSpectrumAverage[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrumAverage[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrumAverage[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrumAverage[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fwrite(UnweightedSpectrumAverage[i][j][4],4*32768,sizeof(REAL),FilePtr);
-      }
-      for(j=0;j<2;j++)
-      {
-        for(k=0;k<NumberOfPseudoAtoms;k++)
+        for(l=0;l<5;l++)
         {
-          if(NumberOfPseudoAtomsType[i][k]>0)
-          {
-            fwrite(SpectrumPseudoAtoms[i][j][k][0],4*2048,sizeof(REAL),FilePtr);
-            fwrite(SpectrumPseudoAtoms[i][j][k][1],4*4096,sizeof(REAL),FilePtr);
-            fwrite(SpectrumPseudoAtoms[i][j][k][2],4*8192,sizeof(REAL),FilePtr);
-            fwrite(SpectrumPseudoAtoms[i][j][k][3],4*16384,sizeof(REAL),FilePtr);
-            fwrite(SpectrumPseudoAtoms[i][j][k][4],4*32768,sizeof(REAL),FilePtr);
-          }
+          fwrite(SpectrumAverage[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          fwrite(UnweightedSpectrumAverage[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+        }
+      }
+      // the pseudo-atoms for which the spectra are computed (the ones present when the memory was allocated)
+      for(k=0;k<NumberOfPseudoAtoms;k++)
+      {
+        int present=(SpectrumPseudoAtoms[i][0][k]!=NULL);
+        fwrite(&present,1,sizeof(int),FilePtr);
+        if(present)
+        {
+          for(j=0;j<6;j++)
+            for(l=0;l<5;l++)
+              fwrite(SpectrumPseudoAtoms[i][j][k][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          // (the accumulated spectra per pseudo-atom were not stored: they were lost in a continued run)
+          for(j=0;j<2;j++)
+            for(l=0;l<5;l++)
+              fwrite(SpectrumPseudoAtomsAverage[i][j][k][l],4*(2048<<l),sizeof(REAL),FilePtr);
         }
       }
     }
@@ -11849,6 +11894,9 @@ void ReadRestartSample(FILE *FilePtr)
       for(j=0;j<NumberOfPseudoAtoms;j++)
         for(k=0;k<NumberOfPseudoAtoms;k++)
           fread(RadialDistributionFunction[i][j][k],RDFHistogramSize[i],sizeof(REAL),FilePtr);
+      fread(RDFNormalizationFramework[i],NumberOfPseudoAtoms,sizeof(REAL),FilePtr);
+      for(j=0;j<NumberOfPseudoAtoms;j++)
+        fread(RDFNormalization[i][j],NumberOfPseudoAtoms,sizeof(REAL),FilePtr);
     }
   }
 
@@ -12471,44 +12519,70 @@ void ReadRestartSample(FILE *FilePtr)
     if(ComputeInfraRedSpectra[i])
     {
       fread(SpectrumCount[i],5,sizeof(REAL),FilePtr);
+      // the time-series (4 groups, 3 directions) and the accumulated spectra (4 groups)
+      for(j=0;j<12;j++)
+      {
+        for(l=0;l<5;l++)
+        {
+          fread(Spectrum[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          fread(UnweightedSpectrum[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+        }
+      }
       for(j=0;j<4;j++)
       {
-        fread(Spectrum[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fread(Spectrum[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fread(Spectrum[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fread(Spectrum[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fread(Spectrum[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fread(SpectrumAverage[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fread(SpectrumAverage[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fread(SpectrumAverage[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fread(SpectrumAverage[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fread(SpectrumAverage[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fread(UnweightedSpectrum[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrum[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrum[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrum[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrum[i][j][4],4*32768,sizeof(REAL),FilePtr);
-
-        fread(UnweightedSpectrumAverage[i][j][0],4*2048,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrumAverage[i][j][1],4*4096,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrumAverage[i][j][2],4*8192,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrumAverage[i][j][3],4*16384,sizeof(REAL),FilePtr);
-        fread(UnweightedSpectrumAverage[i][j][4],4*32768,sizeof(REAL),FilePtr);
-      }
-      for(j=0;j<2;j++)
-      {
-        for(k=0;k<NumberOfPseudoAtoms;k++)
+        for(l=0;l<5;l++)
         {
-          if(NumberOfPseudoAtomsType[i][k]>0)
+          fread(SpectrumAverage[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          fread(UnweightedSpectrumAverage[i][j][l],4*(2048<<l),sizeof(REAL),FilePtr);
+        }
+      }
+      // the pseudo-atoms for which the spectra are computed (the ones present when the memory was allocated)
+      for(k=0;k<NumberOfPseudoAtoms;k++)
+      {
+        int present=0;
+        fread(&present,1,sizeof(int),FilePtr);
+
+        // make the allocated memory equal to the stored state
+        if(present&&(!SpectrumPseudoAtoms[i][0][k]))
+        {
+          for(j=0;j<6;j++)
           {
-            fread(SpectrumPseudoAtoms[i][j][k][0],4*2048,sizeof(REAL),FilePtr);
-            fread(SpectrumPseudoAtoms[i][j][k][1],4*4096,sizeof(REAL),FilePtr);
-            fread(SpectrumPseudoAtoms[i][j][k][2],4*8192,sizeof(REAL),FilePtr);
-            fread(SpectrumPseudoAtoms[i][j][k][3],4*16384,sizeof(REAL),FilePtr);
-            fread(SpectrumPseudoAtoms[i][j][k][4],4*32768,sizeof(REAL),FilePtr);
+            SpectrumPseudoAtoms[i][j][k]=(REAL **)malloc(5*sizeof(REAL*));
+            for(l=0;l<5;l++)
+              SpectrumPseudoAtoms[i][j][k][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
           }
+          for(j=0;j<2;j++)
+          {
+            SpectrumPseudoAtomsAverage[i][j][k]=(REAL **)malloc(5*sizeof(REAL*));
+            for(l=0;l<5;l++)
+              SpectrumPseudoAtomsAverage[i][j][k][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
+          }
+        }
+        if((!present)&&SpectrumPseudoAtoms[i][0][k])
+        {
+          for(j=0;j<6;j++)
+          {
+            for(l=0;l<5;l++)
+              free(SpectrumPseudoAtoms[i][j][k][l]);
+            free(SpectrumPseudoAtoms[i][j][k]);
+            SpectrumPseudoAtoms[i][j][k]=NULL;
+          }
+          for(j=0;j<2;j++)
+          {
+            for(l=0;l<5;l++)
+              free(SpectrumPseudoAtomsAverage[i][j][k][l]);
+            free(SpectrumPseudoAtomsAverage[i][j][k]);
+            SpectrumPseudoAtomsAverage[i][j][k]=NULL;
+          }
+        }
+        if(present)
+        {
+          for(j=0;j<6;j++)
+            for(l=0;l<5;l++)
+              fread(SpectrumPseudoAtoms[i][j][k][l],4*(2048<<l),sizeof(REAL),FilePtr);
+          for(j=0;j<2;j++)
+            for(l=0;l<5;l++)
+              fread(SpectrumPseudoAtomsAverage[i][j][k][l],4*(2048<<l),sizeof(REAL),FilePtr);
         }
       }
     }

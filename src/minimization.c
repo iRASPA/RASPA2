@@ -567,41 +567,41 @@ void Minimization(int run)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Distance constraint %d, target: %18.10f final value: %18.10f\n",i,
         DistanceConstraintParameter[CurrentSystem][i],
-        ReturnBondDistance(DistanceConstraints[CurrentSystem][i][CurrentSystem]->Position,DistanceConstraints[CurrentSystem][i][1]->Position));
+        ReturnBondDistance(DistanceConstraints[CurrentSystem][i][0]->Position,DistanceConstraints[CurrentSystem][i][1]->Position));
     }
     for(i=0;i<NumberOfAngleConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Bond-Angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         AngleConstraintParameter[CurrentSystem][i]*RAD2DEG,
-        ReturnBendAngle(AngleConstraints[CurrentSystem][i][CurrentSystem]->Position,AngleConstraints[CurrentSystem][i][1]->Position,
+        ReturnBendAngle(AngleConstraints[CurrentSystem][i][0]->Position,AngleConstraints[CurrentSystem][i][1]->Position,
         AngleConstraints[CurrentSystem][i][2]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfDihedralConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Dihedral angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         DihedralConstraintParameter[CurrentSystem][i]*RAD2DEG,
-        ReturnDihedralAngle(DihedralConstraints[CurrentSystem][i][CurrentSystem]->Position,DihedralConstraints[CurrentSystem][i][1]->Position,
+        ReturnDihedralAngle(DihedralConstraints[CurrentSystem][i][0]->Position,DihedralConstraints[CurrentSystem][i][1]->Position,
              DihedralConstraints[CurrentSystem][i][2]->Position,DihedralConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfImproperDihedralConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Improper dihedral angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         ImproperDihedralConstraintParameter[CurrentSystem][i]*RAD2DEG,
-        ReturnDihedralAngle(ImproperDihedralConstraints[CurrentSystem][i][CurrentSystem]->Position,ImproperDihedralConstraints[CurrentSystem][i][1]->Position,
+        ReturnDihedralAngle(ImproperDihedralConstraints[CurrentSystem][i][0]->Position,ImproperDihedralConstraints[CurrentSystem][i][1]->Position,
              ImproperDihedralConstraints[CurrentSystem][i][2]->Position,ImproperDihedralConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfInversionBendConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Inversion-bend angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         InversionBendConstraintParameter[CurrentSystem][i]*RAD2DEG,
-        ReturnInversionBendAngle(InversionBendConstraints[CurrentSystem][i][CurrentSystem]->Position,InversionBendConstraints[CurrentSystem][i][1]->Position,
+        ReturnInversionBendAngle(InversionBendConstraints[CurrentSystem][i][0]->Position,InversionBendConstraints[CurrentSystem][i][1]->Position,
              InversionBendConstraints[CurrentSystem][i][2]->Position,InversionBendConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfOutOfPlaneDistanceConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Out-of-plane-distance constraint %d, target: %18.10f final value: %18.10f\n",i,
         OutOfPlaneDistanceConstraintParameter[CurrentSystem][i]*RAD2DEG,
-        ReturnOutOfPlaneDistance(OutOfPlaneDistanceConstraints[CurrentSystem][i][CurrentSystem]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][1]->Position,
+        ReturnOutOfPlaneDistance(OutOfPlaneDistanceConstraints[CurrentSystem][i][0]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][1]->Position,
              OutOfPlaneDistanceConstraints[CurrentSystem][i][2]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
     fprintf(OutputFilePtr[CurrentSystem],"\n");
@@ -616,20 +616,20 @@ void Minimization(int run)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Distance constraint %d, target: %18.10f final value: %18.10f\n",i,
         HarmonicDistanceConstraintParameters[CurrentSystem][i][1],
-        ReturnBondDistance(HarmonicDistanceConstraints[CurrentSystem][i][CurrentSystem]->Position,HarmonicDistanceConstraints[CurrentSystem][i][1]->Position));
+        ReturnBondDistance(HarmonicDistanceConstraints[CurrentSystem][i][0]->Position,HarmonicDistanceConstraints[CurrentSystem][i][1]->Position));
     }
     for(i=0;i<NumberOfHarmonicAngleConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Bond-Angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         HarmonicAngleConstraintParameters[CurrentSystem][i][1],
-        ReturnBendAngle(HarmonicAngleConstraints[CurrentSystem][i][CurrentSystem]->Position,HarmonicAngleConstraints[CurrentSystem][i][1]->Position,
+        ReturnBendAngle(HarmonicAngleConstraints[CurrentSystem][i][0]->Position,HarmonicAngleConstraints[CurrentSystem][i][1]->Position,
         HarmonicAngleConstraints[CurrentSystem][i][2]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfHarmonicDihedralConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Dihedral angle constraint %d, target: %18.10f final value: %18.10f\n",i,
         HarmonicDihedralConstraintParameters[CurrentSystem][i][1],
-        ReturnDihedralAngle(HarmonicDihedralConstraints[CurrentSystem][i][CurrentSystem]->Position,HarmonicDihedralConstraints[CurrentSystem][i][1]->Position,
+        ReturnDihedralAngle(HarmonicDihedralConstraints[CurrentSystem][i][0]->Position,HarmonicDihedralConstraints[CurrentSystem][i][1]->Position,
              HarmonicDihedralConstraints[CurrentSystem][i][2]->Position,HarmonicDihedralConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
     fprintf(OutputFilePtr[CurrentSystem],"\n");
@@ -682,6 +682,7 @@ void SetStrainToZero(int np,REAL *x)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       x[np]=0.0;
       break;
     case NPTPR:
@@ -689,8 +690,6 @@ void SetStrainToZero(int np,REAL *x)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          x[np]=0.0;
-          break;
         case ANISOTROPIC:
           switch(Dimension)
           {
@@ -736,12 +735,59 @@ void SetStrainToZero(int np,REAL *x)
   }
 }
 
+// The weights 1/sqrt(G_kk) of the three orientational variables of rigid group 'l' of component 'MolType'.
+// The orientational variables are the elements of the rotation-vector 'p' (the positions are com+R(p).r_body), the
+// kinetic energy for a change of p_k is (1/2) G_kk (dp_k/dt)^2 with G_kk=sum_a m_a |dR/dp_k.r_a|^2. For p=0 these are the
+// principal moments of inertia (G is then diagonal and the weights are sqrt(InverseInertiaVector)); the off-diagonal
+// elements of G for a non-zero rotation-vector are neglected (the weights are a vector).
+static VECTOR OrientationalWeights(VECTOR p,int MolType,int l)
+{
+  int i,A;
+  REAL Mass;
+  VECTOR pos,d,G,w;
+  REAL_MATRIX3x3 DX,DY,DZ;
+
+  DX=ComputeRotationMatrixDerivativeX(p);
+  DY=ComputeRotationMatrixDerivativeY(p);
+  DZ=ComputeRotationMatrixDerivativeZ(p);
+
+  G.x=G.y=G.z=0.0;
+  for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
+  {
+    A=Components[MolType].Groups[l].Atoms[i];
+    Mass=PseudoAtoms[Components[MolType].Type[A]].Mass;
+    pos=Components[MolType].Positions[A];
+
+    d.x=DX.ax*pos.x+DX.bx*pos.y+DX.cx*pos.z;
+    d.y=DX.ay*pos.x+DX.by*pos.y+DX.cy*pos.z;
+    d.z=DX.az*pos.x+DX.bz*pos.y+DX.cz*pos.z;
+    G.x+=Mass*(SQR(d.x)+SQR(d.y)+SQR(d.z));
+
+    d.x=DY.ax*pos.x+DY.bx*pos.y+DY.cx*pos.z;
+    d.y=DY.ay*pos.x+DY.by*pos.y+DY.cy*pos.z;
+    d.z=DY.az*pos.x+DY.bz*pos.y+DY.cz*pos.z;
+    G.y+=Mass*(SQR(d.x)+SQR(d.y)+SQR(d.z));
+
+    d.x=DZ.ax*pos.x+DZ.bx*pos.y+DZ.cx*pos.z;
+    d.y=DZ.ay*pos.x+DZ.by*pos.y+DZ.cy*pos.z;
+    d.z=DZ.az*pos.x+DZ.bz*pos.y+DZ.cz*pos.z;
+    G.z+=Mass*(SQR(d.x)+SQR(d.y)+SQR(d.z));
+  }
+
+  // no inertia (e.g. the axis of a linear molecule): no weight, like 'InverseInertiaVector'
+  w.x=(G.x>1e-10)?1.0/sqrt(G.x):0.0;
+  w.y=(G.y>1e-10)?1.0/sqrt(G.y):0.0;
+  w.z=(G.z>1e-10)?1.0/sqrt(G.z):0.0;
+  return w;
+}
+
 void SetWeights(int np,REAL *Weights,REAL *Charges)
 {
   int i,m,l,f1,A;
   INT_VECTOR3 index,index2;
   int MolType,AtomType;
   REAL Mass;
+  VECTOR w;
 
   // fill in the generalized coordinates array from the current positions
   index=UNDEFINED_INT_VECTOR3;
@@ -793,14 +839,16 @@ void SetWeights(int np,REAL *Weights,REAL *Charges)
             break;
         }
 
+        // the orientational variables are weighted with the moments of inertia, not with the mass
+        w=OrientationalWeights(Adsorbates[CurrentSystem][m].Groups[l].EulerAxis,MolType,l);
         switch(Dimension)
         {
           case 3:
-            if(index2.z>=0) Weights[index2.z]=1.0/sqrt(Mass);
+            if(index2.z>=0) Weights[index2.z]=w.z;
           case 2:
-            if(index2.y>=0) Weights[index2.y]=1.0/sqrt(Mass);
+            if(index2.y>=0) Weights[index2.y]=w.y;
           case 1:
-            if(index2.x>=0) Weights[index2.x]=1.0/sqrt(Mass);
+            if(index2.x>=0) Weights[index2.x]=w.x;
             break;
         }
 
@@ -854,14 +902,16 @@ void SetWeights(int np,REAL *Weights,REAL *Charges)
         }
 
 
+        // the orientational variables are weighted with the moments of inertia, not with the mass
+        w=OrientationalWeights(Cations[CurrentSystem][m].Groups[l].EulerAxis,MolType,l);
         switch(Dimension)
         {
           case 3:
-            if(index2.z>=0) Weights[index2.z]=1.0/sqrt(Mass);
+            if(index2.z>=0) Weights[index2.z]=w.z;
           case 2:
-            if(index2.y>=0) Weights[index2.y]=1.0/sqrt(Mass);
+            if(index2.y>=0) Weights[index2.y]=w.y;
           case 1:
-            if(index2.x>=0) Weights[index2.x]=1.0/sqrt(Mass);
+            if(index2.x>=0) Weights[index2.x]=w.x;
             break;
         }
 
@@ -1501,6 +1551,7 @@ void CreateGeneralizedCoordinatesFromPositions(int np,int nb,REAL *x)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // compute the new Transform matrix based on the new values for the Transform
       switch(Dimension)
       {
@@ -1847,6 +1898,7 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       // compute the new Transform matrix based on the new values for the Transform
       switch(Dimension)
       {
@@ -2412,7 +2464,6 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
         switch(NPTPRCellType[CurrentSystem])
         {
           case ISOTROPIC:
-            break;
           case ANISOTROPIC:
             switch(Dimension)
             {
@@ -2501,7 +2552,6 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
         switch(NPTPRCellType[CurrentSystem])
         {
           case ISOTROPIC:
-            break;
           case ANISOTROPIC:
             switch(Dimension)
             {
@@ -2769,6 +2819,43 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
             }
             break;
         }
+    }
+  }
+
+  // NPTPRCellType 'ISOTROPIC': the three cell-variables only act through their average, the cell is scaled with
+  // 1+(x[n]+x[n+1]+x[n+2])/3 (see 'CreatePositionsFromGeneralizedCoordinates'). The contributions above are derivatives with
+  // respect to the strains e_xx, e_yy, e_zz (like 'ANISOTROPIC'), or already their isotropic average. The derivatives with
+  // respect to the three cell-variables are obtained by the projection P_kl=1/3 on the isotropic strain:
+  //   gradient: P.G (each element Tr(S)/3),  position-cell: H.P,  cell-cell: P.H.P (each element sum_kl H_kl/9).
+  // The Hessian matrix is still upper-triangular here.
+  if(((Ensemble[CurrentSystem]==NPTPR)||(Ensemble[CurrentSystem]==NPHPR))&&(NPTPRCellType[CurrentSystem]==ISOTROPIC)&&(Dimension==3))
+  {
+    int k,l,n;
+    REAL sum;
+
+    n=NumberOfCoordinatesMinimizationVariables;
+    if(ComputeGradient)
+    {
+      sum=(Gradient[n]+Gradient[n+1]+Gradient[n+2])/3.0;
+      Gradient[n]=Gradient[n+1]=Gradient[n+2]=sum;
+    }
+    if(ComputeHessian)
+    {
+      for(k=0;k<n;k++)
+      {
+        sum=(Hessian.element[k][n]+Hessian.element[k][n+1]+Hessian.element[k][n+2])/3.0;
+        Hessian.element[k][n]=Hessian.element[k][n+1]=Hessian.element[k][n+2]=sum;
+      }
+      sum=0.0;
+      for(k=0;k<3;k++)
+      {
+        sum+=Hessian.element[n+k][n+k];
+        for(l=k+1;l<3;l++)
+          sum+=2.0*Hessian.element[n+k][n+l];
+      }
+      for(k=0;k<3;k++)
+        for(l=k;l<3;l++)
+          Hessian.element[n+k][n+l]=sum/9.0;
     }
   }
 }
@@ -3522,6 +3609,7 @@ void ConvertHessianFromCartesianToFractional(int np,int nb,REAL *Gradient,REAL_M
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
+    case NPH:
       break;
     case NPTPR:
     case NPHPR:

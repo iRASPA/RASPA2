@@ -145,6 +145,8 @@ FILE *OutputOsmostatFilePtr;
 void InitializeStoreAlchemicalWork(void)
 {
 	SizeAlchemicalWorkStore=0;
+	// (the routine is called for every pressure of an isotherm: release the previous store)
+	free(AlchemicalWorkStore);
 	AlchemicalWorkStore=(REAL*)calloc(SizeAlchemicalWorkStore,sizeof(REAL));
 }
 
@@ -171,6 +173,8 @@ void InitializeFileAlchemicalWork(int Size)
 		
 	if(ContinueAfterCrash==FALSE) 
 	{
+		// (the routine is called for every pressure of an isotherm: close the previous file)
+		if(OutputOsmostatFilePtr) fclose(OutputOsmostatFilePtr);
 		OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","w");
 		fprintf(OutputOsmostatFilePtr,"Widom_step\t\tAlchemical_work(k)\t\tAlchemical_work(kJ/mol)\n");	
 		fflush(OutputOsmostatFilePtr);
@@ -221,35 +225,37 @@ void UpdateFileAlchemicalWork(int index, FILE *FilePtr)
 void InitializeNVEAlchStatistics(void)
 {
   int i;	
+
+  // the routine is called for every pressure of an isotherm (and when reading a restart-file): release the previous arrays
 	
-  HybridNVEAlchDrift=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchDriftCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchDrift); HybridNVEAlchDrift=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchDriftCount); HybridNVEAlchDriftCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
 
-  HybridNVEAlchStartTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTranslationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartRotationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureFramework=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureAdsorbate=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureCation=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureTranslationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureRotationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureFrameworkCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureAdsorbateCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchStartTemperatureCationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperature); HybridNVEAlchStartTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTranslationalTemperature); HybridNVEAlchStartTranslationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartRotationalTemperature); HybridNVEAlchStartRotationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureFramework); HybridNVEAlchStartTemperatureFramework=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureAdsorbate); HybridNVEAlchStartTemperatureAdsorbate=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureCation); HybridNVEAlchStartTemperatureCation=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureCount); HybridNVEAlchStartTemperatureCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureTranslationCount); HybridNVEAlchStartTemperatureTranslationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureRotationCount); HybridNVEAlchStartTemperatureRotationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureFrameworkCount); HybridNVEAlchStartTemperatureFrameworkCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureAdsorbateCount); HybridNVEAlchStartTemperatureAdsorbateCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchStartTemperatureCationCount); HybridNVEAlchStartTemperatureCationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
 
-  HybridNVEAlchEndTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTranslationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndRotationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureFramework=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureAdsorbate=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureCation=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureTranslationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureRotationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureFrameworkCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureAdsorbateCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
-  HybridNVEAlchEndTemperatureCationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperature); HybridNVEAlchEndTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTranslationalTemperature); HybridNVEAlchEndTranslationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndRotationalTemperature); HybridNVEAlchEndRotationalTemperature=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureFramework); HybridNVEAlchEndTemperatureFramework=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureAdsorbate); HybridNVEAlchEndTemperatureAdsorbate=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureCation); HybridNVEAlchEndTemperatureCation=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureCount); HybridNVEAlchEndTemperatureCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureTranslationCount); HybridNVEAlchEndTemperatureTranslationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureRotationCount); HybridNVEAlchEndTemperatureRotationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureFrameworkCount); HybridNVEAlchEndTemperatureFrameworkCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureAdsorbateCount); HybridNVEAlchEndTemperatureAdsorbateCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  free(HybridNVEAlchEndTemperatureCationCount); HybridNVEAlchEndTemperatureCationCount=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
   
   for(i=0;i<NumberOfSystems;i++)
   {
@@ -584,11 +590,12 @@ void GrowTransient(int NumberOldComponent)
  * Parameters | int	NumberOldComponent => determines if old component is water (NumberOldComponent=1)    *
  * 			  |	to be transformed into ions or ions (NumberOldComponent=2) to be transformed into water. *												
  *********************************************************************************************************/
-void MakeInitialTransient(int NumberOldComponent)
+int MakeInitialTransient(int NumberOldComponent)
 {	
   int Comp;
   int NumberTransientMoities=-1;
   int i,j;
+  int Blocked=FALSE;
 
   REAL UTailNew;
   REAL RosenbluthIdealNew;
@@ -650,12 +657,11 @@ void MakeInitialTransient(int NumberOldComponent)
 
 		    for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
 		    {
+			  // a transient molecule in a blocked pocket: the move has to be rejected by the caller.
+			  // All the transient molecules are still inserted, because the caller restores the old state from
+			  // the full set of transient molecules (a return here would leave the bookkeeping half-way).
 			  if(BlockedPocket(TrialPosition[CurrentSystem][j]))
-			  {
-			    NumberOfTrialPositions=StoredNumberOfTrialPositions;
-			    NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
-			    return;
-			  }
+			    Blocked=TRUE;
 		    }
 
 		    UTailNew=TailMolecularEnergyDifferenceAdd();
@@ -792,7 +798,7 @@ void MakeInitialTransient(int NumberOldComponent)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
-  return;
+  return Blocked;
 }
 
 /*********************************************************************************************************
@@ -997,6 +1003,13 @@ void InitializeVectorCharge(void)
 	 
 	 int type;
 											
+	 // the routine is called for every pressure of an isotherm: release the previous vectors
+	 if(VectorChargeAlchemicalTransformation)
+	 {
+		 for(Species=0; Species<NumberOfComponents; Species++)
+			 free(VectorChargeAlchemicalTransformation[Species]);
+		 free(VectorChargeAlchemicalTransformation);
+	 }
 	 VectorChargeAlchemicalTransformation = (REAL(**))calloc(NumberOfComponents,sizeof(REAL(*)));
 
 	 for(Species=0; Species<NumberOfComponents; Species++)
@@ -1201,6 +1214,13 @@ void InitializeVectorforMixingRule(void)
 		 exit(1);
 	 }
 											
+	 // the routine is called for every pressure of an isotherm: release the previous vectors
+	 if(VectorforMixingRuleAlchemicalTransformation)
+	 {
+		 for(Species=0; Species<NumberOfComponents; Species++)
+			 free(VectorforMixingRuleAlchemicalTransformation[Species]);
+		 free(VectorforMixingRuleAlchemicalTransformation);
+	 }
 	 VectorforMixingRuleAlchemicalTransformation = (REAL(**)[2])calloc(NumberOfComponents,sizeof(REAL(*)[2]));
 
 	 for(Species=0; Species<NumberOfComponents; Species++)
@@ -2374,6 +2394,8 @@ void AllocateTransientComponentMemory(void)
 	
    // Reallocate memory to store the transient molecule: two type of transient molecules corresponding to cation/water and anion/water.  
    Components=(COMPONENT*)realloc(Components,(NumberOfComponents+NumberExtraComponents)*sizeof(COMPONENT));
+   // the new components are not initialized by 'realloc' (only the fields used by the alchemical move are set below)
+   memset(&Components[NumberOfComponents],0,NumberExtraComponents*sizeof(COMPONENT));
  
    // We use only the arguments of the structure "Components" useful for the alchemical calculation.
    for(comp=NumberOfComponents;comp<NumberOfComponents+NumberExtraComponents;comp++)
@@ -3408,7 +3430,7 @@ void AllocateTransientComponentMemory(void)
 				  Components[comp].TorsionArguments[j][5]=Components[SolventIndex].TorsionArguments[j][5];
 				  break;
 				case FIXED_DIHEDRAL:
-				  Components[comp].TorsionArguments[i][0]=Components[SolventIndex].TorsionArguments[i][0];
+				  Components[comp].TorsionArguments[j][0]=Components[SolventIndex].TorsionArguments[j][0];
 				  Components[comp].NumberOfConstraintTorsions++;
 				  break;
 				default:
@@ -4004,6 +4026,7 @@ void AllocateTransientComponentMemory(void)
   
   for(i=0;i<Components[comp].NumberOfConfigMoves;i++)
   {
+    temp=Components[SolventIndex].NumberOfUnchangedAtomsConfig[i];
     Components[comp].UnchangedAtomsConfig[i]=(int*)calloc(temp,sizeof(int));
     Components[comp].NumberOfUnchangedAtomsConfig[i]=Components[SolventIndex].NumberOfUnchangedAtomsConfig[i];
     for(j=0;j<temp;j++)
@@ -4024,6 +4047,7 @@ void AllocateTransientComponentMemory(void)
 
     for(i=0;i<Components[comp].NumberOfIdentityConfigMoves;i++)
     {
+      temp=Components[SolventIndex].NumberOfUnchangedAtomsIdentityConfig[i];
       Components[comp].UnchangedAtomsIdentityConfig[i]=(int*)calloc(temp,sizeof(int));
       Components[comp].NumberOfUnchangedAtomsIdentityConfig[i]=temp;
       for(j=0;j<temp;j++)
@@ -4163,6 +4187,8 @@ void InitializeLambda(void)
 {
   int i;
   
+  // (the routine is called for every pressure of an isotherm: release the previous array)
+  free(Lambda);
   Lambda    = (REAL*)calloc(AlchReacLambda+1,sizeof(REAL));
   
   for(i=0;i<=AlchReacLambda;i++)

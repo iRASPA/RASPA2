@@ -95,15 +95,29 @@ int *PutMoleculeOnBarrier;
 int ReadMoleculePosition(FILE *fileptr)
 {
   int i,j,l;
+  int NumberOfAdsorbates,NumberOfCations,NumberOfFrameworkAtoms;
   VECTOR s;
   FILE *FilePtr;
 
   FilePtr=fileptr;
 
-  fscanf(FilePtr,"#NumberOfAdsorbateMolecules:%d\n",&NumberOfAdsorbateMolecules[CurrentSystem]);
-  fscanf(FilePtr,"#NumberOfCationMolecules:%d\n",&NumberOfCationMolecules[CurrentSystem]);
-  fscanf(FilePtr,"#NumberOfFrameworkAtoms:%d\n",&Framework[CurrentSystem].TotalNumberOfAtoms);
-  fscanf(FilePtr,"#Barrier:%lf %lf %lf\n",&s.x,&s.y,&s.z);
+  // the header of a configuration: stop (as for the end of the file) when it can not be read
+  if(fscanf(FilePtr,"#NumberOfAdsorbateMolecules:%d\n",&NumberOfAdsorbates)!=1) return EOF;
+  if(fscanf(FilePtr,"#NumberOfCationMolecules:%d\n",&NumberOfCations)!=1) return EOF;
+  if(fscanf(FilePtr,"#NumberOfFrameworkAtoms:%d\n",&NumberOfFrameworkAtoms)!=1) return EOF;
+  if(fscanf(FilePtr,"#Barrier:%lf %lf %lf\n",&s.x,&s.y,&s.z)!=3) return EOF;
+
+  // the positions are read into the molecules of the current system: the configuration can not contain more molecules
+  if((NumberOfAdsorbates<0)||(NumberOfAdsorbates>NumberOfAdsorbateMolecules[CurrentSystem])||
+     (NumberOfCations<0)||(NumberOfCations>NumberOfCationMolecules[CurrentSystem]))
+  {
+    fprintf(stderr, "Error: the number of molecules of the dcTST-configuration (%d adsorbates, %d cations) does not fit the system (%d adsorbates, %d cations)\n",
+            NumberOfAdsorbates,NumberOfCations,NumberOfAdsorbateMolecules[CurrentSystem],NumberOfCationMolecules[CurrentSystem]);
+    exit(1);
+  }
+  NumberOfAdsorbateMolecules[CurrentSystem]=NumberOfAdsorbates;
+  NumberOfCationMolecules[CurrentSystem]=NumberOfCations;
+  Framework[CurrentSystem].TotalNumberOfAtoms=NumberOfFrameworkAtoms;
 
   // barrier position in Cartesian coordinates
   BarrierPosition[CurrentSystem].x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
@@ -117,7 +131,7 @@ int ReadMoleculePosition(FILE *fileptr)
       if(fscanf(FilePtr,"%lf %lf %lf %lf %lf %lf\n",
         &Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.x,&Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.y,
         &Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.z,&Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.x,
-        &Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.y,&Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.z)==EOF) return EOF;
+        &Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.y,&Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.z)!=6) return EOF;
       fprintf(stderr, "%g %g %g\n",
          Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.x,
          Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.y,
@@ -131,7 +145,7 @@ int ReadMoleculePosition(FILE *fileptr)
       if(fscanf(FilePtr,"%lf %lf %lf %lf %lf %lf\n",
         &Cations[CurrentSystem][i].Atoms[j].ReferencePosition.x,&Cations[CurrentSystem][i].Atoms[j].ReferencePosition.y,
         &Cations[CurrentSystem][i].Atoms[j].ReferencePosition.z,&Cations[CurrentSystem][i].Atoms[j].ReferenceVelocity.x,
-        &Cations[CurrentSystem][i].Atoms[j].ReferenceVelocity.y,&Cations[CurrentSystem][i].Atoms[j].ReferenceVelocity.z)==EOF) return EOF;
+        &Cations[CurrentSystem][i].Atoms[j].ReferenceVelocity.y,&Cations[CurrentSystem][i].Atoms[j].ReferenceVelocity.z)!=6) return EOF;
     }
   }
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
@@ -146,7 +160,7 @@ int ReadMoleculePosition(FILE *fileptr)
           &Framework[CurrentSystem].Atoms[l][i].ReferencePosition.z,
           &Framework[CurrentSystem].Atoms[l][i].ReferenceVelocity.x,
           &Framework[CurrentSystem].Atoms[l][i].ReferenceVelocity.y,
-          &Framework[CurrentSystem].Atoms[l][i].ReferenceVelocity.z)==EOF) return EOF;
+          &Framework[CurrentSystem].Atoms[l][i].ReferenceVelocity.z)!=6) return EOF;
       }
     }
   }
@@ -695,7 +709,7 @@ int BarrierRecrossing(void)
             if(index==0)
               U0=ConservedEnergy[CurrentSystem];
             else
-              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/fabs(U0);
+              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/((U0!=0.0)?fabs(U0):1.0);
 
             // integrate as long as the distance is within the specified barrier-distance
             // (trajectories are only limited by the time when the distance is not specified)
@@ -753,7 +767,7 @@ int BarrierRecrossing(void)
             if(index==0)
               U0=ConservedEnergy[CurrentSystem];
             else
-              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/fabs(U0);
+              drift+=fabs(ConservedEnergy[CurrentSystem]-U0)/((U0!=0.0)?fabs(U0):1.0);
 
             // integrate as long as the distance is within the specified barrier-distance
             // (trajectories are only limited by the time when the distance is not specified)

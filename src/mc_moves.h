@@ -101,6 +101,11 @@ extern REAL *MaximumGibbsVolumeChange;
 extern REAL TargetAccRatioGibbsVolumeChange;
 
 extern REAL **FrameworkMaximumTranslation;
+
+// the sum over the production cycles of the number of molecules per system, and the number of cycles in the sum
+// (the number of MC-steps of a production cycle is computed from this average, see 'monte_carlo.c')
+extern REAL *ProductionSumNumberOfMolecules;
+extern REAL ProductionCountNumberOfMolecules;
 extern VECTOR **FrameworkMaximumShiftTranslation;
 
 extern int ParallelMolFractionComponentA;

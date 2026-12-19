@@ -965,7 +965,7 @@ int CalculateTotalInterChargeChargeCoulombForce(void)
   REAL chargeA,chargeB;
   REAL U,force_factor;
   VECTOR posA,posB,dr,f;
-  REAL UWolfCorrection,NetchargeB;
+  REAL UWolfCorrection;
   REAL scalingA,scalingB;
 
   UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]=0.0;
@@ -1163,80 +1163,24 @@ int CalculateTotalInterChargeChargeCoulombForce(void)
     }
   }
 
-  switch(ChargeMethod)
-  {
-    case WOLFS_METHOD:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+  // Wolf's method: self-term per molecule (including the charge-scaling of fractional molecules),
+  // the same routines as used in 'CalculateTotalInterChargeChargeCoulombEnergy'
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyAdsorbate(i);
+  UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
 
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-      break;
-    case WOLFS_METHOD_DAMPED:
-    case WOLFS_METHOD_DAMPED_FG:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-      break;
-    default:
-      break;
-  }
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyCation(i);
+  UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
 
   return 0;
 }
 
 int CalculateTotalInterChargeBondDipoleCoulombForce(void)
 {
+  int ncell,NumberOfCells;
   int i,j,k,l;
   int A1,A2;
   int Type,TypeA;
@@ -1258,6 +1202,9 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
   v.ay=v.by=v.cy=0.0;
   v.az=v.bz=v.cz=0.0;
 
+  // the bond-dipole interactions use the replica-cells like the energy routines
+  NumberOfCells=UseReplicas[CurrentSystem]?TotalNumberOfReplicaCells[CurrentSystem]:1;
+
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
     TypeA=Adsorbates[CurrentSystem][i].Type;
@@ -1267,7 +1214,8 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
       A2=Components[TypeA].BondDipoles[j].B;
       posA1=Adsorbates[CurrentSystem][i].Atoms[A1].Position;
       posA2=Adsorbates[CurrentSystem][i].Atoms[A2].Position;
-      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j];
+      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j]*
+          0.5*(Adsorbates[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Adsorbates[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter);
       dipoleA.x=posA2.x-posA1.x;
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
@@ -1296,24 +1244,113 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
               if(PseudoAtoms[Type].HasCharges)
               {
                 posB=Adsorbates[CurrentSystem][k].Atoms[l].Position;
-                chargeB=Adsorbates[CurrentSystem][k].Atoms[l].Charge;
+                chargeB=Adsorbates[CurrentSystem][k].Atoms[l].CFChargeScalingParameter*Adsorbates[CurrentSystem][k].Atoms[l].Charge;
 
+                for(ncell=0;ncell<NumberOfCells;ncell++)
+                {
+                  dr.x=posA.x-posB.x;
+                  dr.y=posA.y-posB.y;
+                  dr.z=posA.z-posB.z;
+                  if(UseReplicas[CurrentSystem])
+                  {
+                    dr.x-=ReplicaShift[ncell].x;
+                    dr.y-=ReplicaShift[ncell].y;
+                    dr.z-=ReplicaShift[ncell].z;
+                    dr=ApplyReplicaBoundaryCondition(dr);
+                  }
+                  else
+                    dr=ApplyBoundaryCondition(dr);
+                  rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+                  if(rr<CutOffChargeBondDipoleSquared)
+                  {
+                    PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+
+                    UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=energy;
+
+                    Adsorbates[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
+                    Adsorbates[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
+                    Adsorbates[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
+
+
+                    Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
+                    Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
+                    Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
+
+                    Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
+                    Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
+                    Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+
+                    // convert forces on atoms to molecular virial
+                    v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
+                    v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
+                    v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
+
+                    v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
+                    v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
+                    v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
+
+                    v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
+                    v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
+                    v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
+
+                    // the strain derivative
+                    StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
+                    StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
+                    StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
+
+                    StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
+                    StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
+                    StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
+
+                    StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
+                    StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
+                    StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if(!OmitAdsorbateCationCoulombInteractions)
+      {
+        for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+        {
+          for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
+          {
+            Type=Cations[CurrentSystem][k].Atoms[l].Type;
+            if(PseudoAtoms[Type].HasCharges)
+            {
+              posB=Cations[CurrentSystem][k].Atoms[l].Position;
+              chargeB=Cations[CurrentSystem][k].Atoms[l].CFChargeScalingParameter*Cations[CurrentSystem][k].Atoms[l].Charge;
+
+              for(ncell=0;ncell<NumberOfCells;ncell++)
+              {
                 dr.x=posA.x-posB.x;
                 dr.y=posA.y-posB.y;
                 dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                if(UseReplicas[CurrentSystem])
+                {
+                  dr.x-=ReplicaShift[ncell].x;
+                  dr.y-=ReplicaShift[ncell].y;
+                  dr.z-=ReplicaShift[ncell].z;
+                  dr=ApplyReplicaBoundaryCondition(dr);
+                }
+                else
+                  dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeBondDipoleSquared)
                 {
                   PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
 
-                  UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=energy;
+                  UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
 
-                  Adsorbates[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
-                  Adsorbates[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
-                  Adsorbates[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
-
+                  Cations[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
+                  Cations[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
+                  Cations[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
 
                   Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
                   Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
@@ -1354,73 +1391,6 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
           }
         }
       }
-
-      if(!OmitAdsorbateCationCoulombInteractions)
-      {
-        for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
-        {
-          for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
-          {
-            Type=Cations[CurrentSystem][k].Atoms[l].Type;
-            if(PseudoAtoms[Type].HasCharges)
-            {
-              posB=Cations[CurrentSystem][k].Atoms[l].Position;
-              chargeB=Cations[CurrentSystem][k].Atoms[l].Charge;
-
-              dr.x=posA.x-posB.x;
-              dr.y=posA.y-posB.y;
-              dr.z=posA.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
-              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-              if(rr<CutOffChargeBondDipoleSquared)
-              {
-                PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
-
-                UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
-
-                Cations[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
-                Cations[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
-                Cations[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
-
-                Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
-                Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
-                Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
-
-                Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
-                Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
-                Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
-
-                // convert forces on atoms to molecular virial
-                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
-                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
-                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
-
-                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
-                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
-                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
-
-                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
-                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
-                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
-
-                // the strain derivative
-                StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
-                StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
-                StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
-
-                StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
-                StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
-                StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
-
-                StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
-                StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
-                StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
-              }
-            }
-          }
-        }
-      }
     }
   }
 
@@ -1433,7 +1403,8 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
       A2=Components[TypeA].BondDipoles[j].B;
       posA1=Cations[CurrentSystem][i].Atoms[A1].Position;
       posA2=Cations[CurrentSystem][i].Atoms[A2].Position;
-      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j];
+      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j]*
+          0.5*(Cations[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Cations[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter);
       dipoleA.x=posA2.x-posA1.x;
       dipoleA.y=posA2.y-posA1.y;
       dipoleA.z=posA2.z-posA1.z;
@@ -1457,23 +1428,112 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
               if(PseudoAtoms[Type].HasCharges)
               {
                 posB=Cations[CurrentSystem][k].Atoms[l].Position;
-                chargeB=Cations[CurrentSystem][k].Atoms[l].Charge;
+                chargeB=Cations[CurrentSystem][k].Atoms[l].CFChargeScalingParameter*Cations[CurrentSystem][k].Atoms[l].Charge;
 
+                for(ncell=0;ncell<NumberOfCells;ncell++)
+                {
+                  dr.x=posA.x-posB.x;
+                  dr.y=posA.y-posB.y;
+                  dr.z=posA.z-posB.z;
+                  if(UseReplicas[CurrentSystem])
+                  {
+                    dr.x-=ReplicaShift[ncell].x;
+                    dr.y-=ReplicaShift[ncell].y;
+                    dr.z-=ReplicaShift[ncell].z;
+                    dr=ApplyReplicaBoundaryCondition(dr);
+                  }
+                  else
+                    dr=ApplyBoundaryCondition(dr);
+                  rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+                  if(rr<CutOffChargeBondDipoleSquared)
+                  {
+                    PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+
+                    UCationCationChargeBondDipoleReal[CurrentSystem]-=energy;
+
+                    Cations[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
+                    Cations[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
+                    Cations[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
+
+                    Cations[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
+                    Cations[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
+                    Cations[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
+
+                    Cations[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
+                    Cations[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
+                    Cations[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+
+                    // convert forces on atoms to molecular virial
+                    v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
+                    v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
+                    v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
+
+                    v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
+                    v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
+                    v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
+
+                    v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
+                    v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
+                    v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
+
+                    // the strain derivative
+                    StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
+                    StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
+                    StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
+
+                    StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
+                    StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
+                    StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
+
+                    StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
+                    StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
+                    StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if(!OmitAdsorbateCationCoulombInteractions)
+      {
+        for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+        {
+          for(l=0;l<Adsorbates[CurrentSystem][k].NumberOfAtoms;l++)
+          {
+            Type=Adsorbates[CurrentSystem][k].Atoms[l].Type;
+            if(PseudoAtoms[Type].HasCharges)
+            {
+              posB=Adsorbates[CurrentSystem][k].Atoms[l].Position;
+              chargeB=Adsorbates[CurrentSystem][k].Atoms[l].CFChargeScalingParameter*Adsorbates[CurrentSystem][k].Atoms[l].Charge;
+
+              for(ncell=0;ncell<NumberOfCells;ncell++)
+              {
                 dr.x=posA.x-posB.x;
                 dr.y=posA.y-posB.y;
                 dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                if(UseReplicas[CurrentSystem])
+                {
+                  dr.x-=ReplicaShift[ncell].x;
+                  dr.y-=ReplicaShift[ncell].y;
+                  dr.z-=ReplicaShift[ncell].z;
+                  dr=ApplyReplicaBoundaryCondition(dr);
+                }
+                else
+                  dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeBondDipoleSquared)
                 {
                   PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
 
-                  UCationCationChargeBondDipoleReal[CurrentSystem]-=energy;
+                  UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
 
-                  Cations[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
-                  Cations[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
-                  Cations[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
+                  Adsorbates[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
+                  Adsorbates[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
+                  Adsorbates[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
 
                   Cations[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
                   Cations[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
@@ -1514,55 +1574,244 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
           }
         }
       }
+    }
+  }
 
-      if(!OmitAdsorbateCationCoulombInteractions)
+  return 0;
+}
+
+int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
+{
+  int ncell,NumberOfCells;
+  int i,j,k,l;
+  int A1,A2,B1,B2;
+  int TypeA,TypeB;
+  VECTOR posA,posB,posA1,posA2,posB1,posB2,dr;
+  REAL rr,ri2,rk2,energy,temp,length;
+  VECTOR dipoleA,dipoleB,fb1,fb2,fa1,fa2,term;
+  REAL DipoleMagnitudeA,DipoleMagnitudeB;
+  REAL_MATRIX3x3 v;
+
+  v.ax=v.bx=v.cx=0.0;
+  v.ay=v.by=v.cy=0.0;
+  v.az=v.bz=v.cz=0.0;
+
+  UAdsorbateAdsorbateBondDipoleBondDipoleReal[CurrentSystem]=0.0;
+  UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem]=0.0;
+  UCationCationBondDipoleBondDipoleReal[CurrentSystem]=0.0;
+
+  if(ChargeMethod==NONE) return 0;
+  if(OmitInterMolecularInteractions) return 0;
+
+  // the bond-dipole interactions use the replica-cells like the energy routines
+  NumberOfCells=UseReplicas[CurrentSystem]?TotalNumberOfReplicaCells[CurrentSystem]:1;
+
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+  {
+    TypeA=Adsorbates[CurrentSystem][i].Type;
+    for(j=0;j<Components[TypeA].NumberOfBondDipoles;j++)
+    {
+      A1=Components[TypeA].BondDipoles[j].A;
+      A2=Components[TypeA].BondDipoles[j].B;
+      posA1=Adsorbates[CurrentSystem][i].Atoms[A1].Position;
+      posA2=Adsorbates[CurrentSystem][i].Atoms[A2].Position;
+      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j]*
+          0.5*(Adsorbates[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Adsorbates[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter);
+      dipoleA.x=posA2.x-posA1.x;
+      dipoleA.y=posA2.y-posA1.y;
+      dipoleA.z=posA2.z-posA1.z;
+      posA.x=posA1.x+0.5*dipoleA.x;
+      posA.y=posA1.y+0.5*dipoleA.y;
+      posA.z=posA1.z+0.5*dipoleA.z;
+      ri2=SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z);
+      length=sqrt(ri2);
+      temp=DipoleMagnitudeA/length;
+      dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
+
+      if(!OmitAdsorbateAdsorbateCoulombInteractions)
       {
-        for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+        for(k=i;k<NumberOfAdsorbateMolecules[CurrentSystem];k++) // k==i: only the replica-images
         {
-          for(l=0;l<Adsorbates[CurrentSystem][k].NumberOfAtoms;l++)
+          TypeB=Adsorbates[CurrentSystem][k].Type;
+          for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
           {
-            Type=Adsorbates[CurrentSystem][k].Atoms[l].Type;
-            if(PseudoAtoms[Type].HasCharges)
-            {
-              posB=Adsorbates[CurrentSystem][k].Atoms[l].Position;
-              chargeB=Adsorbates[CurrentSystem][k].Atoms[l].Charge;
+            B1=Components[TypeB].BondDipoles[l].A;
+            B2=Components[TypeB].BondDipoles[l].B;
+            posB1=Adsorbates[CurrentSystem][k].Atoms[B1].Position;
+            posB2=Adsorbates[CurrentSystem][k].Atoms[B2].Position;
+            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l]*
+                0.5*(Adsorbates[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter+Adsorbates[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter);
+            dipoleB.x=posB2.x-posB1.x;
+            dipoleB.y=posB2.y-posB1.y;
+            dipoleB.z=posB2.z-posB1.z;
+            posB.x=posB1.x+0.5*dipoleB.x;
+            posB.y=posB1.y+0.5*dipoleB.y;
+            posB.z=posB1.z+0.5*dipoleB.z;
+            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
+            length=sqrt(rk2);
+            temp=DipoleMagnitudeB/length;
+            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
+            for(ncell=((k==i)?1:0);ncell<NumberOfCells;ncell++)
+            {
               dr.x=posA.x-posB.x;
               dr.y=posA.y-posB.y;
               dr.z=posA.z-posB.z;
-              dr=ApplyBoundaryCondition(dr);
+              if(UseReplicas[CurrentSystem])
+              {
+                dr.x-=ReplicaShift[ncell].x;
+                dr.y-=ReplicaShift[ncell].y;
+                dr.z-=ReplicaShift[ncell].z;
+                dr=ApplyReplicaBoundaryCondition(dr);
+              }
+              else
+                dr=ApplyBoundaryCondition(dr);
               rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffChargeBondDipoleSquared)
+              if(rr<CutOffBondDipoleBondDipoleSquared)
               {
-                PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+                PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
+                                                      &energy,&fa1,&fa2,&fb1,&fb2,&term);
 
-                UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
+                // the replica-images of the molecule itself: the pairs are visited twice
+                if(k==i)
+                {
+                  energy*=0.5;
+                  fa1.x*=0.5; fa1.y*=0.5; fa1.z*=0.5;
+                  fa2.x*=0.5; fa2.y*=0.5; fa2.z*=0.5;
+                  fb1.x*=0.5; fb1.y*=0.5; fb1.z*=0.5;
+                  fb2.x*=0.5; fb2.y*=0.5; fb2.z*=0.5;
+                  term.x*=0.5; term.y*=0.5; term.z*=0.5;
+                }
 
-                Adsorbates[CurrentSystem][k].Atoms[l].Force.x+=fb1.x;
-                Adsorbates[CurrentSystem][k].Atoms[l].Force.y+=fb1.y;
-                Adsorbates[CurrentSystem][k].Atoms[l].Force.z+=fb1.z;
+                UAdsorbateAdsorbateBondDipoleBondDipoleReal[CurrentSystem]+=energy;
 
-                Cations[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
-                Cations[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
-                Cations[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
 
-                Cations[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
-                Cations[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
-                Cations[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+
+                Adsorbates[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
+                Adsorbates[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
+                Adsorbates[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
+
+                Adsorbates[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
+                Adsorbates[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
+                Adsorbates[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
 
                 // convert forces on atoms to molecular virial
-                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x);
-                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x);
-                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x);
+                // usually this conversion produces a torque on the center of mass and an asymmetric stress
+                // by making it symmetric we regain the 'atomic' strain derivative
+                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
+                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
+                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
 
-                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y);
-                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y);
-                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y);
+                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
+                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
+                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
 
-                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z);
-                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z);
-                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z);
+                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
+                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
+                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
+
+                // the strain derivative
+                StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
+                StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
+                StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
+
+                StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
+                StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
+                StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
+
+                StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
+                StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
+                StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
+              }
+            }
+          }
+        }
+      }
+
+      if(!OmitAdsorbateCationCoulombInteractions)
+      {
+        for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+        {
+          TypeB=Cations[CurrentSystem][k].Type;
+          for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
+          {
+            B1=Components[TypeB].BondDipoles[l].A;
+            B2=Components[TypeB].BondDipoles[l].B;
+            posB1=Cations[CurrentSystem][k].Atoms[B1].Position;
+            posB2=Cations[CurrentSystem][k].Atoms[B2].Position;
+            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l]*
+                0.5*(Cations[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter+Cations[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter);
+            dipoleB.x=posB2.x-posB1.x;
+            dipoleB.y=posB2.y-posB1.y;
+            dipoleB.z=posB2.z-posB1.z;
+            posB.x=posB1.x+0.5*dipoleB.x;
+            posB.y=posB1.y+0.5*dipoleB.y;
+            posB.z=posB1.z+0.5*dipoleB.z;
+            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
+            length=sqrt(rk2);
+            temp=DipoleMagnitudeB/length;
+            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
+
+            for(ncell=0;ncell<NumberOfCells;ncell++)
+            {
+              dr.x=posA.x-posB.x;
+              dr.y=posA.y-posB.y;
+              dr.z=posA.z-posB.z;
+              if(UseReplicas[CurrentSystem])
+              {
+                dr.x-=ReplicaShift[ncell].x;
+                dr.y-=ReplicaShift[ncell].y;
+                dr.z-=ReplicaShift[ncell].z;
+                dr=ApplyReplicaBoundaryCondition(dr);
+              }
+              else
+                dr=ApplyBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+
+              if(rr<CutOffBondDipoleBondDipoleSquared)
+              {
+                PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
+                                                      &energy,&fa1,&fa2,&fb1,&fb2,&term);
+
+                UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem]+=energy;
+
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
+                Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
+
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
+                Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+
+                Cations[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
+                Cations[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
+                Cations[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
+
+                Cations[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
+                Cations[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
+                Cations[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
+
+                // convert forces on atoms to molecular virial
+                // usually this conversion produces a torque on the center of mass and an asymmetric stress
+                // by making it symmetric we regain the 'atomic' strain derivative
+                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
+                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
+                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
+
+                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
+                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
+                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
+
+                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
+                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
+                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
 
                 // the strain derivative
                 StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
@@ -1584,222 +1833,6 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
     }
   }
 
-  return 0;
-}
-
-int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
-{
-  int i,j,k,l;
-  int A1,A2,B1,B2;
-  int TypeA,TypeB;
-  VECTOR posA,posB,posA1,posA2,posB1,posB2,dr;
-  REAL rr,ri2,rk2,energy,temp,length;
-  VECTOR dipoleA,dipoleB,fb1,fb2,fa1,fa2,term;
-  REAL DipoleMagnitudeA,DipoleMagnitudeB;
-  REAL_MATRIX3x3 v;
-
-  v.ax=v.bx=v.cx=0.0;
-  v.ay=v.by=v.cy=0.0;
-  v.az=v.bz=v.cz=0.0;
-
-  UAdsorbateAdsorbateBondDipoleBondDipoleReal[CurrentSystem]=0.0;
-  UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem]=0.0;
-  UCationCationBondDipoleBondDipoleReal[CurrentSystem]=0.0;
-
-  if(ChargeMethod==NONE) return 0;
-  if(OmitInterMolecularInteractions) return 0;
-
-  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-  {
-    TypeA=Adsorbates[CurrentSystem][i].Type;
-    for(j=0;j<Components[TypeA].NumberOfBondDipoles;j++)
-    {
-      A1=Components[TypeA].BondDipoles[j].A;
-      A2=Components[TypeA].BondDipoles[j].B;
-      posA1=Adsorbates[CurrentSystem][i].Atoms[A1].Position;
-      posA2=Adsorbates[CurrentSystem][i].Atoms[A2].Position;
-      DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j];
-      dipoleA.x=posA2.x-posA1.x;
-      dipoleA.y=posA2.y-posA1.y;
-      dipoleA.z=posA2.z-posA1.z;
-      posA.x=posA1.x+0.5*dipoleA.x;
-      posA.y=posA1.y+0.5*dipoleA.y;
-      posA.z=posA1.z+0.5*dipoleA.z;
-      ri2=SQR(dipoleA.x)+SQR(dipoleA.y)+SQR(dipoleA.z);
-      length=sqrt(ri2);
-      temp=DipoleMagnitudeA/length;
-      dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
-
-      if(!OmitAdsorbateAdsorbateCoulombInteractions)
-      {
-        for(k=i+1;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
-        {
-          TypeB=Adsorbates[CurrentSystem][k].Type;
-          for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
-          {
-            B1=Components[TypeB].BondDipoles[l].A;
-            B2=Components[TypeB].BondDipoles[l].B;
-            posB1=Adsorbates[CurrentSystem][k].Atoms[B1].Position;
-            posB2=Adsorbates[CurrentSystem][k].Atoms[B2].Position;
-            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l];
-            dipoleB.x=posB2.x-posB1.x;
-            dipoleB.y=posB2.y-posB1.y;
-            dipoleB.z=posB2.z-posB1.z;
-            posB.x=posB1.x+0.5*dipoleB.x;
-            posB.y=posB1.y+0.5*dipoleB.y;
-            posB.z=posB1.z+0.5*dipoleB.z;
-            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
-            length=sqrt(rk2);
-            temp=DipoleMagnitudeB/length;
-            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
-
-            dr.x=posA.x-posB.x;
-            dr.y=posA.y-posB.y;
-            dr.z=posA.z-posB.z;
-            dr=ApplyBoundaryCondition(dr);
-            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-            if(rr<CutOffBondDipoleBondDipoleSquared)
-            {
-              PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
-                                                    &energy,&fa1,&fa2,&fb1,&fb2,&term);
-
-              UAdsorbateAdsorbateBondDipoleBondDipoleReal[CurrentSystem]+=energy;
-
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
-
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
-
-              Adsorbates[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
-              Adsorbates[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
-              Adsorbates[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
-
-              Adsorbates[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
-              Adsorbates[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
-              Adsorbates[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
-
-              // convert forces on atoms to molecular virial
-              // usually this conversion produces a torque on the center of mass and an asymmetric stress
-              // by making it symmetric we regain the 'atomic' strain derivative
-              v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
-              v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
-              v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
-
-              v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
-              v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
-              v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
-
-              v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
-              v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
-              v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
-
-              // the strain derivative
-              StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
-              StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
-              StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
-
-              StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
-              StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
-              StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
-
-              StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
-              StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
-              StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
-            }
-          }
-        }
-      }
-
-      if(!OmitAdsorbateCationCoulombInteractions)
-      {
-        for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
-        {
-          TypeB=Cations[CurrentSystem][k].Type;
-          for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
-          {
-            B1=Components[TypeB].BondDipoles[l].A;
-            B2=Components[TypeB].BondDipoles[l].B;
-            posB1=Cations[CurrentSystem][k].Atoms[B1].Position;
-            posB2=Cations[CurrentSystem][k].Atoms[B2].Position;
-            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l];
-            dipoleB.x=posB2.x-posB1.x;
-            dipoleB.y=posB2.y-posB1.y;
-            dipoleB.z=posB2.z-posB1.z;
-            posB.x=posB1.x+0.5*dipoleB.x;
-            posB.y=posB1.y+0.5*dipoleB.y;
-            posB.z=posB1.z+0.5*dipoleB.z;
-            rk2=SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z);
-            length=sqrt(rk2);
-            temp=DipoleMagnitudeB/length;
-            dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
-
-            dr.x=posA.x-posB.x;
-            dr.y=posA.y-posB.y;
-            dr.z=posA.z-posB.z;
-            dr=ApplyBoundaryCondition(dr);
-            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-            if(rr<CutOffBondDipoleBondDipoleSquared)
-            {
-              PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
-                                                    &energy,&fa1,&fa2,&fb1,&fb2,&term);
-
-              UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem]+=energy;
-
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
-              Adsorbates[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
-
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
-              Adsorbates[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
-
-              Cations[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
-              Cations[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
-              Cations[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
-
-              Cations[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
-              Cations[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
-              Cations[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
-
-              // convert forces on atoms to molecular virial
-              // usually this conversion produces a torque on the center of mass and an asymmetric stress
-              // by making it symmetric we regain the 'atomic' strain derivative
-              v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
-              v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
-              v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
-
-              v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
-              v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
-              v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
-
-              v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
-              v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
-              v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
-
-              // the strain derivative
-              StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
-              StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
-              StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
-
-              StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
-              StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
-              StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
-
-              StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
-              StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
-              StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
-            }
-          }
-        }
-      }
-    }
-  }
-
   if(!OmitCationCationCoulombInteractions)
   {
     for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
@@ -1811,7 +1844,8 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
         A2=Components[TypeA].BondDipoles[j].B;
         posA1=Cations[CurrentSystem][i].Atoms[A1].Position;
         posA2=Cations[CurrentSystem][i].Atoms[A2].Position;
-        DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j];
+        DipoleMagnitudeA=Components[TypeA].BondDipoleMagnitude[j]*
+            0.5*(Cations[CurrentSystem][i].Atoms[A1].CFChargeScalingParameter+Cations[CurrentSystem][i].Atoms[A2].CFChargeScalingParameter);
         dipoleA.x=posA2.x-posA1.x;
         dipoleA.y=posA2.y-posA1.y;
         dipoleA.z=posA2.z-posA1.z;
@@ -1823,7 +1857,7 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
         temp=DipoleMagnitudeA/length;
         dipoleA.x*=temp; dipoleA.y*=temp; dipoleA.z*=temp;
 
-        for(k=i+1;k<NumberOfCationMolecules[CurrentSystem];k++)
+        for(k=i;k<NumberOfCationMolecules[CurrentSystem];k++) // k==i: only the replica-images
         {
           TypeB=Cations[CurrentSystem][k].Type;
           for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
@@ -1832,7 +1866,8 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
             B2=Components[TypeB].BondDipoles[l].B;
             posB1=Cations[CurrentSystem][k].Atoms[B1].Position;
             posB2=Cations[CurrentSystem][k].Atoms[B2].Position;
-            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l];
+            DipoleMagnitudeB=Components[TypeB].BondDipoleMagnitude[l]*
+                0.5*(Cations[CurrentSystem][k].Atoms[B1].CFChargeScalingParameter+Cations[CurrentSystem][k].Atoms[B2].CFChargeScalingParameter);
             dipoleB.x=posB2.x-posB1.x;
             dipoleB.y=posB2.y-posB1.y;
             dipoleB.z=posB2.z-posB1.z;
@@ -1844,62 +1879,84 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
             temp=DipoleMagnitudeB/length;
             dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
-            dr.x=posA.x-posB.x;
-            dr.y=posA.y-posB.y;
-            dr.z=posA.z-posB.z;
-            dr=ApplyBoundaryCondition(dr);
-            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-
-            if(rr<CutOffBondDipoleBondDipoleSquared)
+            for(ncell=((k==i)?1:0);ncell<NumberOfCells;ncell++)
             {
-              PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
-                                                    &energy,&fa1,&fa2,&fb1,&fb2,&term);
+              dr.x=posA.x-posB.x;
+              dr.y=posA.y-posB.y;
+              dr.z=posA.z-posB.z;
+              if(UseReplicas[CurrentSystem])
+              {
+                dr.x-=ReplicaShift[ncell].x;
+                dr.y-=ReplicaShift[ncell].y;
+                dr.z-=ReplicaShift[ncell].z;
+                dr=ApplyReplicaBoundaryCondition(dr);
+              }
+              else
+                dr=ApplyBoundaryCondition(dr);
+              rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              UCationCationBondDipoleBondDipoleReal[CurrentSystem]+=energy;
+              if(rr<CutOffBondDipoleBondDipoleSquared)
+              {
+                PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
+                                                      &energy,&fa1,&fa2,&fb1,&fb2,&term);
 
-              Cations[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
-              Cations[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
-              Cations[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
+                // the replica-images of the molecule itself: the pairs are visited twice
+                if(k==i)
+                {
+                  energy*=0.5;
+                  fa1.x*=0.5; fa1.y*=0.5; fa1.z*=0.5;
+                  fa2.x*=0.5; fa2.y*=0.5; fa2.z*=0.5;
+                  fb1.x*=0.5; fb1.y*=0.5; fb1.z*=0.5;
+                  fb2.x*=0.5; fb2.y*=0.5; fb2.z*=0.5;
+                  term.x*=0.5; term.y*=0.5; term.z*=0.5;
+                }
 
-              Cations[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
-              Cations[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
-              Cations[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
+                UCationCationBondDipoleBondDipoleReal[CurrentSystem]+=energy;
 
-              Cations[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
-              Cations[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
-              Cations[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
+                Cations[CurrentSystem][i].Atoms[A1].Force.x+=fa1.x;
+                Cations[CurrentSystem][i].Atoms[A1].Force.y+=fa1.y;
+                Cations[CurrentSystem][i].Atoms[A1].Force.z+=fa1.z;
 
-              Cations[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
-              Cations[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
-              Cations[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
+                Cations[CurrentSystem][i].Atoms[A2].Force.x+=fa2.x;
+                Cations[CurrentSystem][i].Atoms[A2].Force.y+=fa2.y;
+                Cations[CurrentSystem][i].Atoms[A2].Force.z+=fa2.z;
 
-              // convert forces on atoms to molecular virial
-              // usually this conversion produces a torque on the center of mass and an asymmetric stress
-              // by making it symmetric we regain the 'atomic' strain derivative
-              v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
-              v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
-              v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
+                Cations[CurrentSystem][k].Atoms[B1].Force.x+=fb1.x;
+                Cations[CurrentSystem][k].Atoms[B1].Force.y+=fb1.y;
+                Cations[CurrentSystem][k].Atoms[B1].Force.z+=fb1.z;
 
-              v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
-              v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
-              v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
+                Cations[CurrentSystem][k].Atoms[B2].Force.x+=fb2.x;
+                Cations[CurrentSystem][k].Atoms[B2].Force.y+=fb2.y;
+                Cations[CurrentSystem][k].Atoms[B2].Force.z+=fb2.z;
 
-              v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
-              v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
-              v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
+                // convert forces on atoms to molecular virial
+                // usually this conversion produces a torque on the center of mass and an asymmetric stress
+                // by making it symmetric we regain the 'atomic' strain derivative
+                v.ax=fa1.x*(posA1.x-posA.x)+fa2.x*(posA2.x-posA.x)+fb1.x*(posB1.x-posB.x)+fb2.x*(posB2.x-posB.x);
+                v.bx=fa1.y*(posA1.x-posA.x)+fa2.y*(posA2.x-posA.x)+fb1.y*(posB1.x-posB.x)+fb2.y*(posB2.x-posB.x);
+                v.cx=fa1.z*(posA1.x-posA.x)+fa2.z*(posA2.x-posA.x)+fb1.z*(posB1.x-posB.x)+fb2.z*(posB2.x-posB.x);
 
-              // the strain derivative
-              StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
-              StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
-              StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
+                v.ay=fa1.x*(posA1.y-posA.y)+fa2.x*(posA2.y-posA.y)+fb1.x*(posB1.y-posB.y)+fb2.x*(posB2.y-posB.y);
+                v.by=fa1.y*(posA1.y-posA.y)+fa2.y*(posA2.y-posA.y)+fb1.y*(posB1.y-posB.y)+fb2.y*(posB2.y-posB.y);
+                v.cy=fa1.z*(posA1.y-posA.y)+fa2.z*(posA2.y-posA.y)+fb1.z*(posB1.y-posB.y)+fb2.z*(posB2.y-posB.y);
 
-              StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
-              StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
-              StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
+                v.az=fa1.x*(posA1.z-posA.z)+fa2.x*(posA2.z-posA.z)+fb1.x*(posB1.z-posB.z)+fb2.x*(posB2.z-posB.z);
+                v.bz=fa1.y*(posA1.z-posA.z)+fa2.y*(posA2.z-posA.z)+fb1.y*(posB1.z-posB.z)+fb2.y*(posB2.z-posB.z);
+                v.cz=fa1.z*(posA1.z-posA.z)+fa2.z*(posA2.z-posA.z)+fb1.z*(posB1.z-posB.z)+fb2.z*(posB2.z-posB.z);
 
-              StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
-              StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
-              StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
+                // the strain derivative
+                StrainDerivativeTensor[CurrentSystem].ax+=term.x*dr.x-v.ax;
+                StrainDerivativeTensor[CurrentSystem].bx+=term.y*dr.x-v.bx;
+                StrainDerivativeTensor[CurrentSystem].cx+=term.z*dr.x-v.cx;
+
+                StrainDerivativeTensor[CurrentSystem].ay+=term.x*dr.y-v.ay;
+                StrainDerivativeTensor[CurrentSystem].by+=term.y*dr.y-v.by;
+                StrainDerivativeTensor[CurrentSystem].cy+=term.z*dr.y-v.cy;
+
+                StrainDerivativeTensor[CurrentSystem].az+=term.x*dr.z-v.az;
+                StrainDerivativeTensor[CurrentSystem].bz+=term.y*dr.z-v.bz;
+                StrainDerivativeTensor[CurrentSystem].cz+=term.z*dr.z-v.cz;
+              }
             }
           }
         }
@@ -2606,7 +2663,7 @@ int CalculateInterChargeInducedDipoleForce(void)
           for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
           {
             TypeB=Cations[CurrentSystem][k].Atoms[l].Type;
-            if(PseudoAtoms[TypeB].HasCharges)
+            //if(PseudoAtoms[TypeB].HasCharges)
             {
               posB=Cations[CurrentSystem][k].Atoms[l].Position;
               dipoleB=Cations[CurrentSystem][k].Atoms[l].InducedDipole;
@@ -2655,7 +2712,7 @@ int CalculateInterChargeInducedDipoleForce(void)
         dipoleA=Cations[CurrentSystem][i].Atoms[j].InducedDipole;
         TypeA=Cations[CurrentSystem][i].Atoms[j].Type;
 
-        if(PseudoAtoms[TypeA].HasCharges)
+        //if(PseudoAtoms[TypeA].HasCharges)
         {
           posA=Cations[CurrentSystem][i].Atoms[j].Position;
           chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
@@ -2665,7 +2722,7 @@ int CalculateInterChargeInducedDipoleForce(void)
             for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
             {
               TypeB=Cations[CurrentSystem][k].Atoms[l].Type;
-              if(PseudoAtoms[TypeB].HasCharges)
+              //if(PseudoAtoms[TypeB].HasCharges)
               {
                 posB=Cations[CurrentSystem][k].Atoms[l].Position;
                 dipoleB=Cations[CurrentSystem][k].Atoms[l].InducedDipole;
@@ -2832,6 +2889,110 @@ int CalculateInterInducedDipoleInducedDipoleForce(void)
   return 0;
 }
 
+// distributes the force on the (anisotropic) VDW-site of atom 'k' of a molecule over the atoms that define the site
+// (same expressions as in the non-replica routines); 'sign' is -1 for the first and +1 for the second atom of the pair
+static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR dr,REAL force_factor,REAL sign)
+{
+  int type,A1,A2;
+  REAL d,ra,length_v,dot_product;
+  VECTOR pos,posA1,posA2,drA,v,fa,fb;
+
+  type=Atoms[k].Type;
+  if(PseudoAtoms[type].AnisotropicCorrection)
+  {
+    d=PseudoAtoms[type].AnisotropicDisplacement;
+    switch(Components[TypeMol].Connectivity[k])
+    {
+      case 1:
+        A1=Components[TypeMol].ConnectivityList[k][0];
+        if(PseudoAtoms[type].AnisotropicType==RELATIVE)
+        {
+          Atoms[k].Force.x+=sign*(1.0+d)*force_factor*dr.x;
+          Atoms[k].Force.y+=sign*(1.0+d)*force_factor*dr.y;
+          Atoms[k].Force.z+=sign*(1.0+d)*force_factor*dr.z;
+
+          Atoms[A1].Force.x-=sign*d*force_factor*dr.x;
+          Atoms[A1].Force.y-=sign*d*force_factor*dr.y;
+          Atoms[A1].Force.z-=sign*d*force_factor*dr.z;
+        }
+        else
+        {
+          pos=Atoms[k].Position;
+          posA1=Atoms[A1].Position;
+          drA.x=posA1.x-pos.x;
+          drA.y=posA1.y-pos.y;
+          drA.z=posA1.z-pos.z;
+          ra=sqrt(SQR(drA.x)+SQR(drA.y)+SQR(drA.z));
+          dot_product=dr.x*drA.x+dr.y*drA.y+dr.z*drA.z;
+
+          fa.x=(-d*drA.x*dot_product/CUBE(ra)+(1.0+d/ra)*dr.x)*force_factor;
+          fa.y=(-d*drA.y*dot_product/CUBE(ra)+(1.0+d/ra)*dr.y)*force_factor;
+          fa.z=(-d*drA.z*dot_product/CUBE(ra)+(1.0+d/ra)*dr.z)*force_factor;
+
+          fb.x=(d*drA.x*dot_product/CUBE(ra)-(d/ra)*dr.x)*force_factor;
+          fb.y=(d*drA.y*dot_product/CUBE(ra)-(d/ra)*dr.y)*force_factor;
+          fb.z=(d*drA.z*dot_product/CUBE(ra)-(d/ra)*dr.z)*force_factor;
+
+          Atoms[k].Force.x+=sign*fa.x;
+          Atoms[k].Force.y+=sign*fa.y;
+          Atoms[k].Force.z+=sign*fa.z;
+
+          Atoms[A1].Force.x+=sign*fb.x;
+          Atoms[A1].Force.y+=sign*fb.y;
+          Atoms[A1].Force.z+=sign*fb.z;
+        }
+        return;
+      case 2:
+        if(Components[TypeMol].AnisotropicType==ANISOTROPIC_BISECTION)
+        {
+          fprintf(stderr, "ERROR: 'ANISOTROPIC_BISECTION' not implemented yet in the replica VDW force routines\n");
+          exit(0);
+        }
+        A1=Components[TypeMol].ConnectivityList[k][0];
+        A2=Components[TypeMol].ConnectivityList[k][1];
+        pos=Atoms[k].Position;
+        posA1=Atoms[A1].Position;
+        posA2=Atoms[A2].Position;
+        v.x=pos.x-0.5*(posA1.x+posA2.x);
+        v.y=pos.y-0.5*(posA1.y+posA2.y);
+        v.z=pos.z-0.5*(posA1.z+posA2.z);
+        length_v=sqrt(SQR(v.x)+SQR(v.y)+SQR(v.z));
+        dot_product=v.x*dr.x+v.y*dr.y+v.z*dr.z;
+
+        fa.x=0.5*(d*v.x*dot_product/CUBE(length_v)-(d/length_v)*dr.x)*force_factor;
+        fa.y=0.5*(d*v.y*dot_product/CUBE(length_v)-(d/length_v)*dr.y)*force_factor;
+        fa.z=0.5*(d*v.z*dot_product/CUBE(length_v)-(d/length_v)*dr.z)*force_factor;
+
+        fb.x=(-d*v.x*dot_product/CUBE(length_v)+(1.0+d/length_v)*dr.x)*force_factor;
+        fb.y=(-d*v.y*dot_product/CUBE(length_v)+(1.0+d/length_v)*dr.y)*force_factor;
+        fb.z=(-d*v.z*dot_product/CUBE(length_v)+(1.0+d/length_v)*dr.z)*force_factor;
+
+        Atoms[A1].Force.x+=sign*fa.x;
+        Atoms[A1].Force.y+=sign*fa.y;
+        Atoms[A1].Force.z+=sign*fa.z;
+
+        Atoms[k].Force.x+=sign*fb.x;
+        Atoms[k].Force.y+=sign*fb.y;
+        Atoms[k].Force.z+=sign*fb.z;
+
+        Atoms[A2].Force.x+=sign*fa.x;
+        Atoms[A2].Force.y+=sign*fa.y;
+        Atoms[A2].Force.z+=sign*fa.z;
+        return;
+      default:
+        // the site is not displaced ('CalculateAnisotropicSites')
+        break;
+    }
+  }
+
+  fa.x=force_factor*dr.x;
+  fa.y=force_factor*dr.y;
+  fa.z=force_factor*dr.z;
+  Atoms[k].Force.x+=sign*fa.x;
+  Atoms[k].Force.y+=sign*fa.y;
+  Atoms[k].Force.z+=sign*fa.z;
+}
+
 int CalculateTotalInterReplicaVDWForce(void)
 {
   int i,j,k,l;
@@ -2909,29 +3070,11 @@ int CalculateTotalInterReplicaVDWForce(void)
                     f.y=force_factor*dr.y;
                     f.z=force_factor*dr.z;
 
-                    Adsorbates[CurrentSystem][i].Atoms[k].Force.x-=ReductionA*f.x;
-                    Adsorbates[CurrentSystem][i].Atoms[k].Force.y-=ReductionA*f.y;
-                    Adsorbates[CurrentSystem][i].Atoms[k].Force.z-=ReductionA*f.z;
-
-                    if(ConnectedAtomA>=0)
-                    {
-                      Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.x-=(1.0-ReductionA)*f.x;
-                      Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.y-=(1.0-ReductionA)*f.y;
-                      Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.z-=(1.0-ReductionA)*f.z;
-                    }
+                    AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,TypeMolA,k,dr,force_factor,-1.0);
 
                     if(ncell==0)
                     {
-                      Adsorbates[CurrentSystem][j].Atoms[l].Force.x+=ReductionB*f.x;
-                      Adsorbates[CurrentSystem][j].Atoms[l].Force.y+=ReductionB*f.y;
-                      Adsorbates[CurrentSystem][j].Atoms[l].Force.z+=ReductionB*f.z;
-
-                      if(ConnectedAtomB>=0)
-                      {
-                        Adsorbates[CurrentSystem][j].Atoms[ConnectedAtomB].Force.x+=(1.0-ReductionB)*f.x;
-                        Adsorbates[CurrentSystem][j].Atoms[ConnectedAtomB].Force.y+=(1.0-ReductionB)*f.y;
-                        Adsorbates[CurrentSystem][j].Atoms[ConnectedAtomB].Force.z+=(1.0-ReductionB)*f.z;
-                      }
+                      AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][j].Atoms,TypeMolB,l,dr,force_factor,1.0);
 
                       StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
                       StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;
@@ -3005,27 +3148,9 @@ int CalculateTotalInterReplicaVDWForce(void)
                   f.y=force_factor*dr.y;
                   f.z=force_factor*dr.z;
 
-                  Adsorbates[CurrentSystem][i].Atoms[k].Force.x-=ReductionA*f.x;
-                  Adsorbates[CurrentSystem][i].Atoms[k].Force.y-=ReductionA*f.y;
-                  Adsorbates[CurrentSystem][i].Atoms[k].Force.z-=ReductionA*f.z;
+                  AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,TypeMolA,k,dr,force_factor,-1.0);
 
-                  if(ConnectedAtomA>=0)
-                  {
-                    Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.x-=(1.0-ReductionA)*f.x;
-                    Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.y-=(1.0-ReductionA)*f.y;
-                    Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA].Force.z-=(1.0-ReductionA)*f.z;
-                  }
-
-                  Cations[CurrentSystem][j].Atoms[l].Force.x+=ReductionB*f.x;
-                  Cations[CurrentSystem][j].Atoms[l].Force.y+=ReductionB*f.y;
-                  Cations[CurrentSystem][j].Atoms[l].Force.z+=ReductionB*f.z;
-
-                  if(ConnectedAtomB>=0)
-                  {
-                    Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.x+=(1.0-ReductionB)*f.x;
-                    Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.y+=(1.0-ReductionB)*f.y;
-                    Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.z+=(1.0-ReductionB)*f.z;
-                  }
+                  AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][j].Atoms,TypeMolB,l,dr,force_factor,1.0);
 
                   // stress-tensor
                   StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
@@ -3105,29 +3230,11 @@ int CalculateTotalInterReplicaVDWForce(void)
                   f.y=force_factor*dr.y;
                   f.z=force_factor*dr.z;
 
-                  Cations[CurrentSystem][i].Atoms[k].Force.x-=ReductionA*f.x;
-                  Cations[CurrentSystem][i].Atoms[k].Force.y-=ReductionA*f.y;
-                  Cations[CurrentSystem][i].Atoms[k].Force.z-=ReductionA*f.z;
-
-                  if(ConnectedAtomA>=0)
-                  {
-                    Cations[CurrentSystem][i].Atoms[ConnectedAtomA].Force.x-=(1.0-ReductionA)*f.x;
-                    Cations[CurrentSystem][i].Atoms[ConnectedAtomA].Force.y-=(1.0-ReductionA)*f.y;
-                    Cations[CurrentSystem][i].Atoms[ConnectedAtomA].Force.z-=(1.0-ReductionA)*f.z;
-                  }
+                  AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][i].Atoms,TypeMolA,k,dr,force_factor,-1.0);
 
                   if(ncell==0)
                   {
-                    Cations[CurrentSystem][j].Atoms[l].Force.x+=ReductionB*f.x;
-                    Cations[CurrentSystem][j].Atoms[l].Force.y+=ReductionB*f.y;
-                    Cations[CurrentSystem][j].Atoms[l].Force.z+=ReductionB*f.z;
-
-                    if(ConnectedAtomB>=0)
-                    {
-                      Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.x+=(1.0-ReductionB)*f.x;
-                      Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.y+=(1.0-ReductionB)*f.y;
-                      Cations[CurrentSystem][j].Atoms[ConnectedAtomB].Force.z+=(1.0-ReductionB)*f.z;
-                    }
+                    AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][j].Atoms,TypeMolB,l,dr,force_factor,1.0);
 
                     // stress-tensor
                     StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
@@ -3177,7 +3284,7 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
   REAL force_factor,energy;
   VECTOR posA,posB,dr,f;
   int ncell,k1,k2,k3,start;
-  REAL UWolfCorrection,NetchargeB;
+  REAL UWolfCorrection;
 
   UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]=0.0;
   UAdsorbateCationChargeChargeReal[CurrentSystem]=0.0;
@@ -3447,74 +3554,17 @@ int CalculateTotalInterReplicaChargeChargeCoulombForce(void)
     }
   }
 
-  switch(ChargeMethod)
-  {
-    case WOLFS_METHOD:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
+  // Wolf's method: self-term per molecule (including the charge-scaling of fractional molecules),
+  // the same routines as used in 'CalculateTotalInterChargeChargeCoulombEnergy'
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyAdsorbate(i);
+  UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
 
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=0.5*COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*InverseCutOffChargeCharge[CurrentSystem];
-      }
-      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-      break;
-    case WOLFS_METHOD_DAMPED:
-    case WOLFS_METHOD_DAMPED_FG:
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Adsorbates[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-
-      UWolfCorrection=0.0;
-      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
-      {
-        NetchargeB=0.0;
-        for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
-        {
-          typeA=Cations[CurrentSystem][i].Atoms[j].Type;
-          chargeA=Cations[CurrentSystem][i].Atoms[j].Charge;
-          NetchargeB+=chargeA;
-        }
-        UWolfCorrection-=COULOMBIC_CONVERSION_FACTOR*SQR(NetchargeB)*
-             (0.5*erfc(Alpha[CurrentSystem]*CutOffChargeCharge[CurrentSystem])*InverseCutOffChargeCharge[CurrentSystem]+
-              Alpha[CurrentSystem]*M_1_SQRTPI);
-      }
-      UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
-      break;
-    default:
-      break;
-  }
+  UWolfCorrection=0.0;
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    UWolfCorrection+=CalculateInterChargeChargeWolfSelfEnergyCation(i);
+  UCationCationChargeChargeReal[CurrentSystem]+=UWolfCorrection;
 
   return 0;
 }

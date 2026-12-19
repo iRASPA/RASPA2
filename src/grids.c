@@ -238,6 +238,27 @@ VECTOR *GridSeeds;
 
 static INT_VECTOR3 *Queue;
 static int QueueSize;
+static int QueueCapacity;
+
+// add a voxel to the flood-fill queue; a voxel can be queued more than once (it is marked when taken from the queue),
+// so the number of queued voxels can exceed the number of grid points: the queue grows when needed
+static inline void PushQueue(int x,int y,int z)
+{
+  if(QueueSize>=QueueCapacity)
+  {
+    QueueCapacity=2*QueueCapacity+1024;
+    Queue=(INT_VECTOR3*)realloc(Queue,QueueCapacity*sizeof(INT_VECTOR3));
+    if(!Queue)
+    {
+      fprintf(stderr, "Memory reallocation error of 'Queue' in file %s line %d\n", __FILE__, __LINE__);
+      exit(-1);
+    }
+  }
+  Queue[QueueSize].x=x;
+  Queue[QueueSize].y=y;
+  Queue[QueueSize].z=z;
+  QueueSize++;
+}
 
 VECTOR MapToUnitCell(VECTOR pos)
 {
@@ -430,6 +451,66 @@ void MakeASCIGrid(void)
 }
 
 
+// The electrostatic potential (and derivatives) of the framework for Wolf's method: the same shifted potential
+// 'q*(1/r-1/rc)' as used in the explicit computation ('PotentialValueCoulombic').
+// The Ewald real-space routine 'CalculateDerivativesAtPositionReal' can not be used here ('erfc(alpha*r)/r', no shift).
+static REAL CalculateDerivativesAtPositionRealWolf(VECTOR pos,REAL *value,VECTOR *first_derivative,
+                                                  REAL_MATRIX3x3 *second_derivative,REAL *third_derivative)
+{
+  int i,f;
+  VECTOR dr;
+  REAL ChargeB;
+  REAL r,rr,F,DF,DDF,DDDF;
+  REAL smallest_r;
+
+  *value=0;
+  first_derivative->x=0.0;
+  first_derivative->y=0.0;
+  first_derivative->z=0.0;
+  second_derivative->ax=second_derivative->bx=second_derivative->cx=0.0;
+  second_derivative->ay=second_derivative->by=second_derivative->cy=0.0;
+  second_derivative->az=second_derivative->bz=second_derivative->cz=0.0;
+  *third_derivative=0.0;
+
+  smallest_r=1e300;
+  for(f=0;f<Framework[CurrentSystem].NumberOfFrameworks;f++)
+  {
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f];i++)
+    {
+      ChargeB=Framework[CurrentSystem].Atoms[f][i].Charge;
+      dr.x=pos.x-Framework[CurrentSystem].Atoms[f][i].Position.x;
+      dr.y=pos.y-Framework[CurrentSystem].Atoms[f][i].Position.y;
+      dr.z=pos.z-Framework[CurrentSystem].Atoms[f][i].Position.z;
+      dr=ApplyBoundaryCondition(dr);
+      rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+      if(rr<CutOffChargeChargeSquared[CurrentSystem])
+      {
+        r=sqrt(rr);
+
+        if(r<smallest_r) smallest_r=r;
+
+        F=COULOMBIC_CONVERSION_FACTOR*ChargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
+        DF=-COULOMBIC_CONVERSION_FACTOR*ChargeB/(r*rr);
+        DDF=3.0*COULOMBIC_CONVERSION_FACTOR*ChargeB/(rr*rr*r);
+        DDDF=-15.0*COULOMBIC_CONVERSION_FACTOR*ChargeB/(rr*rr*rr*r);
+
+        *value+=F;
+
+        first_derivative->x+=dr.x*DF;
+        first_derivative->y+=dr.y*DF;
+        first_derivative->z+=dr.z*DF;
+
+        second_derivative->ax+=DDF*dr.x*dr.x+DF; second_derivative->bx+=DDF*dr.y*dr.x;    second_derivative->cx+=DDF*dr.z*dr.x;
+        second_derivative->ay+=DDF*dr.x*dr.y;    second_derivative->by+=DDF*dr.y*dr.y+DF; second_derivative->cy+=DDF*dr.z*dr.y;
+        second_derivative->az+=DDF*dr.x*dr.z;    second_derivative->bz+=DDF*dr.y*dr.z;    second_derivative->cz+=DDF*dr.z*dr.z+DF;
+
+        *third_derivative+=DDDF*dr.x*dr.y*dr.z;
+      }
+    }
+  }
+  return smallest_r;
+}
+
 void MakeGrid(void)
 {
   int i,j,k,l,tel2,typeA,save;
@@ -445,6 +526,16 @@ void MakeGrid(void)
   {
      fprintf(stderr, "ERROR:  Cutoff smaller than half of one of the perpendicular boxlengths !!!\n");
      fprintf(stderr, "        (Cutoff: %lf perpendicular boxlengths: %lf %lf %lf)\n",(double)CutOffVDW,
+             (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
+     fprintf(stderr, "Advice: choose more unitcells for constructing the grid.\n");
+     exit(0);
+  }
+
+  if((ChargeMethod!=NONE)&&(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
+          BoxProperties[CurrentSystem].cz)<2.0*CutOffChargeCharge[CurrentSystem]))
+  {
+     fprintf(stderr, "ERROR:  Charge-charge cutoff smaller than half of one of the perpendicular boxlengths !!!\n");
+     fprintf(stderr, "        (Cutoff: %lf perpendicular boxlengths: %lf %lf %lf)\n",(double)CutOffChargeCharge[CurrentSystem],
              (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
      fprintf(stderr, "Advice: choose more unitcells for constructing the grid.\n");
      exit(0);
@@ -667,7 +758,10 @@ void MakeGrid(void)
             pos.x=i*SizeGrid.x/NumberOfCoulombGridPoints.x+ShiftGrid.x;
             pos.y=j*SizeGrid.y/NumberOfCoulombGridPoints.y+ShiftGrid.y;
             pos.z=k*SizeGrid.z/NumberOfCoulombGridPoints.z+ShiftGrid.z;
-            smallest_r=CalculateDerivativesAtPositionReal(pos,typeA,&value,&first_derivative,&second_derivative,&third_derivative);
+            if(ChargeMethod==WOLFS_METHOD)
+              smallest_r=CalculateDerivativesAtPositionRealWolf(pos,&value,&first_derivative,&second_derivative,&third_derivative);
+            else
+              smallest_r=CalculateDerivativesAtPositionReal(pos,typeA,&value,&first_derivative,&second_derivative,&third_derivative);
             break;
         }
 
@@ -847,6 +941,10 @@ int WriteCoulombGrid(void)
     case WOLFS_METHOD:
       strcpy(name,"WolfsMethod");
       break;
+    default:
+      fprintf(stderr, "Error: a Coulomb grid is only available for the charge-methods 'Ewald' and 'WolfsMethod'\n");
+      exit(0);
+      break;
   }
 
   max_size=NumberOfCoulombGridPoints.x*NumberOfCoulombGridPoints.y*NumberOfCoulombGridPoints.z;
@@ -917,6 +1015,10 @@ void ReadCoulombGrid(void)
       break;
     case WOLFS_METHOD:
       strcpy(name,"WolfsMethod");
+      break;
+    default:
+      fprintf(stderr, "Error: a Coulomb grid is only available for the charge-methods 'Ewald' and 'WolfsMethod'\n");
+      exit(0);
       break;
   }
 
@@ -1336,7 +1438,8 @@ REAL InterpolateCoulombGrid(int typeA,VECTOR pos)
   // a cell with a capped potential at one of its corners is too close to a framework atom: repulsive for
   // either sign of the charge (the capped value times a negative charge would be a deep attractive well)
   for(i=0;i<8;i++)
-    if(X[i]>=EnergyOverlapCriteria) return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
+    if(X[i]>=EnergyOverlapCriteria)
+      return (fabs(PseudoAtoms[typeA].Charge1)>0.0)?2.0*EnergyOverlapCriteria*MAX2((REAL)0.5,fabs(PseudoAtoms[typeA].Charge1)):0.0;
 
   for (i=0;i<64;i++)
   {
@@ -1447,7 +1550,7 @@ REAL InterpolateCoulombForceGrid(int typeA,VECTOR pos,VECTOR *Force)
     if(X[i]>=EnergyOverlapCriteria)
     {
       Force->x=Force->y=Force->z=0.0;
-      return 2.0*EnergyOverlapCriteria*fabs(PseudoAtoms[typeA].Charge1);
+      return (fabs(PseudoAtoms[typeA].Charge1)>0.0)?2.0*EnergyOverlapCriteria*MAX2((REAL)0.5,fabs(PseudoAtoms[typeA].Charge1)):0.0;
     }
 
   for (i=0;i<64;i++)
@@ -1801,10 +1904,8 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
   int w,e;
   int index;
 
-  QueueSize=1;
-  Queue[0].x=seedx;
-  Queue[0].y=seedy;
-  Queue[0].z=seedz;
+  QueueSize=0;
+  PushQueue(seedx,seedy,seedz);
 
   do
   {
@@ -1832,10 +1933,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         {
           if(BlockingGrid[i][index][k]==0)
           {
-            Queue[QueueSize].x=i;
-            Queue[QueueSize].y=index;
-            Queue[QueueSize].z=k;
-            QueueSize++;
+            PushQueue(i,index,k);
           }
         }
         index=j-1;
@@ -1844,10 +1942,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         {
           if(BlockingGrid[i][index][k]==0)
           {
-            Queue[QueueSize].x=i;
-            Queue[QueueSize].y=index;
-            Queue[QueueSize].z=k;
-            QueueSize++;
+            PushQueue(i,index,k);
           }
         }
 
@@ -1857,10 +1952,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         {
           if(BlockingGrid[i][j][index]==0)
           {
-            Queue[QueueSize].x=i;
-            Queue[QueueSize].y=j;
-            Queue[QueueSize].z=index;
-            QueueSize++;
+            PushQueue(i,j,index);
           }
         }
         index=k-1;
@@ -1869,10 +1961,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         {
           if(BlockingGrid[i][j][index]==0)
           {
-            Queue[QueueSize].x=i;
-            Queue[QueueSize].y=j;
-            Queue[QueueSize].z=index;
-            QueueSize++;
+            PushQueue(i,j,index);
           }
         }
 
@@ -1885,10 +1974,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         index=0;
         if(BlockingGrid[index][j][k]==0)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
       index=w-1;
@@ -1897,10 +1983,7 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==0)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
     }
@@ -1932,8 +2015,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -1947,8 +2030,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -1969,8 +2052,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -1985,8 +2068,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -2008,8 +2091,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -2024,8 +2107,8 @@ int CheckNumber(VECTOR SeedPoint,int ID)
        for(k=-1;k<=1;k++)
        {
          x=GridPoint.x+i;
-         y=GridPoint.x+j;
-         z=GridPoint.x+k;
+         y=GridPoint.y+j;
+         z=GridPoint.z+k;
          if((x>=0&&x<=NumberOfVDWGridPoints.x)&&(y>=0&&y<=NumberOfVDWGridPoints.y)&&(z>=0&&z<=NumberOfVDWGridPoints.z))
              if(BlockingGrid[x][y][z]>2) return BlockingGrid[x][y][z];
        }
@@ -2054,10 +2137,8 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
   PocketCenter.y=0;
   PocketCenter.z=0;
 
-  QueueSize=1;
-  Queue[0].x=seedx;
-  Queue[0].y=seedy;
-  Queue[0].z=seedz;
+  QueueSize=0;
+  PushQueue(seedx,seedy,seedz);
 
   do
   {
@@ -2099,37 +2180,25 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
         if(index>NumberOfVDWGridPoints.y) index=0;
         if(BlockingGrid[i][index][k]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=index;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(i,index,k);
         }
         index=j-1;
         if(index<0) index=NumberOfVDWGridPoints.y;
         if(BlockingGrid[i][index][k]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=index;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(i,index,k);
         }
         index=k+1;
         if(index>NumberOfVDWGridPoints.z) index=0;
         if(BlockingGrid[i][j][index]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=index;
-          QueueSize++;
+          PushQueue(i,j,index);
         }
         index=k-1;
         if(index<0) index=NumberOfVDWGridPoints.z;
         if(BlockingGrid[i][j][index]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=index;
-          QueueSize++;
+          PushQueue(i,j,index);
         }
 
       }
@@ -2141,10 +2210,7 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
         index=0;
         if(BlockingGrid[index][j][k]==PocketID)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
       index=w-1;
@@ -2153,10 +2219,7 @@ VECTOR FloodFillNonRecursivePockets(int seedx,int seedy,int seedz,int PocketID,i
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==PocketID)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
     }
@@ -2180,10 +2243,8 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
   VECTOR CurrentCenter;
 
   MaxRadius=0;
-  QueueSize=1;
-  Queue[0].x=seedx;
-  Queue[0].y=seedy;
-  Queue[0].z=seedz;
+  QueueSize=0;
+  PushQueue(seedx,seedy,seedz);
 
   do
   {
@@ -2222,37 +2283,25 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
         if(index>NumberOfVDWGridPoints.y) index=0;
         if(BlockingGrid[i][index][k]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=index;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(i,index,k);
         }
         index=j-1;
         if(index<0) index=NumberOfVDWGridPoints.y;
         if(BlockingGrid[i][index][k]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=index;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(i,index,k);
         }
         index=k+1;
         if(index>NumberOfVDWGridPoints.z) index=0;
         if(BlockingGrid[i][j][index]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=index;
-          QueueSize++;
+          PushQueue(i,j,index);
         }
         index=k-1;
         if(index<0) index=NumberOfVDWGridPoints.z;
         if(BlockingGrid[i][j][index]==PocketID)
         {
-          Queue[QueueSize].x=i;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=index;
-          QueueSize++;
+          PushQueue(i,j,index);
         }
       }
 
@@ -2263,10 +2312,7 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
         index=0;
         if(BlockingGrid[index][j][k]==PocketID)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
       index=w-1;
@@ -2275,10 +2321,7 @@ REAL FloodFillNonRecursivePocketsRadius(int seedx,int seedy,int seedz,int Pocket
         index=NumberOfVDWGridPoints.x;
         if(BlockingGrid[index][j][k]==PocketID)
         {
-          Queue[QueueSize].x=index;
-          Queue[QueueSize].y=j;
-          Queue[QueueSize].z=k;
-          QueueSize++;
+          PushQueue(index,j,k);
         }
       }
     }
@@ -2493,8 +2536,8 @@ void BlockingVDWGrid(void)
 
   // initialize the queue for the flood-fill algorithm
   QueueSize=0;
-  Queue=(INT_VECTOR3*)calloc((NumberOfVDWGridPoints.x+1)*(NumberOfVDWGridPoints.y+1)*(NumberOfVDWGridPoints.z+1),
-                             sizeof(INT_VECTOR3));
+  QueueCapacity=(NumberOfVDWGridPoints.x+1)*(NumberOfVDWGridPoints.y+1)*(NumberOfVDWGridPoints.z+1);
+  Queue=(INT_VECTOR3*)calloc(QueueCapacity,sizeof(INT_VECTOR3));
 
   fprintf(stderr, "BlockEnergyGridOverlapCriteria: %g\n",BlockEnergyGridOverlapCriteria);
 
@@ -2519,7 +2562,16 @@ void BlockingVDWGrid(void)
        // after: low energy regions of pores set to '2', high energy regions to '1',
        //        therefore the remaining values of '0' are considered as 'pockets'
        for(i=0;i<NumberOfGridSeeds;i++)
+       {
+         if((GridSeeds[i].x<0.0)||(GridSeeds[i].x>NumberOfVDWGridPoints.x)||(GridSeeds[i].y<0.0)||(GridSeeds[i].y>NumberOfVDWGridPoints.y)||
+            (GridSeeds[i].z<0.0)||(GridSeeds[i].z>NumberOfVDWGridPoints.z))
+         {
+           fprintf(stderr, "Error: grid seed %d (%g %g %g) is outside the grid (%d x %d x %d)\n",i,GridSeeds[i].x,GridSeeds[i].y,GridSeeds[i].z,
+                   NumberOfVDWGridPoints.x,NumberOfVDWGridPoints.y,NumberOfVDWGridPoints.z);
+           exit(0);
+         }
          FloodFillNonRecursive(GridSeeds[i].x,GridSeeds[i].y,GridSeeds[i].z,2);
+       }
 
        for(i=0;i<=NumberOfVDWGridPoints.x;i++)
          for(j=0;j<=NumberOfVDWGridPoints.y;j++)
@@ -2544,27 +2596,21 @@ void BlockingVDWGrid(void)
     }
   }
 
-  ClassifyPockets();
+  // note: 'ClassifyPockets' (a diagnostic that prints the pocket centers and radii, and then stops the program)
+  // is not called here: the simulation continues with the blocked grids
 
-  int count[200];
-  int total_count=0;
-
-  for(l=0;l<50;l++)
+  for(i=0;i<=NumberOfVDWGridPoints.x;i++)
   {
-    count[l]=0;
-    for(i=0;i<=NumberOfVDWGridPoints.x;i++)
-      for(j=0;j<=NumberOfVDWGridPoints.y;j++)
-        for(k=0;k<=NumberOfVDWGridPoints.z;k++)
-          count[(int)BlockingGrid[i][j][k]]++;
-    total_count+=count[l];
-    if(count[l]>0) fprintf(stderr, "count: %d -> %d\n",l,count[l]);
+    for(j=0;j<=NumberOfVDWGridPoints.y;j++)
+      free(BlockingGrid[i][j]);
+    free(BlockingGrid[i]);
   }
-  fprintf(stderr, "total: %d %d\n",(1+NumberOfVDWGridPoints.x)*(1+NumberOfVDWGridPoints.y)*(1+NumberOfVDWGridPoints.z),total_count);
-
-
-  fprintf(stderr, "exit\n");
+  free(BlockingGrid);
+  BlockingGrid=NULL;
 
   free(Queue);
+  Queue=NULL;
+  QueueSize=QueueCapacity=0;
 }
 
 

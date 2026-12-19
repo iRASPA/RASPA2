@@ -86,7 +86,7 @@ void InitializeNVEAlchStatistics(void);
 void InitializeIndexManagingTransientMoities(void);
 
 // Prepare addition of transient
-void MakeInitialTransient(int NumberOldComponent);
+int MakeInitialTransient(int NumberOldComponent);
 void GrowTransient(int Iicode);
 void ReallocateMemoryParameterTab(void);
 
