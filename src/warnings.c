@@ -242,6 +242,25 @@ void CheckForErrors(void)
     }
   }
 
+  // the minimizer ('EvaluateDerivatives', also used for the vibrational spectra) has no bond-dipole interactions
+  // (neither the real-space part nor the Fourier part of the Ewald summation)
+  if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==SPECTRA))
+  {
+    int f1,sys,HasBondDipoles=FALSE;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        if(Framework[sys].NumberOfBondDipoles[f1]>0) HasBondDipoles=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+      if(Components[i].NumberOfBondDipoles>0) HasBondDipoles=TRUE;
+    if(HasBondDipoles&&(ChargeMethod!=NONE))
+    {
+      fprintf(stderr, "ERROR: bond dipoles are not supported in minimization and vibrational spectra: the derivatives used\n");
+      fprintf(stderr, "       by the minimizer do not contain the bond-dipole interactions.\n");
+      exit(1);
+    }
+  }
+
   // check moves that are only implemented for adsorbates
   for(i=0;i<NumberOfComponents;i++)
   {
