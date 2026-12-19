@@ -4575,10 +4575,12 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                    (double)(acos(Components[i].InversionBendArguments[j][1])*RAD2DEG));
                  break;
                case PLANAR_INVERSION:
-                 // (1/2)*p_0*(1-cos(phi))
+               case PLANAR_INVERSION2:
+                 // p_0*(1-cos(phi))
                  // ===============================================
                  // p_0/k_B [K]
-                 fprintf(FilePtr,"\t\tPLANAR_INVERSION: p_0/k_B=%-10.6f [K]\n",
+                 fprintf(FilePtr,"\t\t%s: p_0/k_B=%-10.6f [K]\n",
+                   InversionBendTypes[Components[i].InversionBendType[j]].Name,
                    (double)(Components[i].InversionBendArguments[j][0]*ENERGY_TO_KELVIN));
                  break;
                case MM3_INVERSION:
@@ -5076,12 +5078,15 @@ void PrintPreSimulationStatusCurrentSystem(int system)
              switch(Components[i].BondBondType[j])
              {
                case CVFF_BOND_BOND_CROSS:
+               case CFF_BOND_BOND_CROSS:
+               case HARMONIC_BOND_BOND_CROSS:
                 // p_0*(rab-p_1)*(rbc-p_2)
                 // =======================
                 // p_0/k_B [K/A^2]
                 // p_1     [A]
                 // p_2     [A]
-                fprintf(FilePtr,"\t\tCVFF_BOND_BOND_CROSS: p_0/k_B=%-10.6f [K/A^2], p_1=%-10.6f [A], p_2=%-10.6f [A]\n",
+                fprintf(FilePtr,"\t\t%s: p_0/k_B=%-10.6f [K/A^2], p_1=%-10.6f [A], p_2=%-10.6f [A]\n",
+                  BondBondTypes[Components[i].BondBondType[j]].Name,
                   (double)(Components[i].BondBondArguments[j][0]*ENERGY_TO_KELVIN),
                   (double)(Components[i].BondBondArguments[j][1]),
                   (double)(Components[i].BondBondArguments[j][2]));
@@ -5113,6 +5118,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
              switch(Components[i].BondBendType[j])
              {
                case CVFF_BOND_BEND_CROSS:
+               case CFF_BOND_BEND_CROSS:
                  // (Theta-p_0)*(p_1*(rab-p_2)+p_3*(rbc-p_4))
                  // =========================================
                  // p_0     [degrees]
@@ -5120,7 +5126,8 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  // p_2     [A]
                  // p_3/k_B [K/A/rad]
                  // p_4     [A]
-                 fprintf(FilePtr,"\t\tCVFF_BOND_BEND_CROSS: p_0=%-10.6f [degrees], p_1/k_B=%-10.6f [K/A/rad], p_2=%-10.6f [A], p_3/k_B=%-10.6f [K/A/rad], p_4=%-10.6f [A]\n",
+                 fprintf(FilePtr,"\t\t%s: p_0=%-10.6f [degrees], p_1/k_B=%-10.6f [K/A/rad], p_2=%-10.6f [A], p_3/k_B=%-10.6f [K/A/rad], p_4=%-10.6f [A]\n",
+                   BondBendTypes[Components[i].BondBendType[j]].Name,
                    (double)(Components[i].BondBendArguments[j][0]*RAD2DEG),
                    (double)(Components[i].BondBendArguments[j][1]*ENERGY_TO_KELVIN),
                    (double)(Components[i].BondBendArguments[j][2]),
@@ -5219,15 +5226,17 @@ void PrintPreSimulationStatusCurrentSystem(int system)
              switch(Components[i].BendBendType[j])
              {
                case CVFF_BEND_BEND_CROSS:
+               case CFF_BEND_BEND_CROSS:
                  // p_0*(Theta1-p_1)*(Theta2-p_2)
                  // ===================================
                  // p_0/k_B [K/rad^2)]
                  // p_1     [degrees]
                  // p_2     [degrees]
-                fprintf(FilePtr,"\t\tCVFF_BEND_BEND_CROSS: p_0/k_B=%-18.10f [K/rad^2], p_1=%-10.6f [degrees], p_2=%-10.6f [degrees]\n",
+                fprintf(FilePtr,"\t\t%s: p_0/k_B=%-18.10f [K/rad^2], p_1=%-10.6f [degrees], p_2=%-10.6f [degrees]\n",
+                  BendBendTypes[Components[i].BendBendType[j]].Name,
                   (double)(Components[i].BendBendArguments[j][0]*ENERGY_TO_KELVIN),
                   (double)(Components[i].BendBendArguments[j][1]*RAD2DEG),
-                  (double)(Components[i].BendBendArguments[j][1]*RAD2DEG));
+                  (double)(Components[i].BendBendArguments[j][2]*RAD2DEG));
                  break;
                case MM3_BEND_BEND_CROSS:
                  // -p_0*(Theta1-p_1)*(Theta2-p_2)
@@ -5238,7 +5247,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                 fprintf(FilePtr,"\t\tMM3_BEND_BEND_CROSS: p_0/k_B=%-10.6f [mdyne A/rad^2], p_1=%-10.6f [degrees], p_2=%-10.6f [degrees]\n",
                   (double)(Components[i].BendBendArguments[j][0]/(0.02191418*KCAL_PER_MOL_TO_ENERGY)),
                   (double)(Components[i].BendBendArguments[j][1]*RAD2DEG),
-                  (double)(Components[i].BendBendArguments[j][1]*RAD2DEG));
+                  (double)(Components[i].BendBendArguments[j][2]*RAD2DEG));
                  break;
                default:
                  fprintf(stderr, "Unknown bend/bend-potential\n");
@@ -5314,10 +5323,10 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                 // p_0/k_B [K/rad^3]
                 // p_1     [degrees]
                 // p_2     [degrees]
-                fprintf(FilePtr,"\t\tCFF_BEND_TORSION_CROSS: p_0/k_B=%-10.6f [K], p_1/k_B=%-10.6f [degrees], p_2/k_B=%-10.6f [degrees]\n",
+                fprintf(FilePtr,"\t\tCFF_BEND_TORSION_CROSS: p_0/k_B=%-10.6f [K/rad^3], p_1=%-10.6f [degrees], p_2=%-10.6f [degrees]\n",
                   (double)(Components[i].BendTorsionArguments[j][0]*ENERGY_TO_KELVIN),
-                  (double)(Components[i].BendTorsionArguments[j][1]*ENERGY_TO_KELVIN),
-                  (double)(Components[i].BendTorsionArguments[j][2]*ENERGY_TO_KELVIN));
+                  (double)(Components[i].BendTorsionArguments[j][1]*RAD2DEG),
+                  (double)(Components[i].BendTorsionArguments[j][2]*RAD2DEG));
                 break;
               case CVFF_BEND_TORSION_CROSS:
                 // p_0*(Theta1-p_1)*(Theta2-p_2)*cos(Phi)

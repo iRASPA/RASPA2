@@ -284,7 +284,8 @@ void MolecularDynamicsSimulation(void)
       {
         for(i=0;i<NumberOfComponents;i++)
         {
-          if((Components[i].NumberOfMolecules[CurrentSystem]>0)&&
+          // in the grand-canonical ensembles (MuPT, MuPTPR) molecules can be inserted: also when none are present yet
+          if(((Components[i].NumberOfMolecules[CurrentSystem]>0)||(k==MuPT)||(k==MuPTPR))&&
              ((Components[i].NumberOfConstraintBonds>0)||(Components[i].NumberOfConstraintBends>0)||
               (Components[i].NumberOfConstraintInversionBends>0)||(Components[i].NumberOfConstraintTorsions>0)||
               (Components[i].NumberOfConstraintImproperTorsions>0)))
@@ -300,6 +301,26 @@ void MolecularDynamicsSimulation(void)
     }
   }
   CurrentSystem=0;
+
+  // an external stress tensor is only used in the minimization: the barostats of molecular dynamics apply the
+  // external (isotropic) pressure only, the stress would silently be ignored
+  if(therm_baro_stats.UseExternalStress)
+  {
+    for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+    {
+      for(j=0;j<2;j++)
+      {
+        k=(j==0)?InitEnsemble[CurrentSystem]:RunEnsemble[CurrentSystem];
+        if((k==NPT)||(k==NPH)||(k==MuPT)||(k==NPTPR)||(k==NPHPR)||(k==MuPTPR))
+        {
+          fprintf(stderr,"ERROR: 'ExternalStress' is not available in molecular dynamics (system %d): the barostats only apply\n"
+                         "       the external pressure ('ExternalPressure'); the external stress is used in the minimization only\n",CurrentSystem);
+          exit(0);
+        }
+      }
+    }
+    CurrentSystem=0;
+  }
 
   //InitializeNoseHooverCurrentSystem();
   InitializeNoseHooverAllSystems();
