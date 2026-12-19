@@ -122,8 +122,13 @@ void NumericallyComputeGradient(int np,int nb,REAL *x,REAL *NumericalGradient)
     for(j=0;j<NumberOfPseudoAtoms;j++)
     {
       if(TailCorrection[i][j])
-        pressure+=(2.0/3.0)*M_PI*CUBE(CutOffVDW)*(REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*(REAL)NumberOfPseudoAtomsType[CurrentSystem][j]*
+      {
+        REAL *FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+        FrameworkPseudoAtomCounts(FrameworkCount);
+        pressure+=(2.0/3.0)*M_PI*CUBE(CutOffVDW)*LongRangeCorrectionPairCount(i,j,FrameworkCount,FALSE)*
                   PotentialValue(i,j,CutOffVDWSquared,1.0);
+        free(FrameworkCount);
+      }
     }
 
   // correction for fixed external pressure
@@ -2899,8 +2904,13 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
     for(j=0;j<NumberOfPseudoAtoms;j++)
     {
       if(TailCorrection[i][j])
-        pressure+=(2.0/3.0)*M_PI*CUBE(CutOffVDW)*(REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*(REAL)NumberOfPseudoAtomsType[CurrentSystem][j]*
+      {
+        REAL *FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+        FrameworkPseudoAtomCounts(FrameworkCount);
+        pressure+=(2.0/3.0)*M_PI*CUBE(CutOffVDW)*LongRangeCorrectionPairCount(i,j,FrameworkCount,FALSE)*
                   PotentialValue(i,j,CutOffVDWSquared,1.0);
+        free(FrameworkCount);
+      }
     }
   StrainDerivative.ax-=pressure/Volume[CurrentSystem];
   StrainDerivative.by-=pressure/Volume[CurrentSystem];
@@ -3797,6 +3807,23 @@ void TestStressTensorNumerically(void)
   fprintf(FilePtr,"% 18.10f % 18.10f % 18.10f\n",
     (double)StrainDerivativeTensor[CurrentSystem].az,(double)StrainDerivativeTensor[CurrentSystem].bz,(double)StrainDerivativeTensor[CurrentSystem].cz);
   fprintf(FilePtr,"\n");
+
+  // the impulsive cut-off correction (truncated potentials) is an ensemble-average correction to the pressure and not
+  // part of the derivative of the energy: compare the numerical derivative to the analytical one without it
+  {
+    REAL impulsive=ImpulsiveCutOffStrainDerivative();
+    if(fabs(impulsive)>0.0)
+    {
+      fprintf(FilePtr,"# strain derivative tensor (analytically, without the impulsive cut-off correction %g on the diagonal)\n",(double)(-impulsive));
+      fprintf(FilePtr,"% 18.10f % 18.10f % 18.10f\n",
+        (double)(StrainDerivativeTensor[CurrentSystem].ax+impulsive),(double)StrainDerivativeTensor[CurrentSystem].bx,(double)StrainDerivativeTensor[CurrentSystem].cx);
+      fprintf(FilePtr,"% 18.10f % 18.10f % 18.10f\n",
+        (double)StrainDerivativeTensor[CurrentSystem].ay,(double)(StrainDerivativeTensor[CurrentSystem].by+impulsive),(double)StrainDerivativeTensor[CurrentSystem].cy);
+      fprintf(FilePtr,"% 18.10f % 18.10f % 18.10f\n",
+        (double)StrainDerivativeTensor[CurrentSystem].az,(double)StrainDerivativeTensor[CurrentSystem].bz,(double)(StrainDerivativeTensor[CurrentSystem].cz+impulsive));
+      fprintf(FilePtr,"\n");
+    }
+  }
 
   // compute the first derivative of the energy with respect to strain numerically
   strain_derivative=ComputeStrainDerivativeNumerically();

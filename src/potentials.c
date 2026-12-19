@@ -11816,34 +11816,84 @@ REAL PotentialCorrectionPressure(int typeA,int typeB,REAL r)
  * Note       | This function is used in computing the total energy                                      *
  *********************************************************************************************************/
 
+// The number of pairs of pseudo-atom types i and j for the long-range (tail and impulsive cutoff) corrections.
+// The framework-framework pairs only count when they interact (a flexible framework with internal Lennard-Jones
+// interactions): for a rigid framework, or without 'InternalFrameworkLennardJonesInteractions', the framework-framework
+// interactions are not computed and neither is their long-range correction.
+// 'FrameworkCount' is the number of framework atoms per type (from 'FrameworkPseudoAtomCounts').
+void FrameworkPseudoAtomCounts(REAL *FrameworkCount)
+{
+  int i,f1;
+
+  for(i=0;i<NumberOfPseudoAtoms;i++)
+    FrameworkCount[i]=0.0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      FrameworkCount[Framework[CurrentSystem].Atoms[f1][i].Type]+=1.0;
+}
+
+REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractFractional)
+{
+  REAL Ni,Nj,count;
+
+  Ni=(REAL)NumberOfPseudoAtomsType[CurrentSystem][i];
+  Nj=(REAL)NumberOfPseudoAtomsType[CurrentSystem][j];
+  if(SubtractFractional)
+  {
+    Ni-=(REAL)NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
+    Nj-=(REAL)NumberOfFractionalPseudoAtomsType[CurrentSystem][j];
+  }
+  count=Ni*Nj;
+  if(!((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&InternalFrameworkLennardJonesInteractions))
+    count-=FrameworkCount[i]*FrameworkCount[j];
+  return count;
+}
+
+// the impulsive correction to the strain derivative (-P*V) of truncated (not shifted, no tail-corrected) potentials:
+// an ensemble-average correction for the discontinuity at the cutoff, it is not the derivative of the energy
+REAL ImpulsiveCutOffStrainDerivative(void)
+{
+  int i,j;
+  REAL pressure=0.0,*FrameworkCount;
+
+  FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+  FrameworkPseudoAtomCounts(FrameworkCount);
+  for(i=0;i<NumberOfPseudoAtoms;i++)
+    for(j=0;j<NumberOfPseudoAtoms;j++)
+      if((!TailCorrection[i][j])&&(!ShiftPotential[i][j]))
+        pressure+=(2.0/3.0)*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+  free(FrameworkCount);
+  return pressure/Volume[CurrentSystem];
+}
+
 void CalculateTailCorrection(void)
 {
   int i,j;
-  REAL energy,pressure;
+  REAL energy,pressure,count;
+  REAL *FrameworkCount;
+
+  FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+  FrameworkPseudoAtomCounts(FrameworkCount);
 
   energy=pressure=0.0;
   for(i=0;i<NumberOfPseudoAtoms;i++)
   {
     for(j=0;j<NumberOfPseudoAtoms;j++)
     {
+      count=LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE);
       if(TailCorrection[i][j])
       {
-        energy+=2.0*M_PI*(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i])*
-                         (NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j])*
-                         PotentialCorrection(i,j,CutOffVDW);
-        pressure-=(2.0/3.0)*M_PI*(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i])*
-                                 (NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j])*
-                                 PotentialCorrectionPressure(i,j,CutOffVDW);
+        energy+=2.0*M_PI*count*PotentialCorrection(i,j,CutOffVDW);
+        pressure-=(2.0/3.0)*M_PI*count*PotentialCorrectionPressure(i,j,CutOffVDW);
       }
       else if(!ShiftPotential[i][j])
       {
         // impulsive correction
-        pressure+=(2.0/3.0)*M_PI*(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i])*
-                                 (NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j])*
-                                 CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+        pressure+=(2.0/3.0)*M_PI*count*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
       }
     }
   }
+  free(FrameworkCount);
 
   StrainDerivativeTailCorrection[CurrentSystem]=pressure/Volume[CurrentSystem];
   UTailCorrection[CurrentSystem]=energy/Volume[CurrentSystem];
@@ -12545,6 +12595,30 @@ void ComputeSwitchingFactors(void)
   SwitchingBondDipoleBondDipoleFactors7[7]= -25.0/temp;
 }
 
+// The switching function S(r) and the translation T(r) (per unit charge product) of the smoothed Coulomb method, and
+// their first and second derivatives with respect to r, in the variable t=(r-r_switch)/(r_cut-r_switch):
+//   S=1-10t^3+15t^4-6t^5,  T=L/(9.3 r_switch r_cut) t^3 (1-t)^3 (64-25t),  L=r_cut-r_switch
+// These are exactly the polynomials of 'SwitchingChargeChargeFactors5' and 'SwitchingChargeChargeFactors7', evaluated
+// without the cancellation of the expansion in powers of r (T is a small difference of large terms in that form).
+static void SmoothedCoulombSwitching(REAL r,REAL *S,REAL *dS,REAL *d2S,REAL *T,REAL *dT,REAL *d2T)
+{
+  REAL cut=CutOffChargeChargeSwitch[CurrentSystem];
+  REAL off=CutOffChargeCharge[CurrentSystem];
+  REAL L=off-cut;
+  REAL t=(r-cut)/L;
+  REAL K=L/(9.3*cut*off);
+  REAL w=t*(1.0-t),dw=1.0-2.0*t;
+  REAL u=w*w*w,du=3.0*w*w*dw,d2u=6.0*w*dw*dw-6.0*w*w;
+  REAL v=64.0-25.0*t,dv=-25.0;
+
+  *S=1.0-t*t*t*(10.0-15.0*t+6.0*t*t);
+  *dS=-30.0*w*w/L;
+  *d2S=-60.0*w*dw/(L*L);
+  *T=K*u*v;
+  *dT=K*(du*v+u*dv)/L;
+  *d2T=K*(d2u*v+2.0*du*dv)/(L*L);
+}
+
 REAL PotentialValueCoulombic(REAL chargeA,REAL chargeB,REAL r)
 {
   REAL energy,r2;
@@ -12571,13 +12645,9 @@ REAL PotentialValueCoulombic(REAL chargeA,REAL chargeB,REAL r)
       r2=r*r;
       if(r2>CutOffChargeChargeSwitchSquared[CurrentSystem])
       {
-        SwitchingValue=SwitchingChargeChargeFactors5[5]*(r2*r2*r)+SwitchingChargeChargeFactors5[4]*(r2*r2)+SwitchingChargeChargeFactors5[3]*(r2*r)+
-                       SwitchingChargeChargeFactors5[2]*r2+SwitchingChargeChargeFactors5[1]*r+SwitchingChargeChargeFactors5[0];
-
-        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                         (SwitchingChargeChargeFactors7[7]*(r2*r2*r2*r)+SwitchingChargeChargeFactors7[6]*(r2*r2*r2)+
-                          SwitchingChargeChargeFactors7[5]*(r2*r2*r)+SwitchingChargeChargeFactors7[4]*(r2*r2)+SwitchingChargeChargeFactors7[3]*(r2*r)+
-                          SwitchingChargeChargeFactors7[2]*r2+SwitchingChargeChargeFactors7[1]*r+SwitchingChargeChargeFactors7[0]);
+        REAL dS,d2S,T,dT,d2T;
+        SmoothedCoulombSwitching(r,&SwitchingValue,&dS,&d2S,&T,&dT,&d2T);
+        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*T;
         energy=energy*SwitchingValue+TranslationValue;
       }
       return energy;
@@ -12719,19 +12789,10 @@ void PotentialGradientCoulombic(REAL chargeA,REAL chargeB,REAL rr,REAL *energy,R
       fcVal=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/rr;
       if(rr>CutOffChargeChargeSwitchSquared[CurrentSystem])
       {
-        SwitchingValue=SwitchingChargeChargeFactors5[5]*(rr*rr*r)+SwitchingChargeChargeFactors5[4]*(rr*rr)+SwitchingChargeChargeFactors5[3]*(rr*r)+
-                       SwitchingChargeChargeFactors5[2]*rr+SwitchingChargeChargeFactors5[1]*r+SwitchingChargeChargeFactors5[0];
-        SwitchingValueDerivative=5.0*SwitchingChargeChargeFactors5[5]*rr*rr+4.0*SwitchingChargeChargeFactors5[4]*rr*r+3.0*SwitchingChargeChargeFactors5[3]*rr+
-                                 2.0*SwitchingChargeChargeFactors5[2]*r+SwitchingChargeChargeFactors5[1];
-
-        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                       (SwitchingChargeChargeFactors7[7]*(rr*rr*rr*r)+SwitchingChargeChargeFactors7[6]*(rr*rr*rr)+
-                        SwitchingChargeChargeFactors7[5]*(rr*rr*r)+SwitchingChargeChargeFactors7[4]*(rr*rr)+SwitchingChargeChargeFactors7[3]*(rr*r)+
-                        SwitchingChargeChargeFactors7[2]*rr+SwitchingChargeChargeFactors7[1]*r+SwitchingChargeChargeFactors7[0]);
-        TranslationValueDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                                 (7.0*SwitchingChargeChargeFactors7[7]*rr*rr*rr+6.0*SwitchingChargeChargeFactors7[6]*rr*rr*r+
-                                  5.0*SwitchingChargeChargeFactors7[5]*rr*rr+4.0*SwitchingChargeChargeFactors7[4]*rr*r+3.0*SwitchingChargeChargeFactors7[3]*rr+
-                                  2.0*SwitchingChargeChargeFactors7[2]*r+SwitchingChargeChargeFactors7[1]);
+        REAL d2S,T,dT,d2T;
+        SmoothedCoulombSwitching(r,&SwitchingValue,&SwitchingValueDerivative,&d2S,&T,&dT,&d2T);
+        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*T;
+        TranslationValueDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*dT;
         fcVal=U*SwitchingValueDerivative+fcVal*SwitchingValue+TranslationValueDerivative;
         U=U*SwitchingValue+TranslationValue;
       }
@@ -13056,26 +13117,11 @@ void PotentialSecondDerivativeCoulombic(REAL chargeA,REAL chargeB,REAL rr,REAL *
       f2=2.0*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
       if(rr>CutOffChargeChargeSwitchSquared[CurrentSystem])
       {
-        SwitchingValue=SwitchingChargeChargeFactors5[5]*(rr*rr*r)+SwitchingChargeChargeFactors5[4]*(rr*rr)+SwitchingChargeChargeFactors5[3]*(rr*r)+
-                       SwitchingChargeChargeFactors5[2]*rr+SwitchingChargeChargeFactors5[1]*r+SwitchingChargeChargeFactors5[0];
-        SwitchingValueDerivative=5.0*SwitchingChargeChargeFactors5[5]*rr*rr+4.0*SwitchingChargeChargeFactors5[4]*rr*r+3.0*SwitchingChargeChargeFactors5[3]*rr+
-                                 2.0*SwitchingChargeChargeFactors5[2]*r+SwitchingChargeChargeFactors5[1];
-        SwitchingValueSecondDerivative=20.0*SwitchingChargeChargeFactors5[5]*(rr*r)+12.0*SwitchingChargeChargeFactors5[4]*(rr)+
-                                       6.0*SwitchingChargeChargeFactors5[3]*r+2.0*SwitchingChargeChargeFactors5[2];
-
-
-        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                        (SwitchingChargeChargeFactors7[7]*(rr*rr*rr*r)+SwitchingChargeChargeFactors7[6]*(rr*rr*rr)+
-                         SwitchingChargeChargeFactors7[5]*(rr*rr*r)+SwitchingChargeChargeFactors7[4]*(rr*rr)+SwitchingChargeChargeFactors7[3]*(rr*r)+
-                         SwitchingChargeChargeFactors7[2]*rr+SwitchingChargeChargeFactors7[1]*r+SwitchingChargeChargeFactors7[0]);
-        TranslationValueDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                                  (7.0*SwitchingChargeChargeFactors7[7]*rr*rr*rr+6.0*SwitchingChargeChargeFactors7[6]*rr*rr*r+
-                                   5.0*SwitchingChargeChargeFactors7[5]*rr*rr+4.0*SwitchingChargeChargeFactors7[4]*rr*r+3.0*SwitchingChargeChargeFactors7[3]*rr+
-                                   2.0*SwitchingChargeChargeFactors7[2]*r+SwitchingChargeChargeFactors7[1]);
-        TranslationValueSecondDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                                  (42.0*SwitchingChargeChargeFactors7[7]*rr*rr*r+30.0*SwitchingChargeChargeFactors7[6]*rr*rr+
-                                   20.0*SwitchingChargeChargeFactors7[5]*rr*r+12.0*SwitchingChargeChargeFactors7[4]*rr+6.0*SwitchingChargeChargeFactors7[3]*r+
-                                   2.0*SwitchingChargeChargeFactors7[2]);
+        REAL T,dT,d2T;
+        SmoothedCoulombSwitching(r,&SwitchingValue,&SwitchingValueDerivative,&SwitchingValueSecondDerivative,&T,&dT,&d2T);
+        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*T;
+        TranslationValueDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*dT;
+        TranslationValueSecondDerivative=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*d2T;
         f2=U*SwitchingValueSecondDerivative+2.0*f1*SwitchingValueDerivative+f2*SwitchingValue+TranslationValueSecondDerivative;
         f1=U*SwitchingValueDerivative+f1*SwitchingValue+TranslationValueDerivative;
         U=U*SwitchingValue+TranslationValue;

@@ -10219,7 +10219,7 @@ int ReadFrameworkDefinition(void)
       // fill the appropriate bond-bond data
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
       {
-        index=Framework[CurrentSystem].NumberOfBondBonds[CurrentSystem];
+        index=Framework[CurrentSystem].NumberOfBondBonds[CurrentFramework];
         for(B=0;B<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];B++)
         {
           CurrentTypeB=Framework[CurrentSystem].Atoms[CurrentFramework][B].Type;
@@ -10272,13 +10272,17 @@ int ReadFrameworkDefinition(void)
                           // p_2     [A]
                           Framework[CurrentSystem].BondBondArguments[CurrentFramework][index][0]*=KELVIN_TO_ENERGY;
                           break;
+                        case HARMONIC_BOND_BOND_CROSS:
+                          fprintf(stderr, "ERROR: the bond-bond potential 'HARMONIC_BOND_BOND_CROSS' is not implemented (use CVFF_BOND_BOND_CROSS or CFF_BOND_BOND_CROSS)\n");
+                          exit(0);
+                          break;
                         default:
                           fprintf(stderr, "Undefined Bond-Bond potential in routine 'ReadFrameworkDefinition' ('framework.c')\n");
                           exit(0);
                           break;
                       }
-                      Framework[CurrentSystem].NumberOfBondBonds[CurrentSystem]++;
-                      index=Framework[CurrentSystem].NumberOfBondBonds[CurrentSystem];
+                      Framework[CurrentSystem].NumberOfBondBonds[CurrentFramework]++;
+                      index=Framework[CurrentSystem].NumberOfBondBonds[CurrentFramework];
 
                       if(index>=Framework[CurrentSystem].MaxNumberOfBondBonds[CurrentFramework])
                       {

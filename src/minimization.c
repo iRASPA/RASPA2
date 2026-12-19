@@ -2654,18 +2654,24 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
   REAL energy,pressure;
 
   energy=pressure=0.0;
-  for(i=0;i<NumberOfPseudoAtoms;i++)
   {
-    for(j=0;j<NumberOfPseudoAtoms;j++)
+    // the framework-framework pairs only count when they interact (see 'LongRangeCorrectionPairCount')
+    REAL *FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+    FrameworkPseudoAtomCounts(FrameworkCount);
+    for(i=0;i<NumberOfPseudoAtoms;i++)
     {
-      if(TailCorrection[i][j])
+      for(j=0;j<NumberOfPseudoAtoms;j++)
       {
-        temp=2.0*M_PI*(REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*(REAL)NumberOfPseudoAtomsType[CurrentSystem][j]*
-                   PotentialCorrection(i,j,CutOffVDW);
-        pressure+=(2.0/3.0)*M_PI*NumberOfPseudoAtomsType[CurrentSystem][i]*NumberOfPseudoAtomsType[CurrentSystem][j]*PotentialCorrectionPressure(i,j,CutOffVDW);
-        energy+=temp;
+        if(TailCorrection[i][j])
+        {
+          REAL count=LongRangeCorrectionPairCount(i,j,FrameworkCount,FALSE);
+          temp=2.0*M_PI*count*PotentialCorrection(i,j,CutOffVDW);
+          pressure+=(2.0/3.0)*M_PI*count*PotentialCorrectionPressure(i,j,CutOffVDW);
+          energy+=temp;
+        }
       }
     }
+    free(FrameworkCount);
   }
   *Energy+=energy/Volume[CurrentSystem];
 

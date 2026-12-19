@@ -2791,6 +2791,10 @@ void ReadComponentDefinition(int comp)
           // p_2     [A]
           Components[comp].BondBondArguments[i][0]/=ENERGY_TO_KELVIN;
           break;
+        case HARMONIC_BOND_BOND_CROSS:
+          fprintf(stderr, "ERROR: the bond-bond potential 'HARMONIC_BOND_BOND_CROSS' is not implemented (use CVFF_BOND_BOND_CROSS or CFF_BOND_BOND_CROSS)\n");
+          exit(0);
+          break;
         default:
           fprintf(stderr, "Undefined Bond-Bond potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
           exit(0);
