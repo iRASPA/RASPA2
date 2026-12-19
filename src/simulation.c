@@ -706,7 +706,7 @@ void InverseBoxMatrix(REAL_MATRIX3x3 *Box,REAL_MATRIX3x3 *InverseBox)
       det=1.0/(Box->ax*Box->by-Box->ay*Box->bx);
       InverseBox->ax=det*Box->by;  InverseBox->bx=-det*Box->bx; InverseBox->cx=0.0;
       InverseBox->ay=-det*Box->ay; InverseBox->by=det*Box->ax;  InverseBox->cy=0.0;
-      InverseBox->az=0.0;          InverseBox->cy=0.0;          InverseBox->cz=0.0;
+      InverseBox->az=0.0;          InverseBox->bz=0.0;          InverseBox->cz=0.0;
       break;
     case 3:
       Invert3x3Matrix(Box,InverseBox,&det);
@@ -727,6 +727,7 @@ void InitializeReplicaBox(void)
   TotalNumberOfReplicaCells[CurrentSystem]=NumberOfReplicaCells[CurrentSystem].x*NumberOfReplicaCells[CurrentSystem].y*
                              NumberOfReplicaCells[CurrentSystem].z;
 
+  free(ReplicaShift);
   ReplicaShift=(VECTOR*)calloc(TotalNumberOfReplicaCells[CurrentSystem],sizeof(VECTOR));
 
   ncell=0;
@@ -1617,6 +1618,26 @@ void ReadRestartSimulation(FILE *FilePtr)
   fread(UseReplicas,sizeof(int),NumberOfSystems,FilePtr);
   fread(BoxProperties,sizeof(REAL_MATRIX3x3),NumberOfSystems,FilePtr);
   fread(InverseBoxProperties,sizeof(REAL_MATRIX3x3),NumberOfSystems,FilePtr);
+
+  // 'ReplicaShift' is not stored in the binary restart-file: recompute it like 'InitializeReplicaBox' does
+  // (a single array, set by the last system)
+  {
+    int k1,k2,k3,ncell,sys;
+
+    sys=NumberOfSystems-1;
+    free(ReplicaShift);
+    ReplicaShift=(VECTOR*)calloc(MAX2(TotalNumberOfReplicaCells[sys],1),sizeof(VECTOR));
+    ncell=0;
+    for(k1=0;k1<NumberOfReplicaCells[sys].x;k1++)
+      for(k2=0;k2<NumberOfReplicaCells[sys].y;k2++)
+        for(k3=0;k3<NumberOfReplicaCells[sys].z;k3++)
+        {
+          ReplicaShift[ncell].x=Box[sys].ax*k1+Box[sys].bx*k2+Box[sys].cx*k3;
+          ReplicaShift[ncell].y=Box[sys].ay*k1+Box[sys].by*k2+Box[sys].cy*k3;
+          ReplicaShift[ncell].z=Box[sys].az*k1+Box[sys].bz*k2+Box[sys].cz*k3;
+          ncell++;
+        }
+  }
 
   fread(Volume,sizeof(REAL),NumberOfSystems,FilePtr);
   fread(AlphaAngle,sizeof(REAL),NumberOfSystems,FilePtr);

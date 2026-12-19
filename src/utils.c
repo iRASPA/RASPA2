@@ -173,7 +173,7 @@ VECTOR RotateAboutArbitraryLine(VECTOR p, VECTOR origin, VECTOR dir,REAL theta)
   REAL r;
 
   // normalize the direction vector
-  r=SQR(dir.x)+SQR(dir.y)+SQR(dir.z);
+  r=sqrt(SQR(dir.x)+SQR(dir.y)+SQR(dir.z));
   dir.x/=r;
   dir.y/=r;
   dir.z/=r;
@@ -207,7 +207,7 @@ VECTOR RotateAboutBondVector(VECTOR p, VECTOR first_bead, VECTOR second_bead, RE
   dir.z=second_bead.z-first_bead.z;
 
   // normalize the direction vector
-  r=SQR(dir.x)+SQR(dir.y)+SQR(dir.z);
+  r=sqrt(SQR(dir.x)+SQR(dir.y)+SQR(dir.z));
   dir.x/=r;
   dir.y/=r;
   dir.z/=r;
@@ -760,9 +760,28 @@ void CalculateRotationMatrix(VECTOR a,VECTOR b,REAL_MATRIX3x3 *rot)
   }
   else if (nn<-0.999999)
   {
-    rot->ax=-1.0; rot->bx=0.0;  rot->cx=0.0;
-    rot->ay=0.0;  rot->by=-1.0; rot->cy=0.0;
-    rot->az=0.0;  rot->bz=0.0;  rot->cz=-1.0;
+    // anti-parallel: proper 180 degree rotation about an axis n perpendicular to a, R=2nn^T-I
+    // (the inversion -I has det=-1 and would mirror chiral groups)
+    if((fabs(a.x)<=fabs(a.y))&&(fabs(a.x)<=fabs(a.z)))
+    {
+      x=0.0; y=a.z; z=-a.y;
+    }
+    else if(fabs(a.y)<=fabs(a.z))
+    {
+      x=-a.z; y=0.0; z=a.x;
+    }
+    else
+    {
+      x=a.y; y=-a.x; z=0.0;
+    }
+    s=1.0/sqrt(x*x+y*y+z*z);
+    x=x*s;
+    y=y*s;
+    z=z*s;
+
+    rot->ax=2.0*x*x-1.0; rot->bx=2.0*x*y;     rot->cx=2.0*x*z;
+    rot->ay=2.0*x*y;     rot->by=2.0*y*y-1.0; rot->cy=2.0*y*z;
+    rot->az=2.0*x*z;     rot->bz=2.0*y*z;     rot->cz=2.0*z*z-1.0;
   }
   else
   {
@@ -951,7 +970,8 @@ void RotationAroundXYZAxis(VECTOR v,VECTOR *Cord,int n,REAL theta)
   w=1.0-c;
   s=sqrt(1.0-c*c);
 
-  if(theta<0.0) s=-s;
+  // sign of sin(theta): identical to 'theta<0' for theta in [-pi,pi], also correct outside that range
+  if(sin(theta)<0.0) s=-s;
 
   rot[0][0]=(v.x)*(v.x)*w+c;
   rot[0][1]=(v.x)*(v.y)*w+(v.z)*s;
@@ -1392,6 +1412,17 @@ int cubic(REAL A[4], REAL X[3], int* L)
       X[2] = MAX2(U[0], MAX2(U[1], U[2]));
       *L = 3;
     }
+    else if((DIS==0.0)&&(Q!=0.0))
+    {
+      // a simple and a double real solution
+      U[0] = 2.0*CBRT(Q)-W;
+      U[1] = -CBRT(Q)-W;
+      X[0] = MIN2(U[0],U[1]);
+      X[1] = X[0];
+      X[2] = MAX2(U[0],U[1]);
+      if(U[0]<U[1]) X[1]=X[2];
+      *L = 3;
+    }
     else
     {
       // only one real solution!
@@ -1435,7 +1466,9 @@ int cubic(REAL A[4], REAL X[3], int* L)
   */
   for (i=0;i<*L;i++)
   {
-    X[i] = X[i] - (A[0]+X[i]*(A[1]+X[i]*(A[2]+X[i]*A[3])))/(A[1]+X[i]*(2.0*A[2]+X[i]*3.0*A[3]));
+    // skip at a (near) multiple root: the derivative vanishes and the step would be 0/0 or a large jump
+    if(fabs(A[1]+X[i]*(2.0*A[2]+X[i]*3.0*A[3]))>1e-10*(fabs(A[1])+fabs(2.0*A[2]*X[i])+fabs(3.0*A[3]*X[i]*X[i])))
+      X[i] = X[i] - (A[0]+X[i]*(A[1]+X[i]*(A[2]+X[i]*A[3])))/(A[1]+X[i]*(2.0*A[2]+X[i]*3.0*A[3]));
   //  printf("\n X inside cubic %.15e\n", X[i]);
   }
 
@@ -1477,7 +1510,7 @@ void LineSearch(int np,int nb,int n,REAL *xold,REAL fold,REAL *g,REAL *p,REAL *x
   int i;
   REAL a,alam,alam2,alamin,b,disc,f2,fold2,rhs1,rhs2,slope,sum,temp,test,tmplam;
 
-  fold=0.0;
+  // note: 'fold' is the function value at 'xold' (input), it must not be reset
   fold2=0.0;
   f2=0.0;
   alam2=0.0;
@@ -1954,7 +1987,14 @@ void powell(int np,int nb,REAL *p, REAL **xi, int n, REAL ftol, int *iter, REAL 
       free(pt);
       return;
     }
-    if (*iter == ITMAX) fprintf(stderr, "powell exceeding maximum iterations.");
+    if (*iter == ITMAX)
+    {
+      fprintf(stderr, "powell exceeding maximum iterations.");
+      free(xit);
+      free(ptt);
+      free(pt);
+      return;
+    }
     for(j=0;j<n;j++)
     {
       ptt[j]=2.0*p[j]-pt[j];
@@ -1970,8 +2010,8 @@ void powell(int np,int nb,REAL *p, REAL **xi, int n, REAL ftol, int *iter, REAL 
         linmin(np,nb,p,xit,n,fret,func);
         for(j=0;j<n;j++)
         {
-          xi[j][ibig]=xi[j][n];
-          xi[j][n]=xit[j];
+          xi[j][ibig]=xi[j][n-1];
+          xi[j][n-1]=xit[j];
         }
       }
     }
@@ -1983,15 +2023,13 @@ void FastFourierTransform(REAL(*fftw_data)[2], unsigned long nn, int isign)
 {
   #ifdef HAVE_FFTW3
 
-    if(isign>0)
-    {
-      fftw_plan plan;
-      fftw_complex *result;
+    fftw_plan plan;
 
-      result = (fftw_complex *)fftw_malloc(sizeof (fftw_complex) * nn);
-      plan = fftw_plan_dft_1d(nn, fftw_data, fftw_data, FFTW_FORWARD, FFTW_ESTIMATE);
-      fftw_execute(plan);
-    }
+    // same convention as the routine below (Numerical Recipes 'four1'): isign=1 is exp(+i...) which is FFTW_BACKWARD,
+    // isign=-1 is exp(-i...) which is FFTW_FORWARD (both unnormalized)
+    plan = fftw_plan_dft_1d(nn, fftw_data, fftw_data, (isign>0)?FFTW_BACKWARD:FFTW_FORWARD, FFTW_ESTIMATE);
+    fftw_execute(plan);
+    fftw_destroy_plan(plan);
 
   #else
 

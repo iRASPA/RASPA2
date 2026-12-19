@@ -66,6 +66,7 @@ extern THERMO_BAROSTATS therm_baro_stats;
 void AdjustCoreShellVelocities(void);
 
 void InitializeNoseHooverCurrentSystem(void);
+void UpdateNoseHooverDegreesOfFreedomCurrentSystem(void);
 void ResetNoseHooverStateCurrentSystem(void);
 void InitializeNoseHooverAllSystems(void);
 void SwitchEnsembleNoseHooverCurrentSystem(void);

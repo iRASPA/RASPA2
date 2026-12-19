@@ -59,6 +59,7 @@
 #include "recrossing.h"
 #include "molecular_dynamics.h"
 #include "rigid.h"
+#include "minimization.h"
 #include "equations_of_state.h"
 
 void MolecularDynamicsSimulation(void)
@@ -262,6 +263,18 @@ void MolecularDynamicsSimulation(void)
 
       RemoveVelocityDrift();
       //AdjustSystemAngularRotationToZero();
+
+      // the initial velocities are only made consistent with the fixed bonds ('InitializeVelocityAdsorbate/Cation'):
+      // remove the velocity components along the other constraints (fixed bends, dihedrals, inversion bends and
+      // the global constraints) with the second stage of RATTLE (the constraint forces conserve the total momentum)
+      for(i=0;i<NumberOfComponents;i++)
+        if((Components[i].NumberOfMolecules[CurrentSystem]>0)&&
+           ((Components[i].NumberOfConstraintBends>0)||(Components[i].NumberOfConstraintInversionBends>0)||
+            (Components[i].NumberOfConstraintTorsions>0)||(Components[i].NumberOfConstraintImproperTorsions>0))) break;
+      if((i<NumberOfComponents)||(NumberOfDistanceConstraints[CurrentSystem]>0)||(NumberOfAngleConstraints[CurrentSystem]>0)||
+         (NumberOfDihedralConstraints[CurrentSystem]>0)||(NumberOfImproperDihedralConstraints[CurrentSystem]>0)||
+         (NumberOfInversionBendConstraints[CurrentSystem]>0))
+        RattleStageTwo();
     }
   }
 
@@ -293,10 +306,19 @@ void MolecularDynamicsSimulation(void)
             fprintf(stderr,"ERROR: component %d (%s) has fixed bonds/bends/dihedrals (RATTLE constraints), these are not\n"
                            "       available in molecular dynamics for the isobaric ensembles (system %d); use NVE, NVT or MuVT\n",
                            i,Components[i].Name,CurrentSystem);
-            exit(0);
+            exit(1);
           }
         }
-        break;
+        // the global constraints (distance, angle, dihedral, etc.) are enforced by the same RATTLE routines
+        if((NumberOfDistanceConstraints[CurrentSystem]>0)||(NumberOfAngleConstraints[CurrentSystem]>0)||
+           (NumberOfDihedralConstraints[CurrentSystem]>0)||(NumberOfImproperDihedralConstraints[CurrentSystem]>0)||
+           (NumberOfInversionBendConstraints[CurrentSystem]>0))
+        {
+          fprintf(stderr,"ERROR: system %d has distance/angle/dihedral constraints (RATTLE constraints), these are not\n"
+                         "       available in molecular dynamics for the isobaric ensembles; use NVE, NVT or MuVT\n",CurrentSystem);
+          exit(1);
+        }
+        // no 'break': the initialization- and the run-ensemble are both checked (e.g. NPT followed by MuPT)
       }
     }
   }

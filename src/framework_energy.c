@@ -3620,7 +3620,8 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateCharge(void)
         posB.x=posB1.x+0.5*dipoleB.x;
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
-        temp=DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+        temp=0.5*(Adsorbates[CurrentSystem][m].Atoms[B1].CFChargeScalingParameter+Adsorbates[CurrentSystem][m].Atoms[B2].CFChargeScalingParameter)*
+             DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
         dr.x=posA_new.x-posB.x;
@@ -3681,7 +3682,7 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateCharge(void)
       {
         typeB=Adsorbates[CurrentSystem][m].Atoms[j].Type;
         posB=Adsorbates[CurrentSystem][m].Atoms[j].Position;
-        chargeB=Adsorbates[CurrentSystem][m].Atoms[j].Charge;
+        chargeB=Adsorbates[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][m].Atoms[j].Charge;
 
         dr.x=posA_new.x-posB.x;
         dr.y=posA_new.y-posB.y;
@@ -3715,7 +3716,8 @@ void CalculateFrameworkShiftEnergyDifferenceAdsorbateCharge(void)
         posB.x=posB1.x+0.5*dipoleB.x;
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
-        temp=DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+        temp=0.5*(Adsorbates[CurrentSystem][m].Atoms[B1].CFChargeScalingParameter+Adsorbates[CurrentSystem][m].Atoms[B2].CFChargeScalingParameter)*
+             DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
         dr.x=posA_new.x-posB.x;
@@ -3855,7 +3857,8 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
         posB.x=posB1.x+0.5*dipoleB.x;
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
-        temp=DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+        temp=0.5*(Cations[CurrentSystem][m].Atoms[B1].CFChargeScalingParameter+Cations[CurrentSystem][m].Atoms[B2].CFChargeScalingParameter)*
+             DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
         dr.x=posA_new.x-posB.x;
@@ -3916,7 +3919,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
       {
         typeB=Cations[CurrentSystem][m].Atoms[j].Type;
         posB=Cations[CurrentSystem][m].Atoms[j].Position;
-        chargeB=Cations[CurrentSystem][m].Atoms[j].Charge;
+        chargeB=Cations[CurrentSystem][m].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][m].Atoms[j].Charge;
 
         dr.x=posA_new.x-posB.x;
         dr.y=posA_new.y-posB.y;
@@ -3950,7 +3953,8 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
         posB.x=posB1.x+0.5*dipoleB.x;
         posB.y=posB1.y+0.5*dipoleB.y;
         posB.z=posB1.z+0.5*dipoleB.z;
-        temp=DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
+        temp=0.5*(Cations[CurrentSystem][m].Atoms[B1].CFChargeScalingParameter+Cations[CurrentSystem][m].Atoms[B2].CFChargeScalingParameter)*
+             DipoleMagnitudeB/sqrt(SQR(dipoleB.x)+SQR(dipoleB.y)+SQR(dipoleB.z));
         dipoleB.x*=temp; dipoleB.y*=temp; dipoleB.z*=temp;
 
         dr.x=posA_new.x-posB.x;
@@ -4361,6 +4365,7 @@ void CalculateFrameworkEnergyDifferenceShiftedFramework(void)
   REAL rr,chargeA,chargeB;
   VECTOR dr,posA_new,posA_old,posB,posA1,posA2,posB1,posB2;
   VECTOR dipoleB,dipoleA_new,dipoleA_old;
+  VECTOR posA_new_vdw,posA_old_vdw,posB_vdw;
   REAL temp;
   REAL DipoleMagnitudeA,DipoleMagnitudeB;
 
@@ -4375,6 +4380,8 @@ void CalculateFrameworkEnergyDifferenceShiftedFramework(void)
   {
     posA_new=Framework[CurrentSystem].Atoms[CurrentFramework][i].Position;
     posA_old=Framework[CurrentSystem].Atoms[CurrentFramework][i].ReferencePosition;
+    posA_new_vdw=Framework[CurrentSystem].Atoms[CurrentFramework][i].AnisotropicPosition;
+    posA_old_vdw=Framework[CurrentSystem].Atoms[CurrentFramework][i].ReferenceAnisotropicPosition;
     typeA=Framework[CurrentSystem].Atoms[CurrentFramework][i].Type;
     chargeA=Framework[CurrentSystem].Atoms[CurrentFramework][i].Charge;
 
@@ -4390,15 +4397,33 @@ void CalculateFrameworkEnergyDifferenceShiftedFramework(void)
           typeB=Framework[CurrentSystem].Atoms[f1][j].Type;
           chargeB=Framework[CurrentSystem].Atoms[f1][j].Charge;
 
+          // VDW: at the anisotropic positions
+          if(InternalFrameworkLennardJonesInteractions)
+          {
+            posB_vdw=Framework[CurrentSystem].Atoms[f1][j].AnisotropicPosition;
+
+            dr.x=posA_new_vdw.x-posB_vdw.x;
+            dr.y=posA_new_vdw.y-posB_vdw.y;
+            dr.z=posA_new_vdw.z-posB_vdw.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+            if(rr<CutOffVDWSquared)
+              UHostVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
+
+            dr.x=posA_old_vdw.x-posB_vdw.x;
+            dr.y=posA_old_vdw.y-posB_vdw.y;
+            dr.z=posA_old_vdw.z-posB_vdw.z;
+            dr=ApplyBoundaryCondition(dr);
+            rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+            if(rr<CutOffVDWSquared)
+              UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
+          }
+
           dr.x=posA_new.x-posB.x;
           dr.y=posA_new.y-posB.y;
           dr.z=posA_new.z-posB.z;
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-          if(rr<CutOffVDWSquared)
-            if(InternalFrameworkLennardJonesInteractions)
-              UHostVDWDelta[CurrentSystem]+=PotentialValue(typeA,typeB,rr,1.0);
-
           if(rr<CutOffChargeChargeSquared[CurrentSystem])
             UHostChargeChargeRealDelta[CurrentSystem]+=PotentialValueCoulombic(chargeA,chargeB,sqrt(rr));
 
@@ -4407,10 +4432,6 @@ void CalculateFrameworkEnergyDifferenceShiftedFramework(void)
           dr.z=posA_old.z-posB.z;
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
-          if(rr<CutOffVDWSquared)
-            if(InternalFrameworkLennardJonesInteractions)
-              UHostVDWDelta[CurrentSystem]-=PotentialValue(typeA,typeB,rr,1.0);
-
           if(rr<CutOffChargeChargeSquared[CurrentSystem])
             UHostChargeChargeRealDelta[CurrentSystem]-=PotentialValueCoulombic(chargeA,chargeB,sqrt(rr));
         }
@@ -4579,6 +4600,9 @@ int CalculateFrameworkIntraReplicaVDWEnergy(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are not computed (as in the non-replica routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -4680,6 +4704,9 @@ int CalculateFrameworkIntraReplicaChargeChargeEnergy(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are not computed (as in the non-replica routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;

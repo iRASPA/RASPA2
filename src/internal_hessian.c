@@ -4417,6 +4417,42 @@ void CalculateAdsorbateBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
       StrainDerivative->bz+=dr.y*DF*dr.z;
       StrainDerivative->cz+=dr.z*DF*dr.z;
 
+      // the strain derivative of an atom of a rigid unit is with respect to its center of mass (as in 'inter_hessian.c')
+      if(RigidI)
+      {
+        REAL t1,t2,t3;
+
+        t1=0.5*((posA.y-comA.y)*DF*dr.x+(posA.x-comA.x)*DF*dr.y);
+        t2=0.5*((posA.z-comA.z)*DF*dr.x+(posA.x-comA.x)*DF*dr.z);
+        t3=0.5*((posA.z-comA.z)*DF*dr.y+(posA.y-comA.y)*DF*dr.z);
+        StrainDerivative->ax-=(posA.x-comA.x)*DF*dr.x;
+        StrainDerivative->ay-=t1;
+        StrainDerivative->az-=t2;
+        StrainDerivative->bx-=t1;
+        StrainDerivative->by-=(posA.y-comA.y)*DF*dr.y;
+        StrainDerivative->bz-=t3;
+        StrainDerivative->cx-=t2;
+        StrainDerivative->cy-=t3;
+        StrainDerivative->cz-=(posA.z-comA.z)*DF*dr.z;
+      }
+      if(RigidJ)
+      {
+        REAL t1,t2,t3;
+
+        t1=0.5*((posB.y-comB.y)*DF*dr.x+(posB.x-comB.x)*DF*dr.y);
+        t2=0.5*((posB.z-comB.z)*DF*dr.x+(posB.x-comB.x)*DF*dr.z);
+        t3=0.5*((posB.z-comB.z)*DF*dr.y+(posB.y-comB.y)*DF*dr.z);
+        StrainDerivative->ax+=(posB.x-comB.x)*DF*dr.x;
+        StrainDerivative->ay+=t1;
+        StrainDerivative->az+=t2;
+        StrainDerivative->bx+=t1;
+        StrainDerivative->by+=(posB.y-comB.y)*DF*dr.y;
+        StrainDerivative->bz+=t3;
+        StrainDerivative->cx+=t2;
+        StrainDerivative->cy+=t3;
+        StrainDerivative->cz+=(posB.z-comB.z)*DF*dr.z;
+      }
+
       if(ComputeHessian)
       {
         HessianCenterOfMassOrientation(HessianMatrix,index_i,index_i2,index_j,index_j2,index1,index2,DF,DDF,dr,1.0);
@@ -4665,6 +4701,42 @@ void CalculateCationBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
       StrainDerivative->bz+=dr.y*DF*dr.z;
       StrainDerivative->cz+=dr.z*DF*dr.z;
 
+      // the strain derivative of an atom of a rigid unit is with respect to its center of mass (as in 'inter_hessian.c')
+      if(RigidI)
+      {
+        REAL t1,t2,t3;
+
+        t1=0.5*((posA.y-comA.y)*DF*dr.x+(posA.x-comA.x)*DF*dr.y);
+        t2=0.5*((posA.z-comA.z)*DF*dr.x+(posA.x-comA.x)*DF*dr.z);
+        t3=0.5*((posA.z-comA.z)*DF*dr.y+(posA.y-comA.y)*DF*dr.z);
+        StrainDerivative->ax-=(posA.x-comA.x)*DF*dr.x;
+        StrainDerivative->ay-=t1;
+        StrainDerivative->az-=t2;
+        StrainDerivative->bx-=t1;
+        StrainDerivative->by-=(posA.y-comA.y)*DF*dr.y;
+        StrainDerivative->bz-=t3;
+        StrainDerivative->cx-=t2;
+        StrainDerivative->cy-=t3;
+        StrainDerivative->cz-=(posA.z-comA.z)*DF*dr.z;
+      }
+      if(RigidJ)
+      {
+        REAL t1,t2,t3;
+
+        t1=0.5*((posB.y-comB.y)*DF*dr.x+(posB.x-comB.x)*DF*dr.y);
+        t2=0.5*((posB.z-comB.z)*DF*dr.x+(posB.x-comB.x)*DF*dr.z);
+        t3=0.5*((posB.z-comB.z)*DF*dr.y+(posB.y-comB.y)*DF*dr.z);
+        StrainDerivative->ax+=(posB.x-comB.x)*DF*dr.x;
+        StrainDerivative->ay+=t1;
+        StrainDerivative->az+=t2;
+        StrainDerivative->bx+=t1;
+        StrainDerivative->by+=(posB.y-comB.y)*DF*dr.y;
+        StrainDerivative->bz+=t3;
+        StrainDerivative->cx+=t2;
+        StrainDerivative->cy+=t3;
+        StrainDerivative->cz+=(posB.z-comB.z)*DF*dr.z;
+      }
+
       if(ComputeHessian)
       {
         HessianCenterOfMassOrientation(HessianMatrix,index_i,index_i2,index_j,index_j2,index1,index2,DF,DDF,dr,1.0);
@@ -4900,8 +4972,12 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
-          exit(0);
+          if(Components[Type].BendType[i]==MM3_IN_PLANE_BEND)
+          {
+            fprintf(stderr, "TO BE DONE!\n");
+            exit(0);
+          }
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;
@@ -5350,8 +5426,12 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
-          exit(0);
+          if(Components[Type].BendType[i]==MM3_IN_PLANE_BEND)
+          {
+            fprintf(stderr, "TO BE DONE!\n");
+            exit(0);
+          }
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;

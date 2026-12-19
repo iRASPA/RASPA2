@@ -690,7 +690,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
     fprintf(FilePtr,"Unit of force:               %g [N]\n",FORCE_CONVERSION_FACTOR);
     fprintf(FilePtr,"Unit of pressure:            %g [Pa]\n",PRESSURE_CONVERSION_FACTOR);
     fprintf(FilePtr,"Unit of velocity:            %g [m/s]\n",VELOCITY_CONVERSION_FACTOR);
-    fprintf(FilePtr,"Unit of acceleration:        %g [m^2/s]\n",ACCELERATION_CONVERSION_FACTOR);
+    fprintf(FilePtr,"Unit of acceleration:        %g [m/s^2]\n",ACCELERATION_CONVERSION_FACTOR);
     fprintf(FilePtr,"Unit of diffusion:           %g [m^2/s]\n",DIFFUSION_CONVERSION_FACTOR);
     fprintf(FilePtr,"Unit of dipole moment:       %g [C.m]\n",DIPOLE_MOMENT_CONVERSION_FACTOR);
     fprintf(FilePtr,"Unit of electric potential:  %g [V]\n",ELECTRIC_POTENTIAL_CONVERSION_FACTOR);
@@ -5625,10 +5625,10 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  PseudoAtoms[Framework[system].UreyBradleyDefinitions[i].A].Name,
                  PseudoAtoms[Framework[system].UreyBradleyDefinitions[i].B].Name,
                  PseudoAtoms[Framework[system].UreyBradleyDefinitions[i].C].Name,
-                 BondTypes[Framework[system].UreyBradleyDefinitionType[i]].Name,
+                 UreyBradleyTypes[Framework[system].UreyBradleyDefinitionType[i]].Name,
                  Framework[system].NumberOfUreyBradleysPerType[i]);
-                 fprintf(FilePtr,"\t  args: %d   ",BondTypes[Framework[system].UreyBradleyDefinitionType[i]].nr_args);
-                 for(k=0;k<BondTypes[Framework[system].UreyBradleyDefinitionType[i]].nr_args;k++)
+                 fprintf(FilePtr,"\t  args: %d   ",UreyBradleyTypes[Framework[system].UreyBradleyDefinitionType[i]].nr_args);
+                 for(k=0;k<UreyBradleyTypes[Framework[system].UreyBradleyDefinitionType[i]].nr_args;k++)
                    fprintf(FilePtr,"arg[%d]=%lf ",k,(double)Framework[system].UreyBradleyArgumentDefinitions[i][k]);
                  fprintf(FilePtr,"\n");
             }
@@ -6180,9 +6180,11 @@ void PrintPreSimulationStatusCurrentSystem(int system)
   fprintf(FilePtr,"Helium void fraction: %13.8lf\n",(double)HeliumVoidFraction[system]);
   fprintf(FilePtr,"Available pore volume: %13.8lf [A^3] %13.8lf [cm^3/g]\n",(double)(HeliumVoidFraction[system]*Volume[system]),
         (Framework[system].FrameworkMass>0.0)?HeliumVoidFraction[system]*(1e6*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)/Framework[system].FrameworkMass:0.0);
+  // per unit cell: the volume of a unit cell is the volume of the system divided by the number of unit cells
   fprintf(FilePtr,"Conversion factor from molecule/unit cell -> kmol/m^3: %lg, kmol/m^3 accesible pore volume: %lg\n",
-     1.0/(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT),
-     (HeliumVoidFraction[system]>0.0)?1.0/(HeliumVoidFraction[system]*(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)):0.0);
+     (REAL)(NumberOfUnitCells[system].x*NumberOfUnitCells[system].y*NumberOfUnitCells[system].z)/(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT),
+     (HeliumVoidFraction[system]>0.0)?(REAL)(NumberOfUnitCells[system].x*NumberOfUnitCells[system].y*NumberOfUnitCells[system].z)/
+                                      (HeliumVoidFraction[system]*(1e3*Volume[system]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT)):0.0);
 
   if(NumberOfModificationRules>0)
   {
@@ -8009,10 +8011,11 @@ void ReadRestartOutput(FILE* FilePtr)
     if( access(buffer2,F_OK )==0) 
     {
        // output-file exist
+       // reposition only when the file could be opened and the stored position is valid
     #if defined (__APPLE__)
-      if(((OutputFilePtr[i]=fopen(buffer2,"r+"))!=NULL)||(pos<0))
+      if(((OutputFilePtr[i]=fopen(buffer2,"r+"))!=NULL)&&(pos>=0))
     #else
-      if(((OutputFilePtr[i]=fopen(buffer2,"r+"))!=NULL)||(pos.__pos<0))
+      if(((OutputFilePtr[i]=fopen(buffer2,"r+"))!=NULL)&&(pos.__pos>=0))
     #endif
       {
         // get the size of file in bytes
@@ -8062,7 +8065,7 @@ void ReadRestartOutput(FILE* FilePtr)
       else
       {
         fprintf(stderr,"Failed to reposition output-file\n");
-        fclose(FilePtr);
+        if(OutputFilePtr[i]) fclose(OutputFilePtr[i]);   // (not 'FilePtr': that is the binary restart-file being read)
         OutputFilePtr[i]=OpenOutputFileForWriting(buffer2);        // create new file by reopening as "w"
         PrintPreSimulationStatusCurrentSystem(i);   // print the pre-simulation status again
       }

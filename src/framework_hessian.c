@@ -60,6 +60,11 @@
 #include "framework_hessian.h"
 #include "numerical.h"
 
+// Only the upper triangle of the Hessian matrix is used: the position of an off-diagonal block is determined by the order
+// of the Hessian indices (and not by the order of the atoms, the shells of a core-shell framework are placed after the
+// cores, adsorbates and cations).
+#define FrameworkHessianOrderKey(index) (MAX3((index).x,(index).y,(index).z))
+
 // CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
 // numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
 // For integer p_1 and p_2=0 or pi (no cusp) sin(n*phi)/sin(phi) is the Chebyshev polynomial of the second kind
@@ -2949,6 +2954,8 @@ void ComputeFrameworkIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // as in the energy routines: the internal interactions of a rigid framework are not computed
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -3138,6 +3145,8 @@ void ComputeFrameworkIntraChargeChargeHessian(REAL *Energy,REAL* Gradient,REAL_M
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // as in the energy routines: the internal interactions of a rigid framework are not computed
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -3963,8 +3972,12 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
-          exit(0);
+          if(Framework[CurrentSystem].BendType[f1][i]==MM3_IN_PLANE_BEND)
+          {
+            fprintf(stderr, "TO BE DONE!\n");
+            exit(0);
+          }
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;
@@ -4093,7 +4106,7 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
         if((index_k.z>=0)&&(index_k.z>=0)) HessianMatrix.element[index_k.z][index_k.z]+=DDF*dtC.z*dtC.z+D2K.cz;
 
         // Calculate the AB-block of the Hessian
-        if(index1<index2)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x-D2I.ax-D2IK.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y-D2I.ay-D2IK.ay;
@@ -4119,7 +4132,7 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
         }
 
         // Calculate the AC-block of the Hessian
-        if(index1<index3)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -4145,7 +4158,7 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
         }
 
         // Calculate the BC-block of the Hessian
-        if(index3<index2)
+        if(FrameworkHessianOrderKey(index_k)<FrameworkHessianOrderKey(index_j))
         {
           if((index_k.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_k.x][index_j.x]+=DDF*dtC.x*dtB.x-D2K.ax-D2IK.ax;
           if((index_k.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_k.x][index_j.y]+=DDF*dtC.x*dtB.y-D2K.ay-D2IK.bx;
@@ -4828,7 +4841,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -4853,7 +4866,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -4878,7 +4891,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -4903,7 +4916,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(FrameworkHessianOrderKey(index_j)<FrameworkHessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -4928,7 +4941,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(FrameworkHessianOrderKey(index_j)<FrameworkHessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -4953,7 +4966,7 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(FrameworkHessianOrderKey(index_k)<FrameworkHessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;
@@ -5532,7 +5545,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
         if((index_l.y>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.y][index_l.z]+=DDF*dtD.y*dtD.z+D2L.bz;
         if((index_l.z>=0)&&(index_l.z>=0)) HessianMatrix.element[index_l.z][index_l.z]+=DDF*dtD.z*dtD.z+D2L.cz;
 
-        if(index1<index2)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_j))
         {
           if((index_i.x>=0)&&(index_j.x>=0)) HessianMatrix.element[index_i.x][index_j.x]+=DDF*dtA.x*dtB.x+D2IJ.ax;
           if((index_i.x>=0)&&(index_j.y>=0)) HessianMatrix.element[index_i.x][index_j.y]+=DDF*dtA.x*dtB.y+D2IJ.ay;
@@ -5557,7 +5570,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           if((index_j.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_j.z][index_i.z]+=DDF*dtA.z*dtB.z+D2IJ.cz;
         }
 
-        if(index1<index3)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_k))
         {
           if((index_i.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_i.x][index_k.x]+=DDF*dtA.x*dtC.x+D2IK.ax;
           if((index_i.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_i.x][index_k.y]+=DDF*dtA.x*dtC.y+D2IK.ay;
@@ -5582,7 +5595,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           if((index_k.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_k.z][index_i.z]+=DDF*dtA.z*dtC.z+D2IK.cz;
         }
 
-        if(index1<index4)
+        if(FrameworkHessianOrderKey(index_i)<FrameworkHessianOrderKey(index_l))
         {
           if((index_i.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_i.x][index_l.x]+=DDF*dtA.x*dtD.x+D2IL.ax;
           if((index_i.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_i.x][index_l.y]+=DDF*dtA.x*dtD.y+D2IL.ay;
@@ -5607,7 +5620,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           if((index_l.z>=0)&&(index_i.z>=0)) HessianMatrix.element[index_l.z][index_i.z]+=DDF*dtA.z*dtD.z+D2IL.cz;
         }
 
-        if(index2<index3)
+        if(FrameworkHessianOrderKey(index_j)<FrameworkHessianOrderKey(index_k))
         {
           if((index_j.x>=0)&&(index_k.x>=0)) HessianMatrix.element[index_j.x][index_k.x]+=DDF*dtB.x*dtC.x+D2JK.ax;
           if((index_j.x>=0)&&(index_k.y>=0)) HessianMatrix.element[index_j.x][index_k.y]+=DDF*dtB.x*dtC.y+D2JK.ay;
@@ -5632,7 +5645,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           if((index_k.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_k.z][index_j.z]+=DDF*dtB.z*dtC.z+D2JK.cz;
         }
 
-        if(index2<index4)
+        if(FrameworkHessianOrderKey(index_j)<FrameworkHessianOrderKey(index_l))
         {
           if((index_j.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_j.x][index_l.x]+=DDF*dtB.x*dtD.x+D2JL.ax;
           if((index_j.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_j.x][index_l.y]+=DDF*dtB.x*dtD.y+D2JL.ay;
@@ -5657,7 +5670,7 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
           if((index_l.z>=0)&&(index_j.z>=0)) HessianMatrix.element[index_l.z][index_j.z]+=DDF*dtB.z*dtD.z+D2JL.cz;
         }
 
-        if(index3<index4)
+        if(FrameworkHessianOrderKey(index_k)<FrameworkHessianOrderKey(index_l))
         {
           if((index_k.x>=0)&&(index_l.x>=0)) HessianMatrix.element[index_k.x][index_l.x]+=DDF*dtC.x*dtD.x+D2KL.ax;
           if((index_k.x>=0)&&(index_l.y>=0)) HessianMatrix.element[index_k.x][index_l.y]+=DDF*dtC.x*dtD.y+D2KL.ay;

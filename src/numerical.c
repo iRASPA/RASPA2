@@ -81,8 +81,7 @@ void NumericallyComputeGradient(int np,int nb,REAL *x,REAL *NumericalGradient)
 
   Hessian=CreateRealMatrix(np+nb,np+nb);
 
-  CurrentSystem=0;
-  BoundaryCondition[0]=TRICLINIC;
+  BoundaryCondition[CurrentSystem]=TRICLINIC;
 
   delta=1e-7;
   for(i=0;i<np+nb;i++)
@@ -141,8 +140,8 @@ void NumericallyComputeGradient(int np,int nb,REAL *x,REAL *NumericalGradient)
       break;
     case NPT:
     case NPH:
-      NumericalGradient[np]-=3.0*pressure/Volume[CurrentSystem];
-      NumericalGradient[np]+=ExtPressure*3.0*Volume[CurrentSystem];
+      NumericalGradient[np]-=Dimension*pressure/Volume[CurrentSystem];
+      NumericalGradient[np]+=ExtPressure*Dimension*Volume[CurrentSystem];
       break;
     case NPTPR:
     case NPHPR:
@@ -226,6 +225,7 @@ void NumericallyComputeGradient(int np,int nb,REAL *x,REAL *NumericalGradient)
                   NumericalGradient[np]+=therm_baro_stats.ExternalStress[CurrentSystem].ax*Volume[CurrentSystem];
                   NumericalGradient[np+1]+=therm_baro_stats.ExternalStress[CurrentSystem].bx*Volume[CurrentSystem];
                   NumericalGradient[np+2]+=therm_baro_stats.ExternalStress[CurrentSystem].by*Volume[CurrentSystem];
+                  break;
                 case 1:
                   NumericalGradient[np]+=therm_baro_stats.ExternalStress[CurrentSystem].ax*Volume[CurrentSystem];
                   break;
@@ -900,10 +900,6 @@ void TestGradientsNumerically(void)
   NumberOfCellMinimizationVariables=0;
   OrderNumberOfMinimiationVariables();
 
-  AllocateMinimizationLocalMemory();
-
-  CurrentSystem=0;
-
   switch(Ensemble[CurrentSystem])
   {
     case NVE:
@@ -947,6 +943,8 @@ void TestGradientsNumerically(void)
 
   Hessian=CreateRealMatrix(NumberOfMinimizationVariables,NumberOfMinimizationVariables);
 
+  // the cell-variables are defined with respect to the current box of this system
+  SetStrainToZero(NumberOfCoordinatesMinimizationVariables,x);
   CreateGeneralizedCoordinatesFromPositions(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,x);
   NumericallyComputeGradient(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,x,NumericalGradient);
 
@@ -1020,7 +1018,6 @@ void TestHessianNumerically(void)
     exit(0);
   }
 
-  CurrentSystem=0;
   NumberOfMinimizationVariables=0;
   NumberOfCellMinimizationVariables=0;
   OrderNumberOfMinimiationVariables();
@@ -1067,6 +1064,8 @@ void TestHessianNumerically(void)
   Hessian=CreateRealMatrix(NumberOfMinimizationVariables,NumberOfMinimizationVariables);
   NumericalHessian=CreateRealMatrix(NumberOfMinimizationVariables,NumberOfMinimizationVariables);
 
+  // the cell-variables are defined with respect to the current box of this system
+  SetStrainToZero(NumberOfCoordinatesMinimizationVariables,x);
   CreateGeneralizedCoordinatesFromPositions(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,x);
   NumericallyComputeDerivatives(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,x,Gradient,NumericalHessian);
 
@@ -1911,6 +1910,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   BoundaryCondition[CurrentSystem]=TRICLINIC;
 
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyCentral=UTotal[CurrentSystem];
 
@@ -1942,6 +1943,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -1968,6 +1971,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -1994,6 +1999,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2020,6 +2027,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.ax=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2048,6 +2057,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2074,6 +2085,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2100,6 +2113,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2126,6 +2141,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.bx=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2154,6 +2171,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2180,6 +2199,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2206,6 +2227,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2232,6 +2255,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.ay=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2260,6 +2285,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2286,6 +2313,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2312,6 +2341,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2338,6 +2369,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.cx=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2367,6 +2400,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2393,6 +2428,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2419,6 +2456,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2445,6 +2484,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.az=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2473,6 +2514,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2499,6 +2542,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2525,6 +2570,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2551,6 +2598,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.by=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2579,6 +2628,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2605,6 +2656,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2631,6 +2684,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2657,6 +2712,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.cy=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2686,6 +2743,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2712,6 +2771,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2738,6 +2799,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2764,6 +2827,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.bz=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2792,6 +2857,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward2=UTotal[CurrentSystem];
 
@@ -2818,6 +2885,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyForward1=UTotal[CurrentSystem];
 
@@ -2844,6 +2913,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward1=UTotal[CurrentSystem];
 
@@ -2870,6 +2941,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   EnergyBackward2=UTotal[CurrentSystem];
   StrainDerivative.cz=(-EnergyForward2+8.0*EnergyForward1-8.0*EnergyBackward1+EnergyBackward2)/(6.0*delta);
@@ -2896,6 +2969,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   PlaceCationAtomsInBoxFromReferenceValues();
   BoundaryCondition[CurrentSystem]=StoredBoundaryCondition;
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
 
 
   // correction for tail-correction
@@ -2960,6 +3035,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   InitializeMatrix9x9(&StrainSecondDerivative);
 
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeCentral=StrainDerivativeTensor[CurrentSystem];
 
@@ -2991,6 +3068,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3017,6 +3096,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3043,6 +3124,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3069,6 +3152,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3104,6 +3189,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3130,6 +3217,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3156,6 +3245,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3182,6 +3273,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3216,6 +3309,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3242,6 +3337,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3268,6 +3365,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3294,6 +3393,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3326,6 +3427,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3352,6 +3455,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3378,6 +3483,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3404,6 +3511,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3437,6 +3546,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3463,6 +3574,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3489,6 +3602,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3515,6 +3630,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3546,6 +3663,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3572,6 +3691,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeForward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3598,6 +3719,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward1=StrainDerivativeTensor[CurrentSystem];
 
@@ -3624,6 +3747,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
   PlaceCationAtomsInBoxFromReferenceValues();
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   CalculateForce();
   StrainDerivativeBackward2=StrainDerivativeTensor[CurrentSystem];
 
@@ -3746,6 +3871,8 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
         ncell++;
       }
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
 
   BoundaryCondition[CurrentSystem]=StoredBoundaryCondition;
   return StrainSecondDerivative;
@@ -4526,6 +4653,13 @@ void CheckStatusNumerically(void)
 
   ComputeBornTerm=FALSE;
 
+  // the fractional generalized coordinates are not implemented: use Cartesian coordinates
+  if(MinimizationVariables==FRACTIONAL)
+  {
+    fprintf(stderr,"Warning: 'MinimizationVariables Fractional' is not implemented, using Cartesian coordinates\n");
+    MinimizationVariables=CARTESIAN;
+  }
+
   CurrentSystem=0;
   BoundaryCondition[CurrentSystem]=TRICLINIC;
   StoredBox=Box[CurrentSystem];
@@ -5175,6 +5309,47 @@ static void AddCrossTermOfAtomNumerically(REAL_MATRIX HessianMatrix,VECTOR *Posi
   Position->z=pos.z;
 
   n=NumberOfCoordinatesMinimizationVariables;
+
+  // in 2D there are no z-coordinates and the cell-variables are xx (NPT: xx+yy), and yy (ANISOTROPIC) or xy,yy (REGULAR)
+  if(Dimension==2)
+  {
+    switch(Ensemble[CurrentSystem])
+    {
+      case NPT:
+      case NPH:
+        if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax+StrainSecondDerivativeX.by;
+        if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax+StrainSecondDerivativeY.by;
+        break;
+      case NPTPR:
+      case NPHPR:
+        switch(NPTPRCellType[CurrentSystem])
+        {
+          case ISOTROPIC:
+          case ANISOTROPIC:
+            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.by;
+            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.by;
+            break;
+          case REGULAR:
+          case REGULAR_UPPER_TRIANGLE:
+            if(index.x>=0) HessianMatrix.element[index.x][n]+=StrainSecondDerivativeX.ax;
+            if(index.x>=0) HessianMatrix.element[index.x][n+1]+=StrainSecondDerivativeX.ay;
+            if(index.x>=0) HessianMatrix.element[index.x][n+2]+=StrainSecondDerivativeX.by;
+            if(index.y>=0) HessianMatrix.element[index.y][n]+=StrainSecondDerivativeY.ax;
+            if(index.y>=0) HessianMatrix.element[index.y][n+1]+=StrainSecondDerivativeY.ay;
+            if(index.y>=0) HessianMatrix.element[index.y][n+2]+=StrainSecondDerivativeY.by;
+            break;
+          default:
+            break;
+        }
+        break;
+      default:
+        break;
+    }
+    return;
+  }
+
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
@@ -5402,7 +5577,9 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
   SaveCationAtomPositionsToReferenceValues();
 
 
-  if((Ensemble[CurrentSystem]==NPTPR||Ensemble[CurrentSystem]==NPHPR)&&(NPTPRCellType[CurrentSystem]==REGULAR))
+  // 'REGULAR' and 'MONOCLINIC' use symmetric shear strains (the upper-triangular cell types use the branch below)
+  if((Ensemble[CurrentSystem]==NPTPR||Ensemble[CurrentSystem]==NPHPR)&&
+     ((NPTPRCellType[CurrentSystem]==REGULAR)||(NPTPRCellType[CurrentSystem]==MONOCLINIC)))
   {
     // ax-element
     strain.ax=1.0+delta; strain.bx=0.0; strain.cx=0.0;

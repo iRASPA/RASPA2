@@ -54,6 +54,7 @@
 #include "grids.h"
 #include "spacegroup.h"
 #include "spectra.h"
+#include "molecule_properties.h"
 
 REAL ComputeBondDistanceFramework(int index)
 {

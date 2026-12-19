@@ -1593,9 +1593,11 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
       {
         // case 2: a flexible part of the molecule has to be grown after the first bead.
         //         As a bias random orientations of the second bead are generated on a sphere
-        TrialPositions[iu][BranchAtoms[0][0]].x=TrialPositions[0][CurrentBead].x+vec.x*bond_length[0];
-        TrialPositions[iu][BranchAtoms[0][0]].y=TrialPositions[0][CurrentBead].y+vec.y*bond_length[0];
-        TrialPositions[iu][BranchAtoms[0][0]].z=TrialPositions[0][CurrentBead].z+vec.z*bond_length[0];
+        //         (the bead is 'BeadsToBePlaced[0]', set in 'SetGrowingStatus', to which 'Bonds[0]' refers;
+        //          'BranchAtoms[0][0]' is ordered by group and can be a different atom)
+        TrialPositions[iu][BeadsToBePlaced[0]].x=TrialPositions[0][CurrentBead].x+vec.x*bond_length[0];
+        TrialPositions[iu][BeadsToBePlaced[0]].y=TrialPositions[0][CurrentBead].y+vec.y*bond_length[0];
+        TrialPositions[iu][BeadsToBePlaced[0]].z=TrialPositions[0][CurrentBead].z+vec.z*bond_length[0];
       }
     }
   }
@@ -1608,6 +1610,35 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
       UBondTrial[iu]=CalculateBondEnergy(Bonds[0],iu);
   }
   return 0;
+}
+
+// a unit vector perpendicular to 'a' and 'b' ('Perpendicular' divides by zero when 'a' is zero or parallel to 'b'):
+// in that case any unit vector perpendicular to 'b' is returned
+static VECTOR SafePerpendicular(VECTOR a,VECTOR b)
+{
+  VECTOR c,e;
+  REAL aa,bb,cc;
+
+  aa=SQR(a.x)+SQR(a.y)+SQR(a.z);
+  bb=SQR(b.x)+SQR(b.y)+SQR(b.z);
+  c.x=a.y*b.z-a.z*b.y;
+  c.y=a.z*b.x-a.x*b.z;
+  c.z=a.x*b.y-a.y*b.x;
+  cc=SQR(c.x)+SQR(c.y)+SQR(c.z);
+  if(cc>1e-16*aa*bb) return Perpendicular(a,b);
+
+  // the cross product of 'b' with the Cartesian axis along its smallest component
+  e.x=e.y=e.z=0.0;
+  if((fabs(b.x)<=fabs(b.y))&&(fabs(b.x)<=fabs(b.z))) e.x=1.0;
+  else if(fabs(b.y)<=fabs(b.z)) e.y=1.0;
+  else e.z=1.0;
+  c.x=e.y*b.z-e.z*b.y;
+  c.y=e.z*b.x-e.x*b.z;
+  c.z=e.x*b.y-e.y*b.x;
+  cc=sqrt(SQR(c.x)+SQR(c.y)+SQR(c.z));
+  if(cc>0.0) { c.x/=cc; c.y/=cc; c.z/=cc; }
+  else { c.x=1.0; c.y=0.0; c.z=0.0; }
+  return c;
 }
 
 int GenerateTrialOrientationsMCScheme(int Old)
@@ -1918,7 +1949,10 @@ int GenerateTrialOrientationsMCScheme(int Old)
       //     this is to equilibrate the positions on the cone very fast,
       //     because the cone-angles are chosen as in the equilibrium value
 
-      if(NumberOfBends==1)
+      // with a single bend, one previous bead, and one branch, the rotation around 'prev_vec' does not change the
+      // energy and is sampled afterwards (the trial orientations). With more previous beads (no final rotation) or
+      // more branches (their relative position on the cone) it has to be sampled here.
+      if((NumberOfBends==1)&&(NumberOfPreviousBeads<=1)&&(NumberOfBranches<=1))
       {
         tmp=RandomNumber();
         if(tmp<0.3)
@@ -2038,7 +2072,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
               }
 
 
-              if(RandomNumber()<SQR(BondLengthNew/BondLengthOld)*exp(-Beta[CurrentSystem]*(newbond+newureybradley+newinversionbend+newimpropertorsion)))
+              if((BondLengthNew>0.0)&&(RandomNumber()<SQR(BondLengthNew/BondLengthOld)*exp(-Beta[CurrentSystem]*(newbond+newureybradley+newinversionbend+newimpropertorsion))))
               {
                 Components[CurrentComponent].CBMCChangeBondLengthAccepted[CurrentSystem][jjopen]+=1.0;
                 eobond[jj]=enbond[jj];
@@ -2089,7 +2123,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
               dr.x=TrialPositions[0][CurrentBead].x-TrialPositions[0][BranchAtoms[jj][0]].x;
               dr.y=TrialPositions[0][CurrentBead].y-TrialPositions[0][BranchAtoms[jj][0]].y;
               dr.z=TrialPositions[0][CurrentBead].z-TrialPositions[0][BranchAtoms[jj][0]].z;
-              perpen[jj]=Perpendicular(dr,prev_vec);
+              perpen[jj]=SafePerpendicular(dr,prev_vec);
             }
             else
             {
@@ -2108,7 +2142,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
               dr.x=com.x-TrialPositions[0][CurrentBead].x;
               dr.y=com.y-TrialPositions[0][CurrentBead].y;
               dr.z=com.z-TrialPositions[0][CurrentBead].z;
-              perpen[jj]=Perpendicular(dr,prev_vec);
+              perpen[jj]=SafePerpendicular(dr,prev_vec);
 
               SinusOld=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
 
@@ -2167,10 +2201,12 @@ int GenerateTrialOrientationsMCScheme(int Old)
                 axis_new.y+=cord[i].y;
                 axis_new.z+=cord[i].z;
               }
+              // (an axis of zero length, the branch centered at the current bead, has no angle with 'prev_vec')
               cos_old=(axis_old.x*prev_vec.x+axis_old.y*prev_vec.y+axis_old.z*prev_vec.z)/
-                      sqrt(SQR(axis_old.x)+SQR(axis_old.y)+SQR(axis_old.z));
+                      MAX2(1e-12,sqrt(SQR(axis_old.x)+SQR(axis_old.y)+SQR(axis_old.z)));
+              // (an axis of zero length, the branch centered at the current bead, has no angle with 'prev_vec')
               cos_new=(axis_new.x*prev_vec.x+axis_new.y*prev_vec.y+axis_new.z*prev_vec.z)/
-                      sqrt(SQR(axis_new.x)+SQR(axis_new.y)+SQR(axis_new.z));
+                      MAX2(1e-12,sqrt(SQR(axis_new.x)+SQR(axis_new.y)+SQR(axis_new.z)));
               SinusOld=sqrt(MAX2(0.0,1.0-SQR(cos_old)));
               SinusNew=sqrt(MAX2(0.0,1.0-SQR(cos_new)));
             }
@@ -2312,7 +2348,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
                 dr.x=TrialPositions[0][CurrentBead].x-TrialPositions[0][jjopen].x;
                 dr.y=TrialPositions[0][CurrentBead].y-TrialPositions[0][jjopen].y;
                 dr.z=TrialPositions[0][CurrentBead].z-TrialPositions[0][jjopen].z;
-                perpen[jjopen]=Perpendicular(dr,prev_vec);
+                perpen[jjopen]=SafePerpendicular(dr,prev_vec);
               }
             }
             else
@@ -3208,6 +3244,20 @@ REAL RetraceMolecule(int Iicode)
   else
     RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasOld+UChargeChargeCorrectionReplicasOld));
 
+  // replicas: the interaction of the charges of the molecule with the replicas of its own bond-dipoles
+  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  {
+    UCationChargeBondDipoleOld[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule));
+  }
+  else
+  {
+    UAdsorbateChargeBondDipoleOld[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule));
+  }
+
   // replicas: the interaction of the bond-dipoles of the molecule with the replicas of its own bond-dipoles
   // (for LJ-biasing it is included in the correction below, via 'U[Adsorbate/Cation]BondDipoleBondDipoleOld')
   if(Components[CurrentComponent].ExtraFrameworkMolecule)
@@ -3358,6 +3408,20 @@ REAL GrowMolecule(int Iicode)
 
   // the old config can be used as a starting point
   Components[CurrentComponent].LMCMOL=TRUE;
+
+  // replicas: the interaction of the charges of the molecule with the replicas of its own bond-dipoles
+  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  {
+    UCationChargeBondDipoleNew[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(CurrentComponent);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthNew*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(CurrentComponent));
+  }
+  else
+  {
+    UAdsorbateChargeBondDipoleNew[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(CurrentComponent);
+    if(BiasingMethod!=LJ_BIASING)
+      RosenbluthNew*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(CurrentComponent));
+  }
 
   // replicas: the interaction of the bond-dipoles of the molecule with the replicas of its own bond-dipoles
   // (for LJ-biasing it is included in the correction below, via 'U[Adsorbate/Cation]BondDipoleBondDipoleNew')
@@ -3860,6 +3924,10 @@ void RescaleMaximumRotationAnglesSmallMC(void)
 {
   int i,j;
   REAL rm;
+
+  // the maximum changes are only adjusted during the initialization and equilibration: adjusting them during the
+  // production run (using the history of the run) violates detailed balance (as for the other moves)
+  if((SimulationStage==PRODUCTION)||(SimulationStage==FINISHED)) return;
 
   for(i=0;i<NumberOfComponents;i++)
   {

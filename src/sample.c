@@ -190,6 +190,47 @@ static int **ResidenceStatusCations;
 static REAL (**ResidenceTimesFractionAdsorbates)[NR_BLOCKS];
 static REAL (**ResidenceTimesFractionCations)[NR_BLOCKS];
 static REAL *ResidenceTimesFractionCounts;
+static int *ResidenceTimesNumberOfAdsorbatesAllocated;
+static int *ResidenceTimesNumberOfCationsAllocated;
+
+// the residence-time arrays are per molecule: grow them (zero-filled) when the number of molecules has grown
+// (e.g. insertions in grand-canonical molecular dynamics) to avoid writing beyond the allocated memory
+static void GrowResidenceTimesArrays(int system)
+{
+  int k,n,old;
+
+  n=NumberOfAdsorbateMolecules[system];
+  old=ResidenceTimesNumberOfAdsorbatesAllocated[system];
+  if(n>old)
+  {
+    ResidenceOriginAdsorbates[system]=(long long*)realloc(ResidenceOriginAdsorbates[system],n*sizeof(long long));
+    ResidenceStatusAdsorbates[system]=(int*)realloc(ResidenceStatusAdsorbates[system],n*sizeof(int));
+    ResidenceTimesFractionAdsorbates[system]=(REAL(*)[NR_BLOCKS])realloc(ResidenceTimesFractionAdsorbates[system],n*sizeof(REAL[NR_BLOCKS]));
+    for(k=old;k<n;k++)
+    {
+      ResidenceOriginAdsorbates[system][k]=0;
+      ResidenceStatusAdsorbates[system][k]=FALSE;
+      memset(ResidenceTimesFractionAdsorbates[system][k],0,sizeof(REAL[NR_BLOCKS]));
+    }
+    ResidenceTimesNumberOfAdsorbatesAllocated[system]=n;
+  }
+
+  n=NumberOfCationMolecules[system];
+  old=ResidenceTimesNumberOfCationsAllocated[system];
+  if(n>old)
+  {
+    ResidenceOriginCations[system]=(long long*)realloc(ResidenceOriginCations[system],n*sizeof(long long));
+    ResidenceStatusCations[system]=(int*)realloc(ResidenceStatusCations[system],n*sizeof(int));
+    ResidenceTimesFractionCations[system]=(REAL(*)[NR_BLOCKS])realloc(ResidenceTimesFractionCations[system],n*sizeof(REAL[NR_BLOCKS]));
+    for(k=old;k<n;k++)
+    {
+      ResidenceOriginCations[system][k]=0;
+      ResidenceStatusCations[system][k]=FALSE;
+      memset(ResidenceTimesFractionCations[system][k],0,sizeof(REAL[NR_BLOCKS]));
+    }
+    ResidenceTimesNumberOfCationsAllocated[system]=n;
+  }
+}
 
 // sampling histograms of the distance between 2 selected atoms
 int *ComputeDistanceHistograms;               // whether to compute the distance histograms or not
@@ -4279,9 +4320,13 @@ void SampleResidenceTimes(int Switch)
       ResidenceTimesFractionAdsorbates=(REAL(**)[NR_BLOCKS])calloc(NumberOfSystems,sizeof(REAL(*)[NR_BLOCKS]));
       ResidenceTimesFractionCations=(REAL(**)[NR_BLOCKS])calloc(NumberOfSystems,sizeof(REAL(*)[NR_BLOCKS]));
       ResidenceTimesFractionCounts=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+      ResidenceTimesNumberOfAdsorbatesAllocated=(int*)calloc(NumberOfSystems,sizeof(int));
+      ResidenceTimesNumberOfCationsAllocated=(int*)calloc(NumberOfSystems,sizeof(int));
 
       for(i=0;i<NumberOfSystems;i++)
       {
+        ResidenceTimesNumberOfAdsorbatesAllocated[i]=NumberOfAdsorbateMolecules[i];
+        ResidenceTimesNumberOfCationsAllocated[i]=NumberOfCationMolecules[i];
         ResidenceOriginAdsorbates[i]=(long long*)calloc(NumberOfAdsorbateMolecules[i],sizeof(long long));
         ResidenceOriginCations[i]=(long long*)calloc(NumberOfCationMolecules[i],sizeof(long long));
         ResidenceStatusAdsorbates[i]=(int*)calloc(NumberOfAdsorbateMolecules[i],sizeof(int));
@@ -4300,6 +4345,7 @@ void SampleResidenceTimes(int Switch)
         if(ComputeResidenceTimes[i])
         {
           CurrentSystem=i;
+          GrowResidenceTimesArrays(i);
           ResidenceTimesFractionCounts[i]=0;
           for(j=0;j<NumberOfAdsorbateMolecules[i];j++)
           {
@@ -4336,6 +4382,7 @@ void SampleResidenceTimes(int Switch)
       break;
     case SAMPLE:
       if(!ComputeResidenceTimes[CurrentSystem]) return;
+      GrowResidenceTimesArrays(CurrentSystem);
 
       ResidenceTimesFractionCounts[CurrentSystem]+=1.0;
       for(j=0;j<NumberOfAdsorbateMolecules[CurrentSystem];j++)
@@ -4395,6 +4442,7 @@ void SampleResidenceTimes(int Switch)
       break;
     case PRINT:
       if((!ComputeResidenceTimes[CurrentSystem])||(CurrentCycle%WriteResidenceTimesEvery[CurrentSystem]!=0)) return;
+      GrowResidenceTimesArrays(CurrentSystem);
 
       deltaR=RangeResidenceTimes[CurrentSystem]/ResidenceTimesHistogramSize[CurrentSystem];
       mkdir("ResidenceTimesHistogram",S_IRWXU);
@@ -4421,7 +4469,7 @@ void SampleResidenceTimes(int Switch)
         temp=0.0;
         for(k=0;k<NR_BLOCKS;k++)
           temp+=ResidenceTimesFractionAdsorbates[CurrentSystem][i][k];
-        fprintf(FilePtr,"%d %g\n",i,temp/ResidenceTimesFractionCounts[CurrentSystem]);
+        fprintf(FilePtr,"%d %g\n",i,(ResidenceTimesFractionCounts[CurrentSystem]>0.0)?temp/ResidenceTimesFractionCounts[CurrentSystem]:0.0);
       }
 
       if(NumberOfCationMolecules[CurrentSystem]>0)
@@ -4431,7 +4479,7 @@ void SampleResidenceTimes(int Switch)
         temp=0.0;
         for(k=0;k<NR_BLOCKS;k++)
           temp+=ResidenceTimesFractionCations[CurrentSystem][i][k];
-        fprintf(FilePtr,"%d %g\n",i,temp/ResidenceTimesFractionCounts[CurrentSystem]);
+        fprintf(FilePtr,"%d %g\n",i,(ResidenceTimesFractionCounts[CurrentSystem]>0.0)?temp/ResidenceTimesFractionCounts[CurrentSystem]:0.0);
       }
       fclose(FilePtr);
       break;
@@ -4454,6 +4502,8 @@ void SampleResidenceTimes(int Switch)
       free(ResidenceTimesFractionAdsorbates);
       free(ResidenceTimesFractionCations);
       free(ResidenceTimesFractionCounts);
+      free(ResidenceTimesNumberOfAdsorbatesAllocated);
+      free(ResidenceTimesNumberOfCationsAllocated);
       break;
   }
 }
@@ -4919,6 +4969,8 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
         Rca.x=(posC1.x-posA1.x);
         Rca.y=(posC1.y-posA1.y);
         Rca.z=(posC1.z-posA1.z);
+        Rba=ApplyBoundaryCondition(Rba);   // as in 'ReturnBendAngle' (the atoms can be split by the periodic boundaries)
+        Rca=ApplyBoundaryCondition(Rca);
         cross_product1.x=Rba.y*Rca.z-Rba.z*Rca.y;
         cross_product1.y=Rba.z*Rca.x-Rba.x*Rca.z;
         cross_product1.z=Rba.x*Rca.y-Rba.y*Rca.x;
@@ -4933,6 +4985,8 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
         Rca.x=(posC2.x-posA2.x);
         Rca.y=(posC2.y-posA2.y);
         Rca.z=(posC2.z-posA2.z);
+        Rba=ApplyBoundaryCondition(Rba);   // as in 'ReturnBendAngle' (the atoms can be split by the periodic boundaries)
+        Rca=ApplyBoundaryCondition(Rca);
         cross_product2.x=Rba.y*Rca.z-Rba.z*Rca.y;
         cross_product2.y=Rba.z*Rca.x-Rba.x*Rca.z;
         cross_product2.z=Rba.x*Rca.y-Rba.y*Rca.x;
@@ -4942,7 +4996,12 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
         cross_product2.z/=length;
 
         CosTheta=cross_product1.x*cross_product2.x+cross_product1.y*cross_product2.y+cross_product1.z*cross_product2.z;
-        theta=SIGN(acos(CosTheta)*RAD2DEG,(posB1.x-posA1.x)*cross_product2.x+(posB1.y-posA1.y)*cross_product2.y+(posB1.z-posA1.z)*cross_product2.z);
+        CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));  // round-off can give |cos|>1 (acos=nan)
+        Rba.x=(posB1.x-posA1.x);
+        Rba.y=(posB1.y-posA1.y);
+        Rba.z=(posB1.z-posA1.z);
+        Rba=ApplyBoundaryCondition(Rba);
+        theta=SIGN(acos(CosTheta)*RAD2DEG,Rba.x*cross_product2.x+Rba.y*cross_product2.y+Rba.z*cross_product2.z);
         if(theta<0.0) theta+=360.0;
 
         index=(int)(theta*(REAL)NumberOfElementsAngleBetweenPlanesHistogram/MaxRangeAngleBetweenPlanesHistogram);
@@ -9108,7 +9167,7 @@ void SampleMeanSquaredDisplacement(int Switch)
             AcfOnsagerMSD[i][j]=(VECTOR***)calloc(NumberOfComponents,sizeof(VECTOR**));
             AcfDirAvgMSD[i][j]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
             AcfOnsagerDirAvgMSD[i][j]=(REAL***)calloc(NumberOfComponents,sizeof(REAL**));
-            OriginMSD[i][j]=(VECTOR*)calloc(NumberOfAdsorbateMolecules[i],sizeof(VECTOR));
+            OriginMSD[i][j]=(VECTOR*)calloc(NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR));
             OriginOnsagerMSD[i][j]=(VECTOR*)calloc(NumberOfComponents,sizeof(VECTOR));
             for(k=0;k<NumberOfComponents;k++)
             {
@@ -9184,10 +9243,19 @@ void SampleMeanSquaredDisplacement(int Switch)
         {
           for(i=0;i<NumberOfComponents;i++)
             sum_pos[i].x=sum_pos[i].y=sum_pos[i].z=0.0;
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          // the cations are stored after the adsorbates
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
-            pos=GetAdsorbateCenterOfMass(i);
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            {
+              type=Adsorbates[CurrentSystem][i].Type;
+              pos=GetAdsorbateCenterOfMass(i);
+            }
+            else
+            {
+              type=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Type;
+              pos=GetCationCenterOfMass(i-NumberOfAdsorbateMolecules[CurrentSystem]);
+            }
             OriginMSD[CurrentSystem][CurrentBuffer][i].x=(pos.x-drift.x);
             OriginMSD[CurrentSystem][CurrentBuffer][i].y=(pos.y-drift.y);
             OriginMSD[CurrentSystem][CurrentBuffer][i].z=(pos.z-drift.z);
@@ -9213,10 +9281,19 @@ void SampleMeanSquaredDisplacement(int Switch)
 
           for(i=0;i<NumberOfComponents;i++)
             sum_pos[i].x=sum_pos[i].y=sum_pos[i].z=0.0;
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          // the cations are stored after the adsorbates
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
-            pos=GetAdsorbateCenterOfMass(i);
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            {
+              type=Adsorbates[CurrentSystem][i].Type;
+              pos=GetAdsorbateCenterOfMass(i);
+            }
+            else
+            {
+              type=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Type;
+              pos=GetCationCenterOfMass(i-NumberOfAdsorbateMolecules[CurrentSystem]);
+            }
             pos.x-=drift.x;
             pos.y-=drift.y;
             pos.z-=drift.z;
@@ -9362,7 +9439,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
 {
   int i,j,k,l;
   int type,index,CurrentBuffer;
-  VECTOR vel;
+  VECTOR vel,drift;
   static VECTOR *sum_vel;
   REAL fac,D;
   FILE *FilePtr;
@@ -9403,7 +9480,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
             AcfOnsagerVACF[i][j]=(VECTOR***)calloc(NumberOfComponents,sizeof(VECTOR**));
             AcfDirAvgVACF[i][j]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
             AcfOnsagerDirAvgVACF[i][j]=(REAL***)calloc(NumberOfComponents,sizeof(REAL**));
-            OriginVACF[i][j]=(VECTOR*)calloc(NumberOfAdsorbateMolecules[i],sizeof(VECTOR));
+            OriginVACF[i][j]=(VECTOR*)calloc(NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR));
             OriginOnsagerVACF[i][j]=(VECTOR*)calloc(NumberOfComponents,sizeof(VECTOR));
             for(k=0;k<NumberOfComponents;k++)
             {
@@ -9450,16 +9527,40 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
     case SAMPLE:
       if(!(ComputeVACF[CurrentSystem]&&CurrentCycle%SampleVACFEvery[CurrentSystem]==0)) return;
 
+      // compute drift of the system (as in the order-N algorithm and the conventional msd)
+      if(Framework[CurrentSystem].FrameworkModel==NONE)
+        drift=GetCenterOfMassVelocityCurrentSystem();
+      else if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+        drift=GetFrameworkCenterOfMassVelocity();
+      else
+      {
+        drift.x=0.0;
+        drift.y=0.0;
+        drift.z=0.0;
+      }
+
       for(CurrentBuffer=0;CurrentBuffer<NumberOfBuffersVACF;CurrentBuffer++)
       {
         if(CountVACF[CurrentSystem][CurrentBuffer]==0)
         {
           for(i=0;i<NumberOfComponents;i++)
             sum_vel[i].x=sum_vel[i].y=sum_vel[i].z=0.0;
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          // the cations are stored after the adsorbates
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
-            vel=GetAdsorbateCenterOfMassVelocity(i);
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            {
+              type=Adsorbates[CurrentSystem][i].Type;
+              vel=GetAdsorbateCenterOfMassVelocity(i);
+            }
+            else
+            {
+              type=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Type;
+              vel=GetCationCenterOfMassVelocity(i-NumberOfAdsorbateMolecules[CurrentSystem]);
+            }
+            vel.x-=drift.x;
+            vel.y-=drift.y;
+            vel.z-=drift.z;
             OriginVACF[CurrentSystem][CurrentBuffer][i]=vel;
 
             sum_vel[type].x+=vel.x;
@@ -9483,10 +9584,22 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
 
           for(i=0;i<NumberOfComponents;i++)
             sum_vel[i].x=sum_vel[i].y=sum_vel[i].z=0.0;
-          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+          // the cations are stored after the adsorbates
+          for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
           {
-            type=Adsorbates[CurrentSystem][i].Type;
-            vel=GetAdsorbateCenterOfMassVelocity(i);
+            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+            {
+              type=Adsorbates[CurrentSystem][i].Type;
+              vel=GetAdsorbateCenterOfMassVelocity(i);
+            }
+            else
+            {
+              type=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Type;
+              vel=GetCationCenterOfMassVelocity(i-NumberOfAdsorbateMolecules[CurrentSystem]);
+            }
+            vel.x-=drift.x;
+            vel.y-=drift.y;
+            vel.z-=drift.z;
             AcfVACF[CurrentSystem][CurrentBuffer][type][index].x+=vel.x*OriginVACF[CurrentSystem][CurrentBuffer][i].x;
             AcfVACF[CurrentSystem][CurrentBuffer][type][index].y+=vel.y*OriginVACF[CurrentSystem][CurrentBuffer][i].y;
             AcfVACF[CurrentSystem][CurrentBuffer][type][index].z+=vel.z*OriginVACF[CurrentSystem][CurrentBuffer][i].z;
@@ -9724,31 +9837,46 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           break;
       }
         
-      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      // the adsorbates followed by the cations
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];i++)
       {
+        GROUP *MoleculeGroups;
+        ATOM *MoleculeAtoms;
+
+        if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+        {
+          Type=Adsorbates[CurrentSystem][i].Type;
+          MoleculeGroups=Adsorbates[CurrentSystem][i].Groups;
+          MoleculeAtoms=Adsorbates[CurrentSystem][i].Atoms;
+        }
+        else
+        {
+          Type=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Type;
+          MoleculeGroups=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Groups;
+          MoleculeAtoms=Cations[CurrentSystem][i-NumberOfAdsorbateMolecules[CurrentSystem]].Atoms;
+        }
         TotalMass=0.0;
         com.x=com.y=com.z=0.0;
-        Type=Adsorbates[CurrentSystem][i].Type;
         for(l=0;l<Components[Type].NumberOfGroups;l++)
         {
           if(Components[Type].Groups[l].Rigid)
           {
             Mass=Components[Type].Groups[l].Mass;
             TotalMass+=Mass;
-            com.x+=Mass*Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition.x;
-            com.y+=Mass*Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition.y;
-            com.z+=Mass*Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition.z;
+            com.x+=Mass*MoleculeGroups[l].CenterOfMassPosition.x;
+            com.y+=Mass*MoleculeGroups[l].CenterOfMassPosition.y;
+            com.z+=Mass*MoleculeGroups[l].CenterOfMassPosition.z;
           }
           else
           {
             for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
             {
               A=Components[Type].Groups[l].Atoms[k];
-              Mass=PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[A].Type].Mass;
+              Mass=PseudoAtoms[MoleculeAtoms[A].Type].Mass;
               TotalMass+=Mass;
-              com.x+=Mass*Adsorbates[CurrentSystem][i].Atoms[A].Position.x;
-              com.y+=Mass*Adsorbates[CurrentSystem][i].Atoms[A].Position.y;
-              com.z+=Mass*Adsorbates[CurrentSystem][i].Atoms[A].Position.z;
+              com.x+=Mass*MoleculeAtoms[A].Position.x;
+              com.y+=Mass*MoleculeAtoms[A].Position.y;
+              com.z+=Mass*MoleculeAtoms[A].Position.z;
             }
           }
         }
@@ -9766,9 +9894,9 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           t.x=s.x-(REAL)NINT(s.x);
           t.y=s.y-(REAL)NINT(s.y);
           t.z=s.z-(REAL)NINT(s.z);
-          if(t.x<0.0) t.x+=1.0;
-          if(t.y<0.0) t.y+=1.0;
-          if(t.z<0.0) t.z+=1.0;
+          if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+          if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+          if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
           
           for(k1=0;k1<NumberOfUnitCells[CurrentSystem].x;k1++)
             for(k2=0;k2<NumberOfUnitCells[CurrentSystem].y;k2++)
@@ -9799,9 +9927,9 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           t.x=s.x-(REAL)NINT(s.x);
           t.y=s.y-(REAL)NINT(s.y);
           t.z=s.z-(REAL)NINT(s.z);
-          if(t.x<0.0) t.x+=1.0;
-          if(t.y<0.0) t.y+=1.0;
-          if(t.z<0.0) t.z+=1.0;
+          if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+          if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+          if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
           pos.x=Cell.ax*t.x+Cell.bx*t.y+Cell.cx*t.z;
           pos.y=Cell.ay*t.x+Cell.by*t.y+Cell.cy*t.z;
           pos.z=Cell.az*t.x+Cell.bz*t.y+Cell.cz*t.z;
@@ -10009,9 +10137,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             t.x=s.x-(REAL)NINT(s.x);
             t.y=s.y-(REAL)NINT(s.y);
             t.z=s.z-(REAL)NINT(s.z);
-            if(t.x<0.0) t.x+=1.0;
-            if(t.y<0.0) t.y+=1.0;
-            if(t.z<0.0) t.z+=1.0;
+            if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+            if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+            if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
             for(k1=0;k1<NumberOfUnitCells[CurrentSystem].x;k1++)
               for(k2=0;k2<NumberOfUnitCells[CurrentSystem].y;k2++)
@@ -10039,9 +10167,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             t.x=s.x-(REAL)NINT(s.x);
             t.y=s.y-(REAL)NINT(s.y);
             t.z=s.z-(REAL)NINT(s.z);
-            if(t.x<0.0) t.x+=1.0;
-            if(t.y<0.0) t.y+=1.0;
-            if(t.z<0.0) t.z+=1.0;
+            if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+            if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+            if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
             x=(int)(t.x*(REAL)DensityProfile3DVTKGridPoints.x);
             y=(int)(t.y*(REAL)DensityProfile3DVTKGridPoints.y);
@@ -10072,9 +10200,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             t.x=s.x-(REAL)NINT(s.x);
             t.y=s.y-(REAL)NINT(s.y);
             t.z=s.z-(REAL)NINT(s.z);
-            if(t.x<0.0) t.x+=1.0;
-            if(t.y<0.0) t.y+=1.0;
-            if(t.z<0.0) t.z+=1.0;
+            if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+            if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+            if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
             for(k1=0;k1<NumberOfUnitCells[CurrentSystem].x;k1++)
               for(k2=0;k2<NumberOfUnitCells[CurrentSystem].y;k2++)
@@ -10102,9 +10230,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             t.x=s.x-(REAL)NINT(s.x);
             t.y=s.y-(REAL)NINT(s.y);
             t.z=s.z-(REAL)NINT(s.z);
-            if(t.x<0.0) t.x+=1.0;
-            if(t.y<0.0) t.y+=1.0;
-            if(t.z<0.0) t.z+=1.0;
+            if(t.x<0.0) t.x+=1.0; if(t.x>=1.0) t.x-=1.0;
+            if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
+            if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
             x=(int)((t.x)*(REAL)DensityProfile3DVTKGridPoints.x);
             y=(int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y);
@@ -10831,7 +10959,7 @@ void ComputeMolecularPressureTensor(REAL_MATRIX3x3 *Pressure_matrix, REAL* Press
  * Parameters | -                                                                                        *
  *********************************************************************************************************/
 
-static int versionNumber=1;
+static int versionNumber=2;  // version 2: added the RDF normalizations and the spectrum flags
 
 void WriteRestartSample(FILE *FilePtr)
 {
@@ -11038,6 +11166,7 @@ void WriteRestartSample(FILE *FilePtr)
   {
     if(ComputeResidenceTimes[i])
     {
+      GrowResidenceTimesArrays(i);
       fwrite(ResidenceTimesHistogram[i],ResidenceTimesHistogramSize[i],sizeof(REAL),FilePtr);
       fwrite(ResidenceOriginAdsorbates[i],NumberOfAdsorbateMolecules[i],sizeof(long long),FilePtr);
       fwrite(ResidenceOriginCations[i],NumberOfCationMolecules[i],sizeof(long long),FilePtr);
@@ -11521,7 +11650,7 @@ void WriteRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersMSD;j++)
       {
-        fwrite(OriginMSD[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
+        fwrite(OriginMSD[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
         fwrite(OriginOnsagerMSD[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -11566,7 +11695,7 @@ void WriteRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersVACF;j++)
       {
-        fwrite(OriginVACF[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
+        fwrite(OriginVACF[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
         fwrite(OriginOnsagerVACF[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -11873,6 +12002,12 @@ void ReadRestartSample(FILE *FilePtr)
   if(readversionNumber > versionNumber)
   {
     fprintf(stderr,"Upgrade to last version of RASPA to read binary restart-file");
+    exit(-1);
+  }
+  if(readversionNumber < versionNumber)
+  {
+    fprintf(stderr,"The binary restart-file (crash-file) was written by an older version of RASPA and can not be read:\n"
+                   "restart the simulation from the (text) restart-file instead\n");
     exit(-1);
   }
 
@@ -12906,7 +13041,7 @@ void ReadRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersMSD;j++)
       {
-        fread(OriginMSD[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
+        fread(OriginMSD[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
         fread(OriginOnsagerMSD[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {
@@ -12953,7 +13088,7 @@ void ReadRestartSample(FILE *FilePtr)
 
       for(j=0;j<NumberOfBuffersVACF;j++)
       {
-        fread(OriginVACF[i][j],NumberOfAdsorbateMolecules[i],sizeof(VECTOR),FilePtr);
+        fread(OriginVACF[i][j],NumberOfAdsorbateMolecules[i]+NumberOfCationMolecules[i],sizeof(VECTOR),FilePtr);
         fread(OriginOnsagerVACF[i][j],NumberOfComponents,sizeof(VECTOR),FilePtr);
         for(k=0;k<NumberOfComponents;k++)
         {

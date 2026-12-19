@@ -305,6 +305,11 @@ int MinimizationType;
 int ComputeLambda;
 int MinimizationVariables;
 
+// the cell-variables of the last call of 'CreatePositionsFromGeneralizedCoordinates' (with respect to 'StoredBox'):
+// needed to rebuild the generalized coordinates of the current configuration
+static REAL LastCellCoordinates[9];
+
+
 int ShellIndex;
 int ShellSize;
 int CoreSize;
@@ -370,6 +375,15 @@ void Minimization(int run)
   REAL_MATRIX3x3 ReferenceBox,ReferenceReplicaBox,strain;
   REAL energy;
   REAL_MATRIX3x3 StrainFirstDerivative;
+
+  // the fractional generalized coordinates are not implemented (the conversion of the Hessian is missing and the
+  // fixed coordinates, the rigid units and the cell-variables are not handled): use Cartesian coordinates
+  if(MinimizationVariables==FRACTIONAL)
+  {
+    fprintf(stderr,"Warning: 'MinimizationVariables Fractional' is not implemented, using Cartesian coordinates\n");
+    fprintf(OutputFilePtr[CurrentSystem],"Warning: 'MinimizationVariables Fractional' is not implemented, using Cartesian coordinates\n\n");
+    MinimizationVariables=CARTESIAN;
+  }
 
   AllocateMinimizationLocalMemory();
 
@@ -498,6 +512,8 @@ void Minimization(int run)
     PlaceCationAtomsInBoxFromReferenceValues();
 
     SetupKVectors();
+    // the net-charge term UIon depends on the cell
+    if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
   }
 
   // allocate memory for the generalized coordinates, and derivatives
@@ -515,6 +531,7 @@ void Minimization(int run)
   StoredBox=Box[CurrentSystem];
   StoredReplicaBox=ReplicaBox[CurrentSystem];
   StoredInverseBox=InverseBox[CurrentSystem];
+  memset(LastCellCoordinates,0,sizeof(LastCellCoordinates));
 
   // place all the positions/orientations in a generalized position vector 'x'
   // Note: 'x' has been allocate with all elements initialized to zero, so that include possible strain
@@ -536,13 +553,11 @@ void Minimization(int run)
   switch(MinimizationMethod)
   {
     case CONJUGATE_GRADIENT_MINIMIZATION:
-      //ConjugateGradient(np,nb,x,1e-5,ComputeEnergy,ComputeForce);
-      break;
     case STEEPEST_DESCENT_MINIMIZATION:
-      //SteepestDescent(np,nb,x,1e-5,ComputeEnergy,ComputeForce);
-      break;
     case BFGS_MINIMIZATION:
-      //BFGS(np,nb,x,1e-5,ComputeEnergy,ComputeForce,run);
+      // these methods are not implemented
+      fprintf(stderr,"Warning: the selected 'MinimizationMethod' is not implemented, no minimization is done (use e.g. 'Baker')\n");
+      fprintf(OutputFilePtr[CurrentSystem],"Warning: the selected 'MinimizationMethod' is not implemented, no minimization is done (use e.g. 'Baker')\n\n");
       break;
     case BAKER_MINIMIZATION:
       BakerMinimization(NumberOfCoordinatesMinimizationVariables,NumberOfCellMinimizationVariables,x,run);
@@ -602,7 +617,7 @@ void Minimization(int run)
       fprintf(OutputFilePtr[CurrentSystem],"Out-of-plane-distance constraint %d, target: %18.10f final value: %18.10f\n",i,
         OutOfPlaneDistanceConstraintParameter[CurrentSystem][i]*RAD2DEG,
         ReturnOutOfPlaneDistance(OutOfPlaneDistanceConstraints[CurrentSystem][i][0]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][1]->Position,
-             OutOfPlaneDistanceConstraints[CurrentSystem][i][2]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
+             OutOfPlaneDistanceConstraints[CurrentSystem][i][2]->Position,OutOfPlaneDistanceConstraints[CurrentSystem][i][3]->Position));
     }
     fprintf(OutputFilePtr[CurrentSystem],"\n");
   }
@@ -675,6 +690,7 @@ void Minimization(int run)
 void SetStrainToZero(int np,REAL *x)
 {
   // set references boxes
+  memset(LastCellCoordinates,0,sizeof(LastCellCoordinates));
   StoredBox=Box[CurrentSystem];
   StoredReplicaBox=ReplicaBox[CurrentSystem];
   StoredInverseBox=InverseBox[CurrentSystem];
@@ -1572,7 +1588,8 @@ void CreateGeneralizedCoordinatesFromPositions(int np,int nb,REAL *x)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          temp=(x[np]+x[np+1]+x[np+2])/3.0;
+          // the average of the 'Dimension' cell-variables (there is no third cell-variable in 2D)
+          temp=(Dimension==3)?(x[np]+x[np+1]+x[np+2])/3.0:(x[np]+x[np+1])/2.0;
           Transform.ax=1.0+temp; Transform.bx=0.0;      Transform.cx=0.0;
           Transform.ay=0.0;      Transform.by=1.0+temp; Transform.cy=0.0;
           Transform.az=0.0;      Transform.bz=0.0;      Transform.cz=1.0+temp;
@@ -1882,14 +1899,38 @@ void CreateGeneralizedCoordinatesFromPositions(int np,int nb,REAL *x)
 // Get the positions, orientation and cell-info from the generalized vector 'x'.
 // The vector 'x' is converted into the current state of the system.
 // This function is used to compute the energy, gradients, and Hessian matrix at 'x'.
+// returns the position 'r' converted to the reference box 'StoredBox' (when 'UseReference' is TRUE)
+static inline VECTOR MinimizationReferencePosition(int UseReference,REAL_MATRIX3x3 ToReference,VECTOR r)
+{
+  VECTOR s;
+
+  if(!UseReference) return r;
+  s.x=ToReference.ax*r.x+ToReference.bx*r.y+ToReference.cx*r.z;
+  s.y=ToReference.ay*r.x+ToReference.by*r.y+ToReference.cy*r.z;
+  s.z=ToReference.az*r.x+ToReference.bz*r.y+ToReference.cz*r.z;
+  return s;
+}
+
 void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
 {
+  {
+    int k;
+    for(k=0;k<9;k++) LastCellCoordinates[k]=(k<nb)?x[np+k]:0.0;
+  }
   int i,m,l,A,f1,Type;
   INT_VECTOR3 index,index2;
   REAL EulerAngle,det,temp;
   REAL_MATRIX3x3 RotationMatrix,Transform;
   VECTOR p,com,t,pos;
   int ncell,k1,k2,k3;
+  REAL_MATRIX3x3 ToReference;
+  int UseReference;
+
+  // the fixed coordinates (and a rigid framework) are not part of 'x': their reference values (with respect to 'StoredBox')
+  // are recovered from the current positions and the current box, so that the cell-transform is not applied repeatedly
+  UseReference=(nb>0);
+  if(UseReference)
+    ToReference=MatrixMatrixMultiplication3x3(StoredBox,InverseBox[CurrentSystem]);
 
   Transform.ax=1.0;   Transform.bx=0.0;     Transform.cx=0.0;
   Transform.ay=0.0;   Transform.by=1.0;     Transform.cy=0.0;
@@ -1919,7 +1960,8 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
-          temp=(x[np]+x[np+1]+x[np+2])/3.0;
+          // the average of the 'Dimension' cell-variables (there is no third cell-variable in 2D)
+          temp=(Dimension==3)?(x[np]+x[np+1]+x[np+2])/3.0:(x[np]+x[np+1])/2.0;
           Transform.ax=1.0+temp; Transform.bx=0.0;      Transform.cx=0.0;
           Transform.ay=0.0;      Transform.by=1.0+temp; Transform.cy=0.0;
           Transform.az=0.0;      Transform.bz=0.0;      Transform.cz=1.0+temp;
@@ -2057,6 +2099,8 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
   GammaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bz);
 
   SetupKVectors();
+  // the net-charge term UIon depends on the cell
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier)) EwaldEnergyIon();
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
@@ -2071,13 +2115,13 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
         {
           case 3:
             if(index.z>=0) pos.z=x[index.z];
-            else pos.z=Framework[CurrentSystem].Atoms[f1][i].Position.z;
+            else pos.z=MinimizationReferencePosition(UseReference,ToReference,Framework[CurrentSystem].Atoms[f1][i].Position).z;
           case 2:
             if(index.y>=0) pos.y=x[index.y];
-            else pos.y=Framework[CurrentSystem].Atoms[f1][i].Position.y;
+            else pos.y=MinimizationReferencePosition(UseReference,ToReference,Framework[CurrentSystem].Atoms[f1][i].Position).y;
           case 1:
             if(index.x>=0) pos.x=x[index.x];
-            else pos.x=Framework[CurrentSystem].Atoms[f1][i].Position.x;
+            else pos.x=MinimizationReferencePosition(UseReference,ToReference,Framework[CurrentSystem].Atoms[f1][i].Position).x;
             break;
         }
 
@@ -2099,7 +2143,7 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        pos=Framework[CurrentSystem].Atoms[f1][i].Position;
+        pos=MinimizationReferencePosition(UseReference,ToReference,Framework[CurrentSystem].Atoms[f1][i].Position);
         if(MinimizationVariables==FRACTIONAL)
           Framework[CurrentSystem].Atoms[f1][i].Position=ConvertFromABCtoXYZ(pos);
         else
@@ -2127,13 +2171,13 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
         {
           case 3:
             if(index.z>=0) pos.z=x[index.z];
-            else pos.z=Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.z;
+            else pos.z=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition).z;
           case 2:
             if(index.y>=0) pos.y=x[index.y];
-            else pos.y=Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
+            else pos.y=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition).y;
           case 1:
             if(index.x>=0) pos.x=x[index.x];
-            else pos.x=Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
+            else pos.x=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition).x;
             break;
         }
 
@@ -2213,13 +2257,13 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
           {
             case 3:
               if(index.z>=0) pos.z=x[index.z];
-              else pos.z=Adsorbates[CurrentSystem][m].Atoms[A].Position.z;
+              else pos.z=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Atoms[A].Position).z;
             case 2:
               if(index.y>=0) pos.y=x[index.y];
-              else pos.y=Adsorbates[CurrentSystem][m].Atoms[A].Position.y;
+              else pos.y=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Atoms[A].Position).y;
             case 1:
               if(index.x>=0) pos.x=x[index.x];
-              else pos.x=Adsorbates[CurrentSystem][m].Atoms[A].Position.x;
+              else pos.x=MinimizationReferencePosition(UseReference,ToReference,Adsorbates[CurrentSystem][m].Atoms[A].Position).x;
               break;
           }
 
@@ -2253,13 +2297,13 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
         {
           case 3:
             if(index.z>=0) pos.z=x[index.z];
-            else pos.z=Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.z;
+            else pos.z=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition).z;
           case 2:
             if(index.y>=0) pos.y=x[index.y];
-            else pos.y=Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
+            else pos.y=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition).y;
           case 1:
             if(index.x>=0) pos.x=x[index.x];
-            else pos.x=Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
+            else pos.x=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition).x;
             break;
         }
 
@@ -2339,13 +2383,13 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
           {
             case 3:
               if(index.z>=0) pos.z=x[index.z];
-              else pos.z=Cations[CurrentSystem][m].Atoms[A].Position.z;
+              else pos.z=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Atoms[A].Position).z;
             case 2:
               if(index.y>=0) pos.y=x[index.y];
-              else pos.y=Cations[CurrentSystem][m].Atoms[A].Position.y;
+              else pos.y=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Atoms[A].Position).y;
             case 1:
               if(index.x>=0) pos.x=x[index.x];
-              else pos.x=Cations[CurrentSystem][m].Atoms[A].Position.x;
+              else pos.x=MinimizationReferencePosition(UseReference,ToReference,Cations[CurrentSystem][m].Atoms[A].Position).x;
               break;
           }
 
@@ -2418,6 +2462,10 @@ static int HasMissingMinimizationTerms(void)
   return FALSE;
 }
 
+// the derivatives with respect to the cell-variables from the strain derivative S: each cell-variable enters the
+// transformation matrix (see 'CreatePositionsFromGeneralizedCoordinates') with the elements and coefficients below.
+// For 'ISOTROPIC' the final derivatives (the cell is scaled with the average of the three variables) are returned:
+// the contributions of 'AddMissingMinimizationTerms' are added after the isotropic projection in 'EvaluateDerivatives'.
 static void MissingTermsGradientStrain(REAL *Gradient,REAL_MATRIX3x3 S)
 {
   int n=NumberOfCoordinatesMinimizationVariables;
@@ -2426,28 +2474,60 @@ static void MissingTermsGradientStrain(REAL *Gradient,REAL_MATRIX3x3 S)
   {
     case NPT:
     case NPH:
-      Gradient[n]+=S.ax+S.by+S.cz;
+      Gradient[n]+=(Dimension==2)?(S.ax+S.by):(S.ax+S.by+S.cz);
       break;
     case NPTPR:
     case NPHPR:
       switch(NPTPRCellType[CurrentSystem])
       {
         case ISOTROPIC:
+          if(Dimension==3)
+          {
+            REAL t=(S.ax+S.by+S.cz)/3.0;
+            Gradient[n]+=t; Gradient[n+1]+=t; Gradient[n+2]+=t;
+          }
+          break;
         case ANISOTROPIC:
           Gradient[n]+=S.ax;
           Gradient[n+1]+=S.by;
-          Gradient[n+2]+=S.cz;
+          if(Dimension==3) Gradient[n+2]+=S.cz;
           break;
         case REGULAR:
+          if(Dimension==2)
+          {
+            Gradient[n]+=S.ax; Gradient[n+1]+=0.5*(S.bx+S.ay); Gradient[n+2]+=S.by;
+          }
+          else
+          {
+            Gradient[n]+=S.ax; Gradient[n+1]+=0.5*(S.bx+S.ay); Gradient[n+2]+=0.5*(S.cx+S.az);
+            Gradient[n+3]+=S.by; Gradient[n+4]+=0.5*(S.cy+S.bz); Gradient[n+5]+=S.cz;
+          }
+          break;
         case REGULAR_UPPER_TRIANGLE:
-          Gradient[n]+=S.ax;
-          Gradient[n+1]+=S.bx;
-          Gradient[n+2]+=S.cx;
-          Gradient[n+3]+=S.by;
-          Gradient[n+4]+=S.cy;
-          Gradient[n+5]+=S.cz;
+          if(Dimension==2)
+          {
+            Gradient[n]+=S.ax; Gradient[n+1]+=S.bx; Gradient[n+2]+=S.by;
+          }
+          else
+          {
+            Gradient[n]+=S.ax; Gradient[n+1]+=S.bx; Gradient[n+2]+=S.cx;
+            Gradient[n+3]+=S.by; Gradient[n+4]+=S.cy; Gradient[n+5]+=S.cz;
+          }
           break;
         case MONOCLINIC:
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=S.by; Gradient[n+2]+=0.5*(S.cy+S.bz); Gradient[n+3]+=S.cz;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=0.5*(S.cx+S.az); Gradient[n+2]+=S.by; Gradient[n+3]+=S.cz;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=0.5*(S.bx+S.ay); Gradient[n+2]+=S.by; Gradient[n+3]+=S.cz;
+              break;
+          }
+          break;
         case MONOCLINIC_UPPER_TRIANGLE:
           switch(MonoclinicAngleType[CurrentSystem])
           {
@@ -2476,14 +2556,21 @@ static void MissingTermsGradientStrain(REAL *Gradient,REAL_MATRIX3x3 S)
 // is added to the strain derivative as in 'CalculateForce'
 static void MissingTermsAddAtomGradient(REAL *G,REAL_MATRIX3x3 *S,VECTOR f,int rigid,INT_VECTOR3 index,INT_VECTOR3 index_ori,int atom_index,VECTOR o)
 {
-  if(index.x>=0) G[index.x]-=f.x;
-  if(index.y>=0) G[index.y]-=f.y;
-  if(index.z>=0) G[index.z]-=f.z;
+  // 'G' can be NULL (only the strain derivative 'S' of the rigid units is then needed)
+  if(G)
+  {
+    if(index.x>=0) G[index.x]-=f.x;
+    if(index.y>=0) G[index.y]-=f.y;
+    if(index.z>=0) G[index.z]-=f.z;
+  }
   if(rigid)
   {
-    if(index_ori.x>=0) G[index_ori.x]-=f.x*DVecX[atom_index].x+f.y*DVecX[atom_index].y+f.z*DVecX[atom_index].z;
-    if(index_ori.y>=0) G[index_ori.y]-=f.x*DVecY[atom_index].x+f.y*DVecY[atom_index].y+f.z*DVecY[atom_index].z;
-    if(index_ori.z>=0) G[index_ori.z]-=f.x*DVecZ[atom_index].x+f.y*DVecZ[atom_index].y+f.z*DVecZ[atom_index].z;
+    if(G)
+    {
+      if(index_ori.x>=0) G[index_ori.x]-=f.x*DVecX[atom_index].x+f.y*DVecX[atom_index].y+f.z*DVecX[atom_index].z;
+      if(index_ori.y>=0) G[index_ori.y]-=f.x*DVecY[atom_index].x+f.y*DVecY[atom_index].y+f.z*DVecY[atom_index].z;
+      if(index_ori.z>=0) G[index_ori.z]-=f.x*DVecZ[atom_index].x+f.y*DVecZ[atom_index].y+f.z*DVecZ[atom_index].z;
+    }
     S->ax+=o.x*f.x; S->ay+=o.x*f.y; S->az+=o.x*f.z;
     S->bx+=o.y*f.x; S->by+=o.y*f.y; S->bz+=o.y*f.z;
     S->cx+=o.z*f.x; S->cy+=o.z*f.y; S->cz+=o.z*f.z;
@@ -2735,6 +2822,8 @@ static void AddMissingMinimizationTerms(REAL *Energy,REAL *Gradient,REAL_MATRIX 
     Gf2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
     Gb1=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
     Gb2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    // the current cell-variables (with respect to 'StoredBox'), then the other generalized coordinates
+    for(i=0;i<nb;i++) x[np+i]=LastCellCoordinates[i];
     CreateGeneralizedCoordinatesFromPositions(np,nb,x);
     nvar=0;
     for(i=0;i<ntotal;i++)
@@ -2832,9 +2921,6 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     CalculateEwaldFourierDerivatives(Energy,Gradient,Hessian,StrainFirstDerivative,ComputeGradient,ComputeHessian);
 
-  // the terms without analytical minimization routines (exact energy and gradient, numerical Hessian)
-  AddMissingMinimizationTerms(Energy,Gradient,Hessian,StrainFirstDerivative,ComputeGradient,ComputeHessian);
-
   // these are not yet implemented analytically
   if(ComputeHessian)
   {
@@ -2856,7 +2942,8 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
         break;
       case NPT:
       case NPH:
-        Gradient[NumberOfCoordinatesMinimizationVariables]+=ExtPressure*3.0*Volume[CurrentSystem];
+        // the volume (area in 2D) scales as (1+x)^Dimension
+        Gradient[NumberOfCoordinatesMinimizationVariables]+=ExtPressure*Dimension*Volume[CurrentSystem];
         break;
       case NPTPR:
       case NPHPR:
@@ -2944,7 +3031,7 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
         break;
       case NPT:
       case NPH:
-        Hessian.element[NumberOfCoordinatesMinimizationVariables][NumberOfCoordinatesMinimizationVariables]+=3.0*Dimension*ExtPressure*Volume[CurrentSystem];
+        Hessian.element[NumberOfCoordinatesMinimizationVariables][NumberOfCoordinatesMinimizationVariables]+=SQR(Dimension)*ExtPressure*Volume[CurrentSystem];
         break;
       case NPTPR:
       case NPHPR:
@@ -3263,6 +3350,10 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
           Hessian.element[n+k][n+l]=sum/9.0;
     }
   }
+
+  // the terms without analytical minimization routines (exact energy and gradient, numerical Hessian); their
+  // cell-derivatives are with respect to the cell-variables themselves (also for 'ISOTROPIC', so after the projection)
+  AddMissingMinimizationTerms(Energy,Gradient,Hessian,StrainFirstDerivative,ComputeGradient,ComputeHessian);
 }
 
 void ComputeDerivative(int np,int nb,REAL *x,REAL* Energy,REAL *Gradient,REAL_MATRIX3x3 *StrainFirstDerivative)
@@ -4213,7 +4304,7 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   int NumberOfVariables;
   REAL sum1;
   REAL scale;
-  int i,j;
+  int i,j,k;
   REAL DXSIZE,Lambda,Lambda1,Lambda2;
   REAL lambdap,lambdan,flam,derivlam,sum2;
 
@@ -4234,12 +4325,15 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   else
     lambdan=0.5*(EigenValues[0]+EigenValues[1]);
 
+  // the shift for the modes that are minimized: all valid modes except the followed mode 0
+  // (the modes beyond 'NumberOfValidModes' are the removed zero-eigenvalue modes)
+  k=0;
   do
   {
     sum1=0.0;
     sum2=0.0;
 
-    for(i=0;i<NumberOfVariables;i++)
+    for(i=1;i<NumberOfValidModes;i++)
     {
       sum1=sum1+SQR(GX[i])/(lambdan-EigenValues[i]);
       sum2=sum2+SQR(GX[i])/SQR(lambdan-EigenValues[i]);
@@ -4249,7 +4343,7 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
     derivlam=1.0+sum2;
 
     lambdan=lambdan-flam/derivlam;
-  }while(flam>1e-8);
+  }while((fabs(flam)>1e-8)&&(++k<10000));
 
   Lambda=lambdan;
 
@@ -4312,7 +4406,6 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
 
   QNR=FALSE;
 
-  CurrentSystem=0;
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
 
@@ -4452,7 +4545,6 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
       fprintf(OutputFilePtr[CurrentSystem],"        Max Gradient tolerance %g reached (%g)\n",(double)MaxGradientTolerance,(double)MaxGradient);
       break;
     }
-    CurrentSystem=0;
     if(k%PrintEvery==0)
       SamplePDBMovies(SAMPLE,run);
   }
@@ -4478,6 +4570,7 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
   REAL DXSIZE,Lambda,Lambda1,Lambda2;
   REAL fn,d1,d2,diff,rtrm,trm,d11,d22,step,stepmx;
   int LOWER;
+  int Bracketed;
 
   NumberOfVariables=n;
 
@@ -4546,6 +4639,8 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
         }
         break;
       case LAMBDA_METHOD_2:
+        // 'Bracketed': a lower bound 'Lambda2' of the shift has been found (no sentinel value, the shift can be below -1e6)
+        Bracketed=FALSE;
         if(EigenValues[LOWER]<0.0)
         {
           Lambda1=EigenValues[LOWER]-MINIMUM_EIGEN_VALUE;
@@ -4564,10 +4659,14 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
           else
           {
             if(sum1<Lambda) Lambda1=Lambda;
-            if(sum1>Lambda) Lambda2=Lambda;
-            if(Lambda2>-1e6)
+            if(sum1>Lambda)
+            {
+              Lambda2=Lambda;
+              Bracketed=TRUE;
+            }
+            if(Bracketed)
               Lambda=0.5*(Lambda1+Lambda2);
-            else if(Lambda2==-1e6)
+            else
               Lambda-=50.0;
           }
         }
@@ -4657,7 +4756,6 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
 
   QNR=FALSE;
 
-  CurrentSystem=0;
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
 
@@ -4883,7 +4981,6 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
       fprintf(OutputFilePtr[CurrentSystem],"        Max Gradient tolerance %g reached (%g)\n",(double)MaxGradientTolerance,(double)MaxGradient);
       break;
     }
-    CurrentSystem=0;
     if(k%PrintEvery==0)
       SamplePDBMovies(SAMPLE,run);
   }
@@ -5081,7 +5178,6 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
 
   QNR=FALSE;
 
-  CurrentSystem=0;
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
 
@@ -5197,7 +5293,9 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
     RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
     MaximumStepLength=MIN2(MaximumStepLengthInput,pow(RMSGradient,MinimizationConvergenceFactor));
 
-    // Calculate the Newton-Raphson step.
+    // Calculate the Newton-Raphson step (the step of the previous iteration has already been added to 'x').
+    for(i=0;i<NumberOfVariables;i++)
+      dx[i]=0.0;
     for(j=0;j<NumberOfValidModes;j++)
     {
       scale=-GX[j]/EigenValues[j];
@@ -5300,7 +5398,6 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
       fprintf(OutputFilePtr[CurrentSystem],"        Max Gradient tolerance %g reached (%g)\n",(double)MaxGradientTolerance,(double)MaxGradient);
       break;
     }
-    CurrentSystem=0;
     if(k%PrintEvery==0)
       SamplePDBMovies(SAMPLE,run);
   }
@@ -5445,6 +5542,13 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
   }
   fprintf(OutputFilePtr[CurrentSystem],"\n\n");
 
+  free(dx);
+  free(Gradient);
+  free(GX);
+  free(MODVEC);
+  free(EigenValues);
+  DeleteRealMatrix(HessianMatrix);
+
   ComputeElasticConstantsAfterMinimization(np,nb,x);
 }
 
@@ -5472,7 +5576,7 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
 
   if(ComputeElasticConstants)
   {
-    if((Ensemble[CurrentSystem]==NPTPR)&&(NPTPRCellType[CurrentSystem]==REGULAR_UPPER_TRIANGLE||NPTPRCellType[CurrentSystem]==REGULAR))
+    if(((Ensemble[CurrentSystem]==NPTPR)||(Ensemble[CurrentSystem]==NPHPR))&&(NPTPRCellType[CurrentSystem]==REGULAR_UPPER_TRIANGLE||NPTPRCellType[CurrentSystem]==REGULAR))
     {
       ComputeDerivativesMinimization(np,nb,x,&Energy,Gradient,HessianMatrix,&StrainFirstDerivative);
 
@@ -5743,15 +5847,11 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
         }
       }
 
+      // No pressure correction: the cell-block of the Hessian already contains the external-pressure (PV) terms and
+      // Born-term minus relaxation-term divided by the volume are the stress-strain (Birch) coefficients at the
+      // external pressure (the bulk modulus from these equals -V dP/dV, checked by finite differences of the
+      // minimized volume at the pressures P-dP and P+dP).
       InitializeMatrix9x9(&PressureCorrection);
-
-      PressureCorrection.xxxx-=therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
-      PressureCorrection.yyyy-=therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
-      PressureCorrection.zzzz-=therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
-
-      PressureCorrection.xyxy-=0.5*therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
-      PressureCorrection.xzxz-=0.5*therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
-      PressureCorrection.yzyz-=0.5*therm_baro_stats.ExternalPressure[CurrentSystem][0]*Volume[CurrentSystem];
 
       if(UseReducedUnits)
         Factor=1.0;
@@ -5968,8 +6068,9 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
   REAL *EigenValues;
   REAL_MATRIX HessianMatrix;
   REAL Pressure;
+  REAL StoredDeltaT;
+  int accepted;
 
-  CurrentSystem=0;
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
 
@@ -5988,6 +6089,9 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
   x_bar=(REAL*)calloc(np+nb,sizeof(REAL));
   v_bar=(REAL*)calloc(np+nb,sizeof(REAL));
   a_bar=(REAL*)calloc(np+nb,sizeof(REAL));
+
+  // the time step is changed during the minimization: restore it afterwards
+  StoredDeltaT=DeltaT;
 
   ComputeDerivative(np,nb,x,&Energy,a,&StrainFirstDerivative);
 
@@ -6021,6 +6125,9 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
     {
       fprintf(OutputFilePtr[CurrentSystem],"SUCCES: RMS Gradient tolerance %g reached (%g)\n",(double)RMSGradientTolerance,(double)RMSGradient);
       fprintf(OutputFilePtr[CurrentSystem],"        Max Gradient tolerance %g reached (%g)\n",(double)MaxGradientTolerance,(double)MaxGradient);
+      // the converged point is 'x_new'
+      for(i=0;i<np+nb;i++)
+        x[i]=x_new[i];
       break;
     }
 
@@ -6065,8 +6172,11 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
     for(i=0;i<np+nb;i++)
       DotProduct+=-v[i]*a_new[i];
 
+    accepted=TRUE;
     if(DotProduct<=0)
     {
+      // the step to 'x_new' is rejected: 'x' and its gradient 'a' are kept
+      accepted=FALSE;
       for(i=0;i<np+nb;i++)
         v_bar[i]=-DeltaT*a[i];
 
@@ -6108,9 +6218,10 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
     {
       x[i]=x_new[i];
       v[i]=v_new[i];
-      a[i]=a_new[i];
+      if(accepted) a[i]=a_new[i];
     }
   }
+  DeltaT=StoredDeltaT;
 
   SamplePDBMovies(FINALIZE,run);
 
@@ -6187,19 +6298,19 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
   {
     case 3:
      fprintf(OutputFilePtr[CurrentSystem],"Final stress after minimization: {{%f,%f,%f},{-,%f,%f},{-,-,%f}} %s\n",
-          (double)(-StrainFirstDerivative.ax*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.bx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.cx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.by*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.bz*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.cz*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].ax*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].bx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].cx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].by*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].bz*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].cz*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
           UseReducedUnits?"[-]":"[Pa]");
       break;
     case 2:
      fprintf(OutputFilePtr[CurrentSystem],"Final stress after minimization: {{%f,%f},{-,%f}} %s\n",
-          (double)(-StrainFirstDerivative.ax*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.bx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
-          (double)(-StrainFirstDerivative.by*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].ax*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].bx*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
+          (double)(-StrainDerivativeTensor[CurrentSystem].by*PRESSURE_CONVERSION_FACTOR/Volume[CurrentSystem]),
           UseReducedUnits?"[-]":"[Pa]");
       break;
   }
@@ -6253,8 +6364,18 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
 
   ComputeElasticConstantsAfterMinimization(np,nb,x);
 
-  CurrentSystem=0;
   PrintRestartFile();
+
+  free(x_new);
+  free(a);
+  free(a_new);
+  free(v);
+  free(v_new);
+  free(x_bar);
+  free(v_bar);
+  free(a_bar);
+  free(EigenValues);
+  DeleteRealMatrix(HessianMatrix);
 }
 
 void AllocateMinimizationLocalMemory(void)

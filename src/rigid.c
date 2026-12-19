@@ -2003,6 +2003,39 @@ void ComputeDegreesOfFreedom(void)
     else
       DegreesOfFreedomFramework[j]=0;
 
+    // each global constraint (distance, angle, dihedral, improper dihedral, inversion bend; enforced by RATTLE)
+    // removes one degree of freedom, booked to the kind of its first atom
+    {
+      int m,kind,n_con=NumberOfDistanceConstraints[j]+NumberOfAngleConstraints[j]+NumberOfDihedralConstraints[j]+
+                      NumberOfImproperDihedralConstraints[j]+NumberOfInversionBendConstraints[j];
+      for(m=0;m<n_con;m++)
+      {
+        k=m;
+        if(k<NumberOfDistanceConstraints[j]) kind=DistanceDefinitions[j][k][0][0];
+        else if((k-=NumberOfDistanceConstraints[j])<NumberOfAngleConstraints[j]) kind=AngleDefinitions[j][k][0][0];
+        else if((k-=NumberOfAngleConstraints[j])<NumberOfDihedralConstraints[j]) kind=DihedralDefinitions[j][k][0][0];
+        else if((k-=NumberOfDihedralConstraints[j])<NumberOfImproperDihedralConstraints[j]) kind=ImproperDihedralDefinitions[j][k][0][0];
+        else { k-=NumberOfImproperDihedralConstraints[j]; kind=InversionBendDefinitions[j][k][0][0]; }
+
+        DegreesOfFreedomTranslation[j]--;
+        switch(kind)
+        {
+          case FRAMEWORK:
+            DegreesOfFreedomFramework[j]--;
+            break;
+          case CATION:
+            DegreesOfFreedomCations[j]--;
+            DegreesOfFreedomTranslationalCations[j]--;
+            break;
+          case ADSORBATE:
+          default:
+            DegreesOfFreedomAdsorbates[j]--;
+            DegreesOfFreedomTranslationalAdsorbates[j]--;
+            break;
+        }
+      }
+    }
+
     DegreesOfFreedom[j]=DegreesOfFreedomTranslation[j]+DegreesOfFreedomRotation[j];
   }
 
@@ -2409,7 +2442,7 @@ REAL ReturnWilsonVectorsBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR *w
   Rbc.z/=rbc;
 
   CosTheta=(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z);
-  SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
+  SinTheta=MAX2((REAL)1.0e-8,sqrt(MAX2((REAL)0.0,1.0-SQR(CosTheta))));
 
   // Calculate the components of the derivatives.
   dtA.x=(CosTheta*Rba.x-Rbc.x)/rab;
@@ -2487,7 +2520,7 @@ REAL ReturnAngleConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Vba,VECTOR Vbc)
   length2=sqrt(length_squared2);
 
   CosTheta=(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(length1*length2);
-  SinTheta=sqrt(MAX2((REAL)0.0,1.0-SQR(CosTheta)));
+  SinTheta=MAX2((REAL)1.0e-8,sqrt(MAX2((REAL)0.0,1.0-SQR(CosTheta))));
 
   dot_product1=Rba.x*Vba.x+Rba.y*Vba.y+Rba.z*Vba.z;
   dot_product2=Rbc.x*Vbc.x+Rbc.y*Vbc.y+Rbc.z*Vbc.z;
@@ -2593,10 +2626,9 @@ REAL ReturnWilsonVectorsTorsionRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   REAL dot_ab,dot_cd;
   VECTOR Rba,Rbc,Rcd;
   VECTOR dr,ds;
-  REAL r,s,rbc,CosPhi,SinPhi,d,e;
+  REAL r,s,rbc,CosPhi,d,e;
   VECTOR dtA,dtB,dtC,dtD;
-  VECTOR Pb,Pc;
-  REAL sign,Phi;
+  REAL Phi;
 
   Rba.x=posA.x-posB.x;
   Rba.y=posA.y-posB.y;
@@ -2695,32 +2727,37 @@ REAL ReturnWilsonVectorsTorsionRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
       return CosPhi;
     default:
     case PHI:
-      Pb.x=Rba.z*Rbc.y-Rba.y*Rbc.z;
-      Pb.y=Rba.x*Rbc.z-Rba.z*Rbc.x;
-      Pb.z=Rba.y*Rbc.x-Rba.x*Rbc.y;
-      Pc.x=Rbc.y*Rcd.z-Rbc.z*Rcd.y;
-      Pc.y=Rbc.z*Rcd.x-Rbc.x*Rcd.z;
-      Pc.z=Rbc.x*Rcd.y-Rbc.y*Rcd.x;
-      sign=(Rbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Rbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)+Rbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-      Phi=SIGN(acos(CosPhi),sign);
-      if(Phi<=-M_PI) Phi+=2.0*M_PI;
-      SinPhi=sin(Phi);
+      // the derivatives of 'phi' are computed directly (Blondel and Karplus, J. Comput. Chem. 17, 1132 (1996)), and
+      // 'phi' from atan2: the expressions -d(cos(phi))/dr/sin(phi) are singular for a planar dihedral angle (phi=0 or
+      // phi=180 degrees, a common target of a constraint), where 'phi' from acos(cos(phi)) also loses its accuracy
+      // b1=r_b-r_a, b2=r_c-r_b, b3=r_d-r_c, m=b1 x b2, n=b2 x b3
+      {
+        VECTOR b1,b2,b3,m,n;
+        REAL b2len,msq,nsq,fa,fd;
 
-      wa->x=-dtA.x/SinPhi;
-      wa->y=-dtA.y/SinPhi;
-      wa->z=-dtA.z/SinPhi;
+        b1.x=-Rba.x; b1.y=-Rba.y; b1.z=-Rba.z;
+        b2.x=Rbc.x*rbc; b2.y=Rbc.y*rbc; b2.z=Rbc.z*rbc;
+        b3=Rcd;
+        b2len=rbc;
+        m.x=b1.y*b2.z-b1.z*b2.y; m.y=b1.z*b2.x-b1.x*b2.z; m.z=b1.x*b2.y-b1.y*b2.x;
+        n.x=b2.y*b3.z-b2.z*b3.y; n.y=b2.z*b3.x-b2.x*b3.z; n.z=b2.x*b3.y-b2.y*b3.x;
+        msq=SQR(m.x)+SQR(m.y)+SQR(m.z);
+        nsq=SQR(n.x)+SQR(n.y)+SQR(n.z);
 
-      wb->x=-dtB.x/SinPhi;
-      wb->y=-dtB.y/SinPhi;
-      wb->z=-dtB.z/SinPhi;
+        // same sign-convention as 'ReturnConstraintDihedralAngle' (protein convention, phi(trans)=pi)
+        Phi=atan2(b2len*(b1.x*n.x+b1.y*n.y+b1.z*n.z),m.x*n.x+m.y*n.y+m.z*n.z);
+        if(Phi<=-M_PI) Phi+=2.0*M_PI;
 
-      wc->x=-dtC.x/SinPhi;
-      wc->y=-dtC.y/SinPhi;
-      wc->z=-dtC.z/SinPhi;
+        fa=-b2len/msq;
+        fd=b2len/nsq;
+        wa->x=fa*m.x; wa->y=fa*m.y; wa->z=fa*m.z;
+        wd->x=fd*n.x; wd->y=fd*n.y; wd->z=fd*n.z;
 
-      wd->x=-dtD.x/SinPhi;
-      wd->y=-dtD.y/SinPhi;
-      wd->z=-dtD.z/SinPhi;
+        d=(b1.x*b2.x+b1.y*b2.y+b1.z*b2.z)/SQR(b2len);
+        e=(b3.x*b2.x+b3.y*b2.y+b3.z*b2.z)/SQR(b2len);
+        wb->x=-(d+1.0)*wa->x+e*wd->x; wb->y=-(d+1.0)*wa->y+e*wd->y; wb->z=-(d+1.0)*wa->z+e*wd->z;
+        wc->x=-(e+1.0)*wd->x+d*wa->x; wc->y=-(e+1.0)*wd->y+d*wa->y; wc->z=-(e+1.0)*wd->z+d*wa->z;
+      }
       return Phi;
   }
 }
@@ -2772,7 +2809,7 @@ REAL ReturnTorsionConstrainDerivative(VECTOR Rab,VECTOR Rbc,VECTOR Rcd,VECTOR Va
           +Rbc.y*(CrossProduct1.z*CrossProduct2.x-CrossProduct1.x*CrossProduct2.z)
           +Rbc.z*(CrossProduct1.x*CrossProduct2.y-CrossProduct1.y*CrossProduct2.x);
       Phi=SIGN(acos(CosPhi),sign);
-      return (term1-term2*cos(Phi))/sin(Phi);
+      return (term1-term2*cos(Phi))/SIGN(MAX2((REAL)1.0e-8,fabs(sin(Phi))),sin(Phi));
   }
 }
 
@@ -3171,6 +3208,18 @@ REAL ReturnOutOfPlaneDistanceConstrainDerivative(VECTOR Rij,VECTOR Rjk,VECTOR Rk
 
 // Note that shake makes no contribution to the stress (and the constraint forces are zero) when used in minimization.
 // The routine is just used as a feasibility correction to satisfy the contraints
+// the inverse mass of an atom in the constraint-algorithms (SHAKE/RATTLE): an atom that is fixed in all directions
+// does not move (infinite mass), and a massless atom is not moved by the constraint-forces (avoids a division by zero)
+static REAL RattleInverseMass(ATOM *atom)
+{
+  REAL Mass;
+
+  if(atom->Fixed.x&&atom->Fixed.y&&atom->Fixed.z) return 0.0;
+  Mass=PseudoAtoms[atom->Type].Mass;
+  if(!(Mass>0.0)) return 0.0;
+  return 1.0/Mass;
+}
+
 void ShakeInMinimization(void)
 {
   int j,m,Type;
@@ -3178,7 +3227,7 @@ void ShakeInMinimization(void)
   VECTOR posA,posB,posC,posD;
   REAL r,r0,gamma;
   REAL max_error,error;
-  REAL MassA,MassB,MassC,MassD;
+  int StoredDihedralConstraintType;
   VECTOR ha,hb,hc,hd;
   VECTOR Rab,Rbc,Rcd,Rba,Rbd, Vab,Vbc,Vcd,Vba,Vbd;
   REAL Phi,Phi0,Theta,Theta0,Chi,Chi0;
@@ -3204,29 +3253,29 @@ void ShakeInMinimization(void)
   // store the initial distance constraint gradients
   for(j=0;j<NumberOfDistanceConstraints[CurrentSystem];j++)
   {
-    MassA=PseudoAtoms[DistanceConstraints[CurrentSystem][j][0]->Type].Mass;
-    MassB=PseudoAtoms[DistanceConstraints[CurrentSystem][j][1]->Type].Mass;
+    InverseMassA=RattleInverseMass(DistanceConstraints[CurrentSystem][j][0]);
+    InverseMassB=RattleInverseMass(DistanceConstraints[CurrentSystem][j][1]);
 
     posA=DistanceConstraints[CurrentSystem][j][0]->Position;
     posB=DistanceConstraints[CurrentSystem][j][1]->Position;
 
     ReturnWilsonVectorsDistanceRATTLE(posA,posB,&ha,&hb);
 
-    DistanceConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)/MassA;
-    DistanceConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)/MassA;
-    DistanceConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)/MassA;
+    DistanceConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)*InverseMassA;
+    DistanceConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)*InverseMassA;
+    DistanceConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)*InverseMassA;
 
-    DistanceConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)/MassB;
-    DistanceConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)/MassB;
-    DistanceConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)/MassB;
+    DistanceConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)*InverseMassB;
+    DistanceConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)*InverseMassB;
+    DistanceConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)*InverseMassB;
   }
 
   // store the initial bend-angle constraint gradients
   for(j=0;j<NumberOfAngleConstraints[CurrentSystem];j++)
   {
-    MassA=PseudoAtoms[AngleConstraints[CurrentSystem][j][0]->Type].Mass;
-    MassB=PseudoAtoms[AngleConstraints[CurrentSystem][j][1]->Type].Mass;
-    MassC=PseudoAtoms[AngleConstraints[CurrentSystem][j][2]->Type].Mass;
+    InverseMassA=RattleInverseMass(AngleConstraints[CurrentSystem][j][0]);
+    InverseMassB=RattleInverseMass(AngleConstraints[CurrentSystem][j][1]);
+    InverseMassC=RattleInverseMass(AngleConstraints[CurrentSystem][j][2]);
 
     posA=AngleConstraints[CurrentSystem][j][0]->Position;
     posB=AngleConstraints[CurrentSystem][j][1]->Position;
@@ -3234,26 +3283,26 @@ void ShakeInMinimization(void)
 
     ReturnWilsonVectorsBendRATTLE(posA,posB,posC,&ha,&hb,&hc);
 
-    AngleConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)/MassA;
-    AngleConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)/MassA;
-    AngleConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)/MassA;
+    AngleConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)*InverseMassA;
+    AngleConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)*InverseMassA;
+    AngleConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)*InverseMassA;
 
-    AngleConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)/MassB;
-    AngleConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)/MassB;
-    AngleConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)/MassB;
+    AngleConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)*InverseMassB;
+    AngleConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)*InverseMassB;
+    AngleConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)*InverseMassB;
 
-    AngleConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)/MassC;
-    AngleConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)/MassC;
-    AngleConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)/MassC;
+    AngleConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)*InverseMassC;
+    AngleConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)*InverseMassC;
+    AngleConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)*InverseMassC;
   }
 
   // store the initial inversion-bend-angle constraint gradients
   for(j=0;j<NumberOfInversionBendConstraints[CurrentSystem];j++)
   {
-    MassA=PseudoAtoms[InversionBendConstraints[CurrentSystem][j][0]->Type].Mass;
-    MassB=PseudoAtoms[InversionBendConstraints[CurrentSystem][j][1]->Type].Mass;
-    MassC=PseudoAtoms[InversionBendConstraints[CurrentSystem][j][2]->Type].Mass;
-    MassD=PseudoAtoms[InversionBendConstraints[CurrentSystem][j][3]->Type].Mass;
+    InverseMassA=RattleInverseMass(InversionBendConstraints[CurrentSystem][j][0]);
+    InverseMassB=RattleInverseMass(InversionBendConstraints[CurrentSystem][j][1]);
+    InverseMassC=RattleInverseMass(InversionBendConstraints[CurrentSystem][j][2]);
+    InverseMassD=RattleInverseMass(InversionBendConstraints[CurrentSystem][j][3]);
 
     posA=InversionBendConstraints[CurrentSystem][j][0]->Position;
     posB=InversionBendConstraints[CurrentSystem][j][1]->Position;
@@ -3262,31 +3311,31 @@ void ShakeInMinimization(void)
 
     ReturnWilsonVectorsInversionBendRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 
-    InversionBendConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)/MassA;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)/MassA;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)/MassA;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)*InverseMassA;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)*InverseMassA;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)*InverseMassA;
 
-    InversionBendConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)/MassB;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)/MassB;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)/MassB;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)*InverseMassB;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)*InverseMassB;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)*InverseMassB;
 
-    InversionBendConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)/MassC;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)/MassC;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)/MassC;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)*InverseMassC;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)*InverseMassC;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)*InverseMassC;
 
-    InversionBendConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)/MassD;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)/MassD;
-    InversionBendConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)/MassD;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)*InverseMassD;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)*InverseMassD;
+    InversionBendConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)*InverseMassD;
   }
 
 
   // store the initial dihedral-angle constraint gradients
   for(j=0;j<NumberOfDihedralConstraints[CurrentSystem];j++)
   {
-    MassA=PseudoAtoms[DihedralConstraints[CurrentSystem][j][0]->Type].Mass;
-    MassB=PseudoAtoms[DihedralConstraints[CurrentSystem][j][1]->Type].Mass;
-    MassC=PseudoAtoms[DihedralConstraints[CurrentSystem][j][2]->Type].Mass;
-    MassD=PseudoAtoms[DihedralConstraints[CurrentSystem][j][3]->Type].Mass;
+    InverseMassA=RattleInverseMass(DihedralConstraints[CurrentSystem][j][0]);
+    InverseMassB=RattleInverseMass(DihedralConstraints[CurrentSystem][j][1]);
+    InverseMassC=RattleInverseMass(DihedralConstraints[CurrentSystem][j][2]);
+    InverseMassD=RattleInverseMass(DihedralConstraints[CurrentSystem][j][3]);
 
     posA=DihedralConstraints[CurrentSystem][j][0]->Position;
     posB=DihedralConstraints[CurrentSystem][j][1]->Position;
@@ -3295,31 +3344,35 @@ void ShakeInMinimization(void)
 
     ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 
-    DihedralConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)/MassA;
-    DihedralConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)/MassA;
-    DihedralConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)/MassA;
+    DihedralConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)*InverseMassA;
+    DihedralConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)*InverseMassA;
+    DihedralConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)*InverseMassA;
 
-    DihedralConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)/MassB;
-    DihedralConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)/MassB;
-    DihedralConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)/MassB;
+    DihedralConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)*InverseMassB;
+    DihedralConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)*InverseMassB;
+    DihedralConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)*InverseMassB;
 
-    DihedralConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)/MassC;
-    DihedralConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)/MassC;
-    DihedralConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)/MassC;
+    DihedralConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)*InverseMassC;
+    DihedralConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)*InverseMassC;
+    DihedralConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)*InverseMassC;
 
-    DihedralConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)/MassD;
-    DihedralConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)/MassD;
-    DihedralConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)/MassD;
+    DihedralConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)*InverseMassD;
+    DihedralConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)*InverseMassD;
+    DihedralConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)*InverseMassD;
 
   }
+
+  // the improper-dihedral constraints have their own constraint-type: the dihedral routines use 'DihedralConstraintType'
+  StoredDihedralConstraintType=DihedralConstraintType;
+  DihedralConstraintType=ImproperDihedralConstraintType;
 
   // store the initial improper dihedral-angle constraint gradients
   for(j=0;j<NumberOfImproperDihedralConstraints[CurrentSystem];j++)
   {
-    MassA=PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][j][0]->Type].Mass;
-    MassB=PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][j][1]->Type].Mass;
-    MassC=PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][j][2]->Type].Mass;
-    MassD=PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][j][3]->Type].Mass;
+    InverseMassA=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][j][0]);
+    InverseMassB=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][j][1]);
+    InverseMassC=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][j][2]);
+    InverseMassD=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][j][3]);
 
     posA=ImproperDihedralConstraints[CurrentSystem][j][0]->Position;
     posB=ImproperDihedralConstraints[CurrentSystem][j][1]->Position;
@@ -3328,23 +3381,24 @@ void ShakeInMinimization(void)
 
     ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)/MassA;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)/MassA;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)/MassA;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].x=ha.x*SQR(DeltaT)*InverseMassA;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].y=ha.y*SQR(DeltaT)*InverseMassA;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].z=ha.z*SQR(DeltaT)*InverseMassA;
 
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)/MassB;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)/MassB;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)/MassB;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].x=hb.x*SQR(DeltaT)*InverseMassB;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].y=hb.y*SQR(DeltaT)*InverseMassB;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][1].z=hb.z*SQR(DeltaT)*InverseMassB;
 
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)/MassC;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)/MassC;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)/MassC;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].x=hc.x*SQR(DeltaT)*InverseMassC;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].y=hc.y*SQR(DeltaT)*InverseMassC;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].z=hc.z*SQR(DeltaT)*InverseMassC;
 
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)/MassD;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)/MassD;
-    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)/MassD;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].x=hd.x*SQR(DeltaT)*InverseMassD;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].y=hd.y*SQR(DeltaT)*InverseMassD;
+    ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].z=hd.z*SQR(DeltaT)*InverseMassD;
   }
 
+  DihedralConstraintType=StoredDihedralConstraintType;
 
   int iter=0;
   do
@@ -3369,8 +3423,8 @@ void ShakeInMinimization(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
 
           switch(DistanceConstraintType)
           {
@@ -3440,8 +3494,8 @@ void ShakeInMinimization(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
 
           switch(DistanceConstraintType)
           {
@@ -3513,9 +3567,9 @@ void ShakeInMinimization(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
 
           switch(BendConstraintType)
           {
@@ -3604,9 +3658,9 @@ void ShakeInMinimization(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
 
           switch(BendConstraintType)
           {
@@ -3697,10 +3751,10 @@ void ShakeInMinimization(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -3767,6 +3821,7 @@ void ShakeInMinimization(void)
           error=fabs(Phi-Phi0);
           max_error=MAX2(error,max_error);
 
+/*
           switch(DihedralConstraintType)
           {
             case COS_PHI_SQUARED:
@@ -3780,6 +3835,7 @@ void ShakeInMinimization(void)
               fprintf(stderr, "Phi: Gamma %g dihedral angle: %g %g\n",gamma,(Phi)*RAD2DEG,(Phi0)*RAD2DEG);
               break;
           }
+*/
         }
       }
     }
@@ -3797,10 +3853,10 @@ void ShakeInMinimization(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -3887,6 +3943,9 @@ void ShakeInMinimization(void)
     }
 
 
+    StoredDihedralConstraintType=DihedralConstraintType;
+    DihedralConstraintType=ImproperDihedralConstraintType;
+
     // improper dihedral-angle constraints in adsorbate molecules
     for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
     {
@@ -3900,10 +3959,10 @@ void ShakeInMinimization(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -4002,10 +4061,10 @@ void ShakeInMinimization(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -4092,6 +4151,8 @@ void ShakeInMinimization(void)
     }
 
 
+    DihedralConstraintType=StoredDihedralConstraintType;
+
     // inversion-bend-angle constraints in adsorbate molecules
     for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
     {
@@ -4105,10 +4166,10 @@ void ShakeInMinimization(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(InversionBendConstraintType)
           {
@@ -4176,6 +4237,7 @@ void ShakeInMinimization(void)
           error=fabs(Chi-Chi0);
           max_error=MAX2(error,max_error);
 
+/*
           switch(InversionBendConstraintType)
           {
             case SIN_CHI_SQUARED:
@@ -4189,6 +4251,7 @@ void ShakeInMinimization(void)
               fprintf(stderr, "Chi: Gamma %g inversion-bend angle: %g %g\n",gamma,(Chi)*RAD2DEG,(Chi0)*RAD2DEG);
               break;
           }
+*/
         }
       }
     }
@@ -4206,10 +4269,10 @@ void ShakeInMinimization(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(InversionBendConstraintType)
           {
@@ -4584,6 +4647,8 @@ void ShakeInMinimization(void)
       max_error=MAX2(error,max_error);
     }
 
+    StoredDihedralConstraintType=DihedralConstraintType;
+    DihedralConstraintType=ImproperDihedralConstraintType;
     for(j=0;j<NumberOfImproperDihedralConstraints[CurrentSystem];j++)
     {
       switch(ImproperDihedralConstraintType)
@@ -4671,7 +4736,11 @@ void ShakeInMinimization(void)
       }
 */
     }
+    DihedralConstraintType=StoredDihedralConstraintType;
   }while(max_error>1e-8);
+
+  // debug output of the constrained values
+/*
 
   for(j=0;j<NumberOfDistanceConstraints[CurrentSystem];j++)
   {
@@ -4711,6 +4780,7 @@ void ShakeInMinimization(void)
     Chi=ReturnInversionBendAngle(posA,posB,posC,posD);
     fprintf(stderr, "Inversionbend Angle: %18.10f\n",Chi*RAD2DEG);
   }
+*/
 }
 
 // relative error of a constraint in the first stage of RATTLE; the target can be negative or (nearly) zero
@@ -4793,8 +4863,8 @@ void RattleStageOne(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
 
           switch(DistanceConstraintType)
           {
@@ -4854,9 +4924,9 @@ void RattleStageOne(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
 
           switch(BendConstraintType)
           {
@@ -4926,10 +4996,10 @@ void RattleStageOne(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -4957,6 +5027,8 @@ void RattleStageOne(void)
           ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
           sigma=ConstraintValue-ConstraintTarget;
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
           error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
@@ -5010,10 +5082,10 @@ void RattleStageOne(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(ImproperDihedralConstraintType)
           {
@@ -5041,6 +5113,8 @@ void RattleStageOne(void)
           ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
           sigma=ConstraintValue-ConstraintTarget;
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(ImproperDihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
           error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
@@ -5095,10 +5169,10 @@ void RattleStageOne(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           switch(InversionBendConstraintType)
           {
@@ -5182,8 +5256,8 @@ void RattleStageOne(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
 
           switch(DistanceConstraintType)
           {
@@ -5243,9 +5317,9 @@ void RattleStageOne(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
 
           switch(BendConstraintType)
           {
@@ -5315,10 +5389,10 @@ void RattleStageOne(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(DihedralConstraintType)
           {
@@ -5346,6 +5420,8 @@ void RattleStageOne(void)
           ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
           sigma=ConstraintValue-ConstraintTarget;
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
           error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
@@ -5399,10 +5475,10 @@ void RattleStageOne(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(ImproperDihedralConstraintType)
           {
@@ -5430,6 +5506,8 @@ void RattleStageOne(void)
           ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
           sigma=ConstraintValue-ConstraintTarget;
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(ImproperDihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
           error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
           max_error=MAX2(error,max_error);
@@ -5484,10 +5562,10 @@ void RattleStageOne(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           switch(InversionBendConstraintType)
           {
@@ -5563,8 +5641,8 @@ void RattleStageOne(void)
 
     for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[DistanceConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[DistanceConstraints[CurrentSystem][m][1]->Type].Mass;
+      InverseMassA=RattleInverseMass(DistanceConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(DistanceConstraints[CurrentSystem][m][1]);
 
       switch(DistanceConstraintType)
       {
@@ -5614,9 +5692,9 @@ void RattleStageOne(void)
 
     for(m=0;m<NumberOfAngleConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][2]->Type].Mass;
+      InverseMassA=RattleInverseMass(AngleConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(AngleConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(AngleConstraints[CurrentSystem][m][2]);
 
       switch(BendConstraintType)
       {
@@ -5678,10 +5756,10 @@ void RattleStageOne(void)
     }
     for(m=0;m<NumberOfDihedralConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(DihedralConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(DihedralConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(DihedralConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(DihedralConstraints[CurrentSystem][m][3]);
 
       switch(DihedralConstraintType)
       {
@@ -5709,6 +5787,8 @@ void RattleStageOne(void)
       ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
       sigma=ConstraintValue-ConstraintTarget;
+      // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+      if(DihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
       error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
@@ -5755,10 +5835,10 @@ void RattleStageOne(void)
 
     for(m=0;m<NumberOfImproperDihedralConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][3]);
 
       switch(ImproperDihedralConstraintType)
       {
@@ -5786,6 +5866,8 @@ void RattleStageOne(void)
       ReturnWilsonVectorsImproperTorsionRATTLE(posA,posB,posC,posD,&ReferenceGradientA,&ReferenceGradientB,&ReferenceGradientC,&ReferenceGradientD);
 
       sigma=ConstraintValue-ConstraintTarget;
+      // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+      if(ImproperDihedralConstraintType==PHI) sigma-=2.0*M_PI*rint(sigma/(2.0*M_PI));
 
       error=RATTLE_RELATIVE_ERROR(sigma,ConstraintTarget);
       max_error=MAX2(error,max_error);
@@ -5832,10 +5914,10 @@ void RattleStageOne(void)
 
     for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][3]);
 
       switch(InversionBendConstraintType)
       {
@@ -5953,8 +6035,8 @@ void RattleStageTwo(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
 
           velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
           velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
@@ -5994,9 +6076,9 @@ void RattleStageTwo(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
 
           velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
           velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
@@ -6045,10 +6127,10 @@ void RattleStageTwo(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
           velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
@@ -6106,10 +6188,10 @@ void RattleStageTwo(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
           velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
@@ -6168,10 +6250,10 @@ void RattleStageTwo(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
           velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
@@ -6233,8 +6315,8 @@ void RattleStageTwo(void)
           A=Components[Type].Bonds[j].A;
           B=Components[Type].Bonds[j].B;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
 
           velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
           velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
@@ -6274,9 +6356,9 @@ void RattleStageTwo(void)
           B=Components[Type].Bends[j].B;
           C=Components[Type].Bends[j].C;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
 
           velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
           velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
@@ -6325,10 +6407,10 @@ void RattleStageTwo(void)
           C=Components[Type].Torsions[j].C;
           D=Components[Type].Torsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
           velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
@@ -6386,10 +6468,10 @@ void RattleStageTwo(void)
           C=Components[Type].ImproperTorsions[j].C;
           D=Components[Type].ImproperTorsions[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
           velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
@@ -6448,10 +6530,10 @@ void RattleStageTwo(void)
           C=Components[Type].InversionBends[j].C;
           D=Components[Type].InversionBends[j].D;
 
-          InverseMassA=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
-          InverseMassB=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[B].Type].Mass;
-          InverseMassC=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[C].Type].Mass;
-          InverseMassD=1.0/PseudoAtoms[Cations[CurrentSystem][m].Atoms[D].Type].Mass;
+          InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
+          InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
+          InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
+          InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
           velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
           velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
@@ -6504,8 +6586,8 @@ void RattleStageTwo(void)
 
     for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[DistanceConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[DistanceConstraints[CurrentSystem][m][1]->Type].Mass;
+      InverseMassA=RattleInverseMass(DistanceConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(DistanceConstraints[CurrentSystem][m][1]);
 
       velA=DistanceConstraints[CurrentSystem][m][0]->Velocity;
       velB=DistanceConstraints[CurrentSystem][m][1]->Velocity;
@@ -6538,9 +6620,9 @@ void RattleStageTwo(void)
 
     for(m=0;m<NumberOfAngleConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[AngleConstraints[CurrentSystem][m][2]->Type].Mass;
+      InverseMassA=RattleInverseMass(AngleConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(AngleConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(AngleConstraints[CurrentSystem][m][2]);
 
       velA=AngleConstraints[CurrentSystem][m][0]->Velocity;
       velB=AngleConstraints[CurrentSystem][m][1]->Velocity;
@@ -6582,10 +6664,10 @@ void RattleStageTwo(void)
 
     for(m=0;m<NumberOfDihedralConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[DihedralConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(DihedralConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(DihedralConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(DihedralConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(DihedralConstraints[CurrentSystem][m][3]);
 
       velA=DihedralConstraints[CurrentSystem][m][0]->Velocity;
       velB=DihedralConstraints[CurrentSystem][m][1]->Velocity;
@@ -6636,10 +6718,10 @@ void RattleStageTwo(void)
 
     for(m=0;m<NumberOfImproperDihedralConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[ImproperDihedralConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][3]);
 
       velA=ImproperDihedralConstraints[CurrentSystem][m][0]->Velocity;
       velB=ImproperDihedralConstraints[CurrentSystem][m][1]->Velocity;
@@ -6690,10 +6772,10 @@ void RattleStageTwo(void)
 
     for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
     {
-      InverseMassA=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][0]->Type].Mass;
-      InverseMassB=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][1]->Type].Mass;
-      InverseMassC=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][2]->Type].Mass;
-      InverseMassD=1.0/PseudoAtoms[InversionBendConstraints[CurrentSystem][m][3]->Type].Mass;
+      InverseMassA=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][0]);
+      InverseMassB=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][1]);
+      InverseMassC=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][2]);
+      InverseMassD=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][3]);
 
       velA=InversionBendConstraints[CurrentSystem][m][0]->Velocity;
       velB=InversionBendConstraints[CurrentSystem][m][1]->Velocity;

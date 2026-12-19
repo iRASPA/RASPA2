@@ -272,8 +272,6 @@ void MonteCarloSimulation(void)
             CFWidomLambaMove();
           else if(ran<Components[CurrentComponent].ProbabilityGibbsWidomMove)
             ;
-          else if(ran<Components[CurrentComponent].ProbabilityCFWidomLambdaMove)
-            CFWidomLambaMove();
           else if(ran<Components[CurrentComponent].ProbabilitySurfaceAreaMove)
             ;
           else if(ran<Components[CurrentComponent].ProbabilityGibbsChangeMove)
@@ -344,6 +342,7 @@ void MonteCarloSimulation(void)
           OptimizeCBCFGibbsLambdaChangeAcceptence();
           OptimizeRXMCLambdaChangeAcceptence();
           RescaleMaximumRotationAnglesSmallMC();
+          OptimizeCFWidomAcceptence();
           OptimizeCFGibbsLambdaChangeAcceptence();
         }
       }
@@ -1007,6 +1006,7 @@ void MonteCarloSimulation(void)
           OptimizeCBCFGibbsLambdaChangeAcceptence();
           OptimizeRXMCLambdaChangeAcceptence();
           RescaleMaximumRotationAnglesSmallMC();
+          OptimizeCFWidomAcceptence();
           OptimizeCFGibbsLambdaChangeAcceptence();
         }
       }

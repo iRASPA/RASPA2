@@ -461,7 +461,7 @@ void SelectRandomMoleculeAlchemicalTransformation(int * OldComponent, int Number
 			do   // search for n-th molecule of the right type
 			{
 			  CurrentMolecule++;
-			  if((Adsorbates[CurrentSystem][CurrentMolecule].Type==OldComponent[0])) count++;
+			  if(Adsorbates[CurrentSystem][CurrentMolecule].Type==OldComponent[0]) count++;
 			}
 			while(ChosenMoleculeAlchemicalTransformation[CurrentAlchemicalReaction][i]!=count);
 			
@@ -540,7 +540,7 @@ void SelectRandomMoleculeAlchemicalTransformation(int * OldComponent, int Number
 				do   // search for n-th molecule of the right type
 				{
 					CurrentMolecule++;
-					if((Adsorbates[CurrentSystem][CurrentMolecule].Type==OldComponent[species])) count++;
+					if(Adsorbates[CurrentSystem][CurrentMolecule].Type==OldComponent[species]) count++;
 				}
 				while(ChosenMoleculeAlchemicalTransformation[CurrentAlchemicalReaction][TotalSaltIon]!=count);
 			
@@ -958,12 +958,39 @@ void ReadPseudoAtomsDefinitions(void)
   fclose(FilePtr);
 }
 
+// transforms a rank-2 tensor 'a' with the transformation 'Q' (the vectors transform as v'_i=sum_j Q_ij v_j, with
+// Q_ij the i-component of the j-th column vector (Q.ax,Q.ay,Q.az),..): a'=Q a Q^T; small elements are set to zero
+static void RotateTensor(REAL_MATRIX3x3 *a,REAL_MATRIX3x3 Q)
+{
+  int i,j,k,l;
+  REAL q[3][3],t[3][3],r[3][3];
+
+  q[0][0]=Q.ax; q[0][1]=Q.bx; q[0][2]=Q.cx;
+  q[1][0]=Q.ay; q[1][1]=Q.by; q[1][2]=Q.cy;
+  q[2][0]=Q.az; q[2][1]=Q.bz; q[2][2]=Q.cz;
+  t[0][0]=a->ax; t[0][1]=a->bx; t[0][2]=a->cx;
+  t[1][0]=a->ay; t[1][1]=a->by; t[1][2]=a->cy;
+  t[2][0]=a->az; t[2][1]=a->bz; t[2][2]=a->cz;
+  for(i=0;i<3;i++)
+    for(j=0;j<3;j++)
+    {
+      r[i][j]=0.0;
+      for(k=0;k<3;k++)
+        for(l=0;l<3;l++)
+          r[i][j]+=q[i][k]*t[k][l]*q[j][l];
+      if(fabs(r[i][j])<1e-8) r[i][j]=0.0;
+    }
+  a->ax=r[0][0]; a->bx=r[0][1]; a->cx=r[0][2];
+  a->ay=r[1][0]; a->by=r[1][1]; a->cy=r[1][2];
+  a->az=r[2][0]; a->bz=r[2][1]; a->cz=r[2][2];
+}
+
 void ComputeInertiaTensorGroups(int comp)
 {		
   int j,k,ill;
   REAL Mass,TotalMass,rotxyz,temp,rotall,rotlim;
   VECTOR com,pos;
-  REAL_MATRIX3x3 eigenvectors;
+  REAL_MATRIX3x3 eigenvectors,Q;
   VECTOR eigenvalues,dr;
   int atom_nr;
   
@@ -1077,44 +1104,8 @@ void ComputeInertiaTensorGroups(int comp)
       if(fabs(pos.z)<1e-8) pos.z=0.0;
       Components[comp].Groups[j].PolarizabilityPositions[k]=pos;
 
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].ax;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].ay;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].az;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].ax=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].ay=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].az=pos.z;
-
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].bx;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].by;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].bz;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].bx=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].by=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].bz=pos.z;
-
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].cx;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].cy;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].cz;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].cx=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].cy=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].cz=pos.z;
+      // a rank-2 tensor transforms on both indices (Q alpha Q^T), with the same transformation as the positions
+      RotateTensor(&Components[comp].Groups[j].Polarizabilites[k],eigenvectors);
     }
 
     // set axis system: Ixx >= Iyy >= Izz
@@ -1147,15 +1138,9 @@ void ComputeInertiaTensorGroups(int comp)
           Components[comp].Groups[j].PolarizabilityPositions[k].x=Components[comp].Groups[j].PolarizabilityPositions[k].y;
           Components[comp].Groups[j].PolarizabilityPositions[k].y=-temp;
 
-          temp=Components[comp].Groups[j].Polarizabilites[k].ax;
-          Components[comp].Groups[j].Polarizabilites[k].ax=Components[comp].Groups[j].Polarizabilites[k].ay;
-          Components[comp].Groups[j].Polarizabilites[k].ay=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].bx;
-          Components[comp].Groups[j].Polarizabilites[k].bx=Components[comp].Groups[j].Polarizabilites[k].by;
-          Components[comp].Groups[j].Polarizabilites[k].by=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].cx;
-          Components[comp].Groups[j].Polarizabilites[k].cx=Components[comp].Groups[j].Polarizabilites[k].cy;
-          Components[comp].Groups[j].Polarizabilites[k].cy=-temp;
+          // (x,y) -> (y,-x) on both indices of the tensor
+          Q.ax=0.0; Q.bx=1.0; Q.cx=0.0; Q.ay=-1.0; Q.by=0.0; Q.cy=0.0; Q.az=0.0; Q.bz=0.0; Q.cz=1.0;
+          RotateTensor(&Components[comp].Groups[j].Polarizabilites[k],Q);
         }
 
         Components[comp].Groups[j].InertiaVector.y=Components[comp].Groups[j].InertiaVector.x;
@@ -1186,15 +1171,9 @@ void ComputeInertiaTensorGroups(int comp)
           Components[comp].Groups[j].PolarizabilityPositions[k].x=Components[comp].Groups[j].PolarizabilityPositions[k].z;
           Components[comp].Groups[j].PolarizabilityPositions[k].z=-temp;
 
-          temp=Components[comp].Groups[j].Polarizabilites[k].ax;
-          Components[comp].Groups[j].Polarizabilites[k].ax=Components[comp].Groups[j].Polarizabilites[k].az;
-          Components[comp].Groups[j].Polarizabilites[k].az=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].bx;
-          Components[comp].Groups[j].Polarizabilites[k].bx=Components[comp].Groups[j].Polarizabilites[k].bz;
-          Components[comp].Groups[j].Polarizabilites[k].bz=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].cx;
-          Components[comp].Groups[j].Polarizabilites[k].cx=Components[comp].Groups[j].Polarizabilites[k].cz;
-          Components[comp].Groups[j].Polarizabilites[k].cz=-temp;
+          // (x,z) -> (z,-x) on both indices of the tensor
+          Q.ax=0.0; Q.bx=0.0; Q.cx=1.0; Q.ay=0.0; Q.by=1.0; Q.cy=0.0; Q.az=-1.0; Q.bz=0.0; Q.cz=0.0;
+          RotateTensor(&Components[comp].Groups[j].Polarizabilites[k],Q);
         }
 
         Components[comp].Groups[j].InertiaVector.z=Components[comp].Groups[j].InertiaVector.x;
@@ -1226,15 +1205,9 @@ void ComputeInertiaTensorGroups(int comp)
         Components[comp].Groups[j].PolarizabilityPositions[k].y=Components[comp].Groups[j].PolarizabilityPositions[k].z;
         Components[comp].Groups[j].PolarizabilityPositions[k].z=-temp;
 
-        temp=Components[comp].Groups[j].Polarizabilites[k].ay;
-        Components[comp].Groups[j].Polarizabilites[k].ay=Components[comp].Groups[j].Polarizabilites[k].az;
-        Components[comp].Groups[j].Polarizabilites[k].az=-temp;
-        temp=Components[comp].Groups[j].Polarizabilites[k].by;
-        Components[comp].Groups[j].Polarizabilites[k].by=Components[comp].Groups[j].Polarizabilites[k].bz;
-        Components[comp].Groups[j].Polarizabilites[k].bz=-temp;
-        temp=Components[comp].Groups[j].Polarizabilites[k].cy;
-        Components[comp].Groups[j].Polarizabilites[k].cy=Components[comp].Groups[j].Polarizabilites[k].cz;
-        Components[comp].Groups[j].Polarizabilites[k].cz=-temp;
+        // (y,z) -> (z,-y) on both indices of the tensor
+        Q.ax=1.0; Q.bx=0.0; Q.cx=0.0; Q.ay=0.0; Q.by=0.0; Q.cy=1.0; Q.az=0.0; Q.bz=-1.0; Q.cz=0.0;
+        RotateTensor(&Components[comp].Groups[j].Polarizabilites[k],Q);
       }
 
       temp=Components[comp].Groups[j].InertiaVector.z;
@@ -2256,8 +2229,9 @@ void ReadComponentDefinition(int comp)
           Components[comp].UreyBradleyArguments[i][0]*=71.94*KCAL_PER_MOL_TO_ENERGY;
           break;
         case RIGID_UREYBRADLEY:
+          // the Urey-Bradley distance is the 1-3 distance between atoms A and C
           A=Components[comp].UreyBradleys[i].A;
-          B=Components[comp].UreyBradleys[i].B;
+          B=Components[comp].UreyBradleys[i].C;
           dr.x=Components[comp].Positions[A].x-Components[comp].Positions[B].x;
           dr.y=Components[comp].Positions[A].y-Components[comp].Positions[B].y;
           dr.z=Components[comp].Positions[A].z-Components[comp].Positions[B].z;
@@ -3376,9 +3350,49 @@ void InsertAdsorbateAlchMolecule(void)
   NumberOfChargesPerSystem[CurrentSystem]+=Components[CurrentComponent].NumberOfCharges;
   NumberOfBondDipolesPerSystem[CurrentSystem]+=Components[CurrentComponent].NumberOfBondDipoles;
 
+  // (the memory is extended as in 'InsertAdsorbateMolecule')
+  // update the maximum amount of atoms (maximum over all systems)
+  LargestNumberOfCoulombicSites=NumberOfChargesPerSystem[CurrentSystem];
+  LargestNumberOfBondDipoleSites=NumberOfBondDipolesPerSystem[CurrentSystem];
+  for(i=0;i<Framework[CurrentSystem].NumberOfFrameworks;i++)
+  {
+    LargestNumberOfCoulombicSites+=Framework[CurrentSystem].NumberOfCharges[i];
+    LargestNumberOfBondDipoleSites+=Framework[CurrentSystem].NumberOfBondDipoles[i];
+  }
+
+  // if the number is largest than the currently allocated memory reallocate the memory for Ewald
+  // the hard-coded default here is to extend the arrays with 256 atoms
+  
+  if(LargestNumberOfCoulombicSites>=MaxNumberOfCoulombicSites)
+  {
+    MaxNumberOfCoulombicSites+=MAX2(MaxNumberOfBeads,512);
+    if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+      ReallocateEwaldChargeMemory();
+  }
+  if(LargestNumberOfBondDipoleSites>=MaxNumberOfBondDipoleSites)
+  {
+    MaxNumberOfBondDipoleSites+=MAX2(MaxNumberOfBeads,512);
+    if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+      ReallocateEwaldBondDipoleMemory();
+  }
+
   // update the number of adsorbate molecules
   NumberOfAdsorbateMolecules[CurrentSystem]++;
   Components[CurrentComponent].NumberOfMolecules[CurrentSystem]++;
+
+  // if the number of adsorbate molecules is larger than the currently allocated amount, then reallocate the memory
+  // the hard-coded default here is to add the arrays with 50 molecules
+  if(NumberOfAdsorbateMolecules[CurrentSystem]>=MaxNumberOfAdsorbateMolecules[CurrentSystem])
+  {
+    MaxNumberOfAdsorbateMolecules[CurrentSystem]+=256;
+    Adsorbates[CurrentSystem]=(ADSORBATE_MOLECULE*)realloc(Adsorbates[CurrentSystem],
+           MaxNumberOfAdsorbateMolecules[CurrentSystem]*sizeof(ADSORBATE_MOLECULE));
+    if(!Adsorbates[CurrentSystem])
+    {
+      printf("Memory reallocation error of 'Adsorbates[CurrentSystem]' in file %s line %d\n", __FILE__, __LINE__);
+      exit(-1);
+    }
+  }
 
   // add the new data at the last newly created element
   NewMolecule=NumberOfAdsorbateMolecules[CurrentSystem]-1;
@@ -3455,7 +3469,7 @@ void InsertAdsorbateAlchMolecule(void)
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
-    InitializeNoseHooverCurrentSystem();
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
   }
 }
 
@@ -3590,7 +3604,7 @@ void InsertAdsorbateMolecule(void)
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
-    InitializeNoseHooverCurrentSystem();
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
   }
 }
 
@@ -3694,7 +3708,7 @@ void RemoveAdsorbateMolecule(void)
 // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles 
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
-    InitializeNoseHooverCurrentSystem();
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
   }
 }
 
@@ -3847,7 +3861,7 @@ void InsertCationMolecule(void)
   // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
-    InitializeNoseHooverCurrentSystem();
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
   }
 }
 
@@ -3932,7 +3946,7 @@ void RemoveCationMolecule(void)
   // reinitialize the Nose-Hoover internal variables based on the current number of molecules for MuPT, MuPTPR and MuVT ensembles
   if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
   {
-    InitializeNoseHooverCurrentSystem();
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
   }
 }
 
@@ -4832,12 +4846,17 @@ VECTOR ComputeDipoleMomentAdsorbate(int m)
       coc_negative.z-=Charge*Adsorbates[CurrentSystem][m].Atoms[i].Position.z;
     }
   }
-  dipole.x=coc_positive.x/TotalChargePositive-coc_negative.x/TotalChargeNegative;
-  dipole.y=coc_positive.y/TotalChargePositive-coc_negative.y/TotalChargeNegative;
-  dipole.z=coc_positive.z/TotalChargePositive-coc_negative.z/TotalChargeNegative;
-  dipole.x*=MIN2(TotalChargePositive,TotalChargeNegative);
-  dipole.y*=MIN2(TotalChargePositive,TotalChargeNegative);
-  dipole.z*=MIN2(TotalChargePositive,TotalChargeNegative);
+  // (as in 'ComputeDipoleMomentComponent': no dipole without both positive and negative charges, avoids a division by zero)
+  dipole.x=dipole.y=dipole.z=0.0;
+  if((fabs(TotalChargePositive)>1e-8)&&(fabs(TotalChargeNegative)>1e-8))
+  {
+    dipole.x=coc_positive.x/TotalChargePositive-coc_negative.x/TotalChargeNegative;
+    dipole.y=coc_positive.y/TotalChargePositive-coc_negative.y/TotalChargeNegative;
+    dipole.z=coc_positive.z/TotalChargePositive-coc_negative.z/TotalChargeNegative;
+    dipole.x*=MIN2(TotalChargePositive,TotalChargeNegative);
+    dipole.y*=MIN2(TotalChargePositive,TotalChargeNegative);
+    dipole.z*=MIN2(TotalChargePositive,TotalChargeNegative);
+  }
   return dipole;
 }
 
@@ -4868,9 +4887,17 @@ VECTOR ComputeDipoleMomentCation(int m)
       coc_negative.z-=Charge*Cations[CurrentSystem][m].Atoms[i].Position.z;
     }
   }
-  dipole.x=coc_positive.x/TotalChargePositive-coc_negative.x/TotalChargeNegative;
-  dipole.y=coc_positive.y/TotalChargePositive-coc_negative.y/TotalChargeNegative;
-  dipole.z=coc_positive.z/TotalChargePositive-coc_negative.z/TotalChargeNegative;
+  // (as in 'ComputeDipoleMomentComponent': no dipole without both positive and negative charges, avoids a division by zero)
+  dipole.x=dipole.y=dipole.z=0.0;
+  if((fabs(TotalChargePositive)>1e-8)&&(fabs(TotalChargeNegative)>1e-8))
+  {
+    dipole.x=coc_positive.x/TotalChargePositive-coc_negative.x/TotalChargeNegative;
+    dipole.y=coc_positive.y/TotalChargePositive-coc_negative.y/TotalChargeNegative;
+    dipole.z=coc_positive.z/TotalChargePositive-coc_negative.z/TotalChargeNegative;
+    dipole.x*=MIN2(TotalChargePositive,TotalChargeNegative);
+    dipole.y*=MIN2(TotalChargePositive,TotalChargeNegative);
+    dipole.z*=MIN2(TotalChargePositive,TotalChargeNegative);
+  }
   return dipole;
 }
 
@@ -4916,13 +4943,18 @@ void AdjustVelocitiesToTemperature(void)
   REAL FactorTranslational,FactorRotational;
   REAL UKineticTranslational,UKineticRotational;
 
+  // (no scaling when there is no kinetic energy, e.g. no rotational degrees of freedom: avoids a division by zero)
   UKineticTranslational=GetTranslationKineticEnergy();
-  FactorTranslational=sqrt(DegreesOfFreedomTranslation[CurrentSystem]*
-    K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/(2.0*UKineticTranslational));
+  FactorTranslational=1.0;
+  if(UKineticTranslational>0.0)
+    FactorTranslational=sqrt(DegreesOfFreedomTranslation[CurrentSystem]*
+      K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/(2.0*UKineticTranslational));
 
   UKineticRotational=GetRotationalKineticEnergy();
-  FactorRotational=sqrt(DegreesOfFreedomRotation[CurrentSystem]*
-    K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/(2.0*UKineticRotational));
+  FactorRotational=1.0;
+  if(UKineticRotational>0.0)
+    FactorRotational=sqrt(DegreesOfFreedomRotation[CurrentSystem]*
+      K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/(2.0*UKineticRotational));
 
   // scale the velocities of the Framework
   for(fr=0;fr<Framework[CurrentSystem].NumberOfFrameworks;fr++)
@@ -5497,9 +5529,13 @@ VECTOR MeasureVelocityDrift(void)
     }
   }
 
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  // (an empty system has no drift)
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
 }
 
@@ -5526,9 +5562,13 @@ VECTOR MeasureVelocityDriftFramework(void)
     }
   }
 
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  // (an empty system has no drift)
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
 }
 
@@ -5568,19 +5608,92 @@ VECTOR MeasureVelocityDriftAdsorbate(void)
       }
     }
   }
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  // (an empty system has no drift)
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
+}
+
+// accumulates the mass and momentum of the free (not fixed) directions of a particle
+static void AddFreeMomentum(REAL Mass,VECTOR vel,INT_VECTOR3 Fixed,VECTOR *mass,VECTOR *momentum)
+{
+  if(!Fixed.x) { mass->x+=Mass; momentum->x+=Mass*vel.x; }
+  if(!Fixed.y) { mass->y+=Mass; momentum->y+=Mass*vel.y; }
+  if(!Fixed.z) { mass->z+=Mass; momentum->z+=Mass*vel.z; }
+}
+
+// removes the velocity of the center of mass of the free (not fixed) directions of the particles
+// (fixed atoms and fixed centers of mass are not moved and keep their velocity)
+static void SubtractFreeVelocity(VECTOR *vel,INT_VECTOR3 Fixed,VECTOR com)
+{
+  if(!Fixed.x) vel->x-=com.x;
+  if(!Fixed.y) vel->y-=com.y;
+  if(!Fixed.z) vel->z-=com.z;
 }
 
 void RemoveVelocityDrift(void)
 {
   int i,l,k,fr;
   int Type,A;
-  VECTOR com;
+  VECTOR com,mass,momentum;
 
-  com=MeasureVelocityDrift();
+  // the velocity of the center of mass of the free directions (the empty system has no drift)
+  mass.x=mass.y=mass.z=0.0;
+  momentum.x=momentum.y=momentum.z=0.0;
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+  {
+    Type=Adsorbates[CurrentSystem][i].Type;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      if(Components[Type].Groups[l].Rigid)
+        AddFreeMomentum(Components[Type].Groups[l].Mass,Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity,
+                        Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass,&mass,&momentum);
+      else
+      {
+        for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+        {
+          A=Components[Type].Groups[l].Atoms[k];
+          AddFreeMomentum(PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[A].Type].Mass,Adsorbates[CurrentSystem][i].Atoms[A].Velocity,
+                          Adsorbates[CurrentSystem][i].Atoms[A].Fixed,&mass,&momentum);
+        }
+      }
+    }
+  }
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+  {
+    Type=Cations[CurrentSystem][i].Type;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      if(Components[Type].Groups[l].Rigid)
+        AddFreeMomentum(Components[Type].Groups[l].Mass,Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity,
+                        Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass,&mass,&momentum);
+      else
+      {
+        for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+        {
+          A=Components[Type].Groups[l].Atoms[k];
+          AddFreeMomentum(PseudoAtoms[Cations[CurrentSystem][i].Atoms[A].Type].Mass,Cations[CurrentSystem][i].Atoms[A].Velocity,
+                          Cations[CurrentSystem][i].Atoms[A].Fixed,&mass,&momentum);
+        }
+      }
+    }
+  }
+  for(fr=0;fr<Framework[CurrentSystem].NumberOfFrameworks;fr++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[fr]==FLEXIBLE)
+    {
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[fr];i++)
+        AddFreeMomentum(PseudoAtoms[Framework[CurrentSystem].Atoms[fr][i].Type].Mass,Framework[CurrentSystem].Atoms[fr][i].Velocity,
+                        Framework[CurrentSystem].Atoms[fr][i].Fixed,&mass,&momentum);
+    }
+  }
+  com.x=(mass.x>0.0)?momentum.x/mass.x:0.0;
+  com.y=(mass.y>0.0)?momentum.y/mass.y:0.0;
+  com.z=(mass.z>0.0)?momentum.z/mass.z:0.0;
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
@@ -5588,19 +5701,13 @@ void RemoveVelocityDrift(void)
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
       if(Components[Type].Groups[l].Rigid)
-      {
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x-=com.x;
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y-=com.y;
-        Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z-=com.z;
-      }
+        SubtractFreeVelocity(&Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity,Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass,com);
       else
       {
         for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
         {
           A=Components[Type].Groups[l].Atoms[k];
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.x-=com.x;
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.y-=com.y;
-          Adsorbates[CurrentSystem][i].Atoms[A].Velocity.z-=com.z;
+          SubtractFreeVelocity(&Adsorbates[CurrentSystem][i].Atoms[A].Velocity,Adsorbates[CurrentSystem][i].Atoms[A].Fixed,com);
         }
       }
     }
@@ -5612,19 +5719,13 @@ void RemoveVelocityDrift(void)
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
       if(Components[Type].Groups[l].Rigid)
-      {
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.x-=com.x;
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.y-=com.y;
-        Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity.z-=com.z;
-      }
+        SubtractFreeVelocity(&Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity,Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass,com);
       else
       {
         for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
         {
           A=Components[Type].Groups[l].Atoms[k];
-          Cations[CurrentSystem][i].Atoms[A].Velocity.x-=com.x;
-          Cations[CurrentSystem][i].Atoms[A].Velocity.y-=com.y;
-          Cations[CurrentSystem][i].Atoms[A].Velocity.z-=com.z;
+          SubtractFreeVelocity(&Cations[CurrentSystem][i].Atoms[A].Velocity,Cations[CurrentSystem][i].Atoms[A].Fixed,com);
         }
       }
     }
@@ -5635,11 +5736,7 @@ void RemoveVelocityDrift(void)
     if(Framework[CurrentSystem].FrameworkModels[fr]==FLEXIBLE)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[fr];i++)
-      {
-        Framework[CurrentSystem].Atoms[fr][i].Velocity.x-=com.x;
-        Framework[CurrentSystem].Atoms[fr][i].Velocity.y-=com.y;
-        Framework[CurrentSystem].Atoms[fr][i].Velocity.z-=com.z;
-      }
+        SubtractFreeVelocity(&Framework[CurrentSystem].Atoms[fr][i].Velocity,Framework[CurrentSystem].Atoms[fr][i].Fixed,com);
     }
   }
 
@@ -5665,10 +5762,14 @@ void RemoveVelocityDrift(void)
         }
         break;
       case FLEXIBLE:
-        DegreesOfFreedom[CurrentSystem]-=3;
-        DegreesOfFreedomTranslation[CurrentSystem]-=3;
-        if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]==0)
-          DegreesOfFreedomFramework[CurrentSystem]-=3;
+        // (no momentum to remove when there are no free translational degrees of freedom beyond those of the center of mass)
+        if(DegreesOfFreedomTranslation[CurrentSystem]>3)
+        {
+          DegreesOfFreedom[CurrentSystem]-=3;
+          DegreesOfFreedomTranslation[CurrentSystem]-=3;
+          if((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]==0)&&(DegreesOfFreedomFramework[CurrentSystem]>3))
+            DegreesOfFreedomFramework[CurrentSystem]-=3;
+        }
         break;
       default:
         break;
@@ -6072,13 +6173,14 @@ void CalculateAnisotropicSites(void)
                 B=Components[TypeMolA].ConnectivityList[k][1];
                 posL=Cations[CurrentSystem][i].Atoms[A].Position;
                 posR=Cations[CurrentSystem][i].Atoms[B].Position;
-                drAL.x=posL.x-posA.x;
-                drAL.y=posL.y-posA.y;
-                drAL.z=posL.z-posA.z;
+                // same direction as for the adsorbates, the framework and in 'CalculateAnisotropicTrialPositions' (pointing away from the neighbours)
+                drAL.x=posA.x-posL.x;
+                drAL.y=posA.y-posL.y;
+                drAL.z=posA.z-posL.z;
                 ral=sqrt(SQR(drAL.x)+SQR(drAL.y)+SQR(drAL.z));
-                drAR.x=posR.x-posA.x;
-                drAR.y=posR.y-posA.y;
-                drAR.z=posR.z-posA.z;
+                drAR.x=posA.x-posR.x;
+                drAR.y=posA.y-posR.y;
+                drAR.z=posA.z-posR.z;
                 rar=sqrt(SQR(drAR.x)+SQR(drAR.y)+SQR(drAR.z));
                 vec.x=(rar*drAL.x+ral*drAR.x)/(ral+rar);
                 vec.y=(rar*drAL.y+ral*drAR.y)/(ral+rar);

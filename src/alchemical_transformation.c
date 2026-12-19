@@ -1775,9 +1775,12 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 			NumberOfBondDipolesPerSystem[CurrentSystem]+=Components[CurrentComponent].NumberOfBondDipoles;
 			
 			// Reinitialize adsorbate pointers.
+			// (release the memory of the transient molecule first)
+			free(Adsorbates[CurrentSystem][m].Atoms);
 			Adsorbates[CurrentSystem][m].Atoms=NULL;
 			Adsorbates[CurrentSystem][m].Atoms=(ATOM*)calloc(Components[CurrentComponent].NumberOfAtoms,sizeof(ATOM));
 			
+			free(Adsorbates[CurrentSystem][m].Groups);
 			Adsorbates[CurrentSystem][m].Groups=NULL;
 			Adsorbates[CurrentSystem][m].Groups=(GROUP*)calloc(Components[CurrentComponent].NumberOfGroups,sizeof(GROUP));
 			
@@ -1828,8 +1831,10 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 				  DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]+=3*Components[CurrentComponent].Groups[j].NumberOfGroupAtoms;
 				  DegreesOfFreedom[CurrentSystem]+=3*Components[CurrentComponent].Groups[j].NumberOfGroupAtoms;
 				}
-				
-				// remove degrees of freedom accounting from former transient
+			  }
+			 for(j=0;j<Components[IndexExtraComponent[Comp]].NumberOfGroups;j++)
+			  {
+				// remove degrees of freedom accounting from former transient (loop over its own groups)
 				if(Components[IndexExtraComponent[Comp]].Groups[j].Rigid)
 				{
 				  DegreesOfFreedomAdsorbates[CurrentSystem]-=3;
@@ -1905,7 +1910,7 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 	 
 	 if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
 	 {
-		InitializeNoseHooverCurrentSystem();
+		UpdateNoseHooverDegreesOfFreedomCurrentSystem();   // (only the degrees of freedom changed: no new cell velocity)
 	 }
  
 	 for(i=0;i<NumberTransientMoities[CurrentAlchemicalReaction];i++)
@@ -2029,6 +2034,30 @@ void EndMassTransientMoities(int NumberOldComponent)
 	}
 }
 
+
+// the polarizability tensor 'P' (columns a,b,c) in the rotated frame: Q.P.Q^T, with 'pos_i=sum_j q[i][j] dr_j' for the positions
+static void RotatePolarizabilityTensor(REAL_MATRIX3x3 *P,REAL q[3][3])
+{
+  int i,j,l,m;
+  REAL p[3][3],r[3][3];
+
+  p[0][0]=P->ax; p[1][0]=P->ay; p[2][0]=P->az;
+  p[0][1]=P->bx; p[1][1]=P->by; p[2][1]=P->bz;
+  p[0][2]=P->cx; p[1][2]=P->cy; p[2][2]=P->cz;
+  for(i=0;i<3;i++)
+    for(j=0;j<3;j++)
+    {
+      r[i][j]=0.0;
+      for(l=0;l<3;l++)
+        for(m=0;m<3;m++)
+          r[i][j]+=q[i][l]*p[l][m]*q[j][m];
+      if(fabs(r[i][j])<1e-8) r[i][j]=0.0;
+    }
+  P->ax=r[0][0]; P->ay=r[1][0]; P->az=r[2][0];
+  P->bx=r[0][1]; P->by=r[1][1]; P->bz=r[2][1];
+  P->cx=r[0][2]; P->cy=r[1][2]; P->cz=r[2][2];
+}
+
 void UpdateInertiaTensorGroups(int comp)
 {		
   int j,k,ill;
@@ -2044,7 +2073,7 @@ void UpdateInertiaTensorGroups(int comp)
     for(k=0;k<Components[comp].Groups[j].NumberOfGroupAtoms;k++)
     {
 		atom_nr=Components[comp].Groups[j].Atoms[k];
-		Components[comp].Positions[atom_nr]=SolventBodyfixedPositions[j][atom_nr];
+		Components[comp].Positions[atom_nr]=SolventBodyfixedPositions[j][k];   // stored per group, indexed by the group-atom
 	}
   }
   
@@ -2162,44 +2191,13 @@ void UpdateInertiaTensorGroups(int comp)
       if(fabs(pos.z)<1e-8) pos.z=0.0;
       Components[comp].Groups[j].PolarizabilityPositions[k]=pos;
 
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].ax;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].ay;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].az;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].ax=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].ay=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].az=pos.z;
-
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].bx;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].by;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].bz;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].bx=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].by=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].bz=pos.z;
-
-      dr.x=Components[comp].Groups[j].Polarizabilites[k].cx;
-      dr.y=Components[comp].Groups[j].Polarizabilites[k].cy;
-      dr.z=Components[comp].Groups[j].Polarizabilites[k].cz;
-      pos.x=eigenvectors.ax*dr.x+eigenvectors.bx*dr.y+eigenvectors.cx*dr.z;
-      pos.y=eigenvectors.ay*dr.x+eigenvectors.by*dr.y+eigenvectors.cy*dr.z;
-      pos.z=eigenvectors.az*dr.x+eigenvectors.bz*dr.y+eigenvectors.cz*dr.z;
-      if(fabs(pos.x)<1e-8) pos.x=0.0;
-      if(fabs(pos.y)<1e-8) pos.y=0.0;
-      if(fabs(pos.z)<1e-8) pos.z=0.0;
-      Components[comp].Groups[j].Polarizabilites[k].cx=pos.x;
-      Components[comp].Groups[j].Polarizabilites[k].cy=pos.y;
-      Components[comp].Groups[j].Polarizabilites[k].cz=pos.z;
+      // the polarizability tensor transforms as Q.alpha.Q^T (not only Q.alpha)
+      {
+        REAL q[3][3]={{eigenvectors.ax,eigenvectors.bx,eigenvectors.cx},
+                      {eigenvectors.ay,eigenvectors.by,eigenvectors.cy},
+                      {eigenvectors.az,eigenvectors.bz,eigenvectors.cz}};
+        RotatePolarizabilityTensor(&Components[comp].Groups[j].Polarizabilites[k],q);
+      }
     }
 
     // set axis system: Ixx >= Iyy >= Izz
@@ -2232,15 +2230,10 @@ void UpdateInertiaTensorGroups(int comp)
           Components[comp].Groups[j].PolarizabilityPositions[k].x=Components[comp].Groups[j].PolarizabilityPositions[k].y;
           Components[comp].Groups[j].PolarizabilityPositions[k].y=-temp;
 
-          temp=Components[comp].Groups[j].Polarizabilites[k].ax;
-          Components[comp].Groups[j].Polarizabilites[k].ax=Components[comp].Groups[j].Polarizabilites[k].ay;
-          Components[comp].Groups[j].Polarizabilites[k].ay=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].bx;
-          Components[comp].Groups[j].Polarizabilites[k].bx=Components[comp].Groups[j].Polarizabilites[k].by;
-          Components[comp].Groups[j].Polarizabilites[k].by=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].cx;
-          Components[comp].Groups[j].Polarizabilites[k].cx=Components[comp].Groups[j].Polarizabilites[k].cy;
-          Components[comp].Groups[j].Polarizabilites[k].cy=-temp;
+          {
+            REAL q[3][3]={{0.0,1.0,0.0},{-1.0,0.0,0.0},{0.0,0.0,1.0}};   // the same rotation as for the positions, applied on both sides
+            RotatePolarizabilityTensor(&Components[comp].Groups[j].Polarizabilites[k],q);
+          }
         }
 
         Components[comp].Groups[j].InertiaVector.y=Components[comp].Groups[j].InertiaVector.x;
@@ -2271,15 +2264,10 @@ void UpdateInertiaTensorGroups(int comp)
           Components[comp].Groups[j].PolarizabilityPositions[k].x=Components[comp].Groups[j].PolarizabilityPositions[k].z;
           Components[comp].Groups[j].PolarizabilityPositions[k].z=-temp;
 
-          temp=Components[comp].Groups[j].Polarizabilites[k].ax;
-          Components[comp].Groups[j].Polarizabilites[k].ax=Components[comp].Groups[j].Polarizabilites[k].az;
-          Components[comp].Groups[j].Polarizabilites[k].az=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].bx;
-          Components[comp].Groups[j].Polarizabilites[k].bx=Components[comp].Groups[j].Polarizabilites[k].bz;
-          Components[comp].Groups[j].Polarizabilites[k].bz=-temp;
-          temp=Components[comp].Groups[j].Polarizabilites[k].cx;
-          Components[comp].Groups[j].Polarizabilites[k].cx=Components[comp].Groups[j].Polarizabilites[k].cz;
-          Components[comp].Groups[j].Polarizabilites[k].cz=-temp;
+          {
+            REAL q[3][3]={{0.0,0.0,1.0},{0.0,1.0,0.0},{-1.0,0.0,0.0}};   // the same rotation as for the positions, applied on both sides
+            RotatePolarizabilityTensor(&Components[comp].Groups[j].Polarizabilites[k],q);
+          }
         }
 
         Components[comp].Groups[j].InertiaVector.z=Components[comp].Groups[j].InertiaVector.x;
@@ -2311,15 +2299,10 @@ void UpdateInertiaTensorGroups(int comp)
         Components[comp].Groups[j].PolarizabilityPositions[k].y=Components[comp].Groups[j].PolarizabilityPositions[k].z;
         Components[comp].Groups[j].PolarizabilityPositions[k].z=-temp;
 
-        temp=Components[comp].Groups[j].Polarizabilites[k].ay;
-        Components[comp].Groups[j].Polarizabilites[k].ay=Components[comp].Groups[j].Polarizabilites[k].az;
-        Components[comp].Groups[j].Polarizabilites[k].az=-temp;
-        temp=Components[comp].Groups[j].Polarizabilites[k].by;
-        Components[comp].Groups[j].Polarizabilites[k].by=Components[comp].Groups[j].Polarizabilites[k].bz;
-        Components[comp].Groups[j].Polarizabilites[k].bz=-temp;
-        temp=Components[comp].Groups[j].Polarizabilites[k].cy;
-        Components[comp].Groups[j].Polarizabilites[k].cy=Components[comp].Groups[j].Polarizabilites[k].cz;
-        Components[comp].Groups[j].Polarizabilites[k].cz=-temp;
+        {
+          REAL q[3][3]={{1.0,0.0,0.0},{0.0,0.0,1.0},{0.0,-1.0,0.0}};   // the same rotation as for the positions, applied on both sides
+          RotatePolarizabilityTensor(&Components[comp].Groups[j].Polarizabilites[k],q);
+        }
       }
 
       temp=Components[comp].Groups[j].InertiaVector.z;
@@ -3154,7 +3137,7 @@ void AllocateTransientComponentMemory(void)
 			  break;
 			case RIGID_UREYBRADLEY:
 			  A=Components[SolventIndex].UreyBradleys[j].A;
-			  B=Components[SolventIndex].UreyBradleys[j].B;
+			  B=Components[SolventIndex].UreyBradleys[j].C;   // the Urey-Bradley term is the A-C distance
 			  dr.x=Components[SolventIndex].Positions[A].x-Components[SolventIndex].Positions[B].x;
 			  dr.y=Components[SolventIndex].Positions[A].y-Components[SolventIndex].Positions[B].y;
 			  dr.z=Components[SolventIndex].Positions[A].z-Components[SolventIndex].Positions[B].z;

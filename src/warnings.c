@@ -47,12 +47,104 @@
 #include "movies.h"
 #include "sample.h"
 #include "utils.h"
+#include "ewald.h"
 
 int *NumberOfWarnings;
 int (*Warnings)[MAX_NUMBER_OF_WARNINGS];
 int (*NumberOfWarningValues)[MAX_NUMBER_OF_WARNINGS];
 char (*WarningValues)[MAX_NUMBER_OF_WARNINGS][MAX_NUMBER_OF_WARNING_ARGUMENTS][32];
 
+
+// whether the cell of system 'sys' can change during the run (moves, hybrid moves, MD ensembles, or cell variables
+// in a minimization or a numerical-derivative check)
+static int CellCanChange(int sys)
+{
+  int e;
+
+  if((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityGibbsVolumeChangeMove>0.0)||
+     (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||
+     (SimulationType==NUMERICAL))
+  {
+    for(e=0;e<2;e++)
+    {
+      switch(e==0?InitEnsemble[sys]:RunEnsemble[sys])
+      {
+        case NPT: case NPH: case NPTPR: case NPHPR:
+          return TRUE;
+        case MuPT: case MuPTPR:
+          if(SimulationType==MOLECULAR_DYNAMICS) return TRUE;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  return FALSE;
+}
+
+// whether an atom is 'fixed' for the Ewald summation (same definition as 'EWALD_MOLECULE_ATOM_FIXED' in ewald.c): an atom of
+// a rigid group when the group is fixed (center of mass and orientation), an atom of a flexible group when it is fixed itself
+static int EwaldGroupFixed(GROUP *g)
+{
+  return (g->FixedCenterOfMass.x&&g->FixedCenterOfMass.y&&g->FixedCenterOfMass.z&&
+          g->FixedOrientation.x&&g->FixedOrientation.y&&g->FixedOrientation.z);
+}
+
+static int EwaldMoleculeAtomFixed(int type,ATOM *atoms,GROUP *groups,int a)
+{
+  int g=Components[type].group[a];
+
+  if(Components[type].Groups[g].Rigid) return EwaldGroupFixed(&groups[g]);
+  return (atoms[a].Fixed.x&&atoms[a].Fixed.y&&atoms[a].Fixed.z);
+}
+
+// whether system 'sys' has Ewald sites that are stored once at the start ('PrecomputeFixedEwaldContributions') and whose
+// structure factors change with the cell: bond dipoles with both atoms fixed, and fixed charged atoms of adsorbates/cations
+// (fixed framework charges are handled correctly)
+static int HasCellDependentFixedEwaldSites(int sys)
+{
+  int f1,i,j,type;
+  PAIR pair;
+  ATOM *atoms;
+
+  for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+  {
+    atoms=Framework[sys].Atoms[f1];
+    for(i=0;i<Framework[sys].NumberOfBondDipoles[f1];i++)
+    {
+      pair=Framework[sys].BondDipoles[f1][i];
+      if(atoms[pair.A].Fixed.x&&atoms[pair.A].Fixed.y&&atoms[pair.A].Fixed.z&&
+         atoms[pair.B].Fixed.x&&atoms[pair.B].Fixed.y&&atoms[pair.B].Fixed.z) return TRUE;
+    }
+  }
+  for(i=0;i<NumberOfAdsorbateMolecules[sys];i++)
+  {
+    type=Adsorbates[sys][i].Type;
+    for(j=0;j<Adsorbates[sys][i].NumberOfAtoms;j++)
+      if((fabs(Adsorbates[sys][i].Atoms[j].Charge)>1e-10)&&EwaldMoleculeAtomFixed(type,Adsorbates[sys][i].Atoms,Adsorbates[sys][i].Groups,j)) return TRUE;
+    for(j=0;j<Components[type].NumberOfBondDipoles;j++)
+    {
+      pair=Components[type].BondDipoles[j];
+      if(EwaldMoleculeAtomFixed(type,Adsorbates[sys][i].Atoms,Adsorbates[sys][i].Groups,pair.A)&&
+         EwaldMoleculeAtomFixed(type,Adsorbates[sys][i].Atoms,Adsorbates[sys][i].Groups,pair.B)) return TRUE;
+    }
+  }
+  for(i=0;i<NumberOfCationMolecules[sys];i++)
+  {
+    type=Cations[sys][i].Type;
+    for(j=0;j<Cations[sys][i].NumberOfAtoms;j++)
+      if((fabs(Cations[sys][i].Atoms[j].Charge)>1e-10)&&EwaldMoleculeAtomFixed(type,Cations[sys][i].Atoms,Cations[sys][i].Groups,j)) return TRUE;
+    for(j=0;j<Components[type].NumberOfBondDipoles;j++)
+    {
+      pair=Components[type].BondDipoles[j];
+      if(EwaldMoleculeAtomFixed(type,Cations[sys][i].Atoms,Cations[sys][i].Groups,pair.A)&&
+         EwaldMoleculeAtomFixed(type,Cations[sys][i].Atoms,Cations[sys][i].Groups,pair.B)) return TRUE;
+    }
+  }
+  return FALSE;
+}
 
 void CheckForErrors(void)
 {
@@ -130,6 +222,15 @@ void CheckForErrors(void)
         fprintf(stderr, "       that insert, delete, or exchange molecules.\n");
         exit(1);
       }
+    }
+    // molecular dynamics in the open ensembles inserts and deletes molecules as well
+    if(ComputeResidenceTimes[j]&&(SimulationType==MOLECULAR_DYNAMICS)&&
+       ((InitEnsemble[j]==MuVT)||(InitEnsemble[j]==MuPT)||(InitEnsemble[j]==MuPTPR)||
+        (RunEnsemble[j]==MuVT)||(RunEnsemble[j]==MuPT)||(RunEnsemble[j]==MuPTPR)))
+    {
+      fprintf(stderr, "ERROR: 'ComputeResidenceTimes' needs a fixed number of molecules. It can not be combined with moves\n");
+      fprintf(stderr, "       that insert, delete, or exchange molecules (molecular dynamics in the MuVT, MuPT, or MuPTPR ensemble).\n");
+      exit(1);
     }
   }
 
@@ -261,6 +362,77 @@ void CheckForErrors(void)
     }
   }
 
+  // Ewald: the structure factors of the fixed sites are computed once at the start and are not updated when the cell changes
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if(CellCanChange(j)&&HasCellDependentFixedEwaldSites(j))
+      {
+        fprintf(stderr, "ERROR: system %d has fixed bond dipoles or fixed charged adsorbate/cation atoms (or rigid groups) and a cell that\n",j);
+        fprintf(stderr, "       changes (volume/box-shape/Gibbs-volume or hybrid NPH moves, NPT-type MD, or cell variables in a\n");
+        fprintf(stderr, "       minimization): the Ewald structure factors of these fixed sites are not updated with the cell.\n");
+        exit(1);
+      }
+    }
+  }
+
+  // rigid and flexible frameworks together: the rigid sub-frameworks are not handled in the cell derivatives and volume changes
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    int f1,HasRigid=FALSE,HasFlexible=FALSE;
+
+    for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+    {
+      if(Framework[j].FrameworkModels[f1]==FLEXIBLE) HasFlexible=TRUE;
+      else HasRigid=TRUE;
+    }
+    if(HasRigid&&HasFlexible&&CellCanChange(j))
+    {
+      fprintf(stderr, "ERROR: system %d combines rigid and flexible frameworks with a cell that changes (volume or box-shape moves,\n",j);
+      fprintf(stderr, "       NPT-type MD, or cell variables in a minimization): this is not supported.\n");
+      exit(1);
+    }
+  }
+
+  // polarization with Ewald and bond dipoles: the static Fourier-space field has no intra-molecular charge-bond-dipole exclusion
+  if(ComputePolarization&&(ChargeMethod==EWALD))
+  {
+    int f1,sys,HasBondDipoles=FALSE;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        if(Framework[sys].NumberOfBondDipoles[f1]>0) HasBondDipoles=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+      if(Components[i].NumberOfBondDipoles>0) HasBondDipoles=TRUE;
+    if(HasBondDipoles)
+    {
+      fprintf(stderr, "ERROR: polarization with the Ewald summation is not supported for systems with bond dipoles: the static\n");
+      fprintf(stderr, "       electric field in Fourier space lacks the intra-molecular charge-bond-dipole exclusions.\n");
+      exit(1);
+    }
+  }
+
+  // the Hessian (minimization, numerical derivatives, vibrational spectra) does not support anisotropic sites
+  if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||(SimulationType==SPECTRA))
+  {
+    int f1,sys,HasAnisotropicSites=FALSE;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        for(i=0;i<Framework[sys].NumberOfAtoms[f1];i++)
+          if(PseudoAtoms[Framework[sys].Atoms[f1][i].Type].AnisotropicCorrection) HasAnisotropicSites=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+      for(j=0;j<Components[i].NumberOfAtoms;j++)
+        if(PseudoAtoms[Components[i].Type[j]].AnisotropicCorrection) HasAnisotropicSites=TRUE;
+    if(HasAnisotropicSites)
+    {
+      fprintf(stderr, "ERROR: anisotropic pseudo atoms are not supported in minimization, numerical derivatives, and vibrational\n");
+      fprintf(stderr, "       spectra: the second derivatives (Hessian) do not contain the anisotropic sites.\n");
+      exit(1);
+    }
+  }
+
   // check moves that are only implemented for adsorbates
   for(i=0;i<NumberOfComponents;i++)
   {
@@ -375,7 +547,8 @@ void CreateWarnings(void)
       if(NumberOfWarnings[k]<MAX_NUMBER_OF_WARNINGS)
       {
         Warnings[k][NumberOfWarnings[k]]=NET_SYSTEM_CHARGE;
-        sprintf(WarningValues[k][NumberOfWarnings[k]][NumberOfWarningValues[k][NumberOfWarnings[k]]],"%lg",NetSystemCharge);
+        sprintf(WarningValues[k][NumberOfWarnings[k]][0],"%lg",NetSystemCharge);
+        NumberOfWarningValues[k][NumberOfWarnings[k]]=1;   // the value is printed by 'PrintWarningStatus'
         NumberOfWarnings[k]++;
       }
     }
@@ -389,7 +562,7 @@ void CreateWarnings(void)
       Type=Components[i].Type[StartingBead];
       if(PotentialType[Type][Type]==MM3_HYDROGEN_VDW)
       {
-        fprintf(stderr, "Fatal error: Can not use starting bead (%d) for component (%s) using the MM3-hydrogen potential.\n",StartingBead,Components[Type].Name);
+        fprintf(stderr, "Fatal error: Can not use starting bead (%d) for component (%s) using the MM3-hydrogen potential.\n",StartingBead,Components[i].Name);
         fprintf(stderr, "             This potential shifts the interaction site along the carbon-hydrogen bond. When starting the CBMC from hydrogen\n");
         fprintf(stderr, "             this interaction site is not yet known. Growing hydrogen from the carbon present no problem.\n");
         exit(0);
@@ -441,8 +614,11 @@ void CreateWarnings(void)
           {
             already_present=FALSE;
             for(m=0;m<NumberOfWarningValues[k][l];m+=2)
-              if((strcasecmp(WarningValues[k][l][m],PseudoAtoms[i].Name)==0)&&
-                 (strcasecmp(WarningValues[k][l][m],PseudoAtoms[j].Name)==0)) already_present=TRUE;
+              // the pair (i,j) is listed as (name_m,name_m+1), in either order
+              if(((strcasecmp(WarningValues[k][l][m],PseudoAtoms[i].Name)==0)&&
+                  (strcasecmp(WarningValues[k][l][m+1],PseudoAtoms[j].Name)==0))||
+                 ((strcasecmp(WarningValues[k][l][m],PseudoAtoms[j].Name)==0)&&
+                  (strcasecmp(WarningValues[k][l][m+1],PseudoAtoms[i].Name)==0))) already_present=TRUE;
             if(!already_present)
             {
               if(NumberOfWarningValues[k][l]+2<=MAX_NUMBER_OF_WARNING_ARGUMENTS)

@@ -2993,6 +2993,7 @@ int EwaldFourierForce(void)
   PAIR pair,pairA,pairB;
   VECTOR *kvecs;
   REAL_MATRIX3x3 stress,v;
+  REAL net_charge_squared;
   int considered_charged;
 
   // return immediately if the Ewald summation is not used
@@ -3010,6 +3011,23 @@ int EwaldFourierForce(void)
   stress.ax=stress.bx=stress.cx=0.0;
   stress.ay=stress.by=stress.cy=0.0;
   stress.az=stress.bz=stress.cz=0.0;
+
+  // the (squared) net charge of the net-charge correction UIon*Q^2 in the energy (same terms as in the energy below)
+  net_charge_squared=0.0;
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    net_charge_squared+=SQR(NetChargeFramework[CurrentSystem]);
+  net_charge_squared+=2.0*NetChargeFramework[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeCations[CurrentSystem]);
+  if(!OmitAdsorbateAdsorbateCoulombInteractions)
+    net_charge_squared+=SQR(NetChargeAdsorbates[CurrentSystem]);
+  if(!OmitCationCationCoulombInteractions)
+    net_charge_squared+=SQR(NetChargeCations[CurrentSystem]);
+  if(!OmitAdsorbateCationCoulombInteractions)
+    net_charge_squared+=2.0*NetChargeAdsorbates[CurrentSystem]*NetChargeCations[CurrentSystem];
+  // with a rigid charged framework the framework-framework part is not included and the remaining group terms do not
+  // add up to the total net charge (they give -Q_F^2 for a neutral system): their cell-dependence is then left out of
+  // the stress, as before (the framework-framework energy and its strain derivative are left out as well)
+  if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)&&(NetChargeFramework[CurrentSystem]!=0.0))
+    net_charge_squared=0.0;
 
   // initialize energies
   UAdsorbateAdsorbateChargeChargeFourier[CurrentSystem]=0.0;
@@ -3639,6 +3657,10 @@ int EwaldFourierForce(void)
                                       sum_adsorbate.im*sum_bonddipole_cation.re-sum_adsorbate.re*sum_bonddipole_cation.im+
                                       sum_cation.im*sum_bonddipole_adsorbate.re-sum_cation.re*sum_bonddipole_adsorbate.im+
                                       sum_bonddipole_adsorbate.re*sum_bonddipole_cation.re+sum_bonddipole_adsorbate.im*sum_bonddipole_cation.im);
+          // the net-charge correction UIon*Q^2 (UIon=-sum_k kfactor+self) depends on the cell: its k-space term has a
+          // structure factor of one (a single charge), i.e. it contributes -Q^2*kfactor to the energy of this wavevector
+          current_energy-=net_charge_squared*temp;
+
           fac=2.0*(1.0/(SQR(rk.x)+SQR(rk.y)+SQR(rk.z))+(0.25/SQR(alpha)))*current_energy;
           stress.ax+=current_energy-fac*rk.x*rk.x;
           stress.ay+=-fac*rk.x*rk.y;
@@ -3702,14 +3724,16 @@ int EwaldFourierForce(void)
             // bond-dipole contribution to the stress
             fac=temp*(sum.im*Eikr_bd[i].re-sum.re*Eikr_bd[i].im
                       +sum_bonddipole.im*Eikr_bd[i].im+sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -3795,14 +3819,16 @@ int EwaldFourierForce(void)
             // bond-dipole contribution to the stress
             fac=temp*(temp_sum.im*Eikr_bd[i].re-temp_sum.re*Eikr_bd[i].im
                       +temp_sum_bonddipole.im*Eikr_bd[i].im+temp_sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -3888,14 +3914,16 @@ int EwaldFourierForce(void)
             // bond-dipole contribution to the stress
             fac=temp*(temp_sum.im*Eikr_bd[i].re-temp_sum.re*Eikr_bd[i].im
                       +temp_sum_bonddipole.im*Eikr_bd[i].im+temp_sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -5126,6 +5154,8 @@ static void EwaldExcludedBondDipoleBornTermFramework(void)
   if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return;
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // the exclusions of a rigid framework (in a mixed rigid/flexible system) are not part of the energy (as in 'EwaldFourierBornTerm')
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     atoms=Framework[CurrentSystem].Atoms[f1];
     for(i=0;i<Framework[CurrentSystem].NumberOfExcludedIntraChargeBondDipole[f1];i++)
     {
@@ -5720,6 +5750,7 @@ int EwaldFourierBornTerm(void)
   REAL chargeB;
   VECTOR *kvecs;
   REAL_MATRIX3x3 stress,v,S,Theta;
+  REAL net_charge_squared;
   int considered_charged;
 
   // return immediately if the Ewald summation is not used
@@ -5743,6 +5774,23 @@ int EwaldFourierBornTerm(void)
   stress.ax=stress.bx=stress.cx=0.0;
   stress.ay=stress.by=stress.cy=0.0;
   stress.az=stress.bz=stress.cz=0.0;
+
+  // the (squared) net charge of the net-charge correction UIon*Q^2 in the energy (same terms as in the energy below)
+  net_charge_squared=0.0;
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    net_charge_squared+=SQR(NetChargeFramework[CurrentSystem]);
+  net_charge_squared+=2.0*NetChargeFramework[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeCations[CurrentSystem]);
+  if(!OmitAdsorbateAdsorbateCoulombInteractions)
+    net_charge_squared+=SQR(NetChargeAdsorbates[CurrentSystem]);
+  if(!OmitCationCationCoulombInteractions)
+    net_charge_squared+=SQR(NetChargeCations[CurrentSystem]);
+  if(!OmitInterMolecularInteractions&&!OmitAdsorbateCationCoulombInteractions)
+    net_charge_squared+=2.0*NetChargeAdsorbates[CurrentSystem]*NetChargeCations[CurrentSystem];
+  // with a rigid charged framework the framework-framework part is not included and the remaining group terms do not
+  // add up to the total net charge (they give -Q_F^2 for a neutral system): their cell-dependence is then left out of
+  // the stress, as before (the framework-framework energy and its strain derivative are left out as well)
+  if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)&&(NetChargeFramework[CurrentSystem]!=0.0))
+    net_charge_squared=0.0;
 
   // initialize energies
   UAdsorbateAdsorbateChargeChargeFourier[CurrentSystem]=0.0;
@@ -6364,6 +6412,10 @@ int EwaldFourierBornTerm(void)
                                       sum_cation.im*sum_bonddipole_adsorbate.re-sum_cation.re*sum_bonddipole_adsorbate.im+
                                       sum_bonddipole_adsorbate.re*sum_bonddipole_cation.re+sum_bonddipole_adsorbate.im*sum_bonddipole_cation.im);
 
+          // the net-charge correction UIon*Q^2 (UIon=-sum_k kfactor+self) depends on the cell: its k-space term has a
+          // structure factor of one (a single charge), i.e. it contributes -Q^2*kfactor to the energy of this wavevector
+          current_energy-=net_charge_squared*temp;
+
           fac=2.0*(1.0/(SQR(rk.x)+SQR(rk.y)+SQR(rk.z))+(0.25/SQR(alpha)))*current_energy;
           S.ax=(current_energy-fac*rk.x*rk.x);
           S.ay=-fac*rk.x*rk.y;
@@ -6555,14 +6607,16 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // bond-dipole contribution to the stress
             fac=temp*(sum.im*Eikr_bd[i].re-sum.re*Eikr_bd[i].im
                       +sum_bonddipole.im*Eikr_bd[i].im+sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -6648,14 +6702,16 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // bond-dipole contribution to the stress
             fac=temp*(temp_sum.im*Eikr_bd[i].re-temp_sum.re*Eikr_bd[i].im
                       +temp_sum_bonddipole.im*Eikr_bd[i].im+temp_sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -6741,14 +6797,16 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
             // bond-dipole contribution to the stress
             fac=temp*(temp_sum.im*Eikr_bd[i].re-temp_sum.re*Eikr_bd[i].im
                       +temp_sum_bonddipole.im*Eikr_bd[i].im+temp_sum_bonddipole.re*Eikr_bd[i].re);
+            // (explicit dependence on the wave vector at fixed dipole; the dependence of the dipole on the
+            // atom positions is in the 'molecular stress' below, hence the same (unsymmetrized) index order)
             stress.ax+=2.0*fac*dipole.x*rk.x;
-            stress.ay+=fac*(dipole.x*rk.y+dipole.y*rk.x);
-            stress.az+=fac*(dipole.x*rk.z+dipole.z*rk.x);
-            stress.bx+=fac*(dipole.y*rk.x+dipole.x*rk.y);
+            stress.ay+=2.0*fac*dipole.y*rk.x;
+            stress.az+=2.0*fac*dipole.z*rk.x;
+            stress.bx+=2.0*fac*dipole.x*rk.y;
             stress.by+=2.0*fac*dipole.y*rk.y;
-            stress.bz+=fac*(dipole.y*rk.z+dipole.z*rk.y);
-            stress.cx+=fac*(dipole.z*rk.x+dipole.x*rk.z);
-            stress.cy+=fac*(dipole.z*rk.y+dipole.y*rk.z);
+            stress.bz+=2.0*fac*dipole.z*rk.y;
+            stress.cx+=2.0*fac*dipole.x*rk.z;
+            stress.cy+=2.0*fac*dipole.y*rk.z;
             stress.cz+=2.0*fac*dipole.z*rk.z;
 
             // convert forces on atoms to 'molecular stress'
@@ -13259,6 +13317,26 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
 
   nr_atoms=Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
 
+  // both the new and the old positions of all charged framework atoms and bond dipoles are stored in the
+  // scratch arrays: make sure these are large enough (twice the number of framework sites)
+  nr_of_coulombic_sites=0;
+  for(i=0;i<nr_atoms;i++)
+  {
+    type=Framework[CurrentSystem].Atoms[CurrentFramework][i].Type;
+    charge=Framework[CurrentSystem].Atoms[CurrentFramework][i].Charge;
+    if((fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable)) nr_of_coulombic_sites++;
+  }
+  if(2*nr_of_coulombic_sites>MaxNumberOfCoulombicSites)
+  {
+    MaxNumberOfCoulombicSites=2*nr_of_coulombic_sites+MAX2(MaxNumberOfBeads,512);
+    ReallocateEwaldChargeMemory();
+  }
+  if(2*Framework[CurrentSystem].NumberOfBondDipoles[CurrentFramework]>MaxNumberOfBondDipoleSites)
+  {
+    MaxNumberOfBondDipoleSites=2*Framework[CurrentSystem].NumberOfBondDipoles[CurrentFramework]+MAX2(MaxNumberOfBeads,512);
+    ReallocateEwaldBondDipoleMemory();
+  }
+
   nvec=0;
   NetChargeNew=NetChargeOld=0.0;
 
@@ -14120,8 +14198,11 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       dr.z=posA.z-posB.z;
       dr=ApplyBoundaryCondition(dr);
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      EwaldIntraCorrectionChargeChargeNew+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-            chargeA*chargeB/r;
+      if(r>1e-4)
+        EwaldIntraCorrectionChargeChargeNew+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
+              chargeA*chargeB/r;
+      else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
+        EwaldIntraCorrectionChargeChargeNew+=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Alpha[CurrentSystem]*(2.0/sqrt(M_PI));
 
       posA=Framework[CurrentSystem].Atoms[CurrentFramework][A].ReferencePosition;
       posB=Framework[CurrentSystem].Atoms[CurrentFramework][B].ReferencePosition;
@@ -14130,8 +14211,11 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       dr.z=posA.z-posB.z;
       dr=ApplyBoundaryCondition(dr);
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      EwaldIntraCorrectionChargeChargeOld+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-            chargeA*chargeB/r;
+      if(r>1e-4)
+        EwaldIntraCorrectionChargeChargeOld+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
+              chargeA*chargeB/r;
+      else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
+        EwaldIntraCorrectionChargeChargeOld+=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Alpha[CurrentSystem]*(2.0/sqrt(M_PI));
     }
   }
   UHostHostChargeChargeFourierDelta[CurrentSystem]-=EwaldIntraCorrectionChargeChargeNew-EwaldIntraCorrectionChargeChargeOld;
@@ -16866,6 +16950,66 @@ int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMo
 }
 */
 
+// The reciprocal-space sum contains the field of all induced dipoles, including the ones of the same molecule.
+// The real-space part only contains the inter-molecular pairs, so the intra-molecular pairs are removed here by
+// subtracting their long-range (erf) part: B1=erf(ar)/r^3-2a exp(-a^2r^2)/(sqrt(pi) r^2), B2 likewise.
+// For r->0 the field reduces to the self-field -4a^3/(3 sqrt(pi)) mu.
+static void EwaldInducedDipoleExclusionPair(VECTOR posA,VECTOR dipoleA,VECTOR *fieldA,VECTOR posB,VECTOR dipoleB,VECTOR *fieldB)
+{
+  REAL alpha,r,rr,erf_term,exp_term,Bt1,Bt2,cosA,cosB;
+  VECTOR dr;
+
+  alpha=Alpha[CurrentSystem];
+  dr.x=posA.x-posB.x;
+  dr.y=posA.y-posB.y;
+  dr.z=posA.z-posB.z;
+  dr=ApplyBoundaryCondition(dr);
+  rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+  r=sqrt(rr);
+
+  if(r>1e-4)
+  {
+    erf_term=erf(alpha*r);
+    exp_term=exp(-SQR(alpha*r));
+    Bt1=erf_term/(rr*r)-2.0*alpha*exp_term/(sqrt(M_PI)*rr);
+    Bt2=3.0*erf_term/(rr*rr*r)-6.0*alpha*exp_term/(sqrt(M_PI)*rr*rr)-4.0*CUBE(alpha)*exp_term/(sqrt(M_PI)*rr);
+  }
+  else
+  {
+    Bt1=4.0*CUBE(alpha)/(3.0*sqrt(M_PI));
+    Bt2=0.0;
+  }
+
+  cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
+  cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
+
+  fieldA->x-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosB*dr.x-Bt1*dipoleB.x);
+  fieldA->y-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosB*dr.y-Bt1*dipoleB.y);
+  fieldA->z-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosB*dr.z-Bt1*dipoleB.z);
+
+  fieldB->x-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosA*dr.x-Bt1*dipoleA.x);
+  fieldB->y-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosA*dr.y-Bt1*dipoleA.y);
+  fieldB->z-=COULOMBIC_CONVERSION_FACTOR*(Bt2*cosA*dr.z-Bt1*dipoleA.z);
+}
+
+// remove the intra-molecular induced-dipole pairs of one molecule from the reciprocal-space field
+// (the same site criterion as used for the Fourier sums)
+static void EwaldInducedDipoleExclusionMolecule(ATOM *Atoms,int nr_atoms)
+{
+  int i,j;
+
+  for(i=0;i<nr_atoms-1;i++)
+  {
+    if(!((fabs(Atoms[i].Charge)>1e-10)||(PseudoAtoms[Atoms[i].Type].IsPolarizable))) continue;
+    for(j=i+1;j<nr_atoms;j++)
+    {
+      if(!((fabs(Atoms[j].Charge)>1e-10)||(PseudoAtoms[Atoms[j].Type].IsPolarizable))) continue;
+      EwaldInducedDipoleExclusionPair(Atoms[i].Position,Atoms[i].InducedDipole,&Atoms[i].ElectricField,
+                                      Atoms[j].Position,Atoms[j].InducedDipole,&Atoms[j].ElectricField);
+    }
+  }
+}
+
 /*********************************************************************************************************
  * Name       | ComputeElectricFieldFromInducedDipolesEwald                                              *
  * ----------------------------------------------------------------------------------------------------- *
@@ -16884,7 +17028,7 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
   int type,type_mol;
   COMPLEX sum_induced_dipole_framework,sum_induced_dipole_adsorbate,sum_induced_dipole_cation,sum_induced_dipole;
   COMPLEX temp_sum_induced_dipole;
-  REAL alpha,fac,temp,fac_self,factor,charge;
+  REAL alpha,fac,temp,factor,charge;
   VECTOR *kvecs,pos,rk,dipole;
   REAL *kfactor,recip_cutoff,ksqr;
   int considered_charged;
@@ -16919,9 +17063,9 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
         AtomVector[nr_of_coulombic_sites]=&Framework[CurrentSystem].Atoms[f1][i].ElectricField;
         if(!OmitIntraFrameworkPolarization)
         {
-          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
         }
         nr_of_coulombic_sites++;
       }
@@ -16949,9 +17093,9 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
           AtomVector[nr_of_coulombic_sites]=&Adsorbates[CurrentSystem][i].Atoms[j].ElectricField;
           if(!OmitAdsorbateAdsorbatePolarization)
           {
-            AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-            AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-            AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+            AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+            AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+            AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
           }
           nr_of_coulombic_sites++;
         }
@@ -16980,9 +17124,9 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
           AtomVector[nr_of_coulombic_sites]=&Cations[CurrentSystem][i].Atoms[j].ElectricField;
           if(!OmitCationCationPolarization)
           {
-            AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-            AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-            AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+            AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+            AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+            AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
           }
           nr_of_coulombic_sites++;
         }
@@ -17129,20 +17273,16 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
           // forces on atoms from other charges and bond-dipoles
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
 
           if(OmitIntraFrameworkPolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_framework.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_framework.im;
-            fac_self=0.0;
           }
 
           for(i=0;i<nr_of_induced_dipole_sites_framework;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17150,13 +17290,11 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
 
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
 
           if(OmitAdsorbateAdsorbatePolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_adsorbate.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_adsorbate.im;
-            fac_self=0.0;
           }
           if(OmitAdsorbateCationPolarization)
           {
@@ -17166,9 +17304,7 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
 
           for(;i<nr_of_induced_dipole_sites_adsorbate;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17176,13 +17312,11 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
 
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
 
           if(OmitCationCationPolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_cation.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_cation.im;
-            fac_self=0.0;
           }
           if(OmitAdsorbateCationPolarization)
           {
@@ -17192,9 +17326,7 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
 
           for(;i<nr_of_induced_dipole_sites_cation;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17206,6 +17338,16 @@ void ComputeElectricFieldFromInducedDipolesEwald(void)
       }
     }
   }
+
+  // intra-molecular pairs are excluded (as in the real-space part)
+  if(!OmitAdsorbateAdsorbatePolarization)
+    for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      if(Components[Adsorbates[CurrentSystem][i].Type].HasCharges)
+        EwaldInducedDipoleExclusionMolecule(Adsorbates[CurrentSystem][i].Atoms,Adsorbates[CurrentSystem][i].NumberOfAtoms);
+  if(!OmitCationCationPolarization)
+    for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      if(Components[Cations[CurrentSystem][i].Type].HasCharges)
+        EwaldInducedDipoleExclusionMolecule(Cations[CurrentSystem][i].Atoms,Cations[CurrentSystem][i].NumberOfAtoms);
 }
 
 /*********************************************************************************************************
@@ -17226,7 +17368,7 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
   int type,type_mol;
   COMPLEX sum_induced_dipole_framework,sum_induced_dipole_adsorbate,sum_induced_dipole_cation,sum_induced_dipole;
   COMPLEX temp_sum_induced_dipole;
-  REAL alpha,fac,temp,fac_self,factor,charge;
+  REAL alpha,fac,temp,factor,charge;
   VECTOR *kvecs,pos,rk,dipole;
   REAL *kfactor,recip_cutoff,ksqr;
   int considered_charged;
@@ -17262,9 +17404,9 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
         AtomVector[nr_of_coulombic_sites]=&Framework[CurrentSystem].Atoms[f1][i].ElectricField;
         if(!OmitIntraFrameworkPolarization)
         {
-          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
         }
         nr_of_coulombic_sites++;
       }
@@ -17294,9 +17436,9 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
             AtomVector[nr_of_coulombic_sites]=&Adsorbates[CurrentSystem][i].Atoms[j].ElectricField;
             if(!OmitAdsorbateAdsorbatePolarization)
             {
-              AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-              AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-              AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+              AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+              AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+              AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
             }
             nr_of_coulombic_sites++;
           }
@@ -17317,9 +17459,9 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
         AtomVector[nr_of_coulombic_sites]=&ElectricFieldAtTrialPosition[CurrentSystem][i];
         if(!OmitAdsorbateAdsorbatePolarization)
         {
-          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
         }
         nr_of_coulombic_sites++;
       }
@@ -17350,9 +17492,9 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
             AtomVector[nr_of_coulombic_sites]=&Cations[CurrentSystem][i].Atoms[j].ElectricField;
             if(!OmitCationCationPolarization)
             {
-              AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-              AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-              AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+              AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+              AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+              AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
             }
             nr_of_coulombic_sites++;
           }
@@ -17373,9 +17515,9 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
         AtomVector[nr_of_coulombic_sites]=&ElectricFieldAtTrialPosition[CurrentSystem][i];
         if(!OmitCationCationPolarization)
         {
-          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].x/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].y/(3.0*Volume[CurrentSystem]);
-          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*M_PI*DipoleVector[nr_of_coulombic_sites].z/(3.0*Volume[CurrentSystem]);
+          AtomVector[nr_of_coulombic_sites]->x+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].x/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->y+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].y/(3.0*sqrt(M_PI));
+          AtomVector[nr_of_coulombic_sites]->z+=COULOMBIC_CONVERSION_FACTOR*4.0*CUBE(alpha)*DipoleVector[nr_of_coulombic_sites].z/(3.0*sqrt(M_PI));
         }
         nr_of_coulombic_sites++;
       }
@@ -17522,20 +17664,16 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
           // forces on atoms from other charges and bond-dipoles
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
 
           if(OmitIntraFrameworkPolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_framework.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_framework.im;
-            fac_self=0.0;
           }
 
           for(i=0;i<nr_of_induced_dipole_sites_framework;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17543,12 +17681,10 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
 
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
           if(OmitAdsorbateAdsorbatePolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_adsorbate.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_adsorbate.im;
-            fac_self=0.0;
           }
           if(OmitAdsorbateCationPolarization)
           {
@@ -17558,9 +17694,7 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
 
           for(;i<nr_of_induced_dipole_sites_adsorbate;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17568,13 +17702,11 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
 
           temp_sum_induced_dipole.re=sum_induced_dipole.re;
           temp_sum_induced_dipole.im=sum_induced_dipole.im;
-          fac_self=1.0;
 
           if(OmitCationCationPolarization)
           {
             temp_sum_induced_dipole.re-=sum_induced_dipole_cation.re;
             temp_sum_induced_dipole.im-=sum_induced_dipole_cation.im;
-            fac_self=0.0;
           }
           if(OmitAdsorbateCationPolarization)
           {
@@ -17584,9 +17716,7 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
 
           for(;i<nr_of_induced_dipole_sites_cation;i++)
           {
-            dipole=DipoleVector[i];
-            temp=fac_self*(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
-            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im-temp);
+            fac=2.0*factor*(Eikr[i].re*temp_sum_induced_dipole.re+Eikr[i].im*temp_sum_induced_dipole.im);
             AtomVector[i]->x-=fac*rk.x;
             AtomVector[i]->y-=fac*rk.y;
             AtomVector[i]->z-=fac*rk.z;
@@ -17599,6 +17729,33 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
     }
   }
 
+  // intra-molecular pairs are excluded (as in the real-space part)
+  if(!OmitAdsorbateAdsorbatePolarization)
+  {
+    for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+      if((i!=excl_ads)&&(Components[Adsorbates[CurrentSystem][i].Type].HasCharges))
+        EwaldInducedDipoleExclusionMolecule(Adsorbates[CurrentSystem][i].Atoms,Adsorbates[CurrentSystem][i].NumberOfAtoms);
+  }
+  if(!OmitCationCationPolarization)
+  {
+    for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+      if((i!=excl_cation)&&(Components[Cations[CurrentSystem][i].Type].HasCharges))
+        EwaldInducedDipoleExclusionMolecule(Cations[CurrentSystem][i].Atoms,Cations[CurrentSystem][i].NumberOfAtoms);
+  }
+  if(NewMolecule&&(((!Components[CurrentComponent].ExtraFrameworkMolecule)&&(!OmitAdsorbateAdsorbatePolarization))||
+                   (Components[CurrentComponent].ExtraFrameworkMolecule&&(!OmitCationCationPolarization))))
+  {
+    for(i=0;i<Components[CurrentComponent].NumberOfAtoms-1;i++)
+    {
+      if(!PseudoAtoms[Components[CurrentComponent].Type[i]].HasCharges) continue;
+      for(j=i+1;j<Components[CurrentComponent].NumberOfAtoms;j++)
+      {
+        if(!PseudoAtoms[Components[CurrentComponent].Type[j]].HasCharges) continue;
+        EwaldInducedDipoleExclusionPair(TrialPosition[CurrentSystem][i],InducedDipoleAtTrialPosition[CurrentSystem][i],&ElectricFieldAtTrialPosition[CurrentSystem][i],
+                                        TrialPosition[CurrentSystem][j],InducedDipoleAtTrialPosition[CurrentSystem][j],&ElectricFieldAtTrialPosition[CurrentSystem][j]);
+      }
+    }
+  }
 }
 
 
@@ -20567,6 +20724,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   int index_ic,index_jc;
   REAL_MATRIX3x3 Hessian,Stress;
   REAL USum,Uself_sum,DF,DDF;
+  REAL net_charge_squared;
   COMPLEX Cksum,CksumFramework;
   REAL InverseLamdaSquared;
   REAL Usum_framework;
@@ -20603,6 +20761,12 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   USum=0.0;
   Uself_sum=0.0;
   Usum_framework=0.0;
+
+  // the (squared) net charge of the net-charge correction UIon*Q^2 (UIon=-sum_k kfactor+self, as in 'EwaldFourierEnergy')
+  net_charge_squared=2.0*NetChargeFramework[CurrentSystem]*(NetChargeAdsorbates[CurrentSystem]+NetChargeCations[CurrentSystem])+
+                     SQR(NetChargeAdsorbates[CurrentSystem]+NetChargeCations[CurrentSystem]);
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    net_charge_squared+=SQR(NetChargeFramework[CurrentSystem]);
 
   Stress.ax=Stress.bx=Stress.cx=0.0;
   Stress.ay=Stress.by=Stress.cy=0.0;
@@ -20973,6 +21137,10 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
             f-=factor*
                   (SQR(StoreRigidChargeFramework[CurrentSystem][nvec].re)+SQR(StoreRigidChargeFramework[CurrentSystem][nvec].im));
           }
+
+          // the net-charge correction: a k-space term with a structure factor of one (a single charge)
+          USum-=net_charge_squared*factor;
+          f-=net_charge_squared*factor;
 
           InverseLamdaSquared=0.25/(SQR(Alpha[CurrentSystem]))+1.0/Rksq;
 
@@ -22597,6 +22765,9 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   Uself_sum*=Alpha[CurrentSystem]/sqrt(M_PI);
 
   *Energy+=USum-COULOMBIC_CONVERSION_FACTOR*Uself_sum;
+
+  // the self-part of the net-charge correction UIon*Q^2
+  *Energy+=net_charge_squared*COULOMBIC_CONVERSION_FACTOR*Alpha[CurrentSystem]/sqrt(M_PI);
 
   return 0;
 }

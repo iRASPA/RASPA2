@@ -230,7 +230,7 @@ void AddRealMatrix9x9(REAL_MATRIX9x9 *c,REAL_MATRIX9x9 a,REAL_MATRIX9x9 b)
   c->xyyy=a.xyyy+b.xyyy;
   c->yyyy=a.yyyy+b.yyyy;
   c->zyyy=a.zyyy+b.zyyy;
-  c->xyzy=a.xyzy+b.xyzx;
+  c->xyzy=a.xyzy+b.xyzy;
   c->yyzy=a.yyzy+b.yyzy;
   c->zyzy=a.zyzy+b.zyzy;
 
@@ -324,7 +324,7 @@ void SubtractRealMatrix9x9(REAL_MATRIX9x9 *c,REAL_MATRIX9x9 a,REAL_MATRIX9x9 b)
   c->xyyy=a.xyyy-b.xyyy;
   c->yyyy=a.yyyy-b.yyyy;
   c->zyyy=a.zyyy-b.zyyy;
-  c->xyzy=a.xyzy-b.xyzx;
+  c->xyzy=a.xyzy-b.xyzy;
   c->yyzy=a.yyzy-b.yyzy;
   c->zyzy=a.zyzy-b.zyzy;
 
@@ -689,7 +689,7 @@ INT_MATRIX CreateIntMatrix(int m,int n)
   c.element[0]=(int*)calloc(m*n,sizeof(int));
 
   for(i=1;i<m;i++)
-    c.element[i]=c.element[i-1]+m;
+    c.element[i]=c.element[i-1]+n;
   return c;
 }
 
@@ -1167,7 +1167,7 @@ void eigsrt3(REAL d[], REAL *v, int n)
   int k,j,i;
   REAL p;
 
-  for(i=4;i<n;i++)
+  for(i=1;i<n;i++)
   {
     k=i;
     p=d[k-1];
@@ -1181,7 +1181,7 @@ void eigsrt3(REAL d[], REAL *v, int n)
     {
       d[k-1]=d[i-1];
       d[i-1]=p;
-      for (j=4;j<=n;j++)
+      for (j=1;j<=n;j++)
       {
         p=v[j-1+(i-1)*n];
         v[j-1+(i-1)*n]=v[j-1+(k-1)*n];
@@ -2628,6 +2628,7 @@ void SingularValueDecompositionMatrixInversion(REAL_MATRIX a)
       a.element[i][j]=check2.element[i][j];
 
   DeleteRealMatrix(v);
+  DeleteRealMatrix(wn);
   DeleteRealMatrix(check1);
   DeleteRealMatrix(check2);
   free(w);

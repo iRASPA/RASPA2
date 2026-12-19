@@ -1461,7 +1461,10 @@ void ReadFrameworkDefinitionCIF(void)
 
               // 'Name' consists of the chemical-element part concatenated with the oxydation state
               strcpy(CurrentPseudoAtom.PrintToPDBName,CurrentPseudoAtom.ChemicalElement);
+              // CIF notation puts the sign after the number (e.g. 'O2-'): atoi would ignore it
               CurrentPseudoAtom.OxidationState=atoi(CurrentPseudoAtom.OxidationStateString);
+              if(strchr(CurrentPseudoAtom.OxidationStateString,'-'))
+                CurrentPseudoAtom.OxidationState=-abs(CurrentPseudoAtom.OxidationState);
             }
             else if(i==CifBlockData[ATOM_SITE_FRACT_X])
             {
@@ -1511,10 +1514,11 @@ void ReadFrameworkDefinitionCIF(void)
             }
             else if(i==CifBlockData[ATOM_SITE_POLARIZATION])
             {
+              // in [A^3] like in 'pseudo_atoms.def' and the element table, converted to internal units
               sscanf(keyword,"%lf",&tempd);
-              CurrentPseudoAtom.Polarization.ax=tempd;
-              CurrentPseudoAtom.Polarization.by=tempd;
-              CurrentPseudoAtom.Polarization.cz=tempd;
+              CurrentPseudoAtom.Polarization.ax=tempd/COULOMBIC_CONVERSION_FACTOR;
+              CurrentPseudoAtom.Polarization.by=tempd/COULOMBIC_CONVERSION_FACTOR;
+              CurrentPseudoAtom.Polarization.cz=tempd/COULOMBIC_CONVERSION_FACTOR;
             }
             else if(i==CifBlockData[ATOM_SITE_ANISOTROPIC_TYPE])
             {
@@ -3366,7 +3370,8 @@ void ReadFrameworkDefinitionDLPOLY(void)
     Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][i].Charge=PseudoAtoms[Type].Charge1;
     PseudoAtoms[Type].FrameworkAtom=TRUE;
     fscanf(FilePtr,"%lf %lf %lf\n",&pos.x,&pos.y,&pos.z);
-    Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][i].Position=ConvertFromXYZtoABC(pos);
+    // asymmetric positions are fractional with respect to the unit cell (expanded over the unit cells later)
+    Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][i].Position=ConvertFromXYZtoABCUnitCell(pos);
 
     fscanf(FilePtr,"%lf %lf %lf\n",&real_temp1,&real_temp2,&real_temp3);
     fscanf(FilePtr,"%lf %lf %lf\n",&real_temp1,&real_temp2,&real_temp3);
@@ -8247,6 +8252,9 @@ int ReadFrameworkDefinition(void)
           printf("Memory reallocation error of 'Framework[CurrentSystem].Atoms[f1]' in file %s line %d\n", __FILE__, __LINE__);
           exit(-1);
         }
+        // realloc does not initialize the new memory: the shells start from zeroed atom-data
+        memset(&Framework[CurrentSystem].Atoms[f1][Framework[CurrentSystem].NumberOfAtoms[f1]],0,
+               Framework[CurrentSystem].NumberOfCoreShells[f1]*sizeof(ATOM));
       }
     }
   }
@@ -8656,13 +8664,13 @@ int ReadFrameworkDefinition(void)
       TypeB=ReturnPseudoAtomNumber(TypeNameB);
       TypeC=ReturnPseudoAtomNumber(TypeNameC);
 
-      // determine bond-type
-      for(j=0;j<NR_BOND_TYPES;j++)
-        if(strcasecmp(BondTypes[j].Name,buffer)==0)
+      // determine Urey-Bradley-type
+      for(j=0;j<NR_UREYBRADLEY_TYPES;j++)
+        if(strcasecmp(UreyBradleyTypes[j].Name,buffer)==0)
           BondType=j;
 
       // read arguments
-      for(j=0;j<BondTypes[BondType].nr_args;j++)
+      for(j=0;j<UreyBradleyTypes[BondType].nr_args;j++)
       {
         arg_pointer+=n;
         sscanf(arg_pointer,"%lf%n",&temp,&n);
@@ -9951,13 +9959,16 @@ int ReadFrameworkDefinition(void)
                                    present=TRUE;
                             break;
                           case IMPROPER_TORSION_SCAN_UNIQUE:
-                            if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                               (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))&&
-                               (Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][n]==ImproperTorsionType))
+                            for(n=0;(n<index)&&(!present);n++)
                             {
-                               present=TRUE;
-                               for(j=0;j<ImproperTorsionTypes[ImproperTorsionType].nr_args;j++)
-                                 present=present&&(fabs(Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][n][j]-arguments[j])<1e-5);
+                              if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))&&
+                                 (Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][n]==ImproperTorsionType))
+                              {
+                                 present=TRUE;
+                                 for(j=0;j<ImproperTorsionTypes[ImproperTorsionType].nr_args;j++)
+                                   present=present&&(fabs(Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][n][j]-arguments[j])<1e-5);
+                              }
                             }
                             break;
                         }
@@ -10762,7 +10773,7 @@ int ReadFrameworkDefinition(void)
       {
         index=Framework[CurrentSystem].NumberOfBondTorsions[CurrentFramework];
 
-        for(B=0;B<Framework[CurrentSystem].TotalNumberOfAtoms;B++)
+        for(B=0;B<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];B++)
         {
           CurrentTypeB=Framework[CurrentSystem].Atoms[CurrentFramework][B].Type;
 
@@ -10773,9 +10784,10 @@ int ReadFrameworkDefinition(void)
               C=GetNeighbour(CurrentSystem,CurrentFramework,B,k);
               CurrentTypeC=Framework[CurrentSystem].Atoms[CurrentFramework][C].Type;
 
-              if((CurrentTypeC==TypeC)&&(B<C))
+              // B<C avoids double counting, which only occurs for a symmetric definition (TypeA==TypeD and TypeB==TypeC)
+              if((CurrentTypeC==TypeC)&&((B<C)||(TypeB!=TypeC)||(TypeA!=TypeD)))
               {
-                // we now have pairs B-C with B<C
+                // we now have pairs B-C
                 for(l=0;l<Framework[CurrentSystem].Connectivity[CurrentFramework][B];l++)
                 {
                   A=GetNeighbour(CurrentSystem,CurrentFramework,B,l);
@@ -11361,7 +11373,7 @@ void AllocateList14atomsVDWandEwald(int system)
               if((D!=B)&&(D!=A)&&(D!=C))
               {
 				
-                if(A<D && IsDefinedTorsion(system,f1,A,B,C,D) && (!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][D],1)))
+                if(A<D && IsDefinedTorsion(system,f1,A,B,C,D) && (!BITVAL(Framework[system].ExclusionMatrix[f1][A][D],1)))
                 {		
                   Framework[system].list14pair_size[f1]++;
                 } 
@@ -11386,10 +11398,11 @@ void AllocateList14atomsVDWandEwald(int system)
 		}
   }  
   
-  int count = 0;
+  int count;
   
   for(f1=0;f1<Framework[system].NumberOfFrameworks;f1++)
   {
+    count=0;
 
     for(A=0;A<Framework[system].NumberOfAtoms[f1];A++)
     {
@@ -11408,7 +11421,7 @@ void AllocateList14atomsVDWandEwald(int system)
               D=GetNeighbour(system,f1,C,m);
               if((D!=B)&&(D!=A)&&(D!=C))
               {
-                if(A<D && IsDefinedTorsion(system,f1,A,B,C,D) && (!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][D],1)))
+                if(A<D && IsDefinedTorsion(system,f1,A,B,C,D) && (!BITVAL(Framework[system].ExclusionMatrix[f1][A][D],1)))
                 {
 					
 					Framework[system].list14pair[f1][count].A=A;

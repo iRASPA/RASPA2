@@ -234,7 +234,7 @@ int ReadInput(char *input)
 {
   int i,j,k,l,m,n,index,nr_sites;
   int Restart,RestartStyle,Type;
-  int StartingBead,Swapable,A1,B1;
+  int StartingBead,Swapable,A1,B1,AtomIndex;
   char string[1024],keyword[1024],firstargument[1024],arguments[16384];
   char *line,*tokptr,*arg_pointer,*tmp;
   REAL det,r;
@@ -6758,10 +6758,10 @@ int ReadInput(char *input)
           UnitCellBox[i].ay=0.0; UnitCellBox[i].by=B*sin(GammaAngle[i]); UnitCellBox[i].cy=0.0;
           UnitCellBox[i].az=0.0; UnitCellBox[i].bz=0.0;                  UnitCellBox[i].cz=0.0;
 
-          tempd=1.0/(UnitCellBox[i].ax*UnitCellBox[i].by-B*cos(GammaAngle[i]));
+          tempd=1.0/(UnitCellBox[i].ax*UnitCellBox[i].by-UnitCellBox[i].ay*UnitCellBox[i].bx);
           InverseUnitCellBox[i].ax=tempd*UnitCellBox[i].by;  InverseUnitCellBox[i].bx=-tempd*UnitCellBox[i].bx; InverseUnitCellBox[i].cx=0.0;
           InverseUnitCellBox[i].ay=-tempd*UnitCellBox[i].ay; InverseUnitCellBox[i].by=tempd*UnitCellBox[i].ax;  InverseUnitCellBox[i].cy=0.0;
-          InverseUnitCellBox[i].az=0.0;                      InverseUnitCellBox[i].cy=0.0;                      InverseUnitCellBox[i].cz=0.0;
+          InverseUnitCellBox[i].az=0.0;                      InverseUnitCellBox[i].bz=0.0;                      InverseUnitCellBox[i].cz=0.0;
 
           A=(REAL)NumberOfUnitCells[i].x*UnitCellSize[i].x;
           B=(REAL)NumberOfUnitCells[i].y*UnitCellSize[i].y;
@@ -6770,10 +6770,10 @@ int ReadInput(char *input)
           Box[i].ay=0.0; Box[i].by=B*sin(GammaAngle[i]); Box[i].cy=0.0;
           Box[i].az=0.0; Box[i].bz=0.0;                  Box[i].cz=0.0;
 
-          tempd=1.0/(Box[i].ax*Box[i].by-B*cos(GammaAngle[i]));
+          tempd=1.0/(Box[i].ax*Box[i].by-Box[i].ay*Box[i].bx);
           InverseBox[i].ax=tempd*Box[i].by;  InverseBox[i].bx=-tempd*Box[i].bx; InverseBox[i].cx=0.0;
           InverseBox[i].ay=-tempd*Box[i].ay; InverseBox[i].by=tempd*Box[i].ax;  InverseBox[i].cy=0.0;
-          InverseBox[i].az=0.0;              InverseBox[i].cy=0.0;              InverseBox[i].cz=0.0;
+          InverseBox[i].az=0.0;              InverseBox[i].bz=0.0;              InverseBox[i].cz=0.0;
 
           // Calculate box-properties
           CellProperties(&Box[i],&BoxProperties[i],&Volume[i]);
@@ -6982,6 +6982,18 @@ int ReadInput(char *input)
     }
   }
 
+  if(Restart)
+  {
+    if(RestartStyle==RASPA_STYLE)
+      ReadRestartFile();
+    else if(RestartStyle==RASPA_STYLE_OLD)
+      ReadRestartFileOld();
+    for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+      InitializeReplicaBox();
+  }
+
+  // the fixed/free settings of the adsorbates and cations (and the individual fixed/active directives) are applied
+  // after the restart-file has been read: the molecules of the restart-file exist only from here on
   for(i=0;i<NumberOfSystems;i++)
   {
     // set overall fixed/free setting for adsorbates
@@ -7015,18 +7027,18 @@ int ReadInput(char *input)
         {
           for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
           {
-            A=Components[Type].Groups[l].Atoms[k];
+            AtomIndex=Components[Type].Groups[l].Atoms[k];
             if(AdsorbateFixedInitialization[i]==FIXED)
             {
-              Adsorbates[i][m].Atoms[k].Fixed.x=TRUE;
-              Adsorbates[i][m].Atoms[k].Fixed.y=TRUE;
-              Adsorbates[i][m].Atoms[k].Fixed.z=TRUE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.x=TRUE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.y=TRUE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.z=TRUE;
             }
             else
             {
-              Adsorbates[i][m].Atoms[k].Fixed.x=FALSE;
-              Adsorbates[i][m].Atoms[k].Fixed.y=FALSE;
-              Adsorbates[i][m].Atoms[k].Fixed.z=FALSE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.x=FALSE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.y=FALSE;
+              Adsorbates[i][m].Atoms[AtomIndex].Fixed.z=FALSE;
             }
           }
         }
@@ -7064,18 +7076,18 @@ int ReadInput(char *input)
         {
           for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
           {
-            A=Components[Type].Groups[l].Atoms[k];
+            AtomIndex=Components[Type].Groups[l].Atoms[k];
             if(CationFixedInitialization[i]==FIXED)
             {
-              Cations[i][m].Atoms[k].Fixed.x=TRUE;
-              Cations[i][m].Atoms[k].Fixed.y=TRUE;
-              Cations[i][m].Atoms[k].Fixed.z=TRUE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.x=TRUE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.y=TRUE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.z=TRUE;
             }
             else
             {
-              Cations[i][m].Atoms[k].Fixed.x=FALSE;
-              Cations[i][m].Atoms[k].Fixed.y=FALSE;
-              Cations[i][m].Atoms[k].Fixed.z=FALSE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.x=FALSE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.y=FALSE;
+              Cations[i][m].Atoms[AtomIndex].Fixed.z=FALSE;
             }
           }
         }
@@ -7090,15 +7102,15 @@ int ReadInput(char *input)
       {
         if(IsActiveAtomType(Framework[i].Atoms[f1][j].Type))
         {
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.x=FALSE;
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.y=FALSE;
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.z=FALSE;
+          Framework[i].Atoms[f1][j].Fixed.x=FALSE;
+          Framework[i].Atoms[f1][j].Fixed.y=FALSE;
+          Framework[i].Atoms[f1][j].Fixed.z=FALSE;
         }
         if(IsFixedAtomType(Framework[i].Atoms[f1][j].Type))
         {
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.x=TRUE;
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.y=TRUE;
-          Framework[CurrentSystem].Atoms[f1][j].Fixed.z=TRUE;
+          Framework[i].Atoms[f1][j].Fixed.x=TRUE;
+          Framework[i].Atoms[f1][j].Fixed.y=TRUE;
+          Framework[i].Atoms[f1][j].Fixed.z=TRUE;
         }
       }
     }
@@ -7675,7 +7687,7 @@ int ReadInput(char *input)
         {
           Cations[i][A1].Groups[l].FixedCenterOfMass.x=FALSE;
           Cations[i][A1].Groups[l].FixedCenterOfMass.y=FALSE;
-          Cations[i][A1].Groups[l].FixedCenterOfMass.x=FALSE;
+          Cations[i][A1].Groups[l].FixedCenterOfMass.z=FALSE;
           Cations[i][A1].Groups[l].FixedOrientation.x=FALSE;
           Cations[i][A1].Groups[l].FixedOrientation.y=FALSE;
           Cations[i][A1].Groups[l].FixedOrientation.z=FALSE;
@@ -8190,15 +8202,6 @@ int ReadInput(char *input)
     }
   }
 
-  if(Restart)
-  {
-    if(RestartStyle==RASPA_STYLE)
-      ReadRestartFile();
-    else if(RestartStyle==RASPA_STYLE_OLD)
-      ReadRestartFileOld();
-    for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
-      InitializeReplicaBox();
-  }
 
 
   InitializeEwald(EwaldPrecision,EwaldAutomatic);

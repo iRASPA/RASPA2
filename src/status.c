@@ -52,6 +52,7 @@
 #include "mc_moves.h"
 #include "grids.h"
 #include "spacegroup.h"
+#include "status.h"
 
 
 int PrintFrameworkBondStatus;
@@ -714,8 +715,8 @@ REAL PrintBendEnergyStatus(int nr,char *string,int BendType,REAL *parms,REAL The
       // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
       // ===============================================
       // p_0/k_B [K]
-      U=0.5*parms[0]*(1+cos(Theta))*(1+2.0*cos(Theta));
-      fprintf(OutputFilePtr[CurrentSystem],"%4d TAFIPOLSKY_BEND %s, p_0/k_B=%8.5f [K/rad^2], Theta: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+      U=0.5*parms[0]*(1.0+cos(Theta))*(1.0+cos(2.0*Theta));
+      fprintf(OutputFilePtr[CurrentSystem],"%4d TAFIPOLSKY_BEND %s, p_0/k_B=%8.5f [K], Theta: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
                 string,
                 parms[0]*ENERGY_TO_KELVIN,
@@ -891,6 +892,10 @@ REAL PrintInversionBendEnergyStatus(int nr,char *string,int InversionBendType,RE
               energy*ENERGY_TO_KELVIN,
               energy*ENERGY_TO_KJ_PER_MOL,
               energy*ENERGY_TO_KCAL_PER_MOL);
+      break;
+    case FIXED_INVERSION_BEND:
+      energy=0.0;
+      fprintf(OutputFilePtr[CurrentSystem],"%4d FIXED_INVERSION_BEND %s, Chi: %8.5f [degrees]\n",nr,string,Chi*RAD2DEG);
       break;
     default:
       fprintf(stderr, "Undefined Inversion-Bend potential in routine 'CalculateFrameworkInversionBendEnergy' ('framework_energy.c')\n");
@@ -1200,6 +1205,29 @@ REAL PrintTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *parms,RE
                 U*ENERGY_TO_KJ_PER_MOL,
                 U*ENERGY_TO_KCAL_PER_MOL);
       break;
+    case TRAPPE_DIHEDRAL_EXTENDED:
+      // p_0+p_1*cos(phi)+p_2*cos(2*phi)+p_3*cos(3*phi)+p_4*cos(4*phi)
+      // =============================================================
+      // p_0/k_B [K]
+      // p_1/k_B [K]
+      // p_2/k_B [K]
+      // p_3/k_B [K]
+      // p_4/k_B [K]
+      U=parms[0]-parms[2]+parms[4]+(parms[1]-3.0*parms[3])*CosPhi+(2.0*parms[2]-8.0*parms[4])*CosPhi2+4.0*parms[3]*CosPhi2*CosPhi+8.0*parms[4]*SQR(CosPhi2);
+      fprintf(OutputFilePtr[CurrentSystem],"%4d TRAPPE_DIHEDRAL_EXTENDED %s, p_0/k_B=%8.5f [K], p_1/k_B=%8.5f [K], p_2/k_B=%8.5f [K], "
+                                           "p_3/k_B=%8.5f [K], p_4/k_B=%8.5f [K], Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                nr,
+                string,
+                parms[0]*ENERGY_TO_KELVIN,
+                parms[1]*ENERGY_TO_KELVIN,
+                parms[2]*ENERGY_TO_KELVIN,
+                parms[3]*ENERGY_TO_KELVIN,
+                parms[4]*ENERGY_TO_KELVIN,
+                Phi*RAD2DEG,
+                U*ENERGY_TO_KELVIN,
+                U*ENERGY_TO_KJ_PER_MOL,
+                U*ENERGY_TO_KCAL_PER_MOL);
+      break;
     case FIXED_DIHEDRAL:
       U=0.0;
       fprintf(OutputFilePtr[CurrentSystem],"%4d FIXED_DIHEDRAL %s, Phi: %8.5f [degrees]\n",nr,string,Phi*RAD2DEG);
@@ -1481,6 +1509,33 @@ REAL PrintImproperTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *
                 U*ENERGY_TO_KJ_PER_MOL,
                 U*ENERGY_TO_KCAL_PER_MOL);
       break;
+    case TRAPPE_IMPROPER_DIHEDRAL_EXTENDED:
+      // p_0+p_1*cos(phi)+p_2*cos(2*phi)+p_3*cos(3*phi)+p_4*cos(4*phi)
+      // =============================================================
+      // p_0/k_B [K]
+      // p_1/k_B [K]
+      // p_2/k_B [K]
+      // p_3/k_B [K]
+      // p_4/k_B [K]
+      U=parms[0]-parms[2]+parms[4]+(parms[1]-3.0*parms[3])*CosPhi+(2.0*parms[2]-8.0*parms[4])*CosPhi2+4.0*parms[3]*CosPhi2*CosPhi+8.0*parms[4]*SQR(CosPhi2);
+      fprintf(OutputFilePtr[CurrentSystem],"%4d TRAPPE_IMPROPER_DIHEDRAL_EXTENDED %s, p_0/k_B=%8.5f [K], p_1/k_B=%8.5f [K], p_2/k_B=%8.5f [K], "
+                                           "p_3/k_B=%8.5f [K], p_4/k_B=%8.5f [K], Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                nr,
+                string,
+                parms[0]*ENERGY_TO_KELVIN,
+                parms[1]*ENERGY_TO_KELVIN,
+                parms[2]*ENERGY_TO_KELVIN,
+                parms[3]*ENERGY_TO_KELVIN,
+                parms[4]*ENERGY_TO_KELVIN,
+                Phi*RAD2DEG,
+                U*ENERGY_TO_KELVIN,
+                U*ENERGY_TO_KJ_PER_MOL,
+                U*ENERGY_TO_KCAL_PER_MOL);
+      break;
+    case FIXED_IMPROPER_DIHEDRAL:
+      U=0.0;
+      fprintf(OutputFilePtr[CurrentSystem],"%4d FIXED_IMPROPER_DIHEDRAL %s, Phi: %8.5f [degrees]\n",nr,string,Phi*RAD2DEG);
+      break;
     default:
       fprintf(stderr, "Undefined Torsion potential in routine 'CalculateFrameworkTorsionEnergy' ('framework_energy.c')\n");
       exit(0);
@@ -1568,7 +1623,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[2],
                 parms[3]*ENERGY_TO_KELVIN,
                 parms[4],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1594,7 +1649,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[2],
                 parms[3]*ENERGY_TO_KELVIN,
                 parms[4],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1618,7 +1673,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[1],
                 parms[2],
                 parms[3]*RAD2DEG,
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1640,7 +1695,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[0]*ENERGY_TO_KELVIN,
                 parms[1]*RAD2DEG,
                 parms[2],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1664,7 +1719,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[1]*RAD2DEG,
                 parms[2],
                 parms[3],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1689,7 +1744,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[1]*RAD2DEG,
                 parms[2],
                 parms[3],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1716,7 +1771,7 @@ REAL PrintBondBendEnergyStatus(int nr,char *string,int BondBendType,REAL *parms,
                 parms[1]*RAD2DEG,
                 parms[2],
                 parms[3],
-                Theta,
+                Theta*RAD2DEG,
                 rab,
                 rbc,
                 U*ENERGY_TO_KELVIN,
@@ -1932,8 +1987,8 @@ REAL PrintBendTorsionEnergyStatus(int nr,char *string,int BendTorsionType,REAL *
                 nr,
                 string,
                 parms[0]*ENERGY_TO_KELVIN,
-                parms[1],
-                parms[2]*RAD2DEG,
+                parms[1]*ENERGY_TO_KELVIN,
+                parms[2]*ENERGY_TO_KELVIN,
                 Phi*RAD2DEG,
                 Theta1*RAD2DEG,
                 Theta2*RAD2DEG,
@@ -2408,12 +2463,12 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA %s, p_0/k_B=%8.5f [K A^9], p_1=%8.5f [A], shift/k_B=%8.5f [K], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A], shift/k_B=%8.5f [K], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
+          arg2,
           arg3*ENERGY_TO_KELVIN,
           r,
           energy*ENERGY_TO_KELVIN,
@@ -2427,12 +2482,12 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       // p_1     [A]
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA_SMOOTHED3 %s, p_0/k_B=%8.5f [K A^9], p_1=%8.5f [A], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA_SMOOTHED3 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
+          arg2,
           r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
@@ -2445,12 +2500,12 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       // p_1     [A]
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA_SMOOTHED5 %s, p_0/k_B=%8.5f [K A^9], p_1=%8.5f [A], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d CFF_EPS_SIGMA_SMOOTHED5 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
+          arg2,
           r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
@@ -2791,7 +2846,7 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg6=PotentialParms[typeA][typeB][5];
       ComputeDampingCoefficients(r,arg2,&f6,&f8,&f10);
       fprintf(OutputFilePtr[CurrentSystem],"%4d PELLENQ_NICHOLSON %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^-1], p_2/k_B=%8.5f [K A^6], p_3/k_B=%8.5f [K A^8], p_4/k_B=%8.5f [K A^10], "
-                                           "f_6/k_B=%8.5f [K], f_8/k_B=%8.5f [K], f_10/k_B=%8.5f [K], shift/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                                           "f_6=%8.5f [-], f_8=%8.5f [-], f_10=%8.5f [-], shift/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
@@ -2799,9 +2854,9 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           arg3*ENERGY_TO_KELVIN,
           arg4*ENERGY_TO_KELVIN,
           arg5*ENERGY_TO_KELVIN,
-          f6*ENERGY_TO_KELVIN,
-          f8*ENERGY_TO_KELVIN,
-          f10*ENERGY_TO_KELVIN,
+          f6,
+          f8,
+          f10,
           arg6*ENERGY_TO_KELVIN,
           r,
           energy*ENERGY_TO_KELVIN,
@@ -2823,7 +2878,7 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg5=PotentialParms[typeA][typeB][4];
       ComputeDampingCoefficients(r,arg2,&f6,&f8,&f10);
       fprintf(OutputFilePtr[CurrentSystem],"%4d PELLENQ_NICHOLSON_SMOOTHED3 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^-1], p_2/k_B=%8.5f [K A^6], p_3/k_B=%8.5f [K A^8], p_4/k_B=%8.5f [K A^10], "
-                                           "f_6/k_B=%8.5f [K], f_8/k_B=%8.5f [K], f_10/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                                           "f_6=%8.5f [-], f_8=%8.5f [-], f_10=%8.5f [-], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
@@ -2831,9 +2886,9 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           arg3*ENERGY_TO_KELVIN,
           arg4*ENERGY_TO_KELVIN,
           arg5*ENERGY_TO_KELVIN,
-          f6*ENERGY_TO_KELVIN,
-          f8*ENERGY_TO_KELVIN,
-          f10*ENERGY_TO_KELVIN,
+          f6,
+          f8,
+          f10,
           r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
@@ -2854,7 +2909,7 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg5=PotentialParms[typeA][typeB][4];
       ComputeDampingCoefficients(r,arg2,&f6,&f8,&f10);
       fprintf(OutputFilePtr[CurrentSystem],"%4d PELLENQ_NICHOLSON_SMOOTHED5 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^-1], p_2/k_B=%8.5f [K A^6], p_3/k_B=%8.5f [K A^8], p_4/k_B=%8.5f [K A^10], "
-                                           "f_6/k_B=%8.5f [K], f_8/k_B=%8.5f [K], f_10/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+                                           "f_6=%8.5f [-], f_8=%8.5f [-], f_10=%8.5f [-], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
@@ -2862,9 +2917,9 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           arg3*ENERGY_TO_KELVIN,
           arg4*ENERGY_TO_KELVIN,
           arg5*ENERGY_TO_KELVIN,
-          f6*ENERGY_TO_KELVIN,
-          f8*ENERGY_TO_KELVIN,
-          f10*ENERGY_TO_KELVIN,
+          f6,
+          f8,
+          f10,
           r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
@@ -2955,11 +3010,11 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE:
-      // p_0*[p_1/r^p_2-p_1/r^p_3]
+      // p_0/r^p_1-p_2/r^p_3
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       // p_4/k_B [K]  (non-zero for a shifted potential)
       arg1=PotentialParms[typeA][typeB][0];
@@ -2967,13 +3022,13 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], "
                                            "shift/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           arg5*ENERGY_TO_KELVIN,
           r,
@@ -2982,23 +3037,23 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE_SMOOTHED3:
-      // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+      // {p_0/r^p_1-p_2/r^p_3}*S(r)
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED3 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED3 %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           r,
           energy*ENERGY_TO_KELVIN,
@@ -3006,23 +3061,23 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE_SMOOTHED5:
-      // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+      // {p_0/r^p_1-p_2/r^p_3}*S(r)
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED5 %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED5 %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           r,
           energy*ENERGY_TO_KELVIN,
@@ -3030,11 +3085,11 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE_CUTOFF:
-      // p_0*[p_1/r^p_2-p_1/r^p_3] if r < p_4, otherwise 0
+      // p_0/r^p_1-p_2/r^p_3 if r < p_4, otherwise 0
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       // p_4     [-]
       // p_5/k_B [K]  (non-zero for a shifted potential)
@@ -3044,13 +3099,13 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
       arg6=PotentialParms[typeA][typeB][5];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_CUTOFF %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], p_4=%8.5f [A],"
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_CUTOFF %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], p_4=%8.5f [A],"
                                            "shift/k_B=%8.5f [K], Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           arg5,
           arg6*ENERGY_TO_KELVIN,
@@ -3060,11 +3115,11 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE_SMOOTHED3_CUTOFF:
-      // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r) if r < p_4, otherwise 0
+      // {p_0/r^p_1-p_2/r^p_3}*S(r) if r < p_4, otherwise 0
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       // p_4     [A]
       arg1=PotentialParms[typeA][typeB][0];
@@ -3072,13 +3127,13 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED3_CUTOFF %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], p_4=%8.5f [A], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED3_CUTOFF %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], p_4=%8.5f [A], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           arg5,
           r,
@@ -3087,11 +3142,11 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case MIE_SMOOTHED5_CUTOFF:
-      // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r) if r < p_4, otherwise 0
+      // {p_0/r^p_1-p_2/r^p_3}*S(r) if r < p_4, otherwise 0
       // ======================================================================================
-      // p_0/k_B [K]
-      // p_1/k_B [K A^p_2]
-      // p_2     [-]
+      // p_0/k_B [K A^p_1]
+      // p_1     [-]
+      // p_2/k_B [K A^p_3]
       // p_3     [-]
       // p_4     [A]
       arg1=PotentialParms[typeA][typeB][0];
@@ -3099,13 +3154,13 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
-      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED5_CUTOFF %s, p_0/k_B=%8.5f [K], p_1=%8.5f [A^p_2], p_2=%8.5f [-], p_3=%8.5f [-], p_4=%8.5f [A], "
+      fprintf(OutputFilePtr[CurrentSystem],"%4d MIE_SMOOTHED5_CUTOFF %s, p_0/k_B=%8.5f [K A^p_1], p_1=%8.5f [-], p_2/k_B=%8.5f [K A^p_3], p_3=%8.5f [-], p_4=%8.5f [A], "
                                            "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,
           string,
           arg1*ENERGY_TO_KELVIN,
-          arg2*ENERGY_TO_KELVIN,
-          arg3,
+          arg2,
+          arg3*ENERGY_TO_KELVIN,
           arg4,
           arg5,
           r,
@@ -3255,8 +3310,17 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     default:
-      fprintf(stderr, "Undefined VDW potential in routine 'PrintVDWEnergyStatus' ('status.c')\n");
-      exit(0);
+      // the energy is computed by the caller: for the potentials without a detailed print-out (e.g. MORSE, WCA,
+      // BUCKINGHAM2, the continuous-fractional and Feynman-Hibbs variants) print the energy only
+      fprintf(OutputFilePtr[CurrentSystem],"%4d VDW-potential (type %d) %s, "
+                                           "Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+          nr++,
+          PotentialType[typeA][typeB],
+          string,
+          r,
+          energy*ENERGY_TO_KELVIN,
+          energy*ENERGY_TO_KJ_PER_MOL,
+          energy*ENERGY_TO_KCAL_PER_MOL);
       break;
   }
 }
@@ -3478,7 +3542,7 @@ REAL PrintBondDipoleBondDipoleStatus(int nr,char *string,REAL cosA,REAL cosB,REA
       Bt1=1.0/(rr*r);
       Bt2=3.0/(SQR(rr)*r);
       energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
-      fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMB %s, Magnitude: %8.5f, Magnitude: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+      fprintf(OutputFilePtr[CurrentSystem],"%4d SHIFTED_COULOMB %s, Magnitude: %8.5f, Magnitude: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr,string,magntitudeA,magnitudeB,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
@@ -3516,6 +3580,11 @@ REAL PrintBondDipoleBondDipoleStatus(int nr,char *string,REAL cosA,REAL cosB,REA
           4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
           3.0*erfc(Alpha[CurrentSystem]*r)/(rr*rr*r);
       energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
+      fprintf(OutputFilePtr[CurrentSystem],"%4d EWALD %s, Magnitude: %8.5f, Magnitude: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+          nr,string,magntitudeA,magnitudeB,r,
+          energy*ENERGY_TO_KELVIN,
+          energy*ENERGY_TO_KJ_PER_MOL,
+          energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     default:
       fprintf(stderr, "Unknown bonddipole-bonddipole method in 'CalculateFrameworkIntraBondDipoleBondDipoleEnergy'\n");
@@ -4991,7 +5060,7 @@ void PrintAdsorbateUreyBradleyEnergyStatus(void)
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
-    for(i=0;i<Components[Type].NumberOfBonds;i++)
+    for(i=0;i<Components[Type].NumberOfUreyBradleys;i++)
     {
       A=Components[Type].UreyBradleys[i].A;
       C=Components[Type].UreyBradleys[i].C;
@@ -5964,9 +6033,8 @@ void PrintAdsorbateIntraChargeChargeEnergyStatus(void)
       energy=Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
       sprintf(string,"(A%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
-      energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,chargeA,chargeB,r,
+          nr++,string,chargeA,chargeB,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
@@ -6041,8 +6109,10 @@ void PrintAdsorbateIntraChargeBondDipoleEnergyStatus(void)
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy=-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
 
+      sprintf(string,"(A%-4d,%-4d-[%-4d,%-4d]) (%-6s-[%-6s,%-6s])",m,A,B1,B2,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Name,
+              PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B2].Type].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMB %s, Magnitude: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,DipoleMagnitudeB,ChargeA,r,
+          nr++,string,DipoleMagnitudeB,ChargeA,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
@@ -6124,6 +6194,7 @@ void PrintAdsorbateIntraBondDipoleBondDipoleEnergyStatus(void)
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
+      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -6137,8 +6208,11 @@ void PrintAdsorbateIntraBondDipoleBondDipoleEnergyStatus(void)
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
 
+      sprintf(string,"(A%-4d,[%-4d,%-4d]-[%-4d,%-4d]) ([%-6s,%-6s]-[%-6s,%-6s])",m,A1,A2,B1,B2,
+              PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A1].Type].Name,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A2].Type].Name,
+              PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B2].Type].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMB %s, Magnitude: %8.5f, Magnitude: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,DipoleMagnitudeA,DipoleMagnitudeB,r,
+          nr++,string,DipoleMagnitudeA,DipoleMagnitudeB,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
@@ -6227,7 +6301,7 @@ void PrintCationUreyBradleyEnergyStatus(void)
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
-    for(i=0;i<Components[Type].NumberOfBonds;i++)
+    for(i=0;i<Components[Type].NumberOfUreyBradleys;i++)
     {
       A=Components[Type].UreyBradleys[i].A;
       C=Components[Type].UreyBradleys[i].C;
@@ -7200,10 +7274,9 @@ void PrintCationIntraChargeChargeEnergyStatus(void)
       chargeB=Cations[CurrentSystem][m].Atoms[B].Charge;
       energy=Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
-      energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
+      sprintf(string,"(C%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,chargeA,chargeB,r,
+          nr++,string,chargeA,chargeB,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
@@ -7278,8 +7351,10 @@ void PrintCationIntraChargeBondDipoleEnergyStatus(void)
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy=-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
 
+      sprintf(string,"(C%-4d,%-4d-[%-4d,%-4d]) (%-6s-[%-6s,%-6s])",m,A,B1,B2,PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Name,
+              PseudoAtoms[Cations[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Cations[CurrentSystem][m].Atoms[B2].Type].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMB %s, Magnitude: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,DipoleMagnitudeB,ChargeA,r,
+          nr++,string,DipoleMagnitudeB,ChargeA,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);
@@ -7358,6 +7433,7 @@ void PrintCationIntraBondDipoleBondDipoleEnergyStatus(void)
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
+      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -7371,8 +7447,11 @@ void PrintCationIntraBondDipoleBondDipoleEnergyStatus(void)
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
 
+      sprintf(string,"(C%-4d,[%-4d,%-4d]-[%-4d,%-4d]) ([%-6s,%-6s]-[%-6s,%-6s])",m,A1,A2,B1,B2,
+              PseudoAtoms[Cations[CurrentSystem][m].Atoms[A1].Type].Name,PseudoAtoms[Cations[CurrentSystem][m].Atoms[A2].Type].Name,
+              PseudoAtoms[Cations[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Cations[CurrentSystem][m].Atoms[B2].Type].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMB %s, Magnitude: %8.5f, Magnitude: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
-          nr,string,DipoleMagnitudeA,DipoleMagnitudeB,r,
+          nr++,string,DipoleMagnitudeA,DipoleMagnitudeB,r,
           energy*ENERGY_TO_KELVIN,
           energy*ENERGY_TO_KJ_PER_MOL,
           energy*ENERGY_TO_KCAL_PER_MOL);

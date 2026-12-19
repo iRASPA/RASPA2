@@ -282,6 +282,8 @@ REAL getJ(int i, int j)
   REAL sigmaStar,sigma;
   REAL orbital,alphaStar,betaStar;
   int aVnum,bVnum,cVnum;
+  int kaVnum,kbVnum,kcVnum;
+  REAL kmax;
   REAL minCellLength;
   REAL h,b;
   REAL alpha,beta;
@@ -290,13 +292,20 @@ REAL getJ(int i, int j)
 //  bVnum=3;
 //  cVnum=3;
   minCellLength = 250;
-  aVnum = ceil(minCellLength / (2.0 * Box[0].ax) ) - 1;
-  bVnum = ceil(minCellLength / (2.0 * Box[0].by) ) - 1;
-  cVnum = ceil(minCellLength / (2.0 * Box[0].cz) ) - 1;
+  aVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].ax) ) - 1;
+  bVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].by) ) - 1;
+  cVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].cz) ) - 1;
 
   REAL k = 14.4; // [Angstroms * electron volts]
   REAL lambda = 1.2; // Global hardness scaling parameter
   REAL eta=50.0;
+
+  // k-space bounds: the real-space bounds are not sufficient for large cells (zero for a cell length >= 125 A),
+  // include all k-vectors with exp(-(0.5*|k|*eta)^2)>1e-12, i.e. |k|<kmax; k.a=2 pi u gives |u|<=kmax |a|/(2 pi)
+  kmax=2.0*sqrt(-log(1e-12))/eta;
+  kaVnum=MAX2(aVnum,(int)ceil(kmax*sqrt(SQR(Box[CurrentSystem].ax)+SQR(Box[CurrentSystem].ay)+SQR(Box[CurrentSystem].az))/(2.0*M_PI)));
+  kbVnum=MAX2(bVnum,(int)ceil(kmax*sqrt(SQR(Box[CurrentSystem].bx)+SQR(Box[CurrentSystem].by)+SQR(Box[CurrentSystem].bz))/(2.0*M_PI)));
+  kcVnum=MAX2(cVnum,(int)ceil(kmax*sqrt(SQR(Box[CurrentSystem].cx)+SQR(Box[CurrentSystem].cy)+SQR(Box[CurrentSystem].cz))/(2.0*M_PI)));
 
   if(ChargeEquilibrationPeriodic==FALSE)
   {
@@ -345,9 +354,9 @@ REAL getJ(int i, int j)
             {
               if (!((u==0)&&(v==0)&&(w==0)))
               {
-                dr.x=u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-                dr.y=u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-                dr.z=u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+                dr.x=u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+                dr.y=u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+                dr.z=u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
                 r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 r=sqrt(r2);
 
@@ -370,9 +379,9 @@ REAL getJ(int i, int j)
           {
             for(w=-cVnum;w<=cVnum;w++)
             {
-              dr.x=Pos[i].x-Pos[j].x+u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-              dr.y=Pos[i].y-Pos[j].y+u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-              dr.z=Pos[i].z-Pos[j].z+u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+              dr.x=Pos[i].x-Pos[j].x+u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+              dr.y=Pos[i].y-Pos[j].y+u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+              dr.z=Pos[i].z-Pos[j].z+u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
               r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
               r=sqrt(r2);
 
@@ -407,9 +416,9 @@ REAL getJ(int i, int j)
               }
               else
               {
-                dr.x=u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-                dr.y=u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-                dr.z=u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+                dr.x=u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+                dr.y=u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+                dr.z=u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
                 r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 r=sqrt(r2);
 
@@ -436,9 +445,9 @@ REAL getJ(int i, int j)
               }
               else
               {
-                dr.x=u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-                dr.y=u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-                dr.z=u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+                dr.x=u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+                dr.y=u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+                dr.z=u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
                 r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 r=sqrt(r2);
 
@@ -451,11 +460,11 @@ REAL getJ(int i, int j)
         // K-space component
         betaStar=0;
         h=0.0; b=0.0;
-        for(u=-aVnum;u<=aVnum;u++)
+        for(u=-kaVnum;u<=kaVnum;u++)
         {
-          for(v=-bVnum;v<=bVnum;v++)
+          for(v=-kbVnum;v<=kbVnum;v++)
           {
-            for(w=-cVnum;w<=cVnum;w++)
+            for(w=-kcVnum;w<=kcVnum;w++)
             {
               if((u==0)&&(v==0)&&(w==0))
               {
@@ -463,9 +472,9 @@ REAL getJ(int i, int j)
               }
               else
               {
-                kv.x=u*InverseBox[0].ax+v*InverseBox[0].bx+w*InverseBox[0].cx;
-                kv.y=u*InverseBox[0].ay+v*InverseBox[0].by+w*InverseBox[0].cy;
-                kv.z=u*InverseBox[0].az+v*InverseBox[0].bz+w*InverseBox[0].cz;
+                kv.x=u*InverseBox[CurrentSystem].ax+v*InverseBox[CurrentSystem].ay+w*InverseBox[CurrentSystem].az;
+                kv.y=u*InverseBox[CurrentSystem].bx+v*InverseBox[CurrentSystem].by+w*InverseBox[CurrentSystem].bz;
+                kv.z=u*InverseBox[CurrentSystem].cx+v*InverseBox[CurrentSystem].cy+w*InverseBox[CurrentSystem].cz;
 
                 kv.x *= 2 * M_PI;
                 kv.y *= 2 * M_PI;
@@ -479,7 +488,7 @@ REAL getJ(int i, int j)
             }
           }
         }
-        betaStar*=4.0*M_PI/Volume[0];
+        betaStar*=4.0*M_PI/Volume[CurrentSystem];
 
         return J[i]+lambda*(k/2.0)*(alphaStar+betaStar+orbital-2.0/(eta*sqrt(M_PI)));
       }
@@ -493,9 +502,9 @@ REAL getJ(int i, int j)
           {
             for(w=-cVnum;w<=cVnum;w++)
             {
-              dr.x=Pos[i].x-Pos[j].x+u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-              dr.y=Pos[i].y-Pos[j].y+u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-              dr.z=Pos[i].z-Pos[j].z+u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+              dr.x=Pos[i].x-Pos[j].x+u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+              dr.y=Pos[i].y-Pos[j].y+u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+              dr.z=Pos[i].z-Pos[j].z+u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
               r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
               r=sqrt(r2);
 
@@ -515,9 +524,9 @@ REAL getJ(int i, int j)
           {
             for(w=-cVnum;w<=cVnum;w++)
             {
-              dr.x=Pos[i].x-Pos[j].x+u*Box[0].ax+v*Box[0].bx+w*Box[0].cx;
-              dr.y=Pos[i].y-Pos[j].y+u*Box[0].ay+v*Box[0].by+w*Box[0].cy;
-              dr.z=Pos[i].z-Pos[j].z+u*Box[0].az+v*Box[0].bz+w*Box[0].cz;
+              dr.x=Pos[i].x-Pos[j].x+u*Box[CurrentSystem].ax+v*Box[CurrentSystem].bx+w*Box[CurrentSystem].cx;
+              dr.y=Pos[i].y-Pos[j].y+u*Box[CurrentSystem].ay+v*Box[CurrentSystem].by+w*Box[CurrentSystem].cy;
+              dr.z=Pos[i].z-Pos[j].z+u*Box[CurrentSystem].az+v*Box[CurrentSystem].bz+w*Box[CurrentSystem].cz;
               r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
               r=sqrt(r2);
 
@@ -529,11 +538,11 @@ REAL getJ(int i, int j)
         // K-space component
         beta=0.0;
         h=0.0; b=0.0;
-        for(u=-aVnum;u<=aVnum;u++)
+        for(u=-kaVnum;u<=kaVnum;u++)
         {
-          for(v=-bVnum;v<=bVnum;v++)
+          for(v=-kbVnum;v<=kbVnum;v++)
           {
-            for(w=-cVnum;w<=cVnum;w++)
+            for(w=-kcVnum;w<=kcVnum;w++)
             {
               if((u==0)&&(v==0)&&(w==0))
               {
@@ -541,9 +550,9 @@ REAL getJ(int i, int j)
               }
               else
               {
-                kv.x= u*InverseBox[0].ax+v*InverseBox[0].bx+w*InverseBox[0].cx;
-                kv.y= u*InverseBox[0].ay+v*InverseBox[0].by+w*InverseBox[0].cy;
-                kv.z= u*InverseBox[0].az+v*InverseBox[0].bz+w*InverseBox[0].cz;
+                kv.x= u*InverseBox[CurrentSystem].ax+v*InverseBox[CurrentSystem].ay+w*InverseBox[CurrentSystem].az;
+                kv.y= u*InverseBox[CurrentSystem].bx+v*InverseBox[CurrentSystem].by+w*InverseBox[CurrentSystem].bz;
+                kv.z= u*InverseBox[CurrentSystem].cx+v*InverseBox[CurrentSystem].cy+w*InverseBox[CurrentSystem].cz;
 
                 kv.x *= 2 * M_PI;
                 kv.y *= 2 * M_PI;
@@ -561,7 +570,7 @@ REAL getJ(int i, int j)
             }
           }
         }
-        beta*=4.0*M_PI/Volume[0];
+        beta*=4.0*M_PI/Volume[CurrentSystem];
 
         return lambda*(k/2.0)*(alpha+beta+orbital);
       }
@@ -627,6 +636,7 @@ void Qeq(REAL *Q)
     }
 
   free(b);
+  free(x0);
   DeleteRealMatrix(A);
 }
 
@@ -795,6 +805,21 @@ void ChargeEquilibration(void)
       element_index=GetChargeEquilibrationIndexFromElementName(PseudoAtoms[type].ChemicalElement);
       covalent_radius=GetCovalentRadiusExtended(type,PseudoAtoms[type].ChemicalElement);
 
+      if(element_index<0)
+      {
+        fprintf(stderr, "ERROR in charge-equilibration: no data for chemical element '%s' (pseudo-atom '%s')\n",
+                PseudoAtoms[type].ChemicalElement,PseudoAtoms[type].Name);
+        exit(-1);
+      }
+      // the oxidation state k uses ionization energies k-1 and k (negative oxidation states are not tabulated)
+      if((PseudoAtoms[type].OxidationState<0)||(PseudoAtoms[type].OxidationState>=ChargeEquilibrationData[element_index].NumberOfIonizationEnergies))
+      {
+        fprintf(stderr, "ERROR in charge-equilibration: oxidation state %d of pseudo-atom '%s' is not supported (element '%s', 0-%d)\n",
+                PseudoAtoms[type].OxidationState,PseudoAtoms[type].Name,PseudoAtoms[type].ChemicalElement,
+                ChargeEquilibrationData[element_index].NumberOfIonizationEnergies-1);
+        exit(-1);
+      }
+
       Pos[index]=Framework[CurrentSystem].Atoms[f1][j].Position;
 
       J[index] = ReferenceTableJ(type,element_index);
@@ -919,4 +944,6 @@ void ChargeEquilibration(void)
   free(X);
   free(Xc);
   free(J);
+  free(HydrogenList);
+  free(Pos);
 }

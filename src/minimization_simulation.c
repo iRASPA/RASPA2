@@ -63,7 +63,7 @@
 
 void MinimalizationSimulation(void)
 {
-  int j,k;
+  int j,k,system;
   REAL Drift,ReferenceEnergy,ran;
   int NumberOfSystemMoves,NumberOfParticleMoves,NumberOfSteps;
   int ran_int;
@@ -88,13 +88,16 @@ void MinimalizationSimulation(void)
 
   PrintPreSimulationStatus();
 
-  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+  // a separate loop variable: the '...AllSystems' routines (and some MC moves) reset 'CurrentSystem'
+  for(system=0;system<NumberOfSystems;system++)
   {
+    CurrentSystem=system;
     for(k=0;k<NumberOfCycles;k++)
     {
       InitializesEnergiesAllSystems();
       InitializesEnergyAveragesAllSystems();
       CalculateTotalEnergyAllSystems();
+      CurrentSystem=system;
 
       for(CurrentCycle=0;CurrentCycle<NumberOfInitializationCycles;CurrentCycle++)
       {
@@ -190,6 +193,7 @@ void MinimalizationSimulation(void)
       }
 
       // do the minimization
+      CurrentSystem=system;
       Minimization(k);
 
       InitializesEnergiesCurrentSystem();
@@ -214,6 +218,11 @@ void GlobalMinimumSimulation(void)
 
   GlobalMinimumEnergy=EnergyOverlapCriteria;
 
+  // the minimization step of the global minimization ('BakerMinimizationNoOutput') is not implemented: without it the
+  // loop below never ends
+  fprintf(stderr,"Error: 'SimulationType GlobalMinimization' is not implemented (the minimization step is missing)\n");
+  exit(0);
+
   OpenOutputFile();
 
   PrintPreSimulationStatus();
@@ -223,11 +232,20 @@ void GlobalMinimumSimulation(void)
     do
     {
       CurrentSystem=0;
-      for(i=0;i<NumberOfAdsorbateMolecules[0];i++)
+      // remove all molecules (the last one first)
+      while(NumberOfAdsorbateMolecules[0]>0)
+      {
+        CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[0]-1;
+        CurrentComponent=Adsorbates[0][CurrentAdsorbateMolecule].Type;
         RemoveAdsorbateMolecule();
+      }
 
-      for(i=0;i<NumberOfCationMolecules[0];i++)
+      while(NumberOfCationMolecules[0]>0)
+      {
+        CurrentCationMolecule=NumberOfCationMolecules[0]-1;
+        CurrentComponent=Cations[0][CurrentCationMolecule].Type;
         RemoveCationMolecule();
+      }
 
       for(j=0;j<NumberOfComponents;j++)
       {
@@ -257,7 +275,7 @@ void GlobalMinimumSimulation(void)
           {
             if(ran<Components[CurrentComponent].ProbabilityTranslationMove)
               TranslationMoveCation();
-            if(ran<Components[CurrentComponent].ProbabilityRotationMove)
+            else if(ran<Components[CurrentComponent].ProbabilityRotationMove)
               RotationMoveCation();
             else if(ran<Components[CurrentComponent].ProbabilityReinsertionMove)
               ReinsertionCationMove();
@@ -266,7 +284,7 @@ void GlobalMinimumSimulation(void)
           {
             if(ran<Components[CurrentComponent].ProbabilityTranslationMove)
               TranslationMoveAdsorbate();
-            if(ran<Components[CurrentComponent].ProbabilityRotationMove)
+            else if(ran<Components[CurrentComponent].ProbabilityRotationMove)
               RotationMoveAdsorbate();
             else if(ran<Components[CurrentComponent].ProbabilityReinsertionMove)
               ReinsertionAdsorbateMove();

@@ -52,6 +52,7 @@
 #include "ewald.h"
 #include "inter_energy.h"
 #include "inter_force.h"
+#include "inter_born.h"
 #include "cbmc.h"
 #include "mc_moves.h"
 #include "spectra.h"
@@ -122,10 +123,15 @@ void ComputeInterVDWBornTerm(void)
   VECTOR comA,comB;
   REAL DF,DDF;
   int RigidI,RigidJ;
+  int ncell,NumberOfCells;
   VECTOR drJI,f;
   REAL scalingA,scalingB;
 
   if(OmitInterMolecularInteractions) return;
+
+  // replica cells (as in the replica force routines): the pairs of a molecule with the images of molecules of the same
+  // type in the other cells are visited twice (I-J and J-I), these count with a factor 1/2
+  NumberOfCells=UseReplicas[CurrentSystem]?TotalNumberOfReplicaCells[CurrentSystem]:1;
 
   // first loop over adsorbate molecules
   for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
@@ -150,7 +156,8 @@ void ComputeInterVDWBornTerm(void)
         if(!OmitAdsorbateAdsorbateVDWInteractions)
         {
           // second loop over adsorbates
-          for(J=I+1;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
+          for(ncell=0;ncell<NumberOfCells;ncell++)
+          for(J=(ncell==0)?I+1:0;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
           {
             TypeMolB=Adsorbates[CurrentSystem][J].Type;
             for(jg=0;jg<Components[TypeMolB].NumberOfGroups;jg++)
@@ -169,15 +176,22 @@ void ComputeInterVDWBornTerm(void)
                 posB=Adsorbates[CurrentSystem][J].Atoms[j].Position;
                 scalingB=Adsorbates[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffVDWSquared)
                 {
                   PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,scalingA*scalingB);
+
+                  if(ncell>0)
+                  {
+                    energy*=0.5;
+                    DF*=0.5;
+                    DDF*=0.5;
+                  }
 
                   // add contribution to the energy
                   UAdsorbateAdsorbateVDW[CurrentSystem]+=energy;
@@ -232,6 +246,7 @@ void ComputeInterVDWBornTerm(void)
         // second loop over cations
         if(!OmitAdsorbateCationVDWInteractions)
         {
+          for(ncell=0;ncell<NumberOfCells;ncell++)
           for(J=0;J<NumberOfCationMolecules[CurrentSystem];J++)
           {
             TypeMolB=Cations[CurrentSystem][J].Type;
@@ -251,10 +266,10 @@ void ComputeInterVDWBornTerm(void)
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
                 scalingB=Cations[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffVDWSquared)
@@ -336,7 +351,8 @@ void ComputeInterVDWBornTerm(void)
           scalingA=Cations[CurrentSystem][I].Atoms[i].CFVDWScalingParameter;
 
           // second loop over cation
-          for(J=I+1;J<NumberOfCationMolecules[CurrentSystem];J++)
+          for(ncell=0;ncell<NumberOfCells;ncell++)
+          for(J=(ncell==0)?I+1:0;J<NumberOfCationMolecules[CurrentSystem];J++)
           {
             TypeMolB=Cations[CurrentSystem][J].Type;
             for(jg=0;jg<Components[TypeMolB].NumberOfGroups;jg++)
@@ -354,10 +370,10 @@ void ComputeInterVDWBornTerm(void)
                 typeB=Cations[CurrentSystem][J].Atoms[j].Type;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffVDWSquared)
@@ -365,6 +381,13 @@ void ComputeInterVDWBornTerm(void)
                   scalingB=Cations[CurrentSystem][J].Atoms[j].CFVDWScalingParameter;
 
                   PotentialSecondDerivative(typeA,typeB,rr,&energy,&DF,&DDF,scalingA*scalingB);
+
+                  if(ncell>0)
+                  {
+                    energy*=0.5;
+                    DF*=0.5;
+                    DDF*=0.5;
+                  }
 
                   // add contribution to the energy
                   UCationCationVDW[CurrentSystem]+=energy;
@@ -430,10 +453,15 @@ void ComputeInterChargeChargeBornTerm(void)
   VECTOR comA,comB;
   REAL DF,DDF;
   int RigidI,RigidJ;
+  int ncell,NumberOfCells;
   VECTOR drJI,f;
 
   if(ChargeMethod==NONE) return;
   if(OmitInterMolecularInteractions) return;
+
+  // replica cells (as in the replica force routines): the pairs of a molecule with the images of molecules of the same
+  // type in the other cells are visited twice (I-J and J-I), these count with a factor 1/2
+  NumberOfCells=UseReplicas[CurrentSystem]?TotalNumberOfReplicaCells[CurrentSystem]:1;
 
   // first loop over adsorbate molecules
   for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
@@ -458,7 +486,8 @@ void ComputeInterChargeChargeBornTerm(void)
         if(!OmitAdsorbateAdsorbateCoulombInteractions)
         {
           // second loop over adsorbates
-          for(J=I+1;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
+          for(ncell=0;ncell<NumberOfCells;ncell++)
+          for(J=(ncell==0)?I+1:0;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
           {
             TypeMolB=Adsorbates[CurrentSystem][J].Type;
             for(jg=0;jg<Components[TypeMolB].NumberOfGroups;jg++)
@@ -477,15 +506,22 @@ void ComputeInterChargeChargeBornTerm(void)
                 chargeB=Adsorbates[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Adsorbates[CurrentSystem][J].Atoms[j].Charge;
                 posB=Adsorbates[CurrentSystem][J].Atoms[j].Position;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeChargeSquared[CurrentSystem])
                 {
                   PotentialSecondDerivativeCoulombic(chargeA,chargeB,rr,&energy,&DF,&DDF);
+
+                  if(ncell>0)
+                  {
+                    energy*=0.5;
+                    DF*=0.5;
+                    DDF*=0.5;
+                  }
 
                   UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=energy;
 
@@ -538,6 +574,7 @@ void ComputeInterChargeChargeBornTerm(void)
         // second loop over cations
         if(!OmitAdsorbateCationCoulombInteractions)
         {
+          for(ncell=0;ncell<NumberOfCells;ncell++)
           for(J=0;J<NumberOfCationMolecules[CurrentSystem];J++)
           {
             TypeMolB=Cations[CurrentSystem][J].Type;
@@ -557,10 +594,10 @@ void ComputeInterChargeChargeBornTerm(void)
                 chargeB=Cations[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][J].Atoms[j].Charge;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeChargeSquared[CurrentSystem])
@@ -641,7 +678,8 @@ void ComputeInterChargeChargeBornTerm(void)
           posA=Cations[CurrentSystem][I].Atoms[i].Position;
 
           // second loop over cation
-          for(J=I+1;J<NumberOfCationMolecules[CurrentSystem];J++)
+          for(ncell=0;ncell<NumberOfCells;ncell++)
+          for(J=(ncell==0)?I+1:0;J<NumberOfCationMolecules[CurrentSystem];J++)
           {
             TypeMolB=Cations[CurrentSystem][J].Type;
             for(jg=0;jg<Components[TypeMolB].NumberOfGroups;jg++)
@@ -660,15 +698,22 @@ void ComputeInterChargeChargeBornTerm(void)
                 chargeB=Cations[CurrentSystem][J].Atoms[j].CFChargeScalingParameter*Cations[CurrentSystem][J].Atoms[j].Charge;
                 posB=Cations[CurrentSystem][J].Atoms[j].Position;
 
-                dr.x=posA.x-posB.x;
-                dr.y=posA.y-posB.y;
-                dr.z=posA.z-posB.z;
-                dr=ApplyBoundaryCondition(dr);
+                dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
+                dr.y=posA.y-(posB.y+ReplicaShift[ncell].y);
+                dr.z=posA.z-(posB.z+ReplicaShift[ncell].z);
+                dr=UseReplicas[CurrentSystem]?ApplyReplicaBoundaryCondition(dr):ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
                 if(rr<CutOffChargeChargeSquared[CurrentSystem])
                 {
                   PotentialSecondDerivativeCoulombic(chargeA,chargeB,rr,&energy,&DF,&DDF);
+
+                  if(ncell>0)
+                  {
+                    energy*=0.5;
+                    DF*=0.5;
+                    DDF*=0.5;
+                  }
 
                   // add contribution to the energy
                   UCationCationChargeChargeReal[CurrentSystem]+=energy;
@@ -720,6 +765,13 @@ void ComputeInterChargeChargeBornTerm(void)
       }
     }
   }
+
+  // Wolf's method: self-term per molecule (position independent, no contribution to the derivatives),
+  // as in 'CalculateTotalInterChargeChargeCoulombForce'
+  for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
+    UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=CalculateInterChargeChargeWolfSelfEnergyAdsorbate(I);
+  for(I=0;I<NumberOfCationMolecules[CurrentSystem];I++)
+    UCationCationChargeChargeReal[CurrentSystem]+=CalculateInterChargeChargeWolfSelfEnergyCation(I);
 }
 
 

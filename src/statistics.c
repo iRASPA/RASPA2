@@ -604,6 +604,8 @@ REAL_MATRIX6x6 ComputeCurrentAverageElasticConstants(REAL_MATRIX6x6 *ElasticBorn
   Stress=ComputeCurrentAverageConfigurationalStressTensor();
   V=GetAverageVolume();
   T=GetAverageTemperature();
+  // no kinetic temperature is sampled in Monte Carlo (and none before the first sample): use the ensemble temperature
+  if(T<=0.0) T=therm_baro_stats.ExternalTemperature[CurrentSystem];
   rho=Framework[CurrentSystem].TotalNumberOfAtoms/V;
 
   Stress.ax=Stress.bx=Stress.cx=0.0;
@@ -630,6 +632,15 @@ REAL_MATRIX6x6 ComputeCurrentAverageElasticConstants(REAL_MATRIX6x6 *ElasticBorn
 
       count+=BlockWeightedCount[CurrentSystem][i];
     }
+
+  // no samples yet: return zero matrices instead of 0/0=nan
+  if(!(count>0.0)||!(V>0.0)||!(T>0.0))
+  {
+    *ElasticBornTerm=ElasticConstantsVoight;
+    *ElasticStressFluctuationTerm=ElasticConstantsVoight;
+    *ElasticIdealGasTerm=ElasticConstantsVoight;
+    return ElasticConstantsVoight;
+  }
 
   DivideRealMatrix9x9ByReal(&BornTerm,BornTerm,count);
   DivideRealMatrix9x9ByReal(&StressFluctuationTerm,StressFluctuationTerm,count);
@@ -1160,8 +1171,9 @@ void UpdateEnergyAveragesCurrentSystem(void)
   int numberOfAbsoluteIntegerMoleculesForComponent;
   double numberOfExcessIntegerMoleculesForComponent;
 
-  // check for new block
-  if(CurrentCycle==BlockCycle[Block])
+  // check for new block ('Block' is shared by all the systems: for less than NR_BLOCKS cycles several blocks start
+  // at the same cycle, a single 'if' then advanced the block again for the next system in the same cycle)
+  while((Block<NR_BLOCKS-1)&&(CurrentCycle>=BlockCycle[Block]))
     Block++;
 
   // get the Lambda-weight for CFCMC; the weight=1.0 for CBMC
@@ -1448,7 +1460,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
     EnthalpyTimesNumberOfMoleculesAccumulated[CurrentSystem][Block]+=weight*Enthalpy*NumberOfMolecules;
 
     if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>0)
-      HeatOfVaporization[CurrentSystem][Block]+=weight*(therm_baro_stats.ExternalTemperature[CurrentSystem]-
+      HeatOfVaporization[CurrentSystem][Block]+=weight*(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]-
                                 (UAdsorbateAdsorbate[CurrentSystem]+UCationCation[CurrentSystem])/
                                 (NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]));
 
@@ -4015,10 +4027,12 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   sum=sum_squared=0.0;
   NumberOfFilledBlocks=0;
   REAL sum_system=0.0,sum_system_squared=0.0;
+  int NumberOfFilledBlocksSystem=0;
   for(int i=0;i<NR_BLOCKS;i++)
   {
     if(BlockWeightedCount[CurrentSystem][i]>0.0)
     {
+      REAL count=BlockWeightedCount[CurrentSystem][i];
       REAL H2=EnthalpySquaredAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
       REAL H=EnthalpyAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
       REAL HN=EnthalpyTimesNumberOfMoleculesAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
@@ -4028,18 +4042,73 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       REAL fluctuation=H2-SQR(H);
 
       // remove the contribution of the fluctuations of the number of molecules
-      if(N2-SQR(N)>1e-10*MAX2((REAL)1.0,N2))
+      // For a mixture the fluctuations of all the numbers of molecules N_k (the composition) are removed:
+      //   <dH^2> - sum_jk <dH dN_j> [C^-1]_jk <dH dN_k>  with C_jk=<dN_j dN_k>
+      // At constant volume <dH dN_k>=<dU dN_k> (accumulated per component); with a fluctuating volume only the
+      // fluctuations of the total number of molecules can be removed.
+      int projected=FALSE;
+      if(NumberOfComponents>1)
+      {
+        REAL Vb=VolumeAccumulated[CurrentSystem][i]/count;
+        REAL V2b=VolumeSquaredAccumulated[CurrentSystem][i]/count;
+        if(fabs(V2b-SQR(Vb))<=1e-10*SQR(Vb))
+        {
+          int nc=0;
+          int *comps=(int*)calloc(NumberOfComponents,sizeof(int));
+          REAL *C=(REAL*)calloc(NumberOfComponents*NumberOfComponents,sizeof(REAL));
+          REAL *b=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
+          REAL *b0=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
+          REAL *x=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
+          for(int k1=0;k1<NumberOfComponents;k1++)
+          {
+            REAL Nk=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count;
+            REAL Nk2=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k1][i]/count;
+            if(Nk2-SQR(Nk)>1e-10*MAX2((REAL)1.0,Nk2)) comps[nc++]=k1;
+          }
+          for(int a1=0;a1<nc;a1++)
+          {
+            int k1=comps[a1];
+            REAL N1=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count;
+            for(int a2=0;a2<nc;a2++)
+            {
+              int k2=comps[a2];
+              REAL Nb2=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/count;
+              C[a1*nc+a2]=0.5*(NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k2][i]+
+                               NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k2][k1][i])/count-N1*Nb2;
+            }
+            b[a1]=b0[a1]=TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count-
+                         (UTotalAccumulated[CurrentSystem][i]/count)*N1;
+          }
+          if(nc==0)
+            projected=TRUE;
+          else if(SolveCovarianceSystem(nc,C,b,x))
+          {
+            for(int a1=0;a1<nc;a1++)
+              fluctuation-=b0[a1]*x[a1];
+            projected=TRUE;
+          }
+          free(comps); free(C); free(b); free(b0); free(x);
+        }
+      }
+      if((!projected)&&(N2-SQR(N)>1e-10*MAX2((REAL)1.0,N2)))
         fluctuation-=SQR(HN-H*N)/(N2-SQR(N));
 
-      // the heat capacity of the system (extensive), and per molecule
+      // the heat capacity of the system (extensive), and per molecule (undefined for an empty system: such a block
+      // is left out of the average per molecule)
       REAL tmp_system=HEAT_CAPACITY_CONVERSION_FACTOR*(fluctuation/(K_B*SQR(T)));
       REAL tmp=(N>0.0)?tmp_system/N:0.0;
-      sum+=tmp;
-      sum_squared+=SQR(tmp);
-      NumberOfFilledBlocks++;
+      if(N>0.0)
+      {
+        sum+=tmp;
+        sum_squared+=SQR(tmp);
+        NumberOfFilledBlocks++;
+        fprintf(FilePtr,"\tBlock[%2d] %lf [J/mol/K]\n",i,(double)tmp);
+      }
+      else
+        fprintf(FilePtr,"\tBlock[%2d] %lf [J/mol/K] (no molecules)\n",i,(double)0.0);
       sum_system+=tmp_system;
       sum_system_squared+=SQR(tmp_system);
-      fprintf(FilePtr,"\tBlock[%2d] %lf [J/mol/K]\n",i,(double)tmp);
+      NumberOfFilledBlocksSystem++;
     }
     else
       fprintf(FilePtr,"\tBlock[%2d] %lf [J/mol/K]\n",i,(double)0.0);
@@ -4049,6 +4118,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
   fprintf(FilePtr,"\tAverage   %18.5lf [J/mol/K] +/- %18.5lf [J/mol/K]\n", avg, error);
   fprintf(FilePtr,"\tAverage   %18.5lf [cal/mol/K] +/- %18.5lf [cal/mol/K]\n", avg * J_TO_CAL, error * J_TO_CAL);
+  NumberOfFilledBlocks=NumberOfFilledBlocksSystem;
   avg=AVERAGE(sum_system);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum_system,sum_system_squared);
   fprintf(FilePtr,"\tWhole system (not divided by the number of molecules): %18.5lf [J/K per mol of simulation cells] +/- %18.5lf\n", avg, error);
@@ -4247,6 +4317,14 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       {
         // the block is used only when every exchanged component that is present has an enthalpy in this block
         int defined=(BlockWeightedCount[CurrentSystem][i]>0.0)&&(!BlockIsSingular[i]);
+        // a block without any molecules of the exchanged components has no enthalpy (not a value of zero)
+        if(defined)
+        {
+          double loading=0.0;
+          for(int a1=0;a1<NumberOfActiveComponents;a1++)
+            loading+=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][ActiveComponents[a1]][i];
+          if(loading<=0.0) defined=FALSE;
+        }
         if(defined)
           for(int a1=0;a1<NumberOfActiveComponents;a1++)
           {
@@ -4878,7 +4956,8 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 		
 		int blocksize=floor(SizeAlchemicalWorkStore/NR_BLOCKS);
 
-		for(int i=0;i<NR_BLOCKS;i++)
+		// fewer stored work values than blocks: no block averages (avoids a division by 'blocksize'=0)
+		for(int i=0;i<(blocksize>0?NR_BLOCKS:0);i++)
 		{
 			increase = 0.0;
 			for(int j=0;j<blocksize;j++)
@@ -4892,6 +4971,9 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 			NumberOfFilledBlocks++;
 			fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
 		}
+		if(blocksize<=0)
+			for(int i=0;i<NR_BLOCKS;i++)
+				fprintf(FilePtr,"\tBlock[%2d] %-lg [-] (not enough samples)\n",i,(double)0.0);
    }
    else
 	{
@@ -5041,7 +5123,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   }
 }
 
-static int versionNumber=1;
+static int versionNumber=2;  // version 2: added the per-block enthalpy accumulators
 
 void WriteRestartStatistics(FILE *FilePtr)
 {
@@ -5694,6 +5776,12 @@ void ReadRestartStatistics(FILE *FilePtr)
   if(readversionNumber > versionNumber)
   {
     fprintf(stderr,"Upgrade to last version of RASPA to read binary restart-file");
+    exit(-1);
+  }
+  if(readversionNumber < versionNumber)
+  {
+    fprintf(stderr,"The binary restart-file (crash-file) was written by an older version of RASPA and can not be read:\n"
+                   "restart the simulation from the (text) restart-file instead\n");
     exit(-1);
   }
 

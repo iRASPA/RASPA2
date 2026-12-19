@@ -4819,6 +4819,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
 void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianMatrix,REAL_MATRIX3x3 *StrainDerivative,int ComputeGradient,int ComputeHessian)
 {
   int m;
+  int a,b;
   REAL r,rr;
   POINT posA,posB;
   VECTOR dr;
@@ -4832,14 +4833,24 @@ void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MA
   // 'CalculateConstraintsExclusionForce' (rigid.c)
   for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
   {
-    index_i=DistanceConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=DistanceConstraints[CurrentSystem][m][1]->HessianIndex;
+    // only the upper triangle of the Hessian is used: atom 'i' is the atom with the lowest Hessian indices
+    a=0; b=1;
+    if(MAX3(DistanceConstraints[CurrentSystem][m][0]->HessianIndex.x,DistanceConstraints[CurrentSystem][m][0]->HessianIndex.y,
+            DistanceConstraints[CurrentSystem][m][0]->HessianIndex.z)>
+       MAX3(DistanceConstraints[CurrentSystem][m][1]->HessianIndex.x,DistanceConstraints[CurrentSystem][m][1]->HessianIndex.y,
+            DistanceConstraints[CurrentSystem][m][1]->HessianIndex.z))
+    {
+      a=1; b=0;
+    }
 
-    posA=DistanceConstraints[CurrentSystem][m][0]->Position;
-    posB=DistanceConstraints[CurrentSystem][m][1]->Position;
+    index_i=DistanceConstraints[CurrentSystem][m][a]->HessianIndex;
+    index_j=DistanceConstraints[CurrentSystem][m][b]->HessianIndex;
 
-    typeA=DistanceConstraints[CurrentSystem][m][0]->Type;
-    typeB=DistanceConstraints[CurrentSystem][m][1]->Type;
+    posA=DistanceConstraints[CurrentSystem][m][a]->Position;
+    posB=DistanceConstraints[CurrentSystem][m][b]->Position;
+
+    typeA=DistanceConstraints[CurrentSystem][m][a]->Type;
+    typeB=DistanceConstraints[CurrentSystem][m][b]->Type;
 
     ChargeA=PseudoAtoms[typeA].Charge1;
     ChargeB=PseudoAtoms[typeB].Charge1;

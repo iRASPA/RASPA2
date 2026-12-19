@@ -1030,6 +1030,32 @@ void WriteVTK(int system)
   fclose(FilePtr);
 
 
+  // precompute the number of cation atoms (the count of the adsorbate atoms was used here before)
+  nr_atoms=0;
+  for(i=0;i<NumberOfCationMolecules[system];i++)
+  {
+    com=GetCationCenterOfMass(i);
+    com.x-=flexible_drift.x;
+    com.y-=flexible_drift.y;
+    com.z-=flexible_drift.z;
+    com_pdb=MapToBox(com);
+    for(k=0;k<27;k++)
+    {
+      s=ConvertFromXYZtoABC(com_pdb);
+
+      t.x=s.x+tr[k][0];
+      t.y=s.y+tr[k][1];
+      t.z=s.z+tr[k][2];
+
+      if((t.x>=VTKFractionalCationComMin.x)&&(t.x<=VTKFractionalCationComMax.x)&&
+         (t.y>=VTKFractionalCationComMin.y)&&(t.y<=VTKFractionalCationComMax.y)&&
+         (t.z>=VTKFractionalCationComMin.z)&&(t.z<=VTKFractionalCationComMax.z))
+      {
+        nr_atoms+=Cations[system][i].NumberOfAtoms;
+      }
+    }
+  }
+
   sprintf(buffer,"VTK/System_%d/CationsAtoms%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
@@ -1230,9 +1256,10 @@ void WriteVTK(int system)
                 (NumberOfVDWGridPoints.z+1));
         fprintf(FilePtr,"SCALARS scalars float\n");
         fprintf(FilePtr,"LOOKUP_TABLE default\n");
-        for(i=0;i<=NumberOfVDWGridPoints.x;i++)
+        // VTK structured points: x runs fastest, z slowest
+        for(k=0;k<=NumberOfVDWGridPoints.z;k++)
           for(j=0;j<=NumberOfVDWGridPoints.y;j++)
-            for(k=0;k<=NumberOfVDWGridPoints.z;k++)
+            for(i=0;i<=NumberOfVDWGridPoints.x;i++)
               fprintf(FilePtr,"%f\n",VDWGrid[GridTypeList[l]][i][j][k][0]);
         fclose(FilePtr);
       }
@@ -1265,11 +1292,12 @@ void WriteVTK(int system)
         fprintf(FilePtr,"SCALARS scalars float\n");
         fprintf(FilePtr,"LOOKUP_TABLE default\n");
 
-        for(i=0;i<=NumberOfVDWGridPoints.x;i++)
+        // VTK structured points: x runs fastest, z slowest
+        for(k=0;k<=NumberOfVDWGridPoints.z;k++)
         {
           for(j=0;j<=NumberOfVDWGridPoints.y;j++)
           {
-            for(k=0;k<=NumberOfVDWGridPoints.z;k++)
+            for(i=0;i<=NumberOfVDWGridPoints.x;i++)
             {
               posA.x=i*Size.x/NumberOfVDWGridPoints.x+shift.x;
               posA.y=j*Size.y/NumberOfVDWGridPoints.y+shift.y;
@@ -1775,7 +1803,7 @@ void WriteSnapshotIonsCssrUsingSymmetry(void)
 
       fprintf(FilePtr,"%4d %-4s  %9.5lf %9.5lf %9.5lf %4d%4d%4d%4d%4d%4d%4d%4d %7.3lf\n",
         index++,
-        "Ca",
+        PseudoAtoms[Cations[CurrentSystem][i].Atoms[0].Type].Name,
         (double)s.x,
         (double)s.y,
         (double)s.z,
@@ -1956,8 +1984,8 @@ void FreeEnergyProfile3D(void)
     x=s.x*(REAL)SIZE_X;
     y=s.y*(REAL)SIZE_Y;
     z=s.z*(REAL)SIZE_Z;
-    index=x+y*SIZE_Y+z*SIZE_X*SIZE_Y;
-    if((index>0)&&(index<SIZE_X*SIZE_Y*SIZE_Z))
+    index=x+y*SIZE_X+z*SIZE_X*SIZE_Y;
+    if((index>=0)&&(index<SIZE_X*SIZE_Y*SIZE_Z))
     {
       Histogram_3D[index]+=value;
       Histogram_Count_3D[index]+=1.0;
@@ -1990,7 +2018,7 @@ void FreeEnergyProfile3D(void)
         for(y=0;y<SIZE_Y;y++)
           for(x=0;x<SIZE_X;x++)
           {
-            index=x+y*SIZE_Y+z*SIZE_X*SIZE_Y;
+            index=x+y*SIZE_X+z*SIZE_X*SIZE_Y;
             if(Histogram_Count_3D[index]>0.0&&Histogram_3D[index]>0.0)
             {
               value=-log(Histogram_3D[index]/Histogram_Count_3D[index]);
@@ -2003,7 +2031,7 @@ void FreeEnergyProfile3D(void)
         for(y=0;y<SIZE_Y;y++)
           for(x=0;x<SIZE_X;x++)
           {
-            index=x+y*SIZE_Y+z*SIZE_X*SIZE_Y;
+            index=x+y*SIZE_X+z*SIZE_X*SIZE_Y;
             if((Histogram_Count_3D[index]>0.0)&&(Histogram_3D[index]>0.0))
             {
               temp=1+(int)(1000.0*(-log(Histogram_3D[index]/
@@ -2272,6 +2300,7 @@ void WriteSnapshotTinker(char *string)
 
     sprintf(buffer,"Tinker/System_%d/RASPA%s.key",CurrentSystem,FileNameAppend);
     FilePtr=fopen(buffer,"w");
+    // the Tinker energy parameters are in kcal/mol ('electric 332.06'), not in Kelvin
     fprintf(FilePtr,"bondunit                %18.12lf\n",1.0);
     fprintf(FilePtr,"angleunit               %18.12lf\n",SQR(M_PI/180.0));
     fprintf(FilePtr,"torsionunit             %18.12lf\n",1.0);
@@ -2325,7 +2354,7 @@ void WriteSnapshotTinker(char *string)
             // p_0/k_B [K/A^2]   force constant
             // p_1     [A]       reference bond distance
             fprintf(FilePtr,"bond %d %d %lg %lg\n",
-              Components[i].Type[A]+1,Components[i].Type[B]+1,0.5*parms[0]*ENERGY_TO_KELVIN,parms[1]);
+              Components[i].Type[A]+1,Components[i].Type[B]+1,0.5*parms[0]*ENERGY_TO_KCAL_PER_MOL,parms[1]);
             break;
           case MORSE_BOND:
             // p_0*[(1.0-{exp(-p_1*(r-p_2))})^2-1.0]
@@ -2334,7 +2363,7 @@ void WriteSnapshotTinker(char *string)
             // p_1     [A^-1]    parameter
             // p_2     [A]       reference bond distance
             fprintf(FilePtr,"bond %d %d %lg %lg %lg\n",
-               Components[i].Type[A]+1,Components[i].Type[B]+1,parms[0]*ENERGY_TO_KELVIN,parms[2],parms[1]);
+               Components[i].Type[A]+1,Components[i].Type[B]+1,parms[0]*ENERGY_TO_KCAL_PER_MOL,parms[2],parms[1]);
             break;
         }
       }
@@ -2357,7 +2386,7 @@ void WriteSnapshotTinker(char *string)
             // p_0/k_B [K/A^2]   force constant
             // p_1     [A]       reference bond distance
             fprintf(FilePtr,"angle %d %d %d %lg %lg 0.0 0.0\n",
-              Components[i].Type[A]+1,Components[i].Type[B]+1,Components[i].Type[C]+1,0.5*parms[0]*ENERGY_TO_KELVIN,parms[1]*RAD2DEG);
+              Components[i].Type[A]+1,Components[i].Type[B]+1,Components[i].Type[C]+1,0.5*parms[0]*ENERGY_TO_KCAL_PER_MOL,parms[1]*RAD2DEG);
             break;
         }
       }
@@ -2384,13 +2413,13 @@ void WriteSnapshotTinker(char *string)
             // p_3/k_B [K]
             fprintf(FilePtr,"torsion %d %d %d %d %lg %lg %d %lg %lg %d %lg %lg %d\n",
               Components[i].Type[A]+1,Components[i].Type[B]+1,Components[i].Type[C]+1,Components[i].Type[D]+1,
-              parms[1]*ENERGY_TO_KELVIN,
+              parms[1]*ENERGY_TO_KCAL_PER_MOL,
               0.0,
               1,
-              parms[2]*ENERGY_TO_KELVIN,
+              parms[2]*ENERGY_TO_KCAL_PER_MOL,
               180.0,
               2,
-              parms[3]*ENERGY_TO_KELVIN,
+              parms[3]*ENERGY_TO_KCAL_PER_MOL,
               0.0,
               3);
             break;
@@ -2422,7 +2451,7 @@ void WriteSnapshotTinker(char *string)
                     i+1,
                     j+1,
                     (double)PotentialParms[i][j][1],
-                    (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN);
+                    (double)PotentialParms[i][j][0]*ENERGY_TO_KCAL_PER_MOL);
                   break;
 
               }

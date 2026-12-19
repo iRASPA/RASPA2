@@ -43,6 +43,7 @@
 #include "framework.h"
 #include "framework_energy.h"
 #include "framework_force.h"
+#include "framework_born.h"
 #include "simulation.h"
 #include "ewald.h"
 #include "potentials.h"
@@ -103,6 +104,9 @@ void CalculateFrameworkBondBornTerm(void)
 
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
+    // only the flexible frameworks contribute (as in the force routines)
+    if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]!=FLEXIBLE) continue;
+
     for(i=0;i<Framework[CurrentSystem].NumberOfBonds[CurrentFramework];i++)
     {
       A=Framework[CurrentSystem].Bonds[CurrentFramework][i].A;
@@ -301,6 +305,9 @@ void CalculateFrameworkUreyBradleyBornTerm(void)
   UHostUreyBradley[CurrentSystem]=0.0;
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
+    // only the flexible frameworks contribute (as in the force routines)
+    if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]!=FLEXIBLE) continue;
+
     for(i=0;i<Framework[CurrentSystem].NumberOfUreyBradleys[CurrentFramework];i++)
     {
       A=Framework[CurrentSystem].UreyBradleys[CurrentFramework][i].A;
@@ -487,6 +494,9 @@ void CalculateFrameworkBendBornTerm(void)
 
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
+    // only the flexible frameworks contribute (as in the force routines)
+    if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]!=FLEXIBLE) continue;
+
     for(i=0;i<Framework[CurrentSystem].NumberOfBends[CurrentFramework];i++)
     {
       A=Framework[CurrentSystem].Bends[CurrentFramework][i].A;
@@ -619,7 +629,6 @@ void CalculateFrameworkBendBornTerm(void)
           DDF=2.0*parms[0]*(1.0+3.0*CosTheta);
           break;
         case MM3_BEND:
-        case MM3_IN_PLANE_BEND:
           // p_0*(theta-p_1)^2(1-0.014*(theta-p_1)+5.6e-5*(theta-p_1)^2-7e-7*(theta-p_1)^3+2.2e-8(theta-p_1)^4)
           // =================================================================================================
           // p_0/k_B [mdyne A/rad^2]
@@ -628,7 +637,14 @@ void CalculateFrameworkBendBornTerm(void)
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
+          // DDF=U''(theta)*DTDX^2+U'(theta)*CosTheta*DTDX^3 (U'(theta)*DTDX=DF)
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)
+              +DF*CosTheta*SQR(DTDX);
+          break;
+        case MM3_IN_PLANE_BEND:
+          // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
+          // which is not implemented here
+          fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
           exit(0);
           break;
         case FIXED_BEND:
@@ -845,6 +861,9 @@ void CalculateFrameworkTorsionBornTerm(void)
   UHostTorsion[CurrentSystem]=0.0;
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
+    // only the flexible frameworks contribute (as in the force routines)
+    if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]!=FLEXIBLE) continue;
+
     for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[CurrentFramework];i++)
     {
       A=Framework[CurrentSystem].Torsions[CurrentFramework][i].A;
@@ -1591,6 +1610,9 @@ void CalculateFrameworkImproperTorsionBornTerm(void)
   UHostImproperTorsion[CurrentSystem]=0.0;
   for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
   {
+    // only the flexible frameworks contribute (as in the force routines)
+    if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]!=FLEXIBLE) continue;
+
     for(i=0;i<Framework[CurrentSystem].NumberOfImproperTorsions[CurrentFramework];i++)
     {
       A=Framework[CurrentSystem].ImproperTorsions[CurrentFramework][i].A;
@@ -2296,6 +2318,9 @@ int CalculateFrameworkIntraVDWBornTerm(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -2454,6 +2479,9 @@ int CalculateFrameworkIntraChargeChargeBornTerm(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -2849,6 +2877,8 @@ void FrameworkAdsorbateChargeChargeBornTerm(void)
   VECTOR posA,posB,dr,f;
 
   UHostAdsorbateChargeChargeReal[CurrentSystem]=0.0;
+
+  if(ChargeMethod==NONE) return;
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
@@ -2931,6 +2961,8 @@ void FrameworkCationChargeChargeBornTerm(void)
   VECTOR posA,posB,dr,f;
 
   UHostCationChargeChargeReal[CurrentSystem]=0.0;
+
+  if(ChargeMethod==NONE) return;
   for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
   {
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3021,6 +3053,9 @@ int CalculateFrameworkIntraReplicaVDWBornTerm(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -3216,6 +3251,9 @@ int CalculateFrameworkIntraReplicaChargeChargeBornTerm(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -3596,6 +3634,8 @@ void FrameworkAdsorbateReplicaChargeChargeBornTerm(void)
   VECTOR posA,posB,dr,f;
 
   UHostAdsorbateChargeChargeReal[CurrentSystem]=0.0;
+
+  if(ChargeMethod==NONE) return;
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
@@ -3691,6 +3731,8 @@ void FrameworkCationReplicaChargeChargeBornTerm(void)
   VECTOR posA,posB,dr,f;
 
   UHostCationChargeChargeReal[CurrentSystem]=0.0;
+
+  if(ChargeMethod==NONE) return;
   for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
   {
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)

@@ -57,6 +57,26 @@
 #include "molecule.h"
 
 // not used
+// Non-affine part of the strain derivative of an anisotropic VDW-site that is displaced by a fixed distance 'd' along
+// the unit vector u/|u| (u is a vector between atoms of the molecule/framework, and strains affinely). Under a strain
+// 'eps' the site moves by eps.r_site-d*u*(u.eps.u)/|u|^3 instead of eps.r_site; the pair-term f*dr only contains
+// the affine part. The remaining contribution to dU/deps_cd is -d*(g.u)*u_c*u_d/|u|^3, with g=dU/dr_site;
+// the caller passes 'factor'=-d*(g.u)/|u|^3.
+static void AddAnisotropicStrainDerivative(VECTOR u,REAL factor)
+{
+  StrainDerivativeTensor[CurrentSystem].ax+=factor*u.x*u.x;
+  StrainDerivativeTensor[CurrentSystem].bx+=factor*u.y*u.x;
+  StrainDerivativeTensor[CurrentSystem].cx+=factor*u.z*u.x;
+
+  StrainDerivativeTensor[CurrentSystem].ay+=factor*u.x*u.y;
+  StrainDerivativeTensor[CurrentSystem].by+=factor*u.y*u.y;
+  StrainDerivativeTensor[CurrentSystem].cy+=factor*u.z*u.y;
+
+  StrainDerivativeTensor[CurrentSystem].az+=factor*u.x*u.z;
+  StrainDerivativeTensor[CurrentSystem].bz+=factor*u.y*u.z;
+  StrainDerivativeTensor[CurrentSystem].cz+=factor*u.z*u.z;
+}
+
 void CalculateFrameworkFullForce(int m)
 {
   POINT pos1,pos2;
@@ -2985,6 +3005,10 @@ int CalculateFrameworkIntraVDWForce(void)
                 switch(Framework[CurrentSystem].Connectivity[f1][i])
                 {
                   case 0:
+                    // the site is not displaced (connectivity 0): the force acts on the atom itself
+                    Framework[CurrentSystem].Atoms[f1][i].Force.x-=f.x;
+                    Framework[CurrentSystem].Atoms[f1][i].Force.y-=f.y;
+                    Framework[CurrentSystem].Atoms[f1][i].Force.z-=f.z;
                     break;
                   case 1:
                     if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
@@ -3008,6 +3032,7 @@ int CalculateFrameworkIntraVDWForce(void)
                       fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                       fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
                       fb.z=(ReductionA*drA.z*dot_product/CUBE(ra)-(ReductionA/ra)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(drA,ReductionA*force_factor*dot_product/CUBE(ra));
 
                       Framework[CurrentSystem].Atoms[f1][i].Force.x-=fa.x;
                       Framework[CurrentSystem].Atoms[f1][i].Force.y-=fa.y;
@@ -3028,6 +3053,7 @@ int CalculateFrameworkIntraVDWForce(void)
                     fb.x=(-ReductionA*v.x*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.x)*force_factor;
                     fb.y=(-ReductionA*v.y*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.y)*force_factor;
                     fb.z=(-ReductionA*v.z*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(v,-ReductionA*force_factor*dot_product/CUBE(length_v));
 
                     Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Force.x-=fa.x;
                     Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Force.y-=fa.y;
@@ -3059,6 +3085,10 @@ int CalculateFrameworkIntraVDWForce(void)
                 switch(Framework[CurrentSystem].Connectivity[f1][j])
                 {
                   case 0:
+                    // the site is not displaced (connectivity 0): the force acts on the atom itself
+                    Framework[CurrentSystem].Atoms[f1][j].Force.x+=f.x;
+                    Framework[CurrentSystem].Atoms[f1][j].Force.y+=f.y;
+                    Framework[CurrentSystem].Atoms[f1][j].Force.z+=f.z;
                     break;
                   case 1:
                     if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
@@ -3082,6 +3112,7 @@ int CalculateFrameworkIntraVDWForce(void)
                       fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                       fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
                       fb.z=(ReductionB*drB.z*dot_product/CUBE(rb)-(ReductionB/rb)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
 
                       Framework[CurrentSystem].Atoms[f1][j].Force.x+=fa.x;
                       Framework[CurrentSystem].Atoms[f1][j].Force.y+=fa.y;
@@ -3102,6 +3133,7 @@ int CalculateFrameworkIntraVDWForce(void)
                     fb.x=(-ReductionB*w.x*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.x)*force_factor;
                     fb.y=(-ReductionB*w.y*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.y)*force_factor;
                     fb.z=(-ReductionB*w.z*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
 
                     Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.x+=fa.x;
                     Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.y+=fa.y;
@@ -3313,6 +3345,10 @@ int CalculateFrameworkIntraVDWForce(void)
               switch(Framework[CurrentSystem].Connectivity[f1][i])
               {
                 case 0:
+                  // the site is not displaced (connectivity 0): the force acts on the atom itself
+                  Framework[CurrentSystem].Atoms[f1][i].Force.x-=f.x;
+                  Framework[CurrentSystem].Atoms[f1][i].Force.y-=f.y;
+                  Framework[CurrentSystem].Atoms[f1][i].Force.z-=f.z;
                   break;
                 case 1:
                   if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
@@ -3336,6 +3372,7 @@ int CalculateFrameworkIntraVDWForce(void)
                     fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                     fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
                     fb.z=(ReductionA*drA.z*dot_product/CUBE(ra)-(ReductionA/ra)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(drA,ReductionA*force_factor*dot_product/CUBE(ra));
 
                     Framework[CurrentSystem].Atoms[f1][i].Force.x-=fa.x;
                     Framework[CurrentSystem].Atoms[f1][i].Force.y-=fa.y;
@@ -3356,6 +3393,7 @@ int CalculateFrameworkIntraVDWForce(void)
                   fb.x=(-ReductionA*v.x*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.x)*force_factor;
                   fb.y=(-ReductionA*v.y*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.y)*force_factor;
                   fb.z=(-ReductionA*v.z*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.z)*force_factor;
+                  AddAnisotropicStrainDerivative(v,-ReductionA*force_factor*dot_product/CUBE(length_v));
 
                   Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Force.x-=fa.x;
                   Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Force.y-=fa.y;
@@ -3387,6 +3425,10 @@ int CalculateFrameworkIntraVDWForce(void)
               switch(Framework[CurrentSystem].Connectivity[f2][j])
               {
                 case 0:
+                  // the site is not displaced (connectivity 0): the force acts on the atom itself
+                  Framework[CurrentSystem].Atoms[f2][j].Force.x+=f.x;
+                  Framework[CurrentSystem].Atoms[f2][j].Force.y+=f.y;
+                  Framework[CurrentSystem].Atoms[f2][j].Force.z+=f.z;
                   break;
                 case 1:
                   if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
@@ -3410,6 +3452,7 @@ int CalculateFrameworkIntraVDWForce(void)
                     fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                     fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
                     fb.z=(ReductionB*drB.z*dot_product/CUBE(rb)-(ReductionB/rb)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
 
                     Framework[CurrentSystem].Atoms[f2][j].Force.x+=fa.x;
                     Framework[CurrentSystem].Atoms[f2][j].Force.y+=fa.y;
@@ -3430,6 +3473,7 @@ int CalculateFrameworkIntraVDWForce(void)
                   fb.x=(-ReductionB*w.x*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.x)*force_factor;
                   fb.y=(-ReductionB*w.y*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.y)*force_factor;
                   fb.z=(-ReductionB*w.z*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.z)*force_factor;
+                  AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
 
                   Framework[CurrentSystem].Atoms[f2][ConnectedAtomB1].Force.x+=fa.x;
                   Framework[CurrentSystem].Atoms[f2][ConnectedAtomB1].Force.y+=fa.y;
@@ -4431,6 +4475,10 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                 switch(Components[TypeMolA].Connectivity[j])
                 {
                   case 0:
+                    // the site is not displaced (connectivity 0): the force acts on the atom itself
+                    Adsorbates[CurrentSystem][i].Atoms[j].Force.x-=f.x;
+                    Adsorbates[CurrentSystem][i].Atoms[j].Force.y-=f.y;
+                    Adsorbates[CurrentSystem][i].Atoms[j].Force.z-=f.z;
                     break;
                   case 1:
                     if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
@@ -4454,6 +4502,7 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                       fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                       fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
                       fb.z=(ReductionA*drA.z*dot_product/CUBE(ra)-(ReductionA/ra)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(drA,ReductionA*force_factor*dot_product/CUBE(ra));
 
                       Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.x-=fb.x;
                       Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.y-=fb.y;
@@ -4474,6 +4523,7 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                     fb.x=(-ReductionA*v.x*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.x)*force_factor;
                     fb.y=(-ReductionA*v.y*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.y)*force_factor;
                     fb.z=(-ReductionA*v.z*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(v,-ReductionA*force_factor*dot_product/CUBE(length_v));
 
                     Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.x-=fa.x;
                     Adsorbates[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.y-=fa.y;
@@ -4508,6 +4558,10 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                   switch(Framework[CurrentSystem].Connectivity[f1][k])
                   {
                     case 0:
+                      // the site is not displaced (connectivity 0): the force acts on the atom itself
+                      Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
+                      Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
+                      Framework[CurrentSystem].Atoms[f1][k].Force.z+=f.z;
                       break;
                     case 1:
                       if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
@@ -4531,6 +4585,7 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                         fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                         fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
                         fb.z=(ReductionB*drB.z*dot_product/CUBE(rb)-(ReductionB/rb)*dr.z)*force_factor;
+                        AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
 
                         Framework[CurrentSystem].Atoms[f1][k].Force.x+=fa.x;
                         Framework[CurrentSystem].Atoms[f1][k].Force.y+=fa.y;
@@ -4551,6 +4606,7 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                       fb.x=(-ReductionB*w.x*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.x)*force_factor;
                       fb.y=(-ReductionB*w.y*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.y)*force_factor;
                       fb.z=(-ReductionB*w.z*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
 
                       Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.x+=fa.x;
                       Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.y+=fa.y;
@@ -4786,6 +4842,10 @@ void CalculateFrameworkCationVDWForce(void)
                 switch(Components[TypeMolA].Connectivity[j])
                 {
                   case 0:
+                    // the site is not displaced (connectivity 0): the force acts on the atom itself
+                    Cations[CurrentSystem][i].Atoms[j].Force.x-=f.x;
+                    Cations[CurrentSystem][i].Atoms[j].Force.y-=f.y;
+                    Cations[CurrentSystem][i].Atoms[j].Force.z-=f.z;
                     break;
                   case 1:
                     if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
@@ -4809,6 +4869,7 @@ void CalculateFrameworkCationVDWForce(void)
                       fb.x=(ReductionA*drA.x*dot_product/CUBE(ra)-(ReductionA/ra)*dr.x)*force_factor;
                       fb.y=(ReductionA*drA.y*dot_product/CUBE(ra)-(ReductionA/ra)*dr.y)*force_factor;
                       fb.z=(ReductionA*drA.z*dot_product/CUBE(ra)-(ReductionA/ra)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(drA,ReductionA*force_factor*dot_product/CUBE(ra));
 
                       Cations[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.x-=fb.x;
                       Cations[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.y-=fb.y;
@@ -4829,6 +4890,7 @@ void CalculateFrameworkCationVDWForce(void)
                     fb.x=(-ReductionA*v.x*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.x)*force_factor;
                     fb.y=(-ReductionA*v.y*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.y)*force_factor;
                     fb.z=(-ReductionA*v.z*dot_product/CUBE(length_v)+(1.0+ReductionA/length_v)*dr.z)*force_factor;
+                    AddAnisotropicStrainDerivative(v,-ReductionA*force_factor*dot_product/CUBE(length_v));
 
                     Cations[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.x-=fa.x;
                     Cations[CurrentSystem][i].Atoms[ConnectedAtomA1].Force.y-=fa.y;
@@ -4863,6 +4925,10 @@ void CalculateFrameworkCationVDWForce(void)
                   switch(Framework[CurrentSystem].Connectivity[f1][k])
                   {
                     case 0:
+                      // the site is not displaced (connectivity 0): the force acts on the atom itself
+                      Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
+                      Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
+                      Framework[CurrentSystem].Atoms[f1][k].Force.z+=f.z;
                       break;
                     case 1:
                       if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
@@ -4886,6 +4952,7 @@ void CalculateFrameworkCationVDWForce(void)
                         fb.x=(ReductionB*drB.x*dot_product/CUBE(rb)-(ReductionB/rb)*dr.x)*force_factor;
                         fb.y=(ReductionB*drB.y*dot_product/CUBE(rb)-(ReductionB/rb)*dr.y)*force_factor;
                         fb.z=(ReductionB*drB.z*dot_product/CUBE(rb)-(ReductionB/rb)*dr.z)*force_factor;
+                        AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
 
                         Framework[CurrentSystem].Atoms[f1][k].Force.x+=fa.x;
                         Framework[CurrentSystem].Atoms[f1][k].Force.y+=fa.y;
@@ -4906,6 +4973,7 @@ void CalculateFrameworkCationVDWForce(void)
                       fb.x=(-ReductionB*w.x*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.x)*force_factor;
                       fb.y=(-ReductionB*w.y*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.y)*force_factor;
                       fb.z=(-ReductionB*w.z*dot_product/CUBE(length_w)+(1.0+ReductionB/length_w)*dr.z)*force_factor;
+                      AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
 
                       Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.x+=fa.x;
                       Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Force.y+=fa.y;
@@ -6552,6 +6620,9 @@ static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR
           Atoms[A1].Force.x+=sign*fb.x;
           Atoms[A1].Force.y+=sign*fb.y;
           Atoms[A1].Force.z+=sign*fb.z;
+
+          // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
+          AddAnisotropicStrainDerivative(drA,-sign*d*force_factor*dot_product/CUBE(ra));
         }
         return;
       case 2:
@@ -6590,6 +6661,9 @@ static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR
         Atoms[A2].Force.x+=sign*fa.x;
         Atoms[A2].Force.y+=sign*fa.y;
         Atoms[A2].Force.z+=sign*fa.z;
+
+        // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
+        AddAnisotropicStrainDerivative(v,sign*d*force_factor*dot_product/CUBE(length_v));
         return;
       default:
         // the site is not displaced ('CalculateAnisotropicSites')
@@ -6659,6 +6733,9 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
           Atoms[A1].Force.x+=sign*fb.x;
           Atoms[A1].Force.y+=sign*fb.y;
           Atoms[A1].Force.z+=sign*fb.z;
+
+          // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
+          AddAnisotropicStrainDerivative(drA,-sign*d*force_factor*dot_product/CUBE(ra));
         }
         return;
       case 2:
@@ -6706,6 +6783,9 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
         Atoms[A2].Force.x+=sign*fa.x;
         Atoms[A2].Force.y+=sign*fa.y;
         Atoms[A2].Force.z+=sign*fa.z;
+
+        // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
+        AddAnisotropicStrainDerivative(v,sign*d*force_factor*dot_product/CUBE(length_v));
         return;
       default:
         // the site is not displaced ('CalculateAnisotropicSites')
@@ -6741,6 +6821,9 @@ int CalculateFrameworkIntraReplicaVDWForce(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -6920,6 +7003,9 @@ int CalculateFrameworkIntraReplicaChargeChargeForce(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the intra-framework interactions of a rigid framework are omitted (as in the non-replica force routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
+
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;

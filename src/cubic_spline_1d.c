@@ -66,8 +66,9 @@ REAL EvaluateCubicSplineFast(CUBIC_SPLINE spline,REAL r)
   x=spline.x;
 
   // 'i' is remembered from the previous call, which could have been for a smaller or larger spline
-  if((i>=n)||(r<x[i])||(r>=x[i+1]))
-    i=Interval(n,r,x);
+  // there are n-1 spline-pieces (i=0..n-2), x[n-1] is the last knot (beyond: extrapolation of the last piece)
+  if((i>=n-1)||(r<x[i])||(r>=x[i+1]))
+    i=Interval(n-1,r,x);
   r-=x[i];
 
   return ((spline.d[i]*r+spline.c[i])*r+spline.b[i])*r+spline.a[i];
@@ -81,8 +82,9 @@ REAL EvaluateCubicSpline(CUBIC_SPLINE spline,int n,REAL r,
   REAL tmp1,tmp2,tmp3;
 
   // 'i' is remembered from the previous call, which could have been for a smaller or larger spline
-  if((i>=n)||(r<x[i])||(r>=x[i+1]))
-    i=Interval(n,r,x);
+  // there are n-1 spline-pieces (i=0..n-2), x[n-1] is the last knot (beyond: extrapolation of the last piece)
+  if((i>=n-1)||(r<x[i])||(r>=x[i+1]))
+    i=Interval(n-1,r,x);
 
   r-=x[i];
   tmp1=3.0*spline.d[i];
@@ -123,10 +125,10 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
     h=(beta-alpha);
     f=((spline.d[k]*(beta-x[k])+spline.c[k])*(beta-x[k])+spline.b[k])*(beta-x[k])+spline.a[k]+
       ((spline.d[k]*(alpha-x[k])+spline.c[k])*(alpha-x[k])+spline.b[k])*(alpha-x[k])+spline.a[k];
-    d=(3.0*spline.d[k]*(beta-x[k])+2.0*spline.c[k])*(beta-x[k])+spline.b[k]-
-      (3.0*spline.d[k]*(alpha-x[k])+2.0*spline.c[k])*(alpha-x[k])+spline.b[k];
+    d=((3.0*spline.d[k]*(beta-x[k])+2.0*spline.c[k])*(beta-x[k])+spline.b[k])-
+      ((3.0*spline.d[k]*(alpha-x[k])+2.0*spline.c[k])*(alpha-x[k])+spline.b[k]);
     r=h*(f-h*d/6.0);
-    return r;
+    return 0.5*r;
   }
   else
   {
@@ -140,8 +142,8 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
     for(i=k+1;i<l;i++)
     {
       h=x[i+1]-x[i];
-      f=(((spline.d[i+1]*h+spline.c[i+1])*h+spline.b[i+1])*h+spline.a[i+1])+spline.a[i];
-      d=((3.0*spline.d[i+1]*h+2.0*spline.c[i+1])*h+spline.b[i+1])-spline.b[i];
+      f=(((spline.d[i]*h+spline.c[i])*h+spline.b[i])*h+spline.a[i])+spline.a[i];
+      d=((3.0*spline.d[i]*h+2.0*spline.c[i])*h+spline.b[i])-spline.b[i];
       r+=h*(f-h*d/6.0);
     }
 
@@ -1021,7 +1023,7 @@ void DeleteControlNet(CNET m)
 
 REAL Distance3D(POINT a,POINT b)
 {
-  return sqrt(a.x*b.x+a.y*b.y+a.z*b.z);
+  return sqrt(SQR(a.x-b.x)+SQR(a.y-b.y)+SQR(a.z-b.z));
 }
 
 REAL ShortestDistancePointToLine(POINT point,LINE line)

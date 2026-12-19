@@ -3147,14 +3147,16 @@ void ReadForceFieldDefinitionsMixingRules(void)
           PotentialType[i][j]=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL;
           PotentialType[j][i]=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL;
         }
-        if(PotentialType[i][i]==HARD_SPHERE)
+        // a zero-potential site has no VDW interactions, also not with a hard sphere
+        if((PotentialType[i][i]==HARD_SPHERE)&&(PotentialType[j][j]!=ZERO_POTENTIAL)&&(PotentialType[j][j]!=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL))
         {
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
           PotentialParms[i][j][0]=PotentialParms[i][i][0];
           PotentialParms[j][i][0]=PotentialParms[i][i][0];
         }
-        if(PotentialType[j][j]==HARD_SPHERE)
+        // a zero-potential site has no VDW interactions, also not with a hard sphere
+        if((PotentialType[j][j]==HARD_SPHERE)&&(PotentialType[i][i]!=ZERO_POTENTIAL)&&(PotentialType[i][i]!=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL))
         {
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
@@ -3742,14 +3744,16 @@ void ReadForceFieldDefinitionsMixingRules(void)
           PotentialType[i][j]=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL;
           PotentialType[j][i]=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL;
         }
-        if(PotentialType[i][i]==HARD_SPHERE)
+        // a zero-potential site has no VDW interactions, also not with a hard sphere
+        if((PotentialType[i][i]==HARD_SPHERE)&&(PotentialType[j][j]!=ZERO_POTENTIAL)&&(PotentialType[j][j]!=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL))
         {
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
           PotentialParms[i][j][0]=PotentialParms[i][i][0];
           PotentialParms[j][i][0]=PotentialParms[i][i][0];
         }
-        if(PotentialType[j][j]==HARD_SPHERE)
+        // a zero-potential site has no VDW interactions, also not with a hard sphere
+        if((PotentialType[j][j]==HARD_SPHERE)&&(PotentialType[i][i]!=ZERO_POTENTIAL)&&(PotentialType[i][i]!=ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL))
         {
           PotentialType[i][j]=HARD_SPHERE;
           PotentialType[j][i]=HARD_SPHERE;
@@ -12037,18 +12041,22 @@ REAL TailMolecularEnergyDifferenceAdd(void)
     NumberOfPseudoAtomsTypeNew[type]++;
   }
 
+  // the difference of the new and the current tail-correction with the same pair counts: the (constant) pairs that
+  // are excluded from 'UTailCorrection' (e.g. framework-framework, see 'LongRangeCorrectionPairCount') cancel
   energy=0.0;
   for(i=0;i<NumberOfPseudoAtoms;i++)
     for(j=0;j<NumberOfPseudoAtoms;j++)
     {
       if(TailCorrection[i][j])
       {
-        energy+=2.0*M_PI*(REAL)NumberOfPseudoAtomsTypeNew[i]*(REAL)NumberOfPseudoAtomsTypeNew[j]*
+        REAL Ni=(REAL)(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i]);
+        REAL Nj=(REAL)(NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j]);
+        energy+=2.0*M_PI*((REAL)NumberOfPseudoAtomsTypeNew[i]*(REAL)NumberOfPseudoAtomsTypeNew[j]-Ni*Nj)*
                 PotentialCorrection(i,j,CutOffVDW);
       }
     }
 
-  return energy/Volume[CurrentSystem]-UTailCorrection[CurrentSystem];
+  return energy/Volume[CurrentSystem];
 }
 
 /*********************************************************************************************************
@@ -12076,18 +12084,21 @@ REAL TailMolecularEnergyDifferenceRemove(void)
     NumberOfPseudoAtomsTypeNew[type]--;
   }
 
+  // the difference of the current and the new tail-correction with the same pair counts (see 'TailMolecularEnergyDifferenceAdd')
   energy=0.0;
   for(i=0;i<NumberOfPseudoAtoms;i++)
     for(j=0;j<NumberOfPseudoAtoms;j++)
     {
       if(TailCorrection[i][j])
       {
-        energy+=2.0*M_PI*NumberOfPseudoAtomsTypeNew[i]*NumberOfPseudoAtomsTypeNew[j]*
+        REAL Ni=(REAL)(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i]);
+        REAL Nj=(REAL)(NumberOfPseudoAtomsType[CurrentSystem][j]-NumberOfFractionalPseudoAtomsType[CurrentSystem][j]);
+        energy+=2.0*M_PI*(Ni*Nj-(REAL)NumberOfPseudoAtomsTypeNew[i]*(REAL)NumberOfPseudoAtomsTypeNew[j])*
                 PotentialCorrection(i,j,CutOffVDW);
       }
     }
 
-  return UTailCorrection[CurrentSystem]-energy/Volume[CurrentSystem];
+  return energy/Volume[CurrentSystem];
 }
 
 /*********************************************************************************************************
@@ -12846,6 +12857,16 @@ void PotentialGradientChargeBondDipole(REAL chargeB,REAL DipoleMagnitudeA,REAL l
   REAL U,Bt0,Bt1,Bt2;
   REAL cosA,fac1,fac2;
   REAL SwitchingValue,SwitchingValueDerivative;
+  VECTOR zero={0.0,0.0,0.0};
+
+  // a bond-dipole without magnitude (e.g. a fractional molecule with zero charge-scaling) does not interact
+  // (the expressions below divide by the magnitude)
+  if(DipoleMagnitudeA==0.0)
+  {
+    *energy=0.0;
+    *fa1=*fa2=*fb1=*term=zero;
+    return;
+  }
 
   r=sqrt(rr);
   switch(ChargeMethod)
@@ -12947,6 +12968,16 @@ void PotentialGradientBondDipoleBondDipole(REAL DipoleMagnitudeA,REAL ri2,VECTOR
   REAL cosA,cosB,cosAB;
   REAL SwitchingValue,SwitchingValueDerivative;
   VECTOR termA,termB;
+  VECTOR zero={0.0,0.0,0.0};
+
+  // a bond-dipole without magnitude (e.g. a fractional molecule with zero charge-scaling) does not interact
+  // (the expressions below divide by the magnitudes)
+  if((DipoleMagnitudeA==0.0)||(DipoleMagnitudeB==0.0))
+  {
+    *energy=0.0;
+    *fa1=*fa2=*fb1=*fb2=*term=zero;
+    return;
+  }
 
   r=sqrt(rr);
 

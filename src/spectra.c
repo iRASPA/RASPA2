@@ -627,7 +627,7 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
 
   // write frequencies (related to eigenvalues)
   FilePtr=fopen("VibrationalData/Spectrum/Frequencies.data","w");
-  fprintf(FilePtr,"# %d frequencies (sorted), first %d are zero,\n", 3*n,NumberOfRemovedModes);
+  fprintf(FilePtr,"# %d frequencies (sorted), first %d are zero,\n", n,NumberOfRemovedModes);
   fprintf(FilePtr,"# (projected out and correspond to translation and rotation of the full system)\n");
   fprintf(FilePtr,"# all positive frequencies signals a true local minimum\n");
   fprintf(FilePtr,"# 'n' negative frequencies signals an 'n'-order saddle point\n");
@@ -843,10 +843,20 @@ void SolveEigenValuesAndVectorsHessian(REAL_MATRIX HessianMatrix,REAL* Frequenci
 
 #endif
 
-void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBoxVariables,REAL *Positions,REAL *displacement,REAL_MATRIX HessianMatrix,REAL_MATRIX3x3 StoredBox,REAL_MATRIX3x3 StoredInverseBox)
+// the coordinate with Hessian index 'index' displaced along the mass-weighted mode 'displacement' ('weight' converts the
+// mass-weighted displacement back to the coordinate); a fixed coordinate (index<0) keeps its current value and a
+// coordinate outside the mode (e.g. a shell, index>=n) is not displaced
+static REAL DisplacedCoordinate(int index,int n,REAL *Positions,REAL *displacement,REAL weight,REAL current)
+{
+  if(index<0) return current;
+  if(index>=n) return Positions[index];
+  return Positions[index]+displacement[index]*weight;
+}
+
+void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBoxVariables,REAL *Positions,REAL *displacement,REAL_MATRIX HessianMatrix,REAL_MATRIX3x3 StoredBox,REAL_MATRIX3x3 StoredInverseBox,REAL *Weights)
 {
   int i,j,f1,l,m,n,Type,A;
-  INT_VECTOR3 index;
+  INT_VECTOR3 index,index2;
   REAL_MATRIX3x3 Transform,RotationMatrix;
   REAL det,TotalMass,Mass,temp,EulerAngle;
   VECTOR r,pos,com,t,p;
@@ -966,9 +976,9 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
       {
         index=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
         Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
-        r.x=Positions[index.x]+displacement[index.x]/sqrt(Mass);
-        r.y=Positions[index.y]+displacement[index.y]/sqrt(Mass);
-        r.z=Positions[index.z]+displacement[index.z]/sqrt(Mass);
+        r.x=DisplacedCoordinate(index.x,n,Positions,displacement,1.0/sqrt(Mass),Framework[CurrentSystem].Atoms[f1][i].Position.x);
+        r.y=DisplacedCoordinate(index.y,n,Positions,displacement,1.0/sqrt(Mass),Framework[CurrentSystem].Atoms[f1][i].Position.y);
+        r.z=DisplacedCoordinate(index.z,n,Positions,displacement,1.0/sqrt(Mass),Framework[CurrentSystem].Atoms[f1][i].Position.z);
         Framework[CurrentSystem].Atoms[f1][i].Position.x=Transform.ax*r.x+Transform.bx*r.y+Transform.cx*r.z;
         Framework[CurrentSystem].Atoms[f1][i].Position.y=Transform.ay*r.x+Transform.by*r.y+Transform.cy*r.z;
         Framework[CurrentSystem].Atoms[f1][i].Position.z=Transform.az*r.x+Transform.bz*r.y+Transform.cz*r.z;
@@ -985,17 +995,18 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
       if(Components[Type].Groups[l].Rigid) // rigid unit
       {
         Mass=Components[Type].Groups[l].Mass;
-        pos.x=Positions[index.x]+displacement[index.x]/sqrt(Mass);
-        pos.y=Positions[index.y]+displacement[index.y]/sqrt(Mass);
-        pos.z=Positions[index.z]+displacement[index.z]/sqrt(Mass);
+        pos.x=DisplacedCoordinate(index.x,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.x);
+        pos.y=DisplacedCoordinate(index.y,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.y);
+        pos.z=DisplacedCoordinate(index.z,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.z);
         Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.x=Transform.ax*pos.x+Transform.bx*pos.y+Transform.cx*pos.z;
         Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.y=Transform.ay*pos.x+Transform.by*pos.y+Transform.cy*pos.z;
         Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.z=Transform.az*pos.x+Transform.bz*pos.y+Transform.cz*pos.z;
         com=Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition;
 
-        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.x=Positions[index.x+3]+displacement[index.x+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.x);
-        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.y=Positions[index.y+3]+displacement[index.y+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.y);
-        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.z=Positions[index.z+3]+displacement[index.z+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.z);
+        index2=Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation;
+        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.x=DisplacedCoordinate(index2.x,n,Positions,displacement,((index2.x>=0)&&(index2.x<n))?Weights[index2.x]:0.0,Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.x);
+        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.y=DisplacedCoordinate(index2.y,n,Positions,displacement,((index2.y>=0)&&(index2.y<n))?Weights[index2.y]:0.0,Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.y);
+        Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.z=DisplacedCoordinate(index2.z,n,Positions,displacement,((index2.z>=0)&&(index2.z<n))?Weights[index2.z]:0.0,Adsorbates[CurrentSystem][m].Groups[l].EulerAxis.z);
         p=Adsorbates[CurrentSystem][m].Groups[l].EulerAxis;
         EulerAngle=sqrt(SQR(p.x)+SQR(p.y)+SQR(p.z));
 
@@ -1042,9 +1053,9 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
           index=Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex;
           Mass=PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Mass;
 
-          r.x=Positions[index.x]+displacement[index.x]/sqrt(Mass);
-          r.y=Positions[index.y]+displacement[index.y]/sqrt(Mass);
-          r.z=Positions[index.z]+displacement[index.z]/sqrt(Mass);
+          r.x=DisplacedCoordinate(index.x,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Atoms[A].Position.x);
+          r.y=DisplacedCoordinate(index.y,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Atoms[A].Position.y);
+          r.z=DisplacedCoordinate(index.z,n,Positions,displacement,1.0/sqrt(Mass),Adsorbates[CurrentSystem][m].Atoms[A].Position.z);
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x=Transform.ax*r.x+Transform.bx*r.y+Transform.cx*r.z;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y=Transform.ay*r.x+Transform.by*r.y+Transform.cy*r.z;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.z=Transform.az*r.x+Transform.bz*r.y+Transform.cz*r.z;
@@ -1062,17 +1073,18 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
       if(Components[Type].Groups[l].Rigid) // rigid unit
       {
         Mass=Components[Type].Groups[l].Mass;
-        pos.x=Positions[index.x]+displacement[index.x]/sqrt(Mass);
-        pos.y=Positions[index.y]+displacement[index.y]/sqrt(Mass);
-        pos.z=Positions[index.z]+displacement[index.z]/sqrt(Mass);
+        pos.x=DisplacedCoordinate(index.x,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.x);
+        pos.y=DisplacedCoordinate(index.y,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.y);
+        pos.z=DisplacedCoordinate(index.z,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.z);
         Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.x=Transform.ax*pos.x+Transform.bx*pos.y+Transform.cx*pos.z;
         Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.y=Transform.ay*pos.x+Transform.by*pos.y+Transform.cy*pos.z;
         Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.z=Transform.az*pos.x+Transform.bz*pos.y+Transform.cz*pos.z;
         com=Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition;
 
-        Cations[CurrentSystem][m].Groups[l].EulerAxis.x=Positions[index.x+3]+displacement[index.x+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.x);
-        Cations[CurrentSystem][m].Groups[l].EulerAxis.y=Positions[index.y+3]+displacement[index.y+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.y);
-        Cations[CurrentSystem][m].Groups[l].EulerAxis.z=Positions[index.z+3]+displacement[index.z+3]*sqrt(Components[Type].Groups[l].InverseInertiaVector.z);
+        index2=Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation;
+        Cations[CurrentSystem][m].Groups[l].EulerAxis.x=DisplacedCoordinate(index2.x,n,Positions,displacement,((index2.x>=0)&&(index2.x<n))?Weights[index2.x]:0.0,Cations[CurrentSystem][m].Groups[l].EulerAxis.x);
+        Cations[CurrentSystem][m].Groups[l].EulerAxis.y=DisplacedCoordinate(index2.y,n,Positions,displacement,((index2.y>=0)&&(index2.y<n))?Weights[index2.y]:0.0,Cations[CurrentSystem][m].Groups[l].EulerAxis.y);
+        Cations[CurrentSystem][m].Groups[l].EulerAxis.z=DisplacedCoordinate(index2.z,n,Positions,displacement,((index2.z>=0)&&(index2.z<n))?Weights[index2.z]:0.0,Cations[CurrentSystem][m].Groups[l].EulerAxis.z);
         p=Cations[CurrentSystem][m].Groups[l].EulerAxis;
         EulerAngle=sqrt(SQR(p.x)+SQR(p.y)+SQR(p.z));
 
@@ -1119,9 +1131,9 @@ void StoredPositionsToRealPositions(int NumberOfPositionVariables,int NumberOfBo
           index=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
           Mass=PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Mass;
 
-          r.x=Positions[index.x]+displacement[index.x]/sqrt(Mass);
-          r.y=Positions[index.y]+displacement[index.y]/sqrt(Mass);
-          r.z=Positions[index.z]+displacement[index.z]/sqrt(Mass);
+          r.x=DisplacedCoordinate(index.x,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Atoms[A].Position.x);
+          r.y=DisplacedCoordinate(index.y,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Atoms[A].Position.y);
+          r.z=DisplacedCoordinate(index.z,n,Positions,displacement,1.0/sqrt(Mass),Cations[CurrentSystem][m].Atoms[A].Position.z);
           Cations[CurrentSystem][m].Atoms[A].Position.x=Transform.ax*r.x+Transform.bx*r.y+Transform.cx*r.z;
           Cations[CurrentSystem][m].Atoms[A].Position.y=Transform.ay*r.x+Transform.by*r.y+Transform.cy*r.z;
           Cations[CurrentSystem][m].Atoms[A].Position.z=Transform.az*r.x+Transform.bz*r.y+Transform.cz*r.z;
@@ -1274,7 +1286,7 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
         for(i=0;i<n;i++)
           displacement[i]*=factor/length;
 
-        StoredPositionsToRealPositions(NumberOfPositionVariables,NumberOfBoxVariables,Positions,displacement,HessianMatrix,StoredBox,StoredInverseBox);
+        StoredPositionsToRealPositions(NumberOfPositionVariables,NumberOfBoxVariables,Positions,displacement,HessianMatrix,StoredBox,StoredInverseBox,Weights);
 
         // correct the positions for constraints
         if(CorrectNormalModesForConstraints)
@@ -1414,8 +1426,9 @@ void FindUniqueMillerPlanes(void)
         sinlambda=0.5*d;
         sintheta=0.5*Diffraction.lambda*d;
 
-        // no reflection possible for this plane (Bragg: sin(theta)=lambda/(2 d_hkl) must be <= 1)
-        if(sintheta>1.0) continue;
+        // no reflection possible for this plane (Bragg: sin(theta)=lambda/(2 d_hkl) must be <= 1); exact
+        // back-scattering (2theta=180 degrees, sin(theta)=1) has an infinite Lorentz-polarization factor
+        if(sintheta>=1.0) continue;
 
         if(sintheta<=1.0)
           theta=asin(sintheta);
@@ -1463,7 +1476,7 @@ void FindUniqueMillerPlanes(void)
             // that is, all positive and h>=k and k>=l
             PeakIsPresent=TRUE;
             PowderDiffractionPeaks[i].Multiplicity++;
-            if((h>=0)&&(l>=0)&&(l>=0)&&(h>=k)&&(k>=l))
+            if((h>=0)&&(k>=0)&&(l>=0)&&(h>=k)&&(k>=l))
             {
               PowderDiffractionPeaks[i].h=h;
               PowderDiffractionPeaks[i].k=k;
@@ -1503,12 +1516,16 @@ void FindUniqueMillerPlanes(void)
               PowderDiffractionPeaks[i].Lp*
               PowderDiffractionPeaks[i].ScatteringFactor;
     PowderDiffractionPeaks[i].Intensity=Intensity;
-    if(Intensity>max) max=Intensity;
+    // only the peaks inside the computed 2-theta range set the normalization (the (h,k,l)-range also contains planes
+    // with a larger 2-theta)
+    if((Intensity>max)&&(PowderDiffractionPeaks[i].two_theta*RAD2DEG>=Diffraction.two_theta_min)&&
+       (PowderDiffractionPeaks[i].two_theta*RAD2DEG<=Diffraction.two_theta_max)) max=Intensity;
   }
 
   // normalize maximum peak height to 100
-  for(i=0;i<NumberOfPeaks;i++)
-    PowderDiffractionPeaks[i].Intensity/=0.01*max;
+  if(max>0.0)
+    for(i=0;i<NumberOfPeaks;i++)
+      PowderDiffractionPeaks[i].Intensity/=0.01*max;
 }
 
 void CalculatePowderDiffractionPattern(void)
@@ -1611,7 +1628,7 @@ void CalculatePowderDiffractionPattern(void)
     if((fabs(PowderDiffractionPeaks[j].Intensity)>1e-10)&&(PowderDiffractionPeaks[j].two_theta*RAD2DEG<Diffraction.two_theta_max))
       fprintf(FilePtr,"%9.5f %9.5f [ %2d, %2d, %2d] %4d %9.5f %18.10f %12.6f\n",
          PowderDiffractionPeaks[j].two_theta*RAD2DEG,
-         PowderDiffractionPeaks[j].d,
+         1.0/PowderDiffractionPeaks[j].d,     // 'd' is stored as |G|=1/d_hkl
          PowderDiffractionPeaks[j].h,PowderDiffractionPeaks[j].k,PowderDiffractionPeaks[j].l,
          PowderDiffractionPeaks[j].Multiplicity,
          PowderDiffractionPeaks[j].Lp,
@@ -1675,7 +1692,6 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   VECTOR ha,hb,hc,hd;
 
   n=np+nb;
-  CurrentSystem=0;
 
   NumberOfConstraints=0;
   if(RemoveTranslationFromHessian) NumberOfConstraints+=3;
@@ -1684,6 +1700,26 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    NumberOfBonds=Components[Type].NumberOfBonds;
+    for(i=0;i<NumberOfBonds;i++)
+      if(Components[Type].BondType[i]==FIXED_BOND) NumberOfConstraints++;
+    NumberOfBends=Components[Type].NumberOfBends;
+    for(i=0;i<NumberOfBends;i++)
+      if(Components[Type].BendType[i]==FIXED_BEND) NumberOfConstraints++;
+    NumberOfTorsions=Components[Type].NumberOfTorsions;
+    for(i=0;i<NumberOfTorsions;i++)
+      if(Components[Type].TorsionType[i]==FIXED_DIHEDRAL) NumberOfConstraints++;
+    NumberOfImproperTorsions=Components[Type].NumberOfImproperTorsions;
+    for(i=0;i<NumberOfImproperTorsions;i++)
+      if(Components[Type].ImproperTorsionType[i]==FIXED_IMPROPER_DIHEDRAL) NumberOfConstraints++;
+    NumberOfInversionBends=Components[Type].NumberOfInversionBends;
+    for(i=0;i<NumberOfInversionBends;i++)
+      if(Components[Type].InversionBendType[i]==FIXED_INVERSION_BEND) NumberOfConstraints++;
+  }
+  // the constraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
     NumberOfBonds=Components[Type].NumberOfBonds;
     for(i=0;i<NumberOfBonds;i++)
       if(Components[Type].BondType[i]==FIXED_BOND) NumberOfConstraints++;
@@ -1722,10 +1758,13 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // remove translation
   if(RemoveTranslationFromHessian)
   {
-    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    // only the atoms of a flexible framework have a 'HessianIndex' (it is not set for a rigid framework)
+    for(f1=0;f1<(Framework[CurrentSystem].FrameworkModel==FLEXIBLE?Framework[CurrentSystem].NumberOfFrameworks:0);f1++)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
+        // the shells are not part of the (core-only) mass-weighted Hessian
+        if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].CoreShell==SHELL) continue;
         index_i=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
 
         switch(Dimension)
@@ -1898,10 +1937,13 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // remove rotation
   if(RemoveRotationFromHessian)
   {
-    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    // only the atoms of a flexible framework have a 'HessianIndex' (it is not set for a rigid framework)
+    for(f1=0;f1<(Framework[CurrentSystem].FrameworkModel==FLEXIBLE?Framework[CurrentSystem].NumberOfFrameworks:0);f1++)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
+        // the shells are not part of the (core-only) mass-weighted Hessian
+        if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].CoreShell==SHELL) continue;
         index_i=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
         posA=Framework[CurrentSystem].Atoms[f1][i].Position;
 
@@ -2131,6 +2173,62 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     }
   }
 
+ // add bond contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfBonds=Components[Type].NumberOfBonds;
+    for(i=0;i<NumberOfBonds;i++)
+    {
+      if(Components[Type].BondType[i]==FIXED_BOND)
+      {
+        A=Components[Type].Bonds[i].A;
+        B=Components[Type].Bonds[i].B;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+
+        //if((index_i<0)&&(index_j<0)) continue;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+
+        ReturnWilsonVectorsBond(posA,posB,&ha,&hb);
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=Weights[index_i.z]*ha.z;
+          case 2:
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=Weights[index_i.y]*ha.y;
+          case 1:
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=Weights[index_i.x]*ha.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=Weights[index_j.z]*hb.z;
+          case 2:
+            if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=Weights[index_j.y]*hb.y;
+          case 1:
+            if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=Weights[index_j.x]*hb.x;
+            break;
+        }
+
+        length=0.0;
+        for(j=0;j<n;j++)
+          length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
+        length=1.0/sqrt(length);
+        for(j=0;j<n;j++)
+          PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
   // add distance contraints
   for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
   {
@@ -2195,6 +2293,67 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
         posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
         posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
+
+        ReturnWilsonVectorsBend(posA,posB,posC,&ha,&hb,&hc);
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=Weights[index_i.z]*ha.z;
+          case 2:
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=Weights[index_i.y]*ha.y;
+          case 1:
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=Weights[index_i.x]*ha.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=Weights[index_j.z]*hb.z;
+          case 2:
+            if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=Weights[index_j.y]*hb.y;
+          case 1:
+            if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=Weights[index_j.x]*hb.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=Weights[index_k.z]*hc.z;
+          case 2:
+            if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=Weights[index_k.y]*hc.y;
+          case 1:
+            if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=Weights[index_k.x]*hc.x;
+            break;
+        }
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
+ // add bond-angle contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfBends=Components[Type].NumberOfBends;
+    for(i=0;i<NumberOfBends;i++)
+    {
+      if(Components[Type].BendType[i]==FIXED_BEND)
+      {
+        A=Components[Type].Bends[i].A;
+        B=Components[Type].Bends[i].B;
+        C=Components[Type].Bends[i].C;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
 
         ReturnWilsonVectorsBend(posA,posB,posC,&ha,&hb,&hc);
 
@@ -2336,6 +2495,53 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     }
   }
 
+ // add dihedral contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfTorsions=Components[Type].NumberOfTorsions;
+    for(i=0;i<NumberOfTorsions;i++)
+    {
+      if(Components[Type].TorsionType[i]==FIXED_DIHEDRAL)
+      {
+        A=Components[Type].Torsions[i].A;
+        B=Components[Type].Torsions[i].B;
+        C=Components[Type].Torsions[i].C;
+        D=Components[Type].Torsions[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=Weights[index_i.x]*ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=Weights[index_i.y]*ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=Weights[index_i.z]*ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=Weights[index_j.x]*hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=Weights[index_j.y]*hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=Weights[index_j.z]*hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=Weights[index_k.x]*hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=Weights[index_k.y]*hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=Weights[index_k.z]*hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=Weights[index_l.x]*hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=Weights[index_l.y]*hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=Weights[index_l.z]*hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
   // add dihedral contraints
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
@@ -2359,6 +2565,53 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
         posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
         posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=Weights[index_i.x]*ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=Weights[index_i.y]*ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=Weights[index_i.z]*ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=Weights[index_j.x]*hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=Weights[index_j.y]*hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=Weights[index_j.z]*hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=Weights[index_k.x]*hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=Weights[index_k.y]*hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=Weights[index_k.z]*hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=Weights[index_l.x]*hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=Weights[index_l.y]*hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=Weights[index_l.z]*hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
+ // add dihedral contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfImproperTorsions=Components[Type].NumberOfImproperTorsions;
+    for(i=0;i<NumberOfImproperTorsions;i++)
+    {
+      if(Components[Type].ImproperTorsionType[i]==FIXED_IMPROPER_DIHEDRAL)
+      {
+        A=Components[Type].ImproperTorsions[i].A;
+        B=Components[Type].ImproperTorsions[i].B;
+        C=Components[Type].ImproperTorsions[i].C;
+        D=Components[Type].ImproperTorsions[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
 
         ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 
@@ -2501,6 +2754,53 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     }
   }
 
+ // add inversion bend contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfInversionBends=Components[Type].NumberOfInversionBends;
+    for(i=0;i<NumberOfInversionBends;i++)
+    {
+      if(Components[Type].InversionBendType[i]==FIXED_INVERSION_BEND)
+      {
+        A=Components[Type].InversionBends[i].A;
+        B=Components[Type].InversionBends[i].B;
+        C=Components[Type].InversionBends[i].C;
+        D=Components[Type].InversionBends[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsInversionBend(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=Weights[index_i.x]*ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=Weights[index_i.y]*ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=Weights[index_i.z]*ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=Weights[index_j.x]*hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=Weights[index_j.y]*hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=Weights[index_j.z]*hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=Weights[index_k.x]*hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=Weights[index_k.y]*hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=Weights[index_k.z]*hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=Weights[index_l.x]*hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=Weights[index_l.y]*hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=Weights[index_l.z]*hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
   // add general inversion-bend angle contraints
   for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
   {
@@ -2609,7 +2909,6 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
   VECTOR ha,hb,hc,hd;
 
   n=np+nb;
-  CurrentSystem=0;
 
   NumberOfConstraints=0;
   if(RemoveTranslationFromHessian) NumberOfConstraints+=3;
@@ -2617,6 +2916,26 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    NumberOfBonds=Components[Type].NumberOfBonds;
+    for(i=0;i<NumberOfBonds;i++)
+      if(Components[Type].BondType[i]==FIXED_BOND) NumberOfConstraints++;
+    NumberOfBends=Components[Type].NumberOfBends;
+    for(i=0;i<NumberOfBends;i++)
+      if(Components[Type].BendType[i]==FIXED_BEND) NumberOfConstraints++;
+    NumberOfTorsions=Components[Type].NumberOfTorsions;
+    for(i=0;i<NumberOfTorsions;i++)
+      if(Components[Type].TorsionType[i]==FIXED_DIHEDRAL) NumberOfConstraints++;
+    NumberOfImproperTorsions=Components[Type].NumberOfImproperTorsions;
+    for(i=0;i<NumberOfImproperTorsions;i++)
+      if(Components[Type].ImproperTorsionType[i]==FIXED_IMPROPER_DIHEDRAL) NumberOfConstraints++;
+    NumberOfInversionBends=Components[Type].NumberOfInversionBends;
+    for(i=0;i<NumberOfInversionBends;i++)
+      if(Components[Type].InversionBendType[i]==FIXED_INVERSION_BEND) NumberOfConstraints++;
+  }
+  // the constraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
     NumberOfBonds=Components[Type].NumberOfBonds;
     for(i=0;i<NumberOfBonds;i++)
       if(Components[Type].BondType[i]==FIXED_BOND) NumberOfConstraints++;
@@ -2655,7 +2974,8 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
   // remove translation
   if(RemoveTranslationFromHessian)
   {
-    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    // only the atoms of a flexible framework have a 'HessianIndex' (it is not set for a rigid framework)
+    for(f1=0;f1<(Framework[CurrentSystem].FrameworkModel==FLEXIBLE?Framework[CurrentSystem].NumberOfFrameworks:0);f1++)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
@@ -2832,7 +3152,8 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
   // remove rotation
   if(RemoveRotationFromHessian)
   {
-    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    // only the atoms of a flexible framework have a 'HessianIndex' (it is not set for a rigid framework)
+    for(f1=0;f1<(Framework[CurrentSystem].FrameworkModel==FLEXIBLE?Framework[CurrentSystem].NumberOfFrameworks:0);f1++)
     {
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
@@ -3066,6 +3387,62 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     }
   }
 
+ // add bond contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfBonds=Components[Type].NumberOfBonds;
+    for(i=0;i<NumberOfBonds;i++)
+    {
+      if(Components[Type].BondType[i]==FIXED_BOND)
+      {
+        A=Components[Type].Bonds[i].A;
+        B=Components[Type].Bonds[i].B;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+
+        ReturnWilsonVectorsBond(posA,posB,&ha,&hb);
+
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=ha.z;
+          case 2:
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=ha.y;
+          case 1:
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=ha.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
+          case 2:
+            if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=hb.y;
+          case 1:
+            if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=hb.x;
+            break;
+        }
+
+        length=0.0;
+        for(j=0;j<n;j++)
+          length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
+        length=1.0/sqrt(length);
+        for(j=0;j<n;j++)
+          PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
+
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
   // add distance contraints
   for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
   {
@@ -3130,6 +3507,67 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
         posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
         posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
+
+        ReturnWilsonVectorsBend(posA,posB,posC,&ha,&hb,&hc);
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=ha.z;
+          case 2:
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=ha.y;
+          case 1:
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=ha.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
+          case 2:
+            if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=hb.y;
+          case 1:
+            if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=hb.x;
+            break;
+        }
+
+        switch(Dimension)
+        {
+          case 3:
+            if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=hc.z;
+          case 2:
+            if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
+          case 1:
+            if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=hc.x;
+            break;
+        }
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
+ // add bond-angle contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfBends=Components[Type].NumberOfBends;
+    for(i=0;i<NumberOfBends;i++)
+    {
+      if(Components[Type].BendType[i]==FIXED_BEND)
+      {
+        A=Components[Type].Bends[i].A;
+        B=Components[Type].Bends[i].B;
+        C=Components[Type].Bends[i].C;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
 
         ReturnWilsonVectorsBend(posA,posB,posC,&ha,&hb,&hc);
 
@@ -3271,6 +3709,53 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     }
   }
 
+ // add dihedral contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfTorsions=Components[Type].NumberOfTorsions;
+    for(i=0;i<NumberOfTorsions;i++)
+    {
+      if(Components[Type].TorsionType[i]==FIXED_DIHEDRAL)
+      {
+        A=Components[Type].Torsions[i].A;
+        B=Components[Type].Torsions[i].B;
+        C=Components[Type].Torsions[i].C;
+        D=Components[Type].Torsions[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
  // add dihedral contraints
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
@@ -3294,6 +3779,53 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
         posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
         posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
+ // add dihedral contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfImproperTorsions=Components[Type].NumberOfImproperTorsions;
+    for(i=0;i<NumberOfImproperTorsions;i++)
+    {
+      if(Components[Type].ImproperTorsionType[i]==FIXED_IMPROPER_DIHEDRAL)
+      {
+        A=Components[Type].ImproperTorsions[i].A;
+        B=Components[Type].ImproperTorsions[i].B;
+        C=Components[Type].ImproperTorsions[i].C;
+        D=Components[Type].ImproperTorsions[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
 
         ReturnWilsonVectorsTorsion(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 
@@ -3412,6 +3944,53 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
         posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
         posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
+
+        ReturnWilsonVectorsInversionBend(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+
+        if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=ha.x;
+        if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=ha.y;
+        if(index_i.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.z]=ha.z;
+
+        if(index_j.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.x]=hb.x;
+        if(index_j.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.y]=hb.y;
+        if(index_j.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_j.z]=hb.z;
+
+        if(index_k.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.x]=hc.x;
+        if(index_k.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.y]=hc.y;
+        if(index_k.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_k.z]=hc.z;
+
+        if(index_l.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.x]=hd.x;
+        if(index_l.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.y]=hd.y;
+        if(index_l.z>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_l.z]=hd.z;
+
+        NumberOfConstraints++;
+      }
+    }
+  }
+
+ // add inversion bend contraints of the cations
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    NumberOfInversionBends=Components[Type].NumberOfInversionBends;
+    for(i=0;i<NumberOfInversionBends;i++)
+    {
+      if(Components[Type].InversionBendType[i]==FIXED_INVERSION_BEND)
+      {
+        A=Components[Type].InversionBends[i].A;
+        B=Components[Type].InversionBends[i].B;
+        C=Components[Type].InversionBends[i].C;
+        D=Components[Type].InversionBends[i].D;
+
+        index_i=Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+        index_j=Cations[CurrentSystem][m].Atoms[B].HessianIndex;
+        index_k=Cations[CurrentSystem][m].Atoms[C].HessianIndex;
+        index_l=Cations[CurrentSystem][m].Atoms[D].HessianIndex;
+
+        posA=Cations[CurrentSystem][m].Atoms[A].Position;
+        posB=Cations[CurrentSystem][m].Atoms[B].Position;
+        posC=Cations[CurrentSystem][m].Atoms[C].Position;
+        posD=Cations[CurrentSystem][m].Atoms[D].Position;
 
         ReturnWilsonVectorsInversionBend(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
 

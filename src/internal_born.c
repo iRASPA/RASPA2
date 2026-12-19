@@ -968,7 +968,6 @@ void CalculateAdsorbateBendBornTerm(void)
           DDF=2.0*parms[0]*(1.0+3.0*CosTheta);
           break;
         case MM3_BEND:
-        case MM3_IN_PLANE_BEND:
           // p_0*(theta-p_1)^2(1-0.014*(theta-p_1)+5.6e-5*(theta-p_1)^2-7e-7*(theta-p_1)^3+2.2e-8(theta-p_1)^4)
           // =================================================================================================
           // p_0/k_B [mdyne A/rad^2]
@@ -977,7 +976,14 @@ void CalculateAdsorbateBendBornTerm(void)
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
+          // DDF=U''(theta)*DTDX^2+U'(theta)*CosTheta*DTDX^3 (U'(theta)*DTDX=DF)
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)
+              +DF*CosTheta*SQR(DTDX);
+          break;
+        case MM3_IN_PLANE_BEND:
+          // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
+          // which is not implemented here
+          fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
           exit(0);
           break;
         case FIXED_BEND:
@@ -1315,7 +1321,6 @@ void CalculateCationBendBornTerm(void)
           DDF=2.0*parms[0]*(1.0+3.0*CosTheta);
           break;
         case MM3_BEND:
-        case MM3_IN_PLANE_BEND:
           // p_0*(theta-p_1)^2(1-0.014*(theta-p_1)+5.6e-5*(theta-p_1)^2-7e-7*(theta-p_1)^3+2.2e-8(theta-p_1)^4)
           // =================================================================================================
           // p_0/k_B [mdyne A/rad^2]
@@ -1324,7 +1329,14 @@ void CalculateCationBendBornTerm(void)
           temp2=SQR(temp);
           U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
-          fprintf(stderr, "TO BE DONE!\n");
+          // DDF=U''(theta)*DTDX^2+U'(theta)*CosTheta*DTDX^3 (U'(theta)*DTDX=DF)
+          DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)
+              +DF*CosTheta*SQR(DTDX);
+          break;
+        case MM3_IN_PLANE_BEND:
+          // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
+          // which is not implemented here
+          fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
           exit(0);
           break;
         case FIXED_BEND:

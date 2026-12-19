@@ -511,6 +511,15 @@ static REAL CalculateDerivativesAtPositionRealWolf(VECTOR pos,REAL *value,VECTOR
   return smallest_r;
 }
 
+// cap a derivative at an overlapping grid point to [-EnergyOverlapCriteria,EnergyOverlapCriteria] (NaN becomes zero)
+static REAL CapGridDerivative(REAL d)
+{
+  if(d!=d) return 0.0;
+  if(d>EnergyOverlapCriteria) return EnergyOverlapCriteria;
+  if(d<-EnergyOverlapCriteria) return -EnergyOverlapCriteria;
+  return d;
+}
+
 void MakeGrid(void)
 {
   int i,j,k,l,tel2,typeA,save;
@@ -644,15 +653,13 @@ void MakeGrid(void)
           }
 
           // cap the value
-          if(value>EnergyOverlapCriteria) 
+          // a grid point on top of a framework atom (r=0) gives NaN: also capped (NaN-derivatives are set to zero)
+          if(!(value<=EnergyOverlapCriteria))
           {
             value=2.0*EnergyOverlapCriteria;
-            if(first_derivative.x>EnergyOverlapCriteria) first_derivative.x=EnergyOverlapCriteria;
-            if(first_derivative.x<-EnergyOverlapCriteria) first_derivative.x=-EnergyOverlapCriteria;
-            if(first_derivative.y>EnergyOverlapCriteria) first_derivative.y=EnergyOverlapCriteria;
-            if(first_derivative.y<-EnergyOverlapCriteria) first_derivative.y=-EnergyOverlapCriteria;
-            if(first_derivative.z>EnergyOverlapCriteria) first_derivative.z=EnergyOverlapCriteria;
-            if(first_derivative.z<-EnergyOverlapCriteria) first_derivative.z=-EnergyOverlapCriteria;
+            first_derivative.x=CapGridDerivative(first_derivative.x);
+            first_derivative.y=CapGridDerivative(first_derivative.y);
+            first_derivative.z=CapGridDerivative(first_derivative.z);
             second_derivative.ax=second_derivative.bx=second_derivative.cx=0.0;
             second_derivative.ay=second_derivative.by=second_derivative.cy=0.0;
             second_derivative.az=second_derivative.bz=second_derivative.cz=0.0;
@@ -766,15 +773,13 @@ void MakeGrid(void)
         }
 
         // cap the value
-        if(value>EnergyOverlapCriteria||smallest_r<1.0)
+        // a grid point on top of a framework atom (r=0) gives NaN: also capped (NaN-derivatives are set to zero)
+        if(!(value<=EnergyOverlapCriteria)||smallest_r<1.0)
         {
           value=2.0*EnergyOverlapCriteria;
-          if(first_derivative.x>EnergyOverlapCriteria) first_derivative.x=EnergyOverlapCriteria;
-          if(first_derivative.x<-EnergyOverlapCriteria) first_derivative.x=-EnergyOverlapCriteria;
-          if(first_derivative.y>EnergyOverlapCriteria) first_derivative.y=EnergyOverlapCriteria;
-          if(first_derivative.y<-EnergyOverlapCriteria) first_derivative.y=-EnergyOverlapCriteria;
-          if(first_derivative.z>EnergyOverlapCriteria) first_derivative.z=EnergyOverlapCriteria;
-          if(first_derivative.z<-EnergyOverlapCriteria) first_derivative.z=-EnergyOverlapCriteria;
+          first_derivative.x=CapGridDerivative(first_derivative.x);
+          first_derivative.y=CapGridDerivative(first_derivative.y);
+          first_derivative.z=CapGridDerivative(first_derivative.z);
           second_derivative.ax=second_derivative.bx=second_derivative.cx=0.0;
           second_derivative.ay=second_derivative.by=second_derivative.cy=0.0;
           second_derivative.az=second_derivative.bz=second_derivative.cz=0.0;
@@ -2491,7 +2496,7 @@ REAL GetGridEnergy(int typeA,int x0,int y0,int z0)
     X[2+i*8]=VDWGrid[typeA][x0][y0+1][z0][i];
     X[3+i*8]=VDWGrid[typeA][x0+1][y0+1][z0][i];
     X[4+i*8]=VDWGrid[typeA][x0][y0][z0+1][i];
-    X[5+i*8]=VDWGrid[typeA][x0+0][y0][z0+1][i];
+    X[5+i*8]=VDWGrid[typeA][x0+1][y0][z0+1][i];
     X[6+i*8]=VDWGrid[typeA][x0][y0+1][z0+1][i];
     X[7+i*8]=VDWGrid[typeA][x0+1][y0+1][z0+1][i];
   }

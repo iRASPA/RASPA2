@@ -53,6 +53,9 @@ REAL CalculateInterChargeChargeSelfEnergyCorrectionCationOld(int mol);
 REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionNew(int comp);
 REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(int mol);
 REAL CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(int mol);
+REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(int comp);
+REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(int mol);
+REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(int mol);
 
 REAL CalculateInterChargeChargeWolfSelfEnergyAdsorbate(int m);
 REAL CalculateInterChargeChargeWolfSelfEnergyCation(int m);

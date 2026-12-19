@@ -496,7 +496,11 @@ void InitializeBoxVelocities(void)
 
 
 
-void InitializeNoseHooverCurrentSystem(void)
+static void ComputeChainForcesCurrentSystem(void);
+
+// sets the degrees of freedom and the masses of the thermostat- and barostat-chains and of the cell from the
+// current number of degrees of freedom (the state of the chains and of the cell is left untouched)
+static void SetNoseHooverMassesCurrentSystem(void)
 {
   int i;
   int M,N;
@@ -622,10 +626,24 @@ void InitializeNoseHooverCurrentSystem(void)
                                                   SQR(therm_baro_stats.time_scale_parameter_thermostat);
   }
 
+}
+
+void InitializeNoseHooverCurrentSystem(void)
+{
+  SetNoseHooverMassesCurrentSystem();
+
   // initialize the cell velocities
   if((Ensemble[CurrentSystem]!=NPT)&&(Ensemble[CurrentSystem]!=MuPT))
     InitializeBoxVelocities();
+}
 
+// called after an insertion or deletion of a molecule (MuVT, MuPT, MuPTPR): the degrees of freedom have changed, the
+// masses of the chains and of the cell are updated, but the velocities of the chains and of the cell are kept
+// (they are part of the trajectory and must not be redrawn on every swap); the forces on the chains are recomputed.
+void UpdateNoseHooverDegreesOfFreedomCurrentSystem(void)
+{
+  SetNoseHooverMassesCurrentSystem();
+  ComputeChainForcesCurrentSystem();
 }
 
 // computes the forces on all the elements of the thermostat- and barostat-chains of the current system from the current state
@@ -976,6 +994,8 @@ void InitializeNoseHooverAllSystems(void)
     // velocities of the chains): initialize them for all ensembles, such that the first step uses the proper forces
     ComputeChainForcesCurrentSystem();
   }
+  // do not leave 'CurrentSystem' out of range
+  CurrentSystem=0;
 }
 
 void ComputeNoseHooverEnergySystem(void)
@@ -1302,6 +1322,8 @@ void UpdatePositions(void)
       break;
   }
 
+  // in the isobaric ensembles the positions are scaled with the box: also the fixed atoms (fixed in fractional
+  // coordinates, as in 'UpdatePositionsVelocitiesNPTPR'), consistent with the strain derivative used by the barostat
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
@@ -1310,9 +1332,9 @@ void UpdatePositions(void)
       Framework[CurrentSystem].Atoms[f1][i].RattleReferencePosition=pos;
       vel=Framework[CurrentSystem].Atoms[f1][i].Velocity;
       Fixed=Framework[CurrentSystem].Atoms[f1][i].Fixed;
-      if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb;
-      if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb;
-      if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb;
+      if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb; else pos.x*=aa2;
+      if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb; else pos.y*=aa2;
+      if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb; else pos.z*=aa2;
       Framework[CurrentSystem].Atoms[f1][i].Position=pos;
     }
   }
@@ -1327,9 +1349,9 @@ void UpdatePositions(void)
         pos=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition;
         vel=Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
         Fixed=Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass;
-        if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb;
-        if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb;
-        if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb;
+        if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb; else pos.x*=aa2;
+        if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb; else pos.y*=aa2;
+        if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb; else pos.z*=aa2;
         Adsorbates[CurrentSystem][i].Groups[l].CenterOfMassPosition=pos;
       }
       else
@@ -1342,9 +1364,9 @@ void UpdatePositions(void)
           Adsorbates[CurrentSystem][i].Atoms[A].RattleReferencePosition=pos;
           vel=Adsorbates[CurrentSystem][i].Atoms[A].Velocity;
           Fixed=Adsorbates[CurrentSystem][i].Atoms[A].Fixed;
-          if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb;
-          if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb;
-          if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb;
+          if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb; else pos.x*=aa2;
+          if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb; else pos.y*=aa2;
+          if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb; else pos.z*=aa2;
           Adsorbates[CurrentSystem][i].Atoms[A].Position=pos;
         }
       }
@@ -1361,9 +1383,9 @@ void UpdatePositions(void)
         pos=Cations[CurrentSystem][i].Groups[l].CenterOfMassPosition;
         vel=Cations[CurrentSystem][i].Groups[l].CenterOfMassVelocity;
         Fixed=Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass;
-        if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb;
-        if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb;
-        if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb;
+        if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb; else pos.x*=aa2;
+        if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb; else pos.y*=aa2;
+        if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb; else pos.z*=aa2;
         Cations[CurrentSystem][i].Groups[l].CenterOfMassPosition=pos;
       }
       else
@@ -1376,9 +1398,9 @@ void UpdatePositions(void)
           Cations[CurrentSystem][i].Atoms[A].RattleReferencePosition=pos;
           vel=Cations[CurrentSystem][i].Atoms[A].Velocity;
           Fixed=Cations[CurrentSystem][i].Atoms[A].Fixed;
-          if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb;
-          if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb;
-          if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb;
+          if(!Fixed.x) pos.x=pos.x*aa2+vel.x*bb; else pos.x*=aa2;
+          if(!Fixed.y) pos.y=pos.y*aa2+vel.y*bb; else pos.y*=aa2;
+          if(!Fixed.z) pos.z=pos.z*aa2+vel.z*bb; else pos.z*=aa2;
           Cations[CurrentSystem][i].Atoms[A].Position=pos;
         }
       }
@@ -1387,7 +1409,8 @@ void UpdatePositions(void)
 
   if((Ensemble[CurrentSystem]==NPT)||(Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==NPH))
   {
-    LnVolumePosition[CurrentSystem]+=LnVolumeVelocity[CurrentSystem]*DeltaT;
+    // the box-lengths are scaled by exp(DeltaT*LnVolumeVelocity), the volume by exp(3*DeltaT*LnVolumeVelocity)
+    LnVolumePosition[CurrentSystem]+=3.0*LnVolumeVelocity[CurrentSystem]*DeltaT;
 
     Box[CurrentSystem].ax*=aa2;  Box[CurrentSystem].ay*=aa2;  Box[CurrentSystem].az*=aa2;
     Box[CurrentSystem].bx*=aa2;  Box[CurrentSystem].by*=aa2;  Box[CurrentSystem].bz*=aa2;
@@ -2256,6 +2279,9 @@ void NoseHooverNPTPR(void)
     for(j=0;j<nyosh;j++)
     {
       // update the framework thermostat velocities
+      // (a chain without degrees of freedom has a zero mass and is not used)
+      if(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)
+      {
       ThermostatVelocityTranslationFramework[CurrentSystem][M-1]+=ThermostatForceTranslationFramework[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
       for(k=0;k<M-1;k++)
       {
@@ -2263,7 +2289,11 @@ void NoseHooverNPTPR(void)
         ThermostatVelocityTranslationFramework[CurrentSystem][M-k-2]=ThermostatVelocityTranslationFramework[CurrentSystem][M-k-2]*SQR(AA)+
                                      ThermostatForceTranslationFramework[CurrentSystem][M-k-2]*AA*w[j]*DeltaT/(4.0*nc);
       }
+      }
       // update the adsorbate thermostat velocities
+      // (a chain without degrees of freedom has a zero mass and is not used)
+      if(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)
+      {
       ThermostatVelocityTranslationAdsorbates[CurrentSystem][M-1]+=ThermostatForceTranslationAdsorbates[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
       for(k=0;k<M-1;k++)
       {
@@ -2271,13 +2301,18 @@ void NoseHooverNPTPR(void)
         ThermostatVelocityTranslationAdsorbates[CurrentSystem][M-k-2]=ThermostatVelocityTranslationAdsorbates[CurrentSystem][M-k-2]*SQR(AA)+
                                      ThermostatForceTranslationAdsorbates[CurrentSystem][M-k-2]*AA*w[j]*DeltaT/(4.0*nc);
       }
+      }
       // update the cation thermostat velocities
+      // (a chain without degrees of freedom has a zero mass and is not used)
+      if(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)
+      {
       ThermostatVelocityTranslationCations[CurrentSystem][M-1]+=ThermostatForceTranslationCations[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
       for(k=0;k<M-1;k++)
       {
         AA=exp(-(w[j]*DeltaT/(8.0*nc))*ThermostatVelocityTranslationCations[CurrentSystem][M-k-1]);
         ThermostatVelocityTranslationCations[CurrentSystem][M-k-2]=ThermostatVelocityTranslationCations[CurrentSystem][M-k-2]*SQR(AA)+
                                      ThermostatForceTranslationCations[CurrentSystem][M-k-2]*AA*w[j]*DeltaT/(4.0*nc);
+      }
       }
 
 
@@ -2371,9 +2406,12 @@ void NoseHooverNPTPR(void)
       // update the thermostat positions
       for(k=0;k<M;k++)
       {
-        ThermostatPositionTranslationFramework[CurrentSystem][k]+=ThermostatVelocityTranslationFramework[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
-        ThermostatPositionTranslationAdsorbates[CurrentSystem][k]+=ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
-        ThermostatPositionTranslationCations[CurrentSystem][k]+=ThermostatVelocityTranslationCations[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
+        if(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)
+          ThermostatPositionTranslationFramework[CurrentSystem][k]+=ThermostatVelocityTranslationFramework[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
+        if(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)
+          ThermostatPositionTranslationAdsorbates[CurrentSystem][k]+=ThermostatVelocityTranslationAdsorbates[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
+        if(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)
+          ThermostatPositionTranslationCations[CurrentSystem][k]+=ThermostatVelocityTranslationCations[CurrentSystem][k]*w[j]*DeltaT/(2.0*nc);
       }
 
       // update the barostat positions
@@ -2773,6 +2811,8 @@ void NoseHooverNPTPR(void)
 
 
       // update the framework thermostat velocities
+      if(ThermostatMassTranslationFramework[CurrentSystem][0]>0.0)
+      {
       for(k=0;k<M-1;k++)
       {
         AA=exp(-(w[j]*DeltaT/(8.0*nc))*ThermostatVelocityTranslationFramework[CurrentSystem][k+1]);
@@ -2782,8 +2822,11 @@ void NoseHooverNPTPR(void)
                                       ThermostatDegreesOfFreedomTranslationFramework[CurrentSystem][k+1])/ThermostatMassTranslationFramework[CurrentSystem][k+1];
       }
       ThermostatVelocityTranslationFramework[CurrentSystem][M-1]+=ThermostatForceTranslationFramework[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
+      }
 
       // update the adsorbate thermostat velocities
+      if(ThermostatMassTranslationAdsorbates[CurrentSystem][0]>0.0)
+      {
       for(k=0;k<M-1;k++)
       {
         AA=exp(-(w[j]*DeltaT/(8.0*nc))*ThermostatVelocityTranslationAdsorbates[CurrentSystem][k+1]);
@@ -2793,8 +2836,11 @@ void NoseHooverNPTPR(void)
                                       ThermostatDegreesOfFreedomTranslationAdsorbates[CurrentSystem][k+1])/ThermostatMassTranslationAdsorbates[CurrentSystem][k+1];
       }
       ThermostatVelocityTranslationAdsorbates[CurrentSystem][M-1]+=ThermostatForceTranslationAdsorbates[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
+      }
 
       // update the cations thermostat velocities
+      if(ThermostatMassTranslationCations[CurrentSystem][0]>0.0)
+      {
       for(k=0;k<M-1;k++)
       {
         AA=exp(-(w[j]*DeltaT/(8.0*nc))*ThermostatVelocityTranslationCations[CurrentSystem][k+1]);
@@ -2804,6 +2850,7 @@ void NoseHooverNPTPR(void)
                                       ThermostatDegreesOfFreedomTranslationCations[CurrentSystem][k+1])/ThermostatMassTranslationCations[CurrentSystem][k+1];
       }
       ThermostatVelocityTranslationCations[CurrentSystem][M-1]+=ThermostatForceTranslationCations[CurrentSystem][M-1]*w[j]*DeltaT/(4.0*nc);
+      }
 
       // update the barostat velocities
       for(k=0;k<N-1;k++)

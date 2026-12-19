@@ -179,7 +179,8 @@ REAL IntegrateGeneralizedSimpsonConventional(REAL *data,REAL delta,int n)
     case 0:
       return 0.0;
     case 1:
-      return delta*data[0];
+      // a single point has no interval
+      return 0.0;
     case 2:
       return (delta/24.0)*(12.0*data[0]+12.0*data[1]);
     case 3:
@@ -209,7 +210,8 @@ REAL IntegrateGeneralizedSimpsonConventionalVectorX(VECTOR *data,REAL delta,int 
     case 0:
       return 0.0;
     case 1:
-      return delta*data[0].x;
+      // a single point has no interval
+      return 0.0;
     case 2:
       return (delta/24.0)*(12.0*data[0].x+12.0*data[1].x);
     case 3:
@@ -239,7 +241,8 @@ REAL IntegrateGeneralizedSimpsonConventionalVectorY(VECTOR *data,REAL delta,int 
     case 0:
       return 0.0;
     case 1:
-      return delta*data[0].y;
+      // a single point has no interval
+      return 0.0;
     case 2:
       return (delta/24.0)*(12.0*data[0].y+12.0*data[1].y);
     case 3:
@@ -269,7 +272,8 @@ REAL IntegrateGeneralizedSimpsonConventionalVectorZ(VECTOR *data,REAL delta,int 
     case 0:
       return 0.0;
     case 1:
-      return delta*data[0].z;
+      // a single point has no interval
+      return 0.0;
     case 2:
       return (delta/24.0)*(12.0*data[0].z+12.0*data[1].z);
     case 3:

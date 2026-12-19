@@ -39,6 +39,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include <math.h>
+#include <string.h>
 #include <float.h>
 #include <sys/stat.h>
 #include "simulation.h"
@@ -60,6 +61,8 @@
 #include "sample.h"
 #include "movies.h"
 #include "rigid.h"
+#include "matrix.h"
+#include "ewald.h"
 
 // BarrierRecrossing calculates the transmission coefficient. The transmission coefficient
 // is the fraction of particles that start on top of the barrier and end up in the cage A
@@ -91,6 +94,27 @@ REAL *MaxBarrierTime;
 int *NumberOfVelocities;
 int *PutMoleculeOnBarrier;
 
+// the box at the start of the recrossing run: every trajectory (A and B) starts from this box
+// (for the isobaric ensembles the box changes during the integration)
+static REAL_MATRIX3x3 *BarrierStartBox;
+
+static void RestoreBarrierStartBox(void)
+{
+  REAL det;
+
+  if(memcmp(&Box[CurrentSystem],&BarrierStartBox[CurrentSystem],sizeof(REAL_MATRIX3x3))==0) return;
+
+  Box[CurrentSystem]=BarrierStartBox[CurrentSystem];
+  Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
+  CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+  {
+    SetupKVectors();
+    EwaldEnergyIon();
+  }
+}
+
 
 int ReadMoleculePosition(FILE *fileptr)
 {
@@ -108,7 +132,8 @@ int ReadMoleculePosition(FILE *fileptr)
   if(fscanf(FilePtr,"#Barrier:%lf %lf %lf\n",&s.x,&s.y,&s.z)!=3) return EOF;
 
   // the positions are read into the molecules of the current system: the configuration can not contain more molecules
-  if((NumberOfAdsorbates<0)||(NumberOfAdsorbates>NumberOfAdsorbateMolecules[CurrentSystem])||
+  // (the first adsorbate is the tagged molecule that crosses the barrier: it has to be present)
+  if((NumberOfAdsorbates<1)||(NumberOfAdsorbates>NumberOfAdsorbateMolecules[CurrentSystem])||
      (NumberOfCations<0)||(NumberOfCations>NumberOfCationMolecules[CurrentSystem]))
   {
     fprintf(stderr, "Error: the number of molecules of the dcTST-configuration (%d adsorbates, %d cations) does not fit the system (%d adsorbates, %d cations)\n",
@@ -132,10 +157,6 @@ int ReadMoleculePosition(FILE *fileptr)
         &Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.x,&Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.y,
         &Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.z,&Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.x,
         &Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.y,&Adsorbates[CurrentSystem][i].Atoms[j].ReferenceVelocity.z)!=6) return EOF;
-      fprintf(stderr, "%g %g %g\n",
-         Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.x,
-         Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.y,
-         Adsorbates[CurrentSystem][i].Atoms[j].ReferencePosition.z);
     }
   }
   for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
@@ -554,6 +575,10 @@ int BarrierRecrossing(void)
   for(i=0;i<NumberOfSystems;i++)
     Ensemble[i]=RunEnsemble[i];
 
+  BarrierStartBox=(REAL_MATRIX3x3*)calloc(NumberOfSystems,sizeof(REAL_MATRIX3x3));
+  for(i=0;i<NumberOfSystems;i++)
+    BarrierStartBox[i]=Box[i];
+
   InitializeNoseHooverAllSystems();
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
@@ -612,6 +637,9 @@ int BarrierRecrossing(void)
 
         for(k=0;k<NumberOfVelocities[CurrentSystem];k++)
         {
+          // start from the initial box (the positions of the configuration belong to it)
+          RestoreBarrierStartBox();
+
           // store the positions of the adsorbates to the reference positions
           for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
             for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
@@ -732,6 +760,9 @@ int BarrierRecrossing(void)
           // ===========
 
           RetrievePositionsAndVelocitiesAndInvertVelocities();
+
+          // trajectory B starts from the same box as trajectory A
+          RestoreBarrierStartBox();
 
           if(Ensemble[CurrentSystem]!=NVE)
           {

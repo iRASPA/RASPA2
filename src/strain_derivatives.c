@@ -252,6 +252,8 @@ void AddTorsionBornTermMolecule(int Type,GROUP *Groups,ATOM *Atoms,int A,int B,i
   num=HDAdd(HDDot(ab,dc),HDScale(HDMul(HDMul(p,q),inv_e2),-1.0));
   dr2=HDAdd(HDDot(ab,ab),HDScale(HDMul(HDMul(p,p),inv_e2),-1.0));
   ds2=HDAdd(HDDot(dc,dc),HDScale(HDMul(HDMul(q,q),inv_e2),-1.0));
+  // the dihedral is undefined for a linear bend angle: no contribution
+  if((dr2.v<1.0e-14*HDDot(ab,ab).v)||(ds2.v<1.0e-14*HDDot(dc,dc).v)) return;
   CosPhi=HDMul(num,HDInverseSqrt(HDMul(dr2,ds2)));
   HDAddToBornTerm(HDFunction(CosPhi,0.0,DF,DDF));
 }
@@ -345,7 +347,7 @@ static STRAIN_HD HDAngle(STRAIN_HD u[3],STRAIN_HD v[3])
 }
 
 // cos(phi) of the dihedral A-B-C-D in the convention of the torsion routines (ab=A-B, cb=C-B, dc=D-C)
-static STRAIN_HD HDCosDihedral(STRAIN_HD ab[3],STRAIN_HD cb[3],STRAIN_HD dc[3])
+static STRAIN_HD HDCosDihedral(STRAIN_HD ab[3],STRAIN_HD cb[3],STRAIN_HD dc[3],int *defined)
 {
   STRAIN_HD e2,p,q,inv_e2,num,dr2,ds2;
 
@@ -356,6 +358,9 @@ static STRAIN_HD HDCosDihedral(STRAIN_HD ab[3],STRAIN_HD cb[3],STRAIN_HD dc[3])
   num=HDAdd(HDDot(ab,dc),HDScale(HDMul(HDMul(p,q),inv_e2),-1.0));
   dr2=HDAdd(HDDot(ab,ab),HDScale(HDMul(HDMul(p,p),inv_e2),-1.0));
   ds2=HDAdd(HDDot(dc,dc),HDScale(HDMul(HDMul(q,q),inv_e2),-1.0));
+  // the dihedral is undefined for a linear bend angle (as in the energy routines): no contribution
+  if((dr2.v<1.0e-14*HDDot(ab,ab).v)||(ds2.v<1.0e-14*HDDot(dc,dc).v)) { *defined=FALSE; return HDConstant(0.0); }
+  *defined=TRUE;
   return HDMul(num,HDInverseSqrt(HDMul(dr2,ds2)));
 }
 
@@ -367,7 +372,7 @@ static STRAIN_HD HDCross(STRAIN_HD a[3],STRAIN_HD b[3],int k)
 
 void AddInversionBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D)
 {
-  STRAIN_HD Rab[3],Rbc[3],Rbd[3],Rcd[3],Rad[3],w[3],c,e,s2,CosChi,Chi,U,t,t2,poly;
+  STRAIN_HD Rab[3],Rbc[3],Rbd[3],Rcd[3],Rad[3],w[3],c,e,s2,SinChi,CosChi,Chi,U,t,t2,poly;
   REAL x;
   int k;
 
@@ -388,19 +393,26 @@ void AddInversionBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int
       c=HDAdd(HDMul(HDDot(Rcd,Rcd),HDDot(Rad,Rad)),HDScale(HDMul(HDDot(Rad,Rcd),HDDot(Rad,Rcd)),-1.0));
       break;
   }
-  // e=Rab.(Rbd x Rbc), cos(chi)=sqrt(1-e^2/(c rab^2))
+  // e=Rab.(Rbd x Rbc), sin(chi)=e/sqrt(c rab^2), cos(chi)=sqrt(1-sin^2(chi)) (chi in [0,pi/2] as in the energy routines)
+  // chi itself is computed as |asin(sin(chi))|, which is smooth at the planar geometry (acos(cos(chi)) is not)
   for(k=0;k<3;k++) w[k]=HDCross(Rbd,Rbc,k);
   e=HDDot(Rab,w);
-  s2=HDMul(HDMul(e,e),HDInverse(HDMul(c,HDDot(Rab,Rab))));
-  x=MIN2(1.0-1.0e-14,s2.v);
+  SinChi=HDMul(e,HDInverseSqrt(HDMul(c,HDDot(Rab,Rab))));
+  x=MIN2(1.0-1.0e-14,SinChi.v*SinChi.v);
+  s2=HDMul(SinChi,SinChi);
   CosChi=HDFunction(s2,sqrt(1.0-x),-0.5/sqrt(1.0-x),-0.25/((1.0-x)*sqrt(1.0-x)));
+  {
+    REAL sv=MAX2(-1.0+1.0e-14,MIN2(1.0-1.0e-14,SinChi.v));
+    REAL q=sqrt(1.0-sv*sv);
+    Chi=HDScale(HDFunction(SinChi,asin(sv),1.0/q,sv/(q*q*q)),(sv<0.0)?-1.0:1.0);
+  }
 
   switch(type)
   {
     case HARMONIC_INVERSION:
     case HARMONIC_INVERSION2:
-      Chi=HDAddConstant(HDAcos(CosChi),-parms[1]);
-      U=HDScale(HDMul(Chi,Chi),0.5*parms[0]);
+      t=HDAddConstant(Chi,-parms[1]);
+      U=HDScale(HDMul(t,t),0.5*parms[0]);
       break;
     case HARMONIC_COSINE_INVERSION:
     case HARMONIC_COSINE_INVERSION2:
@@ -412,7 +424,7 @@ void AddInversionBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int
       U=HDScale(HDAddConstant(HDScale(CosChi,-1.0),1.0),parms[0]);
       break;
     case MM3_INVERSION:
-      t=HDScale(HDAddConstant(HDAcos(CosChi),-parms[1]),RAD2DEG);
+      t=HDScale(HDAddConstant(Chi,-parms[1]),RAD2DEG);
       t2=HDMul(t,t);
       // 1-0.014 t+5.6e-5 t^2-7e-7 t^3+2.2e-8 t^4
       poly=HDAddConstant(HDMul(t,HDAddConstant(HDMul(t,HDAddConstant(HDMul(t,HDAddConstant(HDScale(t,2.2e-8),-7.0e-7)),5.6e-5)),-0.014)),1.0);
@@ -522,11 +534,13 @@ void AddBendBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,in
 void AddBondTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D)
 {
   STRAIN_HD ab[3],cb[3],dc[3],CosPhi,CosPhi2,rbc,f,U;
+  int defined;
 
   StrainVector(ctx,A,B,ab);
   StrainVector(ctx,C,B,cb);
   StrainVector(ctx,D,C,dc);
-  CosPhi=HDCosDihedral(ab,cb,dc);
+  CosPhi=HDCosDihedral(ab,cb,dc,&defined);
+  if(!defined) return;
   CosPhi2=HDMul(CosPhi,CosPhi);
   rbc=HDLength(cb);
   switch(type)
@@ -546,13 +560,14 @@ void AddBondTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B
 void AddBendTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D)
 {
   STRAIN_HD ab[3],cb[3],dc[3],bc[3],CosPhi,CosPhi2,CosPhi3,theta1,theta2,S1,S2,f,U;
-  int k;
+  int k,defined;
 
   StrainVector(ctx,A,B,ab);
   StrainVector(ctx,C,B,cb);
   StrainVector(ctx,D,C,dc);
   for(k=0;k<3;k++) bc[k]=HDScale(cb[k],-1.0);
-  CosPhi=HDCosDihedral(ab,cb,dc);
+  CosPhi=HDCosDihedral(ab,cb,dc,&defined);
+  if(!defined) return;
   CosPhi2=HDMul(CosPhi,CosPhi);
   CosPhi3=HDMul(CosPhi2,CosPhi);
   theta1=HDAngle(ab,cb);   // angle A-B-C
@@ -579,8 +594,28 @@ void AddBendTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B
         Pb.x=Dab.z*Dbc.y-Dab.y*Dbc.z; Pb.y=Dab.x*Dbc.z-Dab.z*Dbc.x; Pb.z=Dab.y*Dbc.x-Dab.x*Dbc.y;
         Pc.x=Dbc.y*Dcd.z-Dbc.z*Dcd.y; Pc.y=Dbc.z*Dcd.x-Dbc.x*Dcd.z; Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
         sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)+Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
-        Phi=HDScale(HDAcos(CosPhi),(sign<0.0)?-1.0:1.0);
-        f=HDScale(HDAddConstant(HDCos(HDAddConstant(HDScale(Phi,parms[1]),-parms[2])),1.0),parms[0]);
+        {
+          int n=(int)rint(parms[1]);
+          if((n>=0)&&(fabs(parms[1]-(REAL)n)<1.0e-8)&&(fabs(sin(parms[2]))<1.0e-8))
+          {
+            // integer multiplicity, phase 0 or 180 degrees: cos(n phi-p_2)=cos(p_2) T_n(cos(phi)) (Chebyshev),
+            // smooth at the planar geometry where acos is singular
+            STRAIN_HD T0=HDConstant(1.0),T1=CosPhi,T2;
+            int l;
+            if(n==0) T1=T0;
+            for(l=2;l<=n;l++)
+            {
+              T2=HDAdd(HDScale(HDMul(CosPhi,T1),2.0),HDScale(T0,-1.0));
+              T0=T1; T1=T2;
+            }
+            f=HDScale(HDAddConstant(HDScale(T1,cos(parms[2])),1.0),parms[0]);
+          }
+          else
+          {
+            Phi=HDScale(HDAcos(CosPhi),(sign<0.0)?-1.0:1.0);
+            f=HDScale(HDAddConstant(HDCos(HDAddConstant(HDScale(Phi,parms[1]),-parms[2])),1.0),parms[0]);
+          }
+        }
         U=HDMul(HDMul(f,S1),S2);
       }
       break;
