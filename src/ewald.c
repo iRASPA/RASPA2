@@ -3023,11 +3023,8 @@ int EwaldFourierForce(void)
     net_charge_squared+=SQR(NetChargeCations[CurrentSystem]);
   if(!OmitAdsorbateCationCoulombInteractions)
     net_charge_squared+=2.0*NetChargeAdsorbates[CurrentSystem]*NetChargeCations[CurrentSystem];
-  // with a rigid charged framework the framework-framework part is not included and the remaining group terms do not
-  // add up to the total net charge (they give -Q_F^2 for a neutral system): their cell-dependence is then left out of
-  // the stress, as before (the framework-framework energy and its strain derivative are left out as well)
-  if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)&&(NetChargeFramework[CurrentSystem]!=0.0))
-    net_charge_squared=0.0;
+  // with a rigid framework the framework-framework part is left out (as its energy); the remaining group terms
+  // must be kept even for a neutral system: each group pair is independent of alpha only with its own net-charge term
 
   // initialize energies
   UAdsorbateAdsorbateChargeChargeFourier[CurrentSystem]=0.0;
@@ -5786,11 +5783,8 @@ int EwaldFourierBornTerm(void)
     net_charge_squared+=SQR(NetChargeCations[CurrentSystem]);
   if(!OmitInterMolecularInteractions&&!OmitAdsorbateCationCoulombInteractions)
     net_charge_squared+=2.0*NetChargeAdsorbates[CurrentSystem]*NetChargeCations[CurrentSystem];
-  // with a rigid charged framework the framework-framework part is not included and the remaining group terms do not
-  // add up to the total net charge (they give -Q_F^2 for a neutral system): their cell-dependence is then left out of
-  // the stress, as before (the framework-framework energy and its strain derivative are left out as well)
-  if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)&&(NetChargeFramework[CurrentSystem]!=0.0))
-    net_charge_squared=0.0;
+  // with a rigid framework the framework-framework part is left out (as its energy); the remaining group terms
+  // must be kept even for a neutral system: each group pair is independent of alpha only with its own net-charge term
 
   // initialize energies
   UAdsorbateAdsorbateChargeChargeFourier[CurrentSystem]=0.0;

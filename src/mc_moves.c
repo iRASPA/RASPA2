@@ -12531,7 +12531,7 @@ static void SwapBoxOfSystems(int SystemA,int SystemB)
 // whether the number of molecules of the component is controlled by a fugacity
 // (insertion/deletion, or the identity change of the semi-grand ensemble: the component is changed into another
 // component, or another component is changed into this component)
-static int ComponentIsInsertedAndDeleted(int comp)
+int ComponentIsInsertedAndDeleted(int comp)
 {
   int i,j;
 

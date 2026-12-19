@@ -776,6 +776,7 @@ REAL GetCationKineticEnergy(void);
 
 VECTOR MeasureVelocityDrift(void);
 void RemoveVelocityDrift(void);
+REAL MomentumDegreesOfFreedom(int system,int group);
 void ScaleVelocitesToTemperature(void);
 void ScaleAdsorbateVelocitesToTemperature(void);
 void ScaleCationVelocitesToTemperature(void);

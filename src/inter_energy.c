@@ -1579,7 +1579,7 @@ int CalculateTotalInterVDWEnergy(void)
                 scalingB=Adsorbates[CurrentSystem][j].Atoms[l].CFVDWScalingParameter;
                 energy=PotentialValue(typeA,typeB,rr,scalingA*scalingB);
                 UAdsorbateAdsorbateVDW[CurrentSystem]+=energy;
-                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
               }
             }
           }
@@ -1605,7 +1605,7 @@ int CalculateTotalInterVDWEnergy(void)
                 scalingB=Cations[CurrentSystem][j].Atoms[l].CFVDWScalingParameter;
                 energy=PotentialValue(typeA,typeB,rr,scalingA*scalingB);
                 UAdsorbateCationVDW[CurrentSystem]+=energy;
-                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
               }
             }
           }
@@ -1642,7 +1642,7 @@ int CalculateTotalInterVDWEnergy(void)
                 scalingB=Cations[CurrentSystem][j].Atoms[l].CFVDWScalingParameter;
                 energy=PotentialValue(typeA,typeB,rr,scalingA*scalingB);
                 UCationCationVDW[CurrentSystem]+=energy;
-                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
               }
             }
           }

@@ -48,6 +48,9 @@
 #include "sample.h"
 #include "utils.h"
 #include "ewald.h"
+#include "minimization.h"
+#include "thermo_baro_stats.h"
+#include "mc_moves.h"
 
 int *NumberOfWarnings;
 int (*Warnings)[MAX_NUMBER_OF_WARNINGS];
@@ -430,6 +433,102 @@ void CheckForErrors(void)
       fprintf(stderr, "ERROR: anisotropic pseudo atoms are not supported in minimization, numerical derivatives, and vibrational\n");
       fprintf(stderr, "       spectra: the second derivatives (Hessian) do not contain the anisotropic sites.\n");
       exit(1);
+    }
+  }
+
+  // elastic constants: the Born term is only computed in molecular dynamics, and contains no anisotropic sites
+  if(ComputeElasticConstants&&(SimulationType==MONTE_CARLO))
+  {
+    fprintf(stderr, "ERROR: 'ComputeElasticConstants' is not available in Monte Carlo (the Born term is only computed in\n");
+    fprintf(stderr, "       molecular dynamics or in a minimization).\n");
+    exit(1);
+  }
+  if(ComputeBornTerm)
+  {
+    int f1,sys,HasAnisotropicSites=FALSE;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        for(i=0;i<Framework[sys].NumberOfAtoms[f1];i++)
+          if(PseudoAtoms[Framework[sys].Atoms[f1][i].Type].AnisotropicCorrection) HasAnisotropicSites=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+      for(j=0;j<Components[i].NumberOfAtoms;j++)
+        if(PseudoAtoms[Components[i].Type[j]].AnisotropicCorrection) HasAnisotropicSites=TRUE;
+    if(HasAnisotropicSites)
+    {
+      fprintf(stderr, "ERROR: anisotropic pseudo atoms are not supported for elastic constants: the Born term does not\n");
+      fprintf(stderr, "       contain the anisotropic sites.\n");
+      exit(1);
+    }
+  }
+
+  // reaction MC (RXMC) does not support anisotropic sites or replica cells
+  if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+  {
+    int sys,HasAnisotropicSites=FALSE;
+
+    for(i=0;i<NumberOfComponents;i++)
+      for(j=0;j<Components[i].NumberOfAtoms;j++)
+        if(PseudoAtoms[Components[i].Type[j]].AnisotropicCorrection) HasAnisotropicSites=TRUE;
+    if(HasAnisotropicSites)
+    {
+      fprintf(stderr, "ERROR: reaction Monte Carlo (CFC-RXMC) is not supported for molecules with anisotropic pseudo atoms.\n");
+      exit(1);
+    }
+    for(sys=0;sys<NumberOfSystems;sys++)
+      if(UseReplicas[sys])
+      {
+        fprintf(stderr, "ERROR: reaction Monte Carlo (CFC-RXMC) is not supported with replica cells (system %d): use enough\n",sys);
+        fprintf(stderr, "       unit cells so that the box is larger than twice the cutoff.\n");
+        exit(1);
+      }
+  }
+
+  // parallel tempering, hyper parallel tempering and parallel mol-fraction exchange
+  if((NumberOfSystems>1)&&((ProbabilityParallelTemperingMove>0.0)||(ProbabilityHyperParallelTemperingMove>0.0)||
+                           (ProbabilityParallelMolFractionMove>0.0)))
+  {
+    int sys,DifferentTemperatures=FALSE;
+
+    for(sys=1;sys<NumberOfSystems;sys++)
+      if(fabs(therm_baro_stats.ExternalTemperature[sys]-therm_baro_stats.ExternalTemperature[0])>1e-10)
+        DifferentTemperatures=TRUE;
+
+    // the constraints point to atoms of their own system and are not exchanged with the configurations
+    for(sys=0;sys<NumberOfSystems;sys++)
+      if((NumberOfDistanceConstraints[sys]>0)||(NumberOfAngleConstraints[sys]>0)||(NumberOfDihedralConstraints[sys]>0)||
+         (NumberOfImproperDihedralConstraints[sys]>0)||(NumberOfInversionBendConstraints[sys]>0)||
+         (NumberOfHarmonicDistanceConstraints[sys]>0)||(NumberOfHarmonicAngleConstraints[sys]>0)||
+         (NumberOfHarmonicDihedralConstraints[sys]>0))
+      {
+        fprintf(stderr, "ERROR: parallel tempering (and its hyper/mol-fraction variants) is not supported with distance, angle,\n");
+        fprintf(stderr, "       dihedral or inversion-bend constraints (system %d).\n",sys);
+        exit(1);
+      }
+
+    if(DifferentTemperatures)
+    {
+      // the Feynman-Hibbs potentials depend on the temperature: the exchange would need the energies at the other temperature
+      for(i=0;i<NumberOfPseudoAtoms;i++)
+        for(j=0;j<NumberOfPseudoAtoms;j++)
+          if((PotentialType[i][j]>=FEYNMAN_HIBBS_LENNARD_JONES)&&(PotentialType[i][j]<=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5))
+          {
+            fprintf(stderr, "ERROR: parallel tempering at different temperatures is not supported with Feynman-Hibbs potentials\n");
+            fprintf(stderr, "       (%s-%s): the potential itself depends on the temperature.\n",PseudoAtoms[i].Name,PseudoAtoms[j].Name);
+            exit(1);
+          }
+
+      // with a fluctuating number of molecules the acceptance rule needs the ratio of the intra-molecular partition functions
+      // at the two temperatures, which is not computed (it is 1 only for single atoms and single rigid units)
+      for(i=0;i<NumberOfComponents;i++)
+        if(ComponentIsInsertedAndDeleted(i)&&(Components[i].NumberOfAtoms>1)&&
+           (!((Components[i].NumberOfGroups==1)&&(Components[i].Groups[0].Rigid))))
+        {
+          fprintf(stderr, "ERROR: parallel tempering at different temperatures is not supported for flexible molecules whose number\n");
+          fprintf(stderr, "       fluctuates (component '%s'): the intra-molecular partition function ratio is not included.\n",
+                  Components[i].Name);
+          exit(1);
+        }
     }
   }
 

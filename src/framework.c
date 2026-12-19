@@ -1470,7 +1470,7 @@ void ReadFrameworkDefinitionCIF(void)
             {
               if(sscanf(keyword,"%lf",&pos.x)==0)
                 PositionDefined=FALSE;
-              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
+              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox&&(!Framework[CurrentSystem].ReadCIFAsCartesian))
               {
                 pos.x-=(REAL)NINT(pos.x);
                 if(pos.x<0) pos.x+=1.0;
@@ -1482,7 +1482,7 @@ void ReadFrameworkDefinitionCIF(void)
             {
               if(sscanf(keyword,"%lf",&pos.y)==0)
                 PositionDefined=FALSE;
-              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
+              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox&&(!Framework[CurrentSystem].ReadCIFAsCartesian))
               {
                 pos.y-=(REAL)NINT(pos.y);
                 if(pos.y<0) pos.y+=1.0;
@@ -1493,7 +1493,7 @@ void ReadFrameworkDefinitionCIF(void)
             {
               if(sscanf(keyword,"%lf",&pos.z)==0)
                 PositionDefined=FALSE;
-              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
+              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox&&(!Framework[CurrentSystem].ReadCIFAsCartesian))
               {
                 pos.z-=(REAL)NINT(pos.z);
                 if(pos.z<0) pos.z+=1.0;
@@ -2100,6 +2100,23 @@ void ReadFrameworkDefinitionCIF(void)
   // no charge definition found in the CIF-file, so UseChargesFromCIFFile must be set to false
   if(!BoolChargeDefinedInCIFFile)
     UseChargesFromCIFFile=FALSE;
+
+  // 'ReadCIFAsCartesian': the coordinates in the CIF-file are Cartesian (in the frame of the unit cell, a along x); convert
+  // them to fractional coordinates of the unit cell, so that the symmetry operations and the unit-cell expansion apply
+  if(Framework[CurrentSystem].ReadCIFAsCartesian)
+  {
+    for(i=0;i<Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework];i++)
+    {
+      pos=ConvertFromXYZtoABCUnitCell(Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][i].Position);
+      if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
+      {
+        pos.x-=(REAL)NINT(pos.x); if(pos.x<0) pos.x+=1.0;
+        pos.y-=(REAL)NINT(pos.y); if(pos.y<0) pos.y+=1.0;
+        pos.z-=(REAL)NINT(pos.z); if(pos.z<0) pos.z+=1.0;
+      }
+      Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][i].Position=pos;
+    }
+  }
 
   // expand asymmetric to full framework
   ExpandAsymmetricFrameworkToFullFramework();
@@ -4125,19 +4142,17 @@ void ExpandAsymmetricFrameworkToFullFramework(void)
             // get all the symmetric positions for the current asymmetric atom position
             SpaceGroupSymmetry(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework],pos);
 
-            if(!Framework[CurrentSystem].ReadCIFAsCartesian)
+            // (Cartesian CIF coordinates were converted to fractional ones when reading the file)
+            if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
             {
-              if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
-              {
-                // apply boundary condition
-                SpaceGroupElement[j].x-=NINT(SpaceGroupElement[j].x);
-                SpaceGroupElement[j].y-=NINT(SpaceGroupElement[j].y);
-                SpaceGroupElement[j].z-=NINT(SpaceGroupElement[j].z);
+              // apply boundary condition
+              SpaceGroupElement[j].x-=NINT(SpaceGroupElement[j].x);
+              SpaceGroupElement[j].y-=NINT(SpaceGroupElement[j].y);
+              SpaceGroupElement[j].z-=NINT(SpaceGroupElement[j].z);
 
-                if(SpaceGroupElement[j].x<0.0) SpaceGroupElement[j].x+=1.0;
-                if(SpaceGroupElement[j].y<0.0) SpaceGroupElement[j].y+=1.0;
-                if(SpaceGroupElement[j].z<0.0) SpaceGroupElement[j].z+=1.0;
-              }
+              if(SpaceGroupElement[j].x<0.0) SpaceGroupElement[j].x+=1.0;
+              if(SpaceGroupElement[j].y<0.0) SpaceGroupElement[j].y+=1.0;
+              if(SpaceGroupElement[j].z<0.0) SpaceGroupElement[j].z+=1.0;
             }
 
             // adjust position taking the number of unit cells into account
@@ -4224,8 +4239,7 @@ void ExpandAsymmetricFrameworkToFullFramework(void)
     pos.x+=Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].x;
     pos.y+=Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].y;
     pos.z+=Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].z;
-    if(!Framework[CurrentSystem].ReadCIFAsCartesian)
-      Framework[CurrentSystem].Atoms[CurrentFramework][i].Position=ConvertFromABCtoXYZ(pos);
+    Framework[CurrentSystem].Atoms[CurrentFramework][i].Position=ConvertFromABCtoXYZ(pos);
   }
 }
 

@@ -1061,9 +1061,10 @@ VECTOR RotateVectorAboutY(VECTOR vec,REAL angle)
 {
   VECTOR c;
 
-  c.x=vec.x*cos(angle)-vec.z*sin(angle);
+  // right-handed rotation (counter-clockwise looking down the y-axis), as for the x- and z-axis
+  c.x=vec.x*cos(angle)+vec.z*sin(angle);
   c.y=vec.y;
-  c.z=vec.z*cos(angle)+vec.x*sin(angle);
+  c.z=vec.z*cos(angle)-vec.x*sin(angle);
   return c;
 }
 

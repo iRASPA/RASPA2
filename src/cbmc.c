@@ -95,6 +95,7 @@ REAL *CFChargeScaling;
 REAL **CFChargeScalingRXMC;
 
 int OVERLAP;
+int OverlapInTotalEnergy;          // an overlap was found in a full energy calculation (no early return there)
 static REAL *BoltzmannFactors;
 static int *Overlap;
 

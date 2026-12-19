@@ -4498,7 +4498,7 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
       if(fabs(Gradient[i])>MaxGradient) MaxGradient=fabs(Gradient[i]);
       RMSGradient+=SQR(Gradient[i]);
     }
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
 
     switch(Dimension)
     {
@@ -4871,7 +4871,7 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
       RMSGradient+=SQR(Gradient[i]);
     }
 
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
     MaximumStepLength=MIN2(MaximumStepLengthInput,pow(RMSGradient,MinimizationConvergenceFactor));
 
     // Calculate the step vector.
@@ -4894,7 +4894,7 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
       if(fabs(Gradient[i])>MaxGradient) MaxGradient=fabs(Gradient[i]);
       RMSGradient+=SQR(Gradient[i]);
     }
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
 */
     RMSGradient=0.0;
     MaxGradient=0.0;
@@ -4912,7 +4912,7 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
     RMSGradient+=SQR(Gradient[NumberOfCoordinatesMinimizationVariables+2]+1e4);
 */
 
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
 
 
     if(k%PrintEvery==0)
@@ -5290,7 +5290,7 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
       if(fabs(Gradient[i])>MaxGradient) MaxGradient=fabs(Gradient[i]);
       RMSGradient+=SQR(Gradient[i]);
     }
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
     MaximumStepLength=MIN2(MaximumStepLengthInput,pow(RMSGradient,MinimizationConvergenceFactor));
 
     // Calculate the Newton-Raphson step (the step of the previous iteration has already been added to 'x').
@@ -5337,7 +5337,7 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
       if(fabs(Gradient[i])>MaxGradient) MaxGradient=fabs(Gradient[i]);
       RMSGradient+=SQR(Gradient[i]);
     }
-    RMSGradient=sqrt(RMSGradient)/(REAL)NumberOfVariables;
+    RMSGradient=sqrt(RMSGradient/(REAL)NumberOfVariables);
 
     switch(Dimension)
     {
@@ -6118,7 +6118,7 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
       RMSGradient+=SQR(a_new[i]);
     }
 
-    RMSGradient=sqrt(RMSGradient)/(REAL)(np+nb);
+    RMSGradient=sqrt(RMSGradient/(REAL)(np+nb));
 
     // Check for convergence.
     if(((RMSGradient<RMSGradientTolerance)&&(MaxGradient<MaxGradientTolerance)))

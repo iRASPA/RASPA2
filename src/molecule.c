@@ -5635,6 +5635,8 @@ static void SubtractFreeVelocity(VECTOR *vel,INT_VECTOR3 Fixed,VECTOR com)
   if(!Fixed.z) vel->z-=com.z;
 }
 
+static REAL (*MomentumDegreesOfFreedomShare)[3]=NULL;
+
 void RemoveVelocityDrift(void)
 {
   int i,l,k,fr;
@@ -5740,41 +5742,128 @@ void RemoveVelocityDrift(void)
     }
   }
 
+  // the total momentum is a conserved quantity (3 degrees of freedom less) only without external forces (no rigid framework,
+  // no fixed atoms) and when the dynamics scales all velocities alike: with two or more groups (framework, adsorbates,
+  // cations) that each have their own thermostat the total momentum is not conserved and the center-of-mass motion is
+  // thermalized like any other degree of freedom. Without a thermostat the 3 degrees of freedom are shared by the groups
+  // in proportion to their mass (only used for the reported temperatures of the groups).
   if(SimulationType==MOLECULAR_DYNAMICS)
   {
-    switch(Framework[CurrentSystem].FrameworkModel)
+    int f1,NumberOfGroupsPresent=0,Conserved=TRUE,Thermostatted;
+    REAL MassFramework=0.0,MassAdsorbates=0.0,MassCations=0.0,TotalMass;
+
+    if(MomentumDegreesOfFreedomShare==NULL)
+      MomentumDegreesOfFreedomShare=(REAL(*)[3])calloc(NumberOfSystems,sizeof(REAL[3]));
+    MomentumDegreesOfFreedomShare[CurrentSystem][0]=MomentumDegreesOfFreedomShare[CurrentSystem][1]=MomentumDegreesOfFreedomShare[CurrentSystem][2]=0.0;
+
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
-      case NONE:
-        if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>1)
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) Conserved=FALSE;
+      else
+        for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
         {
-          DegreesOfFreedom[CurrentSystem]-=3;
-          DegreesOfFreedomTranslation[CurrentSystem]-=3;
-          if(!NumberOfAdsorbateMolecules[CurrentSystem])
-          {
-            DegreesOfFreedomCations[CurrentSystem]-=3;
-            DegreesOfFreedomTranslationalCations[CurrentSystem]-=3;
-          }
-          if(!NumberOfCationMolecules[CurrentSystem])
-          {
-            DegreesOfFreedomAdsorbates[CurrentSystem]-=3;
-            DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]-=3;
-          }
+          MassFramework+=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
+          if(Framework[CurrentSystem].Atoms[f1][i].Fixed.x||Framework[CurrentSystem].Atoms[f1][i].Fixed.y||
+             Framework[CurrentSystem].Atoms[f1][i].Fixed.z) Conserved=FALSE;
         }
-        break;
-      case FLEXIBLE:
-        // (no momentum to remove when there are no free translational degrees of freedom beyond those of the center of mass)
-        if(DegreesOfFreedomTranslation[CurrentSystem]>3)
+    }
+    for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    {
+      Type=Adsorbates[CurrentSystem][i].Type;
+      for(l=0;l<Components[Type].NumberOfGroups;l++)
+      {
+        if(Components[Type].Groups[l].Rigid)
         {
-          DegreesOfFreedom[CurrentSystem]-=3;
-          DegreesOfFreedomTranslation[CurrentSystem]-=3;
-          if((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]==0)&&(DegreesOfFreedomFramework[CurrentSystem]>3))
-            DegreesOfFreedomFramework[CurrentSystem]-=3;
+          if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.x||Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.y||
+             Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) Conserved=FALSE;
         }
-        break;
-      default:
-        break;
+        else
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.x||Adsorbates[CurrentSystem][i].Atoms[A].Fixed.y||
+               Adsorbates[CurrentSystem][i].Atoms[A].Fixed.z) Conserved=FALSE;
+          }
+      }
+      for(k=0;k<Adsorbates[CurrentSystem][i].NumberOfAtoms;k++)
+        MassAdsorbates+=PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[k].Type].Mass;
+    }
+    for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    {
+      Type=Cations[CurrentSystem][i].Type;
+      for(l=0;l<Components[Type].NumberOfGroups;l++)
+      {
+        if(Components[Type].Groups[l].Rigid)
+        {
+          if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.x||Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.y||
+             Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) Conserved=FALSE;
+        }
+        else
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            if(Cations[CurrentSystem][i].Atoms[A].Fixed.x||Cations[CurrentSystem][i].Atoms[A].Fixed.y||
+               Cations[CurrentSystem][i].Atoms[A].Fixed.z) Conserved=FALSE;
+          }
+      }
+      for(k=0;k<Cations[CurrentSystem][i].NumberOfAtoms;k++)
+        MassCations+=PseudoAtoms[Cations[CurrentSystem][i].Atoms[k].Type].Mass;
+    }
+
+    if(MassFramework>0.0) NumberOfGroupsPresent++;
+    if(MassAdsorbates>0.0) NumberOfGroupsPresent++;
+    if(MassCations>0.0) NumberOfGroupsPresent++;
+    TotalMass=MassFramework+MassAdsorbates+MassCations;
+
+    // (the thermostat of the initialization or the production run)
+    Thermostatted=FALSE;
+    switch(InitEnsemble[CurrentSystem])
+    {
+      case NVE: case NPH: case NPHPR: break;
+      default: Thermostatted=TRUE; break;
+    }
+    switch(RunEnsemble[CurrentSystem])
+    {
+      case NVE: case NPH: case NPHPR: break;
+      default: Thermostatted=TRUE; break;
+    }
+
+    // (no momentum to remove when there are no free translational degrees of freedom beyond those of the center of mass)
+    if(Conserved&&(DegreesOfFreedomTranslation[CurrentSystem]>3)&&((NumberOfGroupsPresent==1)||(!Thermostatted)))
+    {
+      DegreesOfFreedom[CurrentSystem]-=3;
+      DegreesOfFreedomTranslation[CurrentSystem]-=3;
+      if(NumberOfGroupsPresent==1)
+      {
+        if(MassFramework>0.0)
+          DegreesOfFreedomFramework[CurrentSystem]-=3;
+        if(MassAdsorbates>0.0)
+        {
+          DegreesOfFreedomAdsorbates[CurrentSystem]-=3;
+          DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]-=3;
+        }
+        if(MassCations>0.0)
+        {
+          DegreesOfFreedomCations[CurrentSystem]-=3;
+          DegreesOfFreedomTranslationalCations[CurrentSystem]-=3;
+        }
+      }
+      else
+      {
+        MomentumDegreesOfFreedomShare[CurrentSystem][0]=3.0*MassFramework/TotalMass;
+        MomentumDegreesOfFreedomShare[CurrentSystem][1]=3.0*MassAdsorbates/TotalMass;
+        MomentumDegreesOfFreedomShare[CurrentSystem][2]=3.0*MassCations/TotalMass;
+      }
     }
   }
+}
+
+// the share of the 3 removed momentum degrees of freedom of a group (0: framework, 1: adsorbates, 2: cations), only nonzero
+// for several groups without thermostat (the integer group degrees of freedom are then not reduced)
+REAL MomentumDegreesOfFreedom(int system,int group)
+{
+  if(MomentumDegreesOfFreedomShare==NULL) return 0.0;
+  return MomentumDegreesOfFreedomShare[system][group];
 }
 
 VECTOR MapToBox(VECTOR pos)

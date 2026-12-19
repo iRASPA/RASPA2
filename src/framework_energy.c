@@ -2799,7 +2799,7 @@ int CalculateFrameworkAdsorbateVDWEnergy(void)
               if(rr<CutOffVDWSquared)
               {
                 energy=PotentialValue(typeA,typeB,rr,scalingA);;
-                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
                 UHostAdsorbateVDW[CurrentSystem]+=energy;
               }
             }
@@ -2909,7 +2909,7 @@ int CalculateFrameworkCationVDWEnergy(void)
               if(rr<CutOffVDWSquared)
               {
                 energy=PotentialValue(typeA,typeB,rr,scalingA);
-                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
                 UHostCationVDW[CurrentSystem]+=energy;
               }
             }

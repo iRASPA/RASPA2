@@ -336,7 +336,7 @@ Writing structure-files: the number is added to the framework atom-types, e.g.\ 
 \item{RestrictFrameworkAtomsToBox [yes$|$no]}\\
 Restricts (places back) atoms to the unit cell dimensions, i.e. fractional positions between 0 and 1.
 \item{ReadCIFAsCartesian [yes$|$no]}\\
-Reads the position listed in the CIF-file as Cartesian. Only applicable to P1 systems (no symmetry).
+Reads the positions listed in the CIF-file as Cartesian coordinates (in \AA, in the frame of the unit cell with $\mathbf{a}$ along $x$). They are converted to fractional coordinates of the unit cell, after which the space-group symmetry and the unit-cell expansion are applied as usual.
 \end{itemize}
 
 \subsection*{System moves}

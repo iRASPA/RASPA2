@@ -606,7 +606,29 @@ REAL_MATRIX6x6 ComputeCurrentAverageElasticConstants(REAL_MATRIX6x6 *ElasticBorn
   T=GetAverageTemperature();
   // no kinetic temperature is sampled in Monte Carlo (and none before the first sample): use the ensemble temperature
   if(T<=0.0) T=therm_baro_stats.ExternalTemperature[CurrentSystem];
-  rho=Framework[CurrentSystem].TotalNumberOfAtoms/V;
+  // the ideal-gas (kinetic) term counts the point particles whose momenta enter the stress, as in the pressure: the atoms of
+  // flexible frameworks, and for the adsorbates and cations the atoms of flexible groups and the centers of mass of rigid groups
+  {
+    int f1,m,l,TypeMolecule;
+    REAL NumberOfParticles=0.0;
+
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+        NumberOfParticles+=Framework[CurrentSystem].NumberOfAtoms[f1];
+    for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+    {
+      TypeMolecule=Adsorbates[CurrentSystem][m].Type;
+      for(l=0;l<Components[TypeMolecule].NumberOfGroups;l++)
+        NumberOfParticles+=Components[TypeMolecule].Groups[l].Rigid?1.0:(REAL)Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;
+    }
+    for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    {
+      TypeMolecule=Cations[CurrentSystem][m].Type;
+      for(l=0;l<Components[TypeMolecule].NumberOfGroups;l++)
+        NumberOfParticles+=Components[TypeMolecule].Groups[l].Rigid?1.0:(REAL)Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;
+    }
+    rho=NumberOfParticles/V;
+  }
 
   Stress.ax=Stress.bx=Stress.cx=0.0;
   Stress.ay=Stress.by=Stress.cy=0.0;
@@ -1372,17 +1394,17 @@ void UpdateEnergyAveragesCurrentSystem(void)
            (K_B*DegreesOfFreedomRotationalAdsorbates[CurrentSystem]));
     if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
       TemperatureTranslationAdsorbateAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem])/
-           (K_B*DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]));
+           (K_B*(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,1))));
 
     if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
       TemperatureAdsorbatesAccumulated[CurrentSystem][Block]+=weight*(2.0*(UAdsorbateTranslationalKinetic[CurrentSystem]+
-                UAdsorbateRotationalKinetic[CurrentSystem])/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem]));
+                UAdsorbateRotationalKinetic[CurrentSystem])/(K_B*(DegreesOfFreedomAdsorbates[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,1))));
     if(DegreesOfFreedomCations[CurrentSystem]>0)
       TemperatureCationsAccumulated[CurrentSystem][Block]+=weight*(2.0*UCationKinetic[CurrentSystem]/
-                                               (K_B*DegreesOfFreedomCations[CurrentSystem]));
+                                               (K_B*(DegreesOfFreedomCations[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,2))));
     if(DegreesOfFreedomFramework[CurrentSystem]>0)
       TemperatureFrameworkAccumulated[CurrentSystem][Block]+=weight*(2.0*UHostKinetic[CurrentSystem]/
-                                               (K_B*DegreesOfFreedomFramework[CurrentSystem]));
+                                               (K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0))));
 
     NumberOfMolecules=TotalNumberOfIntegerMolecules();
 
@@ -2172,13 +2194,13 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
         (double)(2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem])));
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       fprintf(FilePtr,"Temperature Framework:  % 22.10lf\n",
-        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*DegreesOfFreedomFramework[CurrentSystem])));
+        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0)))));
     if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
       fprintf(FilePtr,"Temperature Adsorbates: % 22.10lf\n",
-        (double)(2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem])));
+        (double)(2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomAdsorbates[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,1)))));
     if(DegreesOfFreedomCations[CurrentSystem]>0)
       fprintf(FilePtr,"Temperature Cations:    % 22.10lf\n",
-        (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem])));
+        (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomCations[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,2)))));
     fprintf(FilePtr,"Cell temperature: % 8.3lf\n",GetCellTemperature());
     fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)(UKinetic[CurrentSystem]*ENERGY_TO_KELVIN));
     fprintf(FilePtr,"Current total Nose-Hoover energy:   % 22.10lf [K]\n",(double)(UNoseHoover[CurrentSystem]*ENERGY_TO_KELVIN));
@@ -3346,17 +3368,17 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       fprintf(FilePtr,"Temperature Framework:  % 8.3lf (avg. % 8.3lf)\n",
-        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*DegreesOfFreedomFramework[CurrentSystem])),
+        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0)))),
         (double)GetAverageWeightedProperty(TemperatureFrameworkAccumulated));
     if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
         fprintf(FilePtr,"Temperature Adsorbates: % 8.3lf (avg. % 8.3lf), Translational (avg. % 8.3lf), Rotational (avg. % 8.3lf)\n",
-        (double)(2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem])),
+        (double)(2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomAdsorbates[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,1)))),
         (double)GetAverageWeightedProperty(TemperatureAdsorbatesAccumulated),
         (double)GetAverageWeightedProperty(TemperatureTranslationAdsorbateAccumulated),
         (double)GetAverageWeightedProperty(TemperatureRotationAdsorbateAccumulated));
     if(DegreesOfFreedomCations[CurrentSystem]>0)
       fprintf(FilePtr,"Temperature Cations:    % 8.3lf (avg. % 8.3lf)\n",
-        (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem])),
+        (double)(2.0*UCationKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomCations[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,2)))),
         (double)GetAverageWeightedProperty(TemperatureCationsAccumulated));
     fprintf(FilePtr,"Cell temperature: % 8.3lf (avg. % 8.3lf)\n",GetCellTemperature(),GetAverageCellTemperature());
     fprintf(FilePtr,"Current total kinetic energy:       % 22.10lf [K]\n",(double)(UKinetic[CurrentSystem]*ENERGY_TO_KELVIN));

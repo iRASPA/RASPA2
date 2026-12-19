@@ -229,6 +229,7 @@ extern REAL **CFVDWScalingRXMC;
 extern REAL *CFChargeScaling;
 extern REAL **CFChargeScalingRXMC;
 extern int OVERLAP;
+extern int OverlapInTotalEnergy;
 
 // Added by Ambroise de Izarra
 //-------------------------------------------------------------------

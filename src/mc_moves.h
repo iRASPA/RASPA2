@@ -303,6 +303,7 @@ void OptimizeCFGibbsLambdaChangeAcceptence(void);
 void WriteRestartMcMoves(FILE *FilePtr);
 void AllocateMCMovesMemory(void);
 void ReadRestartMcMoves(FILE *FilePtr);
+int ComponentIsInsertedAndDeleted(int comp);
 
 
 #endif

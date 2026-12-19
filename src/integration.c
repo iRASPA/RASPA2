@@ -58,6 +58,7 @@
 #include "thermo_baro_stats.h"
 #include "rigid.h"
 #include "mc_moves.h"
+#include "cbmc.h"
 #include "potentials.h"
 #include "sample.h"
 
@@ -250,6 +251,10 @@ void CalculateTotalEnergyAllSystems(void)
 
 void CalculateEnergy(void)
 {
+  static int OverlapWarningPrinted=FALSE;
+
+  // the total-energy routines do not stop at an overlap (the running energy must be complete), they only flag it
+  OverlapInTotalEnergy=FALSE;
 
   // initialize energies
   UAdsorbateBond[CurrentSystem]=0.0;
@@ -558,6 +563,18 @@ void CalculateEnergy(void)
          // harmonic constraint energy
          UDistanceConstraints[CurrentSystem]+UAngleConstraints[CurrentSystem]+UDihedralConstraints[CurrentSystem]+
          UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
+
+  if(!isfinite(UTotal[CurrentSystem]))
+  {
+    fprintf(stderr,"ERROR: the total energy of system %d is not finite (atoms on top of each other?)\n",CurrentSystem);
+    exit(1);
+  }
+  if(OverlapInTotalEnergy&&(!OverlapWarningPrinted))
+  {
+    fprintf(stderr,"WARNING: system %d contains overlapping atoms (a pair energy above 'EnergyOverlapCriteria'); the energy\n"
+                   "         is computed in full, and moves that remove the overlap will be accepted\n",CurrentSystem);
+    OverlapWarningPrinted=TRUE;
+  }
 }
 
 // computes the configurational, kinetic and total stress-tensor, and the pressure of the current system from the
