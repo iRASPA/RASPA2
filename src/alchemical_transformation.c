@@ -1908,10 +1908,7 @@ void SwitchMoietiestoRegularComponents(int NumberNewComponent)
 	}
 	 
 	 
-	 if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
-	 {
-		UpdateNoseHooverDegreesOfFreedomCurrentSystem();   // (only the degrees of freedom changed: no new cell velocity)
-	 }
+	 // (the Nose-Hoover variables are updated by the caller after the ensemble is restored: here it is temporarily NVE)
  
 	 for(i=0;i<NumberTransientMoities[CurrentAlchemicalReaction];i++)
 	 {
@@ -4219,22 +4216,22 @@ void ManageFirstBead(int start)
   if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationCoulombInteractions):(!OmitAdsorbateCationCoulombInteractions))
     CalculateInterChargeEnergyCationAtPosition(posA,type,&EnergyCationChargeCharge,&EnergyCationChargeBondDipole,CurrentCationMolecule,CFChargeScaling[start] * PseudoAtoms[type].Charge1);
 
-    EnergyHostVDWFirstBead=EnergyHostVDW;
-    EnergyAdsorbateVDWFirstBead=EnergyAdsorbateVDW;
+  EnergyHostVDWFirstBead=EnergyHostVDW;
+  EnergyAdsorbateVDWFirstBead=EnergyAdsorbateVDW;
 
-    EnergyCationVDWFirstBead=EnergyCationVDW;
+  EnergyCationVDWFirstBead=EnergyCationVDW;
 
-    EnergyHostChargeChargeFirstBead=EnergyHostChargeCharge;
-    EnergyAdsorbateChargeChargeFirstBead=EnergyAdsorbateChargeCharge;
-    EnergyCationChargeChargeFirstBead=EnergyCationChargeCharge;
+  EnergyHostChargeChargeFirstBead=EnergyHostChargeCharge;
+  EnergyAdsorbateChargeChargeFirstBead=EnergyAdsorbateChargeCharge;
+  EnergyCationChargeChargeFirstBead=EnergyCationChargeCharge;
 
-    EnergyHostChargeBondDipoleFirstBead=EnergyHostChargeBondDipole;
-    EnergyAdsorbateChargeBondDipoleFirstBead=EnergyAdsorbateChargeBondDipole;
-    EnergyCationChargeBondDipoleFirstBead=EnergyCationChargeBondDipole;
+  EnergyHostChargeBondDipoleFirstBead=EnergyHostChargeBondDipole;
+  EnergyAdsorbateChargeBondDipoleFirstBead=EnergyAdsorbateChargeBondDipole;
+  EnergyCationChargeBondDipoleFirstBead=EnergyCationChargeBondDipole;
 
-    EnergyHostBondDipoleBondDipoleFirstBead=0.0;
-    EnergyAdsorbateBondDipoleBondDipoleFirstBead=0.0;
-    EnergyCationBondDipoleBondDipoleFirstBead=0.0;
+  EnergyHostBondDipoleBondDipoleFirstBead=0.0;
+  EnergyAdsorbateBondDipoleBondDipoleFirstBead=0.0;
+  EnergyCationBondDipoleBondDipoleFirstBead=0.0;
 
 }
 

@@ -419,7 +419,7 @@ void WriteVTK(int system)
   int **Connectivity;
   int ***Neighbours;
   VECTOR **Positions;
-  int *AtomTypes;
+  int **AtomTypes;
   int *NumberOfListAtoms;
   int MaxNumberOfListAtoms;
   int TotalNumberOfListAtoms;
@@ -570,14 +570,15 @@ void WriteVTK(int system)
   MaxNumberOfListAtoms=27*Framework[system].TotalNumberOfAtoms;
   NumberOfListAtoms=(int*)calloc(Framework[system].NumberOfFrameworks,sizeof(int));
   Positions=(VECTOR**)calloc(Framework[system].NumberOfFrameworks,sizeof(VECTOR*));
-  AtomTypes=(int*)calloc(MaxNumberOfListAtoms,sizeof(int));
+  AtomTypes=(int**)calloc(Framework[system].NumberOfFrameworks,sizeof(int*));
 
-  Neighbours=(int***)calloc(MaxNumberOfListAtoms,sizeof(int**));
+  Neighbours=(int***)calloc(Framework[system].NumberOfFrameworks,sizeof(int**));
   Connectivity=(int**)calloc(Framework[system].NumberOfFrameworks,sizeof(int*));
 
   for(f1=0;f1<Framework[system].NumberOfFrameworks;f1++)
   {
     Positions[f1]=(VECTOR*)calloc(MaxNumberOfListAtoms,sizeof(VECTOR));
+    AtomTypes[f1]=(int*)calloc(MaxNumberOfListAtoms,sizeof(int));
     Connectivity[f1]=(int*)calloc(MaxNumberOfListAtoms,sizeof(int));
     Neighbours[f1]=(int**)calloc(MaxNumberOfListAtoms,sizeof(int*));
     for(i=0;i<MaxNumberOfListAtoms;i++)
@@ -622,7 +623,7 @@ void WriteVTK(int system)
              (t.z>=VTKFractionalFrameworkAtomsMin.z)&&(t.z<=VTKFractionalFrameworkAtomsMax.z))
           {
             Positions[f1][NumberOfListAtoms[f1]]=ConvertFromABCtoXYZ(t);
-            AtomTypes[NumberOfListAtoms[f1]]=Type;
+            AtomTypes[f1][NumberOfListAtoms[f1]]=Type;
             NumberOfListAtoms[f1]++;
             TotalNumberOfListAtoms++;
           }
@@ -669,7 +670,7 @@ void WriteVTK(int system)
   {
     for(i=0;i<NumberOfListAtoms[f1];i++)
     {
-      Type=AtomTypes[i];
+      Type=AtomTypes[f1][i];
       fprintf(FilePtr,"%g\n",GetVDWRadius(Type));
     }
   }
@@ -680,7 +681,7 @@ void WriteVTK(int system)
   {
     for(i=0;i<NumberOfListAtoms[f1];i++)
     {
-      Type=AtomTypes[i];
+      Type=AtomTypes[f1][i];
 
       // transform color to a number between 0 and 1 (required by VTK)
       fprintf(FilePtr,"%g 0 0\n",(REAL)GetColorIndex(Type)/(NUMBER_OF_COLORS-1.0));
@@ -733,7 +734,7 @@ void WriteVTK(int system)
              (t.z>=VTKFractionalFrameworkBondsMin.z)&&(t.z<=VTKFractionalFrameworkBondsMax.z))
           {
             Positions[f1][NumberOfListAtoms[f1]]=ConvertFromABCtoXYZ(t);
-            AtomTypes[NumberOfListAtoms[f1]]=Type;
+            AtomTypes[f1][NumberOfListAtoms[f1]]=Type;
             NumberOfListAtoms[f1]++;
             TotalNumberOfListAtoms++;
           }
@@ -750,14 +751,14 @@ void WriteVTK(int system)
       {
         posB=Positions[f1][j];
 
-        Bond_length=0.56+PseudoAtoms[AtomTypes[i]].Radius+PseudoAtoms[AtomTypes[j]].Radius;
+        Bond_length=0.56+PseudoAtoms[AtomTypes[f1][i]].Radius+PseudoAtoms[AtomTypes[f1][j]].Radius;
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
 
         // No boundary condition
         r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-        if((i!=j)&&(r<Bond_length))
+        if((i!=j)&&(r<Bond_length)&&(Connectivity[f1][i]<64))
            Neighbours[f1][i][Connectivity[f1][i]++]=j;
       }
     }
@@ -817,7 +818,7 @@ void WriteVTK(int system)
         }
       }
     }
-    index=NumberOfListAtoms[f1];
+    index+=NumberOfListAtoms[f1];
   }
   fclose(FilePtr);
 
@@ -1320,6 +1321,7 @@ void WriteVTK(int system)
       free(Neighbours[f1][i]);
     }
     free(Positions[f1]);
+    free(AtomTypes[f1]);
     free(Connectivity[f1]);
     free(Neighbours[f1]);
   }
@@ -1721,9 +1723,9 @@ void WriteSnapshotIonsCssr(void)
   if (STREAM)
     return;
 
-  A=(REAL)NumberOfUnitCells[0].x*UnitCellSize[0].x;
-  B=(REAL)NumberOfUnitCells[0].y*UnitCellSize[0].y;
-  C=(REAL)NumberOfUnitCells[0].z*UnitCellSize[0].z;
+  A=(REAL)NumberOfUnitCells[CurrentSystem].x*UnitCellSize[CurrentSystem].x;
+  B=(REAL)NumberOfUnitCells[CurrentSystem].y*UnitCellSize[CurrentSystem].y;
+  C=(REAL)NumberOfUnitCells[CurrentSystem].z*UnitCellSize[CurrentSystem].z;
 
   FilePtr=fopen("IonsSnapshot.cssr","w");
   fprintf(FilePtr,"%38c%8.3lf%8.3lf%8.3lf\n",' ',
@@ -1732,9 +1734,9 @@ void WriteSnapshotIonsCssr(void)
      (double)C);
   fprintf(FilePtr,"%21c%8.3lf%8.3lf%8.3lf%4cSPGR =  1 P 1         OPT = 1\n",
      ' ',
-     (double)AlphaAngle[0]*RAD2DEG,
-     (double)BetaAngle[0]*RAD2DEG,
-     (double)GammaAngle[0]*RAD2DEG,
+     (double)AlphaAngle[CurrentSystem]*RAD2DEG,
+     (double)BetaAngle[CurrentSystem]*RAD2DEG,
+     (double)GammaAngle[CurrentSystem]*RAD2DEG,
      ' ');
   fprintf(FilePtr,"%4d%4d %s\n",NumberOfCationMolecules[CurrentSystem],0,"Created by Raspa-1.0");
   fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[0],Framework[CurrentSystem].Name[0]);
@@ -1766,9 +1768,10 @@ void WriteSnapshotIonsCssrUsingSymmetry(void)
   FILE *FilePtr;
   VECTOR s;
 
-  A=(REAL)NumberOfUnitCells[0].x*UnitCellSize[0].x;
-  B=(REAL)NumberOfUnitCells[0].y*UnitCellSize[0].y;
-  C=(REAL)NumberOfUnitCells[0].z*UnitCellSize[0].z;
+  // the positions written below are fractional positions in the unit cell
+  A=UnitCellSize[CurrentSystem].x;
+  B=UnitCellSize[CurrentSystem].y;
+  C=UnitCellSize[CurrentSystem].z;
 
   FilePtr=fopen("IonsSnapshotSymmetry.cssr","w");
   fprintf(FilePtr,"%38c%8.3lf%8.3lf%8.3lf\n",' ',
@@ -1777,11 +1780,11 @@ void WriteSnapshotIonsCssrUsingSymmetry(void)
      (double)C);
   fprintf(FilePtr,"%21c%8.3lf%8.3lf%8.3lf%4cSPGR =  1 P 1         OPT = 1\n",
      ' ',
-     (double)AlphaAngle[0]*RAD2DEG,
-     (double)BetaAngle[0]*RAD2DEG,
-     (double)GammaAngle[0]*RAD2DEG,
+     (double)AlphaAngle[CurrentSystem]*RAD2DEG,
+     (double)BetaAngle[CurrentSystem]*RAD2DEG,
+     (double)GammaAngle[CurrentSystem]*RAD2DEG,
      ' ');
-  fprintf(FilePtr,"%4d%4d %s\n",NumberOfCationMolecules[CurrentSystem]*SpaceGroupSize,0,"Created by Raspa-1.0");
+  fprintf(FilePtr,"%4d%4d %s\n",NumberOfCationMolecules[CurrentSystem]*SpaceGroupData[Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework]].NumberOfOperators,0,"Created by Raspa-1.0");
   fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[0],Framework[CurrentSystem].Name[0]);
 
   index=1;
@@ -1833,6 +1836,7 @@ void WriteAsymetricPositions(void)
 
   for(k=0;k<NumberOfSystems;k++)
   {
+    CurrentSystem=k;
     sprintf(buffer,"Movies/System_%d/AsymetricPositions.dat",k);
     FilePtr=fopen(buffer,"w");
 
@@ -2054,7 +2058,7 @@ void FreeEnergyProfile3D(void)
   free(Histogram_Count_3D);
 }
 
-static int versionNumber=1;
+static int versionNumber=2;
 
 void WriteRestartMovies(FILE *FilePtr)
 {
@@ -2066,6 +2070,21 @@ void WriteRestartMovies(FILE *FilePtr)
 
   fwrite(Movies,NumberOfSystems,sizeof(int),FilePtr);
   fwrite(WriteMoviesEvery,NumberOfSystems,sizeof(int),FilePtr);
+
+  // movie and VTK settings (version 2)
+  fwrite(&MovieScale,sizeof(REAL),1,FilePtr);
+  fwrite(&VTKFractionalFrameworkAtomsMin,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalFrameworkAtomsMax,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalFrameworkBondsMin,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalFrameworkBondsMax,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalAdsorbateComMin,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalAdsorbateComMax,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalCationComMin,sizeof(VECTOR),1,FilePtr);
+  fwrite(&VTKFractionalCationComMax,sizeof(VECTOR),1,FilePtr);
+  fwrite(&FreeEnergyAveragingTypeVTK,sizeof(int),1,FilePtr);
+  fwrite(&DensityAveragingTypeVTK,sizeof(int),1,FilePtr);
+  fwrite(&AverageDensityOverUnitCellsVTK,sizeof(int),1,FilePtr);
+  fwrite(&WriteVTKGrids,sizeof(int),1,FilePtr);
 
   // write the file offset of all the movie-files
   // flush the files to be sure the last part of all movies files have been written (e.g. in case of a computer-crash)
@@ -2123,6 +2142,24 @@ void ReadRestartMovies(FILE *FilePtr)
 
   fread(Movies,NumberOfSystems,sizeof(int),FilePtr);
   fread(WriteMoviesEvery,NumberOfSystems,sizeof(int),FilePtr);
+
+  // movie and VTK settings (version 2)
+  if(readversionNumber>=2)
+  {
+    fread(&MovieScale,sizeof(REAL),1,FilePtr);
+    fread(&VTKFractionalFrameworkAtomsMin,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalFrameworkAtomsMax,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalFrameworkBondsMin,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalFrameworkBondsMax,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalAdsorbateComMin,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalAdsorbateComMax,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalCationComMin,sizeof(VECTOR),1,FilePtr);
+    fread(&VTKFractionalCationComMax,sizeof(VECTOR),1,FilePtr);
+    fread(&FreeEnergyAveragingTypeVTK,sizeof(int),1,FilePtr);
+    fread(&DensityAveragingTypeVTK,sizeof(int),1,FilePtr);
+    fread(&AverageDensityOverUnitCellsVTK,sizeof(int),1,FilePtr);
+    fread(&WriteVTKGrids,sizeof(int),1,FilePtr);
+  }
 
   SamplePDBMovies(ALLOCATE,-1);
 
@@ -2226,7 +2263,7 @@ void WriteSnapshotTinker(char *string)
   char AtomName[10]="      C"; // Atom Name
   int *AtomId;
   VECTOR r;
-  int count;
+  int count,offset;
   int A,B,C,D;
   REAL *parms;
 
@@ -2254,6 +2291,7 @@ void WriteSnapshotTinker(char *string)
     fprintf(FilePtr,"%8d %s\n",Framework[CurrentSystem].TotalNumberOfAtoms+count,Framework[CurrentSystem].Name[0]);
     if(Framework[CurrentSystem].FrameworkModel!=NONE)
     {
+      offset=0;
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
       {
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
@@ -2267,10 +2305,11 @@ void WriteSnapshotTinker(char *string)
                     SerialNumber++,AtomName,(double)r.x,(double)r.y,(double)r.z,Type+1);
             for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][j];i++)
               fprintf(FilePtr," %4d",
-                      Framework[CurrentSystem].Neighbours[CurrentFramework][j][i]+1);
+                      Framework[CurrentSystem].Neighbours[CurrentFramework][j][i]+1+offset);
             fprintf(FilePtr,"\n");
           }
         }
+        offset+=Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
       }
     }
 

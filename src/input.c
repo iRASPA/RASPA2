@@ -259,6 +259,7 @@ int ReadInput(char *input)
   int typeA,typeB;
   int atom1,atom2;
   int CFMoleculePresent=FALSE;
+  int NumberOfFiniteSystems;
 
   CurrentReaction=0;
   // Added by Ambroise de Izarra
@@ -780,6 +781,10 @@ int ReadInput(char *input)
     //-------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
+    // needed for the name of the binary restart-file (when given before 'ContinueAfterCrash')
+    if(strcasecmp("FileNameAppend",keyword)==0)
+      sscanf(arguments,"%s",FileNameAppend);
+
     // if restarted from a binary restart file we  can skip everything, and read
     // the full system status from that binary restart-file
     if(strcasecmp("ContinueAfterCrash",keyword)==0)
@@ -839,8 +844,9 @@ int ReadInput(char *input)
 
   for(i=0;i<NumberOfSystems;i++)
   {
-    AdsorbateFixedInitialization[i]=FREE;
-    CationFixedInitialization[i]=FREE;
+    // -1: not set in the input; the fixed/free flags of the molecules are then kept (e.g. as read from the restart-file)
+    AdsorbateFixedInitialization[i]=-1;
+    CationFixedInitialization[i]=-1;
   }
 
   for(i=0;i<NumberOfSystems;i++)
@@ -6217,7 +6223,18 @@ int ReadInput(char *input)
   // Initialize random-number generator using the "random" seed
   InitializeRandomNumberGenerator(seed);
 
-  if(BoundaryCondition[CurrentSystem]==FINITE)
+  // the cutoffs are global: a finite system (no periodic boundary conditions) can not be combined with periodic systems
+  NumberOfFiniteSystems=0;
+  for(i=0;i<NumberOfSystems;i++)
+    if(BoundaryCondition[i]==FINITE) NumberOfFiniteSystems++;
+  if((NumberOfFiniteSystems>0)&&(NumberOfFiniteSystems<NumberOfSystems))
+  {
+    fprintf(stderr, "ERROR: a finite system (no periodic boundary conditions) can not be combined with periodic systems\n");
+    fprintf(stderr, "       (the cutoffs are the same for all systems)\n");
+    exit(1);
+  }
+
+  if(NumberOfFiniteSystems>0)
   {
     CutOffVDW=DBL_MAX;
     CutOffVDWSquared=DBL_MAX;
@@ -6277,12 +6294,17 @@ int ReadInput(char *input)
     CutOffBondDipoleBondDipoleSwitchSquared=SQR(CutOffBondDipoleBondDipoleSwitch);
   }
 
-  ComputeSwitchingFactors();
+  // the switching factors are not used (and are not defined) for infinite cutoffs
+  if(NumberOfFiniteSystems==0)
+    ComputeSwitchingFactors();
 
+  // the grid model replaces the framework: systems without a framework (e.g. the vapour box of a Gibbs simulation) keep
+  // the model 'NONE'
   if(UseTabularGrid)
   {
     for(i=0;i<NumberOfSystems;i++)
-      Framework[i].FrameworkModel=GRID,printf("Setting GRID\n");
+      if(Framework[i].NumberOfFrameworks>0)
+        Framework[i].FrameworkModel=GRID,printf("Setting GRID\n");
   }
 
   // read pseudo-atoms definitions
@@ -6867,9 +6889,21 @@ int ReadInput(char *input)
     PseudoAtoms[i].AnomalousScatteringType=GetAnomalousScatteringNumber(PseudoAtoms[i].PrintToPDBName);
   }
 
-  if(Framework[0].FrameworkModel==GRID)
+  // only one set of grids is stored: it is read for the first system that uses the grid model
+  for(i=0;i<NumberOfSystems;i++)
+    if(Framework[i].FrameworkModel==GRID) break;
+  for(j=i+1;j<NumberOfSystems;j++)
   {
-    CurrentSystem=0;
+    if((Framework[j].FrameworkModel==GRID)&&(strcasecmp(Framework[j].Name[0],Framework[i].Name[0])!=0))
+    {
+      fprintf(stderr,"ERROR: 'UseTabularGrid' supports only one framework (system %d uses '%s', system %d uses '%s')\n",
+              i,Framework[i].Name[0],j,Framework[j].Name[0]);
+      exit(1);
+    }
+  }
+  if(i<NumberOfSystems)
+  {
+    CurrentSystem=i;
     ReadVDWGrid();
     if(ChargeMethod!=NONE)
       ReadCoulombGrid();
@@ -6994,6 +7028,8 @@ int ReadInput(char *input)
 
   // the fixed/free settings of the adsorbates and cations (and the individual fixed/active directives) are applied
   // after the restart-file has been read: the molecules of the restart-file exist only from here on
+  // the 'AdsorbateFixedInitialization'/'CationFixedInitialization' keywords overwrite the per-atom fixed-flags of the
+  // restart-file; when these keywords are not given, the flags of the restart-file are kept
   for(i=0;i<NumberOfSystems;i++)
   {
     // set overall fixed/free setting for adsorbates
@@ -7013,7 +7049,7 @@ int ReadInput(char *input)
             Adsorbates[i][m].Groups[l].FixedOrientation.y=TRUE;
             Adsorbates[i][m].Groups[l].FixedOrientation.z=TRUE;
           }
-          else
+          else if(AdsorbateFixedInitialization[i]==FREE)
           {
             Adsorbates[i][m].Groups[l].FixedCenterOfMass.x=FALSE;
             Adsorbates[i][m].Groups[l].FixedCenterOfMass.y=FALSE;
@@ -7034,7 +7070,7 @@ int ReadInput(char *input)
               Adsorbates[i][m].Atoms[AtomIndex].Fixed.y=TRUE;
               Adsorbates[i][m].Atoms[AtomIndex].Fixed.z=TRUE;
             }
-            else
+            else if(AdsorbateFixedInitialization[i]==FREE)
             {
               Adsorbates[i][m].Atoms[AtomIndex].Fixed.x=FALSE;
               Adsorbates[i][m].Atoms[AtomIndex].Fixed.y=FALSE;
@@ -7062,7 +7098,7 @@ int ReadInput(char *input)
             Cations[i][m].Groups[l].FixedOrientation.y=TRUE;
             Cations[i][m].Groups[l].FixedOrientation.z=TRUE;
           }
-          else
+          else if(CationFixedInitialization[i]==FREE)
           {
             Cations[i][m].Groups[l].FixedCenterOfMass.x=FALSE;
             Cations[i][m].Groups[l].FixedCenterOfMass.y=FALSE;
@@ -7083,7 +7119,7 @@ int ReadInput(char *input)
               Cations[i][m].Atoms[AtomIndex].Fixed.y=TRUE;
               Cations[i][m].Atoms[AtomIndex].Fixed.z=TRUE;
             }
-            else
+            else if(CationFixedInitialization[i]==FREE)
             {
               Cations[i][m].Atoms[AtomIndex].Fixed.x=FALSE;
               Cations[i][m].Atoms[AtomIndex].Fixed.y=FALSE;
@@ -7127,7 +7163,7 @@ int ReadInput(char *input)
           // handle fixed atoms
           if(IsActiveAtomType(Adsorbates[i][m].Atoms[A1].Type))
           {
-            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms as 'active'
+            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms and the rigid unit as 'active'
             {
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
@@ -7136,6 +7172,13 @@ int ReadInput(char *input)
                  Adsorbates[i][m].Atoms[B1].Fixed.y=FALSE;
                  Adsorbates[i][m].Atoms[B1].Fixed.z=FALSE;
               }
+              // the motion of a rigid unit is controlled by the fixed-flags of its center of mass and orientation
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.x=FALSE;
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.y=FALSE;
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.z=FALSE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.x=FALSE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.y=FALSE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.z=FALSE;
             }
             else
             {
@@ -7147,7 +7190,7 @@ int ReadInput(char *input)
           // handle fixed atoms
           if(IsFixedAtomType(Adsorbates[i][m].Atoms[A1].Type))
           {
-            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms as 'fixed'
+            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms and the rigid unit as 'fixed'
             {
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
@@ -7156,6 +7199,13 @@ int ReadInput(char *input)
                  Adsorbates[i][m].Atoms[B1].Fixed.y=TRUE;
                  Adsorbates[i][m].Atoms[B1].Fixed.z=TRUE;
               }
+              // the motion of a rigid unit is controlled by the fixed-flags of its center of mass and orientation
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.x=TRUE;
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.y=TRUE;
+              Adsorbates[i][m].Groups[l].FixedCenterOfMass.z=TRUE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.x=TRUE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.y=TRUE;
+              Adsorbates[i][m].Groups[l].FixedOrientation.z=TRUE;
             }
             else
             {
@@ -7180,7 +7230,7 @@ int ReadInput(char *input)
           // handle fixed atoms
           if(IsActiveAtomType(Cations[i][m].Atoms[A1].Type))
           {
-            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms as 'active'
+            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms and the rigid unit as 'active'
             {
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
@@ -7189,6 +7239,13 @@ int ReadInput(char *input)
                  Cations[i][m].Atoms[B1].Fixed.y=FALSE;
                  Cations[i][m].Atoms[B1].Fixed.z=FALSE;
               }
+              // the motion of a rigid unit is controlled by the fixed-flags of its center of mass and orientation
+              Cations[i][m].Groups[l].FixedCenterOfMass.x=FALSE;
+              Cations[i][m].Groups[l].FixedCenterOfMass.y=FALSE;
+              Cations[i][m].Groups[l].FixedCenterOfMass.z=FALSE;
+              Cations[i][m].Groups[l].FixedOrientation.x=FALSE;
+              Cations[i][m].Groups[l].FixedOrientation.y=FALSE;
+              Cations[i][m].Groups[l].FixedOrientation.z=FALSE;
             }
             else
             {
@@ -7200,7 +7257,7 @@ int ReadInput(char *input)
           // handle fixed atoms
           if(IsFixedAtomType(Cations[i][m].Atoms[A1].Type))
           {
-            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms as 'fixed'
+            if(Components[Type].Groups[l].Rigid) // rigid unit, set all atoms and the rigid unit as 'fixed'
             {
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
@@ -7209,6 +7266,13 @@ int ReadInput(char *input)
                  Cations[i][m].Atoms[B1].Fixed.y=TRUE;
                  Cations[i][m].Atoms[B1].Fixed.z=TRUE;
               }
+              // the motion of a rigid unit is controlled by the fixed-flags of its center of mass and orientation
+              Cations[i][m].Groups[l].FixedCenterOfMass.x=TRUE;
+              Cations[i][m].Groups[l].FixedCenterOfMass.y=TRUE;
+              Cations[i][m].Groups[l].FixedCenterOfMass.z=TRUE;
+              Cations[i][m].Groups[l].FixedOrientation.x=TRUE;
+              Cations[i][m].Groups[l].FixedOrientation.y=TRUE;
+              Cations[i][m].Groups[l].FixedOrientation.z=TRUE;
             }
             else
             {
@@ -9675,7 +9739,8 @@ int ReadInput(char *input)
       Framework[i].NumberOfFixedAtoms[j]=0;
       for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
       {
-        if(Framework[i].Atoms[j][k].Fixed.x) // FIX
+        // an atom counts as fixed when it is fixed in all three directions (as in the output)
+        if(Framework[i].Atoms[j][k].Fixed.x&&Framework[i].Atoms[j][k].Fixed.y&&Framework[i].Atoms[j][k].Fixed.z)
           Framework[i].NumberOfFixedAtoms[j]++;
         else
           Framework[i].NumberOfFreeAtoms[j]++;
@@ -9768,6 +9833,15 @@ void ReadRestartFile(void)
   int *FractionalMolecules;
   char *arg_pointer;
   int n;
+  int *AllocatedCFLambdaHistogramSize;
+  int AllocatedRXMCLambdaHistogramSize;
+
+  // the CF/RXMC biasing factors (of all systems) and the lambda-histograms (mc_moves.c) have been allocated
+  // with the histogram sizes of the input
+  AllocatedCFLambdaHistogramSize=(int*)calloc(NumberOfComponents,sizeof(int));
+  for(i=0;i<NumberOfComponents;i++)
+    AllocatedCFLambdaHistogramSize[i]=Components[i].CFLambdaHistogramSize;
+  AllocatedRXMCLambdaHistogramSize=RXMCLambdaHistogramSize;
 
   extra_framework_boolean=FALSE;
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
@@ -9783,6 +9857,10 @@ void ReadRestartFile(void)
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
+    // the fractional molecules are read per system
+    for(i=0;i<NumberOfComponents;i++)
+      FractionalMolecules[i]=-1;
+
     sprintf(buffer,"RestartInitial/System_%d/restart_%s_%d.%d.%d_%lf_%lg",
             CurrentSystem,
             Framework[CurrentSystem].Name[0],
@@ -9792,6 +9870,18 @@ void ReadRestartFile(void)
             (double)therm_baro_stats.ExternalTemperature[CurrentSystem],
             (double)therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR);
 
+    // the restart-file is written with the 'FileNameAppend' string: use that name when it exists
+    if(FileNameAppend[0]!='\0')
+    {
+      char NameWithAppend[1024];
+
+      snprintf(NameWithAppend,sizeof(NameWithAppend),"%s%s",buffer,FileNameAppend);
+      if((strlen(NameWithAppend)<sizeof(buffer))&&(FilePtrIn=fopen(NameWithAppend,"r")))
+      {
+        fclose(FilePtrIn);
+        strcpy(buffer,NameWithAppend);
+      }
+    }
 
     // read first time to get the total number of  molecules
     if(!(FilePtrIn=fopen(buffer,"r")))
@@ -10018,20 +10108,19 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Number-of-biasing-factors")==0)
       {
         int_temp1=int_temp2=0;
-        if(sscanf(arguments,"component %d: %d",&int_temp1,&int_temp2)==2)
+        if((sscanf(arguments,"component %d: %d",&int_temp1,&int_temp2)==2)&&(int_temp1>=0)&&(int_temp1<NumberOfComponents))
         {
           if(int_temp2!=Components[int_temp1].CFLambdaHistogramSize)
           {
-            Components[int_temp1].CFLambdaHistogramSize=int_temp2;
-
-            // realloc memory
-            Components[int_temp1].CFBiasingFactors[CurrentSystem]=(REAL*)realloc(Components[int_temp1].CFBiasingFactors[CurrentSystem],
-                         Components[int_temp1].CFLambdaHistogramSize*sizeof(REAL));
-            if(!Components[int_temp1].CFBiasingFactors[CurrentSystem])
+            // the biasing factors of all systems and the lambda-histograms are allocated with the size of the input
+            if((int_temp2<1)||(int_temp2>AllocatedCFLambdaHistogramSize[int_temp1]))
             {
-              printf("Memory reallocation error of 'Components[int_temp1].CFBiasingFactors[CurrentSystem]' in file %s line %d\n", __FILE__, __LINE__);
+              fprintf(stderr,"ERROR: the restart-file of system %d has %d CF biasing factors for component %d, but 'CFLambdaHistogramSize' is %d\n"
+                             "       (set 'CFLambdaHistogramSize %d' for this component in the input)\n",
+                      CurrentSystem,int_temp2,int_temp1,AllocatedCFLambdaHistogramSize[int_temp1],int_temp2);
               exit(-1);
             }
+            Components[int_temp1].CFLambdaHistogramSize=int_temp2;
           }
         }
       }
@@ -10099,22 +10188,19 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Number-of-biasing-factors-reaction")==0)
       {
         int_temp1=int_temp2=0;
-        if(sscanf(arguments,"%d",&int_temp1)) 
+        if(sscanf(arguments,"%d",&int_temp1)==1)
         {
           if(int_temp1>RXMCLambdaHistogramSize)
           {
-            RXMCLambdaHistogramSize=int_temp1;
-       
-            // realloc memory
-            for(i=0;i<NumberOfReactions;i++)
+            // the biasing factors of all systems and the lambda-histograms are allocated with the size of the input
+            if(int_temp1>AllocatedRXMCLambdaHistogramSize)
             {
-              RXMCBiasingFactors[CurrentSystem][i]=(REAL*)realloc(RXMCBiasingFactors[CurrentSystem][i],RXMCLambdaHistogramSize*sizeof(REAL));
-              if(!RXMCBiasingFactors[CurrentSystem][i])
-              {
-                printf("Memory reallocation error of 'RXMCBiasingFactors[CurrentSystem][i]' in file %s line %d\n", __FILE__, __LINE__);
-                exit(-1);
-              }
+              fprintf(stderr,"ERROR: the restart-file of system %d has %d RXMC biasing factors, but 'CFCRXMCLambdaHistogramSize' is %d\n"
+                             "       (set 'CFCRXMCLambdaHistogramSize %d' in the input)\n",
+                      CurrentSystem,int_temp1,AllocatedRXMCLambdaHistogramSize,int_temp1);
+              exit(-1);
             }
+            RXMCLambdaHistogramSize=int_temp1;
           }
         }
       }
@@ -10334,6 +10420,12 @@ void ReadRestartFile(void)
 
     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
 
+    // the unit cell can be read from the restart-file as well (used e.g. by the grids)
+    if(fabs(UnitCellBox[CurrentSystem].ax*(UnitCellBox[CurrentSystem].by*UnitCellBox[CurrentSystem].cz-UnitCellBox[CurrentSystem].bz*UnitCellBox[CurrentSystem].cy)-
+            UnitCellBox[CurrentSystem].bx*(UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].cz-UnitCellBox[CurrentSystem].az*UnitCellBox[CurrentSystem].cy)+
+            UnitCellBox[CurrentSystem].cx*(UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].bz-UnitCellBox[CurrentSystem].az*UnitCellBox[CurrentSystem].by))>0.0)
+      InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
+
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
@@ -10363,57 +10455,52 @@ void ReadRestartFile(void)
 
     if(RemoveFractionalMoleculesFromRestartFile)
     {
-      // sort the fractional molecules
-      BubbleSort(FractionalMolecules,NumberOfComponents);
-
-      // if restarting with CBMC from CFMC then remove fractional molecules
-      // start with the highest one, because removing is done by swapping with the last-molecule
-      for(CurrentComponent=NumberOfComponents-1;CurrentComponent>=0;CurrentComponent--)
+      // if restarting with CBMC from CFMC then remove the fractional molecules of the components that do not use CFMC anymore
+      // removing is done by swapping with the last molecule, 'RemoveAdsorbateMolecule'/'RemoveCationMolecule' then update
+      // the fractional-molecule ids in 'Components[].FractionalMolecule'
+      for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
       {
-        if(!Components[CurrentComponent].CFMoleculePresent[CurrentSystem])
+        int UsesCF=FALSE;
+        for(k=0;k<NumberOfSystems;k++)
+          if(Components[CurrentComponent].CFMoleculePresent[k]) UsesCF=TRUE;
+
+        if((!UsesCF)&&(FractionalMolecules[CurrentComponent]>=0)&&(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0))
         {
-          if(FractionalMolecules[CurrentComponent]>=0)
+          if(Components[CurrentComponent].ExtraFrameworkMolecule)
           {
-            if(Components[CurrentComponent].ExtraFrameworkMolecule)
-            {
-              CurrentCationMolecule=FractionalMolecules[CurrentComponent];
-              RemoveCationMolecule();
-            }
-            else
-            {
-              CurrentAdsorbateMolecule=FractionalMolecules[CurrentComponent];
-              RemoveAdsorbateMolecule();
-            }
+            CurrentCationMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
+            RemoveCationMolecule();
           }
-        }
-      }
+          else
+          {
+            CurrentAdsorbateMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];
+            RemoveAdsorbateMolecule();
+          }
+          FractionalMolecules[CurrentComponent]=-1;
+          Components[CurrentComponent].FractionalMolecule[CurrentSystem]=-1;
 
-      // set bias-factors to zero, because in CBMC the weight should be 1.0
-      NumberOfFractionalMolecules[CurrentSystem]=0;
-      NumberOfFractionalAdsorbateMolecules[CurrentSystem]=0;
-      NumberOfFractionalCationMolecules[CurrentSystem]=0;
-      for(i=0;i<NumberOfComponents;i++)
-      {
-        Components[i].FractionalMolecule[CurrentSystem]=-1;
-        for(j=0;j<Components[i].CFLambdaHistogramSize;j++)
-          Components[i].CFBiasingFactors[CurrentSystem][j]=0.0;
+          // set bias-factors to zero, because in CBMC the weight should be 1.0
+          for(j=0;j<Components[CurrentComponent].CFLambdaHistogramSize;j++)
+            Components[CurrentComponent].CFBiasingFactors[CurrentSystem][j]=0.0;
+        }
       }
     }
-    else
+
+    // count the fractional molecules that are read (used in the acceptance rules and the tail-corrections)
+    NumberOfFractionalMolecules[CurrentSystem]=0;
+    NumberOfFractionalAdsorbateMolecules[CurrentSystem]=0;
+    NumberOfFractionalCationMolecules[CurrentSystem]=0;
+    for(i=0;i<NumberOfComponents;i++)
     {
-      // count the fractional molecules that are read (used in the acceptance rules and the tail-corrections)
-      for(i=0;i<NumberOfComponents;i++)
+      if(ComponentHasFractionalMolecules(i)&&(FractionalMolecules[i]>=0))
       {
-        if(ComponentHasFractionalMolecules(i)&&(FractionalMolecules[i]>=0))
-        {
-          NumberOfFractionalMolecules[CurrentSystem]++;
-          if(Components[i].ExtraFrameworkMolecule)
-            NumberOfFractionalCationMolecules[CurrentSystem]++;
-          else
-            NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
-          for(j=0;j<Components[i].NumberOfAtoms;j++)
-            NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[i].Type[j]]++;
-        }
+        NumberOfFractionalMolecules[CurrentSystem]++;
+        if(Components[i].ExtraFrameworkMolecule)
+          NumberOfFractionalCationMolecules[CurrentSystem]++;
+        else
+          NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
+        for(j=0;j<Components[i].NumberOfAtoms;j++)
+          NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[i].Type[j]]++;
       }
     }
     CurrentComponent=0;
@@ -10421,6 +10508,7 @@ void ReadRestartFile(void)
   }
 
   free(FractionalMolecules);
+  free(AllocatedCFLambdaHistogramSize);
 }
 
 void ReadRestartFileOld(void)
@@ -10632,8 +10720,14 @@ void ReadBinaryRestartFiles(void)
 
   fprintf(stderr, "read binary file\n");
 
-  sprintf(buffer,"CrashRestart/binary_restart.dat");
-  if((FilePtr=fopen(buffer,"r")))
+  // the crash-file is written with the 'FileNameAppend' string (fall back to the name without it)
+  sprintf(buffer,"CrashRestart/binary_restart%s.dat",FileNameAppend);
+  if(!(FilePtr=fopen(buffer,"r")))
+  {
+    sprintf(buffer,"CrashRestart/binary_restart.dat");
+    FilePtr=fopen(buffer,"r");
+  }
+  if(FilePtr)
   {
     if(ContinueAfterCrash) ReadRestartConstants(FilePtr);
     if(ContinueAfterCrash) ReadRestartSimulation(FilePtr);

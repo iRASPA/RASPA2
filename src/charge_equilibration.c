@@ -296,6 +296,12 @@ REAL getJ(int i, int j)
   bVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].by) ) - 1;
   cVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].cz) ) - 1;
 
+  // the positions are not wrapped to the minimum image: the direct neighbouring cells must always be included
+  // (otherwise, for a cell length >= 125 A, the nearest image of a pair across the cell boundary is missed)
+  aVnum=MAX2(aVnum,1);
+  bVnum=MAX2(bVnum,1);
+  cVnum=MAX2(cVnum,1);
+
   REAL k = 14.4; // [Angstroms * electron volts]
   REAL lambda = 1.2; // Global hardness scaling parameter
   REAL eta=50.0;
@@ -745,6 +751,8 @@ void SolveMatrix(REAL_MATRIX A,REAL *b,REAL *x)
 
     x[i]=(x[i]-sum)/d[i];
   }
+
+  free(d);
 }
 
 void ChargeEquilibration(void)
@@ -764,6 +772,9 @@ void ChargeEquilibration(void)
   int NumberOfHydrogens;
 
   size=Framework[CurrentSystem].TotalNumberOfAtoms;
+
+  // nothing to do for a system without framework atoms
+  if(size<=0) return;
 
   J=(REAL*)calloc(size,sizeof(REAL));
   X=(REAL*)calloc(size,sizeof(REAL));

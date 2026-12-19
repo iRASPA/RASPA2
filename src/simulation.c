@@ -190,7 +190,7 @@ REAL_MATRIX3x3 *ReplicaBox;            // the cell matrix of the replica system
 REAL_MATRIX3x3 *InverseReplicaBox;     // the inverse of the the cell matrix of the replica system
 INT_VECTOR3 *NumberOfReplicaCells;     // the integere number of replicas in each direction a,b,c
 int *TotalNumberOfReplicaCells;        // the total number of replica cells
-VECTOR *ReplicaShift;                  // the shift in a,b,c for each replica cell
+VECTOR **ReplicaShiftSystem=NULL;      // per system: the shift in a,b,c for each replica cell
 int *UseReplicas;                      // whether or not to use replicas
 REAL_MATRIX3x3 *BoxProperties;         // properties of the cell matrix (i.e. perpendicular lengths)
 REAL_MATRIX3x3 *InverseBoxProperties;  // properties of the inverse cell matrix
@@ -715,6 +715,53 @@ void InverseBoxMatrix(REAL_MATRIX3x3 *Box,REAL_MATRIX3x3 *InverseBox)
 }
 
 
+// the smallest perpendicular width of the periodic cell used for the minimum image of the current system: the replica box
+// when replica cells are used, the box otherwise (for the check that the cutoff is at most half this width)
+REAL SmallestPerpendicularWidth(void)
+{
+  REAL det;
+  REAL_MATRIX3x3 properties;
+
+  if(UseReplicas[CurrentSystem])
+  {
+    CellProperties(&ReplicaBox[CurrentSystem],&properties,&det);
+    return MIN3(properties.cx,properties.cy,properties.cz);
+  }
+  return MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,BoxProperties[CurrentSystem].cz);
+}
+
+// recompute the replica shifts and the replica box of the current system after the cell has changed (volume moves,
+// box-shape moves, barostats); the number of replica cells is kept
+void UpdateReplicaBox(void)
+{
+  int k1,k2,k3,ncell;
+
+  if((!ReplicaShiftSystem)||(!ReplicaShift)) return;
+
+  ncell=0;
+  for(k1=0;k1<NumberOfReplicaCells[CurrentSystem].x;k1++)
+    for(k2=0;k2<NumberOfReplicaCells[CurrentSystem].y;k2++)
+      for(k3=0;k3<NumberOfReplicaCells[CurrentSystem].z;k3++)
+      {
+        ReplicaShift[ncell].x=Box[CurrentSystem].ax*k1+Box[CurrentSystem].bx*k2+Box[CurrentSystem].cx*k3;
+        ReplicaShift[ncell].y=Box[CurrentSystem].ay*k1+Box[CurrentSystem].by*k2+Box[CurrentSystem].cy*k3;
+        ReplicaShift[ncell].z=Box[CurrentSystem].az*k1+Box[CurrentSystem].bz*k2+Box[CurrentSystem].cz*k3;
+        ncell++;
+      }
+
+  ReplicaBox[CurrentSystem].ax=Box[CurrentSystem].ax*NumberOfReplicaCells[CurrentSystem].x;
+  ReplicaBox[CurrentSystem].ay=Box[CurrentSystem].ay*NumberOfReplicaCells[CurrentSystem].x;
+  ReplicaBox[CurrentSystem].az=Box[CurrentSystem].az*NumberOfReplicaCells[CurrentSystem].x;
+  ReplicaBox[CurrentSystem].bx=Box[CurrentSystem].bx*NumberOfReplicaCells[CurrentSystem].y;
+  ReplicaBox[CurrentSystem].by=Box[CurrentSystem].by*NumberOfReplicaCells[CurrentSystem].y;
+  ReplicaBox[CurrentSystem].bz=Box[CurrentSystem].bz*NumberOfReplicaCells[CurrentSystem].y;
+  ReplicaBox[CurrentSystem].cx=Box[CurrentSystem].cx*NumberOfReplicaCells[CurrentSystem].z;
+  ReplicaBox[CurrentSystem].cy=Box[CurrentSystem].cy*NumberOfReplicaCells[CurrentSystem].z;
+  ReplicaBox[CurrentSystem].cz=Box[CurrentSystem].cz*NumberOfReplicaCells[CurrentSystem].z;
+
+  InverseBoxMatrix(&ReplicaBox[CurrentSystem],&InverseReplicaBox[CurrentSystem]);
+}
+
 void InitializeReplicaBox(void)
 {
   int i,j,k;
@@ -727,6 +774,8 @@ void InitializeReplicaBox(void)
   TotalNumberOfReplicaCells[CurrentSystem]=NumberOfReplicaCells[CurrentSystem].x*NumberOfReplicaCells[CurrentSystem].y*
                              NumberOfReplicaCells[CurrentSystem].z;
 
+  if(!ReplicaShiftSystem)
+    ReplicaShiftSystem=(VECTOR**)calloc(NumberOfSystems,sizeof(VECTOR*));
   free(ReplicaShift);
   ReplicaShift=(VECTOR*)calloc(TotalNumberOfReplicaCells[CurrentSystem],sizeof(VECTOR));
 
@@ -828,11 +877,12 @@ void InitializeReplicaBox(void)
           CellListMap[CurrentSystem][imap][26]=MapCellListId(i+1,j+1,k+1);
         }
 
-        MakeFrameworkCellList();
+    MakeFrameworkCellList();
   }
 }
 
-static int versionNumber=1;
+// version 2: added OmitAdsorbateCationPolarization, PolarizationMatrix, ComputeElasticConstants(ThirdOrder)
+static int versionNumber=2;
 
 void WriteRestartSimulation(FILE *FilePtr)
 {
@@ -895,6 +945,11 @@ void WriteRestartSimulation(FILE *FilePtr)
   fwrite(&ComputePolarization,sizeof(int),1,FilePtr);
   fwrite(&BackPolarization,sizeof(int),1,FilePtr);
   fwrite(&NumberOfBackPolarizationSteps,sizeof(int),1,FilePtr);
+
+  fwrite(&OmitAdsorbateCationPolarization,sizeof(int),1,FilePtr);
+  fwrite(&PolarizationMatrix,sizeof(int),1,FilePtr);
+  fwrite(&ComputeElasticConstants,sizeof(int),1,FilePtr);
+  fwrite(&ComputeElasticConstantsThirdOrder,sizeof(int),1,FilePtr);
 
   fwrite(&ReinitializeVelocities,sizeof(ReinitializeVelocities),1,FilePtr);
   fwrite(&QuenchCoreShellVelocities,sizeof(QuenchCoreShellVelocities),1,FilePtr);
@@ -1572,6 +1627,14 @@ void ReadRestartSimulation(FILE *FilePtr)
   fread(&BackPolarization,sizeof(int),1,FilePtr);
   fread(&NumberOfBackPolarizationSteps,sizeof(int),1,FilePtr);
 
+  if(readversionNumber>=2)
+  {
+    fread(&OmitAdsorbateCationPolarization,sizeof(int),1,FilePtr);
+    fread(&PolarizationMatrix,sizeof(int),1,FilePtr);
+    fread(&ComputeElasticConstants,sizeof(int),1,FilePtr);
+    fread(&ComputeElasticConstantsThirdOrder,sizeof(int),1,FilePtr);
+  }
+
   fread(&ReinitializeVelocities,sizeof(ReinitializeVelocities),1,FilePtr);
   fread(&QuenchCoreShellVelocities,sizeof(QuenchCoreShellVelocities),1,FilePtr);
   fread(&QuenchCoreShellVelocitiesEvery,sizeof(QuenchCoreShellVelocitiesEvery),1,FilePtr);
@@ -1619,24 +1682,25 @@ void ReadRestartSimulation(FILE *FilePtr)
   fread(BoxProperties,sizeof(REAL_MATRIX3x3),NumberOfSystems,FilePtr);
   fread(InverseBoxProperties,sizeof(REAL_MATRIX3x3),NumberOfSystems,FilePtr);
 
-  // 'ReplicaShift' is not stored in the binary restart-file: recompute it like 'InitializeReplicaBox' does
-  // (a single array, set by the last system)
+  // 'ReplicaShift' is not stored in the binary restart-file: recompute it (per system) like 'InitializeReplicaBox' does
   {
     int k1,k2,k3,ncell,sys;
 
-    sys=NumberOfSystems-1;
-    free(ReplicaShift);
-    ReplicaShift=(VECTOR*)calloc(MAX2(TotalNumberOfReplicaCells[sys],1),sizeof(VECTOR));
-    ncell=0;
-    for(k1=0;k1<NumberOfReplicaCells[sys].x;k1++)
-      for(k2=0;k2<NumberOfReplicaCells[sys].y;k2++)
-        for(k3=0;k3<NumberOfReplicaCells[sys].z;k3++)
-        {
-          ReplicaShift[ncell].x=Box[sys].ax*k1+Box[sys].bx*k2+Box[sys].cx*k3;
-          ReplicaShift[ncell].y=Box[sys].ay*k1+Box[sys].by*k2+Box[sys].cy*k3;
-          ReplicaShift[ncell].z=Box[sys].az*k1+Box[sys].bz*k2+Box[sys].cz*k3;
-          ncell++;
-        }
+    ReplicaShiftSystem=(VECTOR**)calloc(NumberOfSystems,sizeof(VECTOR*));
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      ReplicaShiftSystem[sys]=(VECTOR*)calloc(MAX2(TotalNumberOfReplicaCells[sys],1),sizeof(VECTOR));
+      ncell=0;
+      for(k1=0;k1<NumberOfReplicaCells[sys].x;k1++)
+        for(k2=0;k2<NumberOfReplicaCells[sys].y;k2++)
+          for(k3=0;k3<NumberOfReplicaCells[sys].z;k3++)
+          {
+            ReplicaShiftSystem[sys][ncell].x=Box[sys].ax*k1+Box[sys].bx*k2+Box[sys].cx*k3;
+            ReplicaShiftSystem[sys][ncell].y=Box[sys].ay*k1+Box[sys].by*k2+Box[sys].cy*k3;
+            ReplicaShiftSystem[sys][ncell].z=Box[sys].az*k1+Box[sys].bz*k2+Box[sys].cz*k3;
+            ncell++;
+          }
+    }
   }
 
   fread(Volume,sizeof(REAL),NumberOfSystems,FilePtr);

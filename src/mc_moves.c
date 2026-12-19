@@ -6784,6 +6784,13 @@ int AlchemicalChangeAdsorbateMove(void)
   DegreesOfFreedomReferenceRotation = DegreesOfFreedomRotation[CurrentSystem];
   DegreesOfFreedomReferenceAdsorbates = DegreesOfFreedomAdsorbates[CurrentSystem];
   DegreesOfFreedomReferenceRotationalAdsorbates = DegreesOfFreedomRotationalAdsorbates[CurrentSystem];
+
+  // store the number of atoms, charges, bond-dipoles, and the net charges (restored when the transformation is rejected)
+  int StoredNumberOfAtomsPerSystem=NumberOfAtomsPerSystem[CurrentSystem];
+  int StoredNumberOfChargesPerSystem=NumberOfChargesPerSystem[CurrentSystem];
+  int StoredNumberOfBondDipolesPerSystem=NumberOfBondDipolesPerSystem[CurrentSystem];
+  REAL StoredNetChargeAdsorbates=NetChargeAdsorbates[CurrentSystem];
+  REAL StoredNetChargeSystem=NetChargeSystem[CurrentSystem];
   
   
   // store the positions of the framework
@@ -7355,8 +7362,10 @@ int AlchemicalChangeAdsorbateMove(void)
       
       // restore all the positions to the Old state
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      {
         for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
           Framework[CurrentSystem].Atoms[f1][i].Position=Framework[CurrentSystem].Atoms[f1][i].ReferencePosition;
+      }
 	  
 	  // Restore the NumberOfPseudoAtom pointer.
 	  for(i=0;i<InitialPseudoAtoms;i++)
@@ -7427,6 +7436,13 @@ int AlchemicalChangeAdsorbateMove(void)
 	  DegreesOfFreedomAdsorbates[CurrentSystem]=DegreesOfFreedomReferenceAdsorbates;
 	  DegreesOfFreedomRotationalAdsorbates[CurrentSystem]=DegreesOfFreedomReferenceRotationalAdsorbates;
 
+	  // restore the number of atoms, charges, bond-dipoles, and the net charges
+	  NumberOfAtomsPerSystem[CurrentSystem]=StoredNumberOfAtomsPerSystem;
+	  NumberOfChargesPerSystem[CurrentSystem]=StoredNumberOfChargesPerSystem;
+	  NumberOfBondDipolesPerSystem[CurrentSystem]=StoredNumberOfBondDipolesPerSystem;
+	  NetChargeAdsorbates[CurrentSystem]=StoredNetChargeAdsorbates;
+	  NetChargeSystem[CurrentSystem]=StoredNetChargeSystem;
+
       if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
         RetrieveStoredEwaldStructureFactors(0,CurrentSystem);
 
@@ -7454,6 +7470,11 @@ int AlchemicalChangeAdsorbateMove(void)
 
   // restore the ensemble of the simulation
   Ensemble[CurrentSystem]=StoredEnsemble;
+
+  // the number of molecules (and degrees of freedom) can have changed: reinitialize the Nose-Hoover internal variables
+  // (only after the ensemble is restored; during the transformation the ensemble is temporarily NVE)
+  if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
 
   free(OldComponent);
   free(NewComponent); 
@@ -7675,6 +7696,13 @@ int WidomOsmostatCalculation(void)
   DegreesOfFreedomReferenceRotation = DegreesOfFreedomRotation[CurrentSystem];
   DegreesOfFreedomReferenceAdsorbates = DegreesOfFreedomAdsorbates[CurrentSystem];
   DegreesOfFreedomReferenceRotationalAdsorbates = DegreesOfFreedomRotationalAdsorbates[CurrentSystem];
+
+  // store the number of atoms, charges, bond-dipoles, and the net charges (restored when the transformation is rejected)
+  int StoredNumberOfAtomsPerSystem=NumberOfAtomsPerSystem[CurrentSystem];
+  int StoredNumberOfChargesPerSystem=NumberOfChargesPerSystem[CurrentSystem];
+  int StoredNumberOfBondDipolesPerSystem=NumberOfBondDipolesPerSystem[CurrentSystem];
+  REAL StoredNetChargeAdsorbates=NetChargeAdsorbates[CurrentSystem];
+  REAL StoredNetChargeSystem=NetChargeSystem[CurrentSystem];
   
   
   // store the positions of the framework
@@ -7735,6 +7763,22 @@ int WidomOsmostatCalculation(void)
   
   NumberOldComponent = 1;
   NumberNewComponent = 2;
+
+  // If the number of water is inferior to the number of transient, return 0 (no transformation is possible)
+  if(InitialWater<NumberTransientMoities[CurrentAlchemicalReaction])
+  {
+    for(i=0;i<NumberOfSystems;i++) free(NumberOfPseudoAtomsReferenceType[i]);
+    free(NumberOfPseudoAtomsReferenceType);
+    free(NumberOfPseudoAtomsReferenceTypeNew);
+    free(NumberOfPseudoAtomsReferenceTypeOld);
+    NumberOfPseudoAtomsReferenceType=NULL;
+    NumberOfPseudoAtomsReferenceTypeNew=NULL;
+    NumberOfPseudoAtomsReferenceTypeOld=NULL;
+    free(OldComponent);
+    free(NewComponent);
+    free(NCMCWorkStore);
+    return 0;
+  }
 	
   // Select random particules.
   SelectRandomMoleculeAlchemicalTransformation(OldComponent, NumberOldComponent, CurrentAlchemicalReaction);
@@ -8132,6 +8176,13 @@ int WidomOsmostatCalculation(void)
 	DegreesOfFreedomAdsorbates[CurrentSystem]=DegreesOfFreedomReferenceAdsorbates;
 	DegreesOfFreedomRotationalAdsorbates[CurrentSystem]=DegreesOfFreedomReferenceRotationalAdsorbates;
 
+	// restore the number of atoms, charges, bond-dipoles, and the net charges
+	NumberOfAtomsPerSystem[CurrentSystem]=StoredNumberOfAtomsPerSystem;
+	NumberOfChargesPerSystem[CurrentSystem]=StoredNumberOfChargesPerSystem;
+	NumberOfBondDipolesPerSystem[CurrentSystem]=StoredNumberOfBondDipolesPerSystem;
+	NetChargeAdsorbates[CurrentSystem]=StoredNetChargeAdsorbates;
+	NetChargeSystem[CurrentSystem]=StoredNetChargeSystem;
+
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     RetrieveStoredEwaldStructureFactors(0,CurrentSystem);
 
@@ -8160,6 +8211,11 @@ int WidomOsmostatCalculation(void)
 
   // restore the ensemble of the simulation
   Ensemble[CurrentSystem]=StoredEnsemble;
+
+  // the number of molecules (and degrees of freedom) can have changed: reinitialize the Nose-Hoover internal variables
+  // (only after the ensemble is restored; during the transformation the ensemble is temporarily NVE)
+  if((Ensemble[CurrentSystem]==MuPT)||(Ensemble[CurrentSystem]==MuPTPR)||(Ensemble[CurrentSystem]==MuVT))
+    UpdateNoseHooverDegreesOfFreedomCurrentSystem();
 
   free(OldComponent);
   free(NewComponent); 
@@ -11140,9 +11196,19 @@ int VolumeMove(void)
   REAL Pressure,StoredVolume;
   VECTOR com,d;
 
+  // the number of scaled positions: the atoms of a flexible framework are scaled individually, a rigid framework
+  // (in a system with also flexible frameworks) is moved as a whole
   NumberOfMolecules=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-    NumberOfMolecules+=Framework[CurrentSystem].TotalNumberOfAtoms;
+  {
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    {
+      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
+        NumberOfMolecules+=Framework[CurrentSystem].NumberOfAtoms[f1];
+      else
+        NumberOfMolecules+=1;
+    }
+  }
   if(NumberOfMolecules==0) return 0;
 
   // do not do volumes when a rigid framework is present
@@ -11363,6 +11429,7 @@ int VolumeMove(void)
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].bx*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
@@ -11381,6 +11448,7 @@ int VolumeMove(void)
      Box[CurrentSystem].ay*=scale;
      Box[CurrentSystem].az*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;
@@ -11397,6 +11465,7 @@ int VolumeMove(void)
      Box[CurrentSystem].by*=scale;
      Box[CurrentSystem].bz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].bx*=scale;
@@ -11413,6 +11482,7 @@ int VolumeMove(void)
      Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].cz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].cx*=scale;
@@ -11429,6 +11499,7 @@ int VolumeMove(void)
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].bx*=scale;
@@ -11446,6 +11517,7 @@ int VolumeMove(void)
      Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].bx*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
@@ -11463,6 +11535,7 @@ int VolumeMove(void)
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].cz*=scale;
      Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
@@ -11475,8 +11548,7 @@ int VolumeMove(void)
      break;
   }
 
-  if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-          BoxProperties[CurrentSystem].cz)<2.0*LargestCutOffForBoxCheck())
+  if(SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck())
   {
     for(i=0;i<NumberOfSystems;i++)
     {
@@ -11497,13 +11569,31 @@ int VolumeMove(void)
   }
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
-    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+  {
+    if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)||(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE))
     {
-      d=VolumeMoveDisplacement(Framework[CurrentSystem].Atoms[f1][i].Position,scale,StoredInverseBox);
-      Framework[CurrentSystem].Atoms[f1][i].Position.x+=d.x;
-      Framework[CurrentSystem].Atoms[f1][i].Position.y+=d.y;
-      Framework[CurrentSystem].Atoms[f1][i].Position.z+=d.z;
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      {
+        d=VolumeMoveDisplacement(Framework[CurrentSystem].Atoms[f1][i].Position,scale,StoredInverseBox);
+        Framework[CurrentSystem].Atoms[f1][i].Position.x+=d.x;
+        Framework[CurrentSystem].Atoms[f1][i].Position.y+=d.y;
+        Framework[CurrentSystem].Atoms[f1][i].Position.z+=d.z;
+      }
     }
+    else
+    {
+      // a rigid framework in a system with also flexible frameworks: the framework is moved as a whole
+      // (and counted as a single particle in the acceptance rule)
+      com=GetIndividualFrameworkCenterOfMass(f1);
+      d=VolumeMoveDisplacement(com,scale,StoredInverseBox);
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      {
+        Framework[CurrentSystem].Atoms[f1][i].Position.x+=d.x;
+        Framework[CurrentSystem].Atoms[f1][i].Position.y+=d.y;
+        Framework[CurrentSystem].Atoms[f1][i].Position.z+=d.z;
+      }
+    }
+  }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
@@ -11676,6 +11766,7 @@ int VolumeMove(void)
 
     Box[CurrentSystem]=StoredBox;
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     UnitCellBox[CurrentSystem]=StoredUnitCellBox;
@@ -12048,6 +12139,7 @@ int BoxShapeChangeMove(void)
   // compute New box properties and volume
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
 
   UnitCellBox[CurrentSystem].ax=Box[CurrentSystem].ax/NumberOfUnitCells[CurrentSystem].x;
   UnitCellBox[CurrentSystem].ay=Box[CurrentSystem].ay/NumberOfUnitCells[CurrentSystem].x;
@@ -12068,8 +12160,7 @@ int BoxShapeChangeMove(void)
   UnitCellSize[CurrentSystem].y=BoxProperties[CurrentSystem].ay/NumberOfUnitCells[CurrentSystem].y;
   UnitCellSize[CurrentSystem].z=BoxProperties[CurrentSystem].az/NumberOfUnitCells[CurrentSystem].z;
 
-  if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-          BoxProperties[CurrentSystem].cz)<2.0*LargestCutOffForBoxCheck())
+  if(SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck())
   {
     for(i=0;i<NumberOfSystems;i++)
     {
@@ -12222,6 +12313,7 @@ int BoxShapeChangeMove(void)
   }
 
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
 
   CalculateEnergy();
 
@@ -12388,6 +12480,7 @@ int BoxShapeChangeMove(void)
 
     Box[CurrentSystem]=StoredBox;
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     UnitCellBox[CurrentSystem]=StoredUnitCellBox;
@@ -12526,6 +12619,7 @@ static void SwapBoxOfSystems(int SystemA,int SystemB)
   SWAP(NumberOfReplicaCells[SystemA],NumberOfReplicaCells[SystemB],temp_int_vector);
   SWAP(TotalNumberOfReplicaCells[SystemA],TotalNumberOfReplicaCells[SystemB],temp_int);
   SWAP(UseReplicas[SystemA],UseReplicas[SystemB],temp_int);
+  { VECTOR *temp_shift; SWAP(ReplicaShiftSystem[SystemA],ReplicaShiftSystem[SystemB],temp_shift); }
 }
 
 // whether the number of molecules of the component is controlled by a fugacity
@@ -14726,6 +14820,13 @@ int GibbsParticleTransferAdsorbateMove(void)
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
 
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
+
   UTailNew=TailMolecularEnergyDifferenceAdd();
   RosenbluthNew*=exp(-Beta[CurrentSystem]*UTailNew);
 
@@ -15129,6 +15230,13 @@ int GibbsParticleTransferCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
+
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
 
   UTailNew=TailMolecularEnergyDifferenceAdd();
   RosenbluthNew*=exp(-Beta[CurrentSystem]*UTailNew);
@@ -15699,6 +15807,7 @@ int GibbsVolumeMove(void)
   Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
   Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -15753,6 +15862,7 @@ int GibbsVolumeMove(void)
   Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
   Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -15819,8 +15929,7 @@ int GibbsVolumeMove(void)
     GibbsVolumeChangeAccepted[B]+=1.0;
 
     CurrentSystem=A;
-    if((!UseReplicas[CurrentSystem])&&(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-            BoxProperties[CurrentSystem].cz)<2.0*LargestCutOffForBoxCheck()))
+    if((SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck()))
       AddWarning(GIBBS_BOX_TOO_SMALL);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -15832,8 +15941,7 @@ int GibbsVolumeMove(void)
     EwaldEnergyIon();
 
     CurrentSystem=B;
-    if((!UseReplicas[CurrentSystem])&&(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-            BoxProperties[CurrentSystem].cz)<2.0*LargestCutOffForBoxCheck()))
+    if((SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck()))
       AddWarning(GIBBS_BOX_TOO_SMALL);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -15891,6 +15999,7 @@ int GibbsVolumeMove(void)
 
     Box[CurrentSystem]=StoredBox[CurrentSystem];
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -15954,6 +16063,7 @@ int GibbsVolumeMove(void)
 
     Box[CurrentSystem]=StoredBox[CurrentSystem];
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -16152,6 +16262,13 @@ int GibbsIdentityChangeAdsorbateMove(void)
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
 
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentAdsorbateMolecule=AdsorbateMoleculeB;
@@ -16178,6 +16295,13 @@ int GibbsIdentityChangeAdsorbateMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
+
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
 
   // in box A an attempt is made to change a molecule of type A into B
   CurrentSystem=BoxI;
@@ -16828,6 +16952,13 @@ int GibbsIdentityChangeCationMove(void)
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
 
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentCationMolecule=CationMoleculeB;
@@ -16854,6 +16985,13 @@ int GibbsIdentityChangeCationMove(void)
   NumberOfTrialPositions=StoredNumberOfTrialPositions;
   NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
   if (OVERLAP) return 0;
+
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+  {
+    if(BlockedPocket(TrialPosition[CurrentSystem][i]))
+      return 0;
+  }
 
   // in box A an attempt is made to change a molecule of type A into B
   CurrentSystem=BoxI;
@@ -17471,7 +17609,7 @@ static void CheckBoxSizeForCutOff(void)
 {
   int i;
 
-  if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,BoxProperties[CurrentSystem].cz)<2.0*LargestCutOffForBoxCheck())
+  if(SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck())
   {
     for(i=0;i<NumberOfSystems;i++)
     {
@@ -18565,6 +18703,7 @@ void HybridNPHMove(void)
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&det);
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
@@ -19165,6 +19304,7 @@ void HybridNPHPRMove(void)
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&det);
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
@@ -23582,10 +23722,10 @@ int CFGibbsParticleTransferAdsorbateMove(void)
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   // compute energy differences framework-adsorbate
-  CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeA==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
-  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeA==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
@@ -23724,10 +23864,10 @@ int CFGibbsParticleTransferAdsorbateMove(void)
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   // compute energy differences framework-adsorbate
-  CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeB==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
-  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeB==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
@@ -23818,6 +23958,13 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       // the current fractional molecule is fully present
 
       GrowReservoirMolecule();
+
+      // a molecule in a blocked pocket is rejected
+      for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+      {
+        if(BlockedPocket(NewPosition[CurrentSystem][i]))
+          goto label_CFGibbsParticleTransferMove_rejected;
+      }
 
       for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
       {
@@ -23937,9 +24084,9 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -24030,9 +24177,9 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -24083,6 +24230,13 @@ int CFGibbsParticleTransferAdsorbateMove(void)
       CurrentSystem=B;
 
       GrowReservoirMolecule();
+
+      // a molecule in a blocked pocket is rejected
+      for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+      {
+        if(BlockedPocket(NewPosition[CurrentSystem][i]))
+          goto label_CFGibbsParticleTransferMove_rejected;
+      }
 
       for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
       {
@@ -25079,10 +25233,10 @@ int CFGibbsParticleTransferCationMove(void)
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   // compute energy differences framework-adsorbate
-  CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeA==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
-  CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeA==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
@@ -25221,10 +25375,10 @@ int CFGibbsParticleTransferCationMove(void)
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   // compute energy differences framework-adsorbate
-  CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeB==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
-  CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+  CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,(MoveTypeB==CF_INSERT_MOVE),FALSE);
   if(OVERLAP) goto label_CFGibbsParticleTransferMove_rejected;
 
   CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
@@ -25318,6 +25472,13 @@ int CFGibbsParticleTransferCationMove(void)
       // the current fractional molecule is fully present
 
       GrowReservoirMolecule();
+
+      // a molecule in a blocked pocket is rejected
+      for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+      {
+        if(BlockedPocket(NewPosition[CurrentSystem][i]))
+          goto label_CFGibbsParticleTransferMove_rejected;
+      }
 
       for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
       {
@@ -25438,9 +25599,9 @@ int CFGibbsParticleTransferCationMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -25534,9 +25695,9 @@ int CFGibbsParticleTransferCationMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -25586,6 +25747,13 @@ int CFGibbsParticleTransferCationMove(void)
       CurrentSystem=B;
 
       GrowReservoirMolecule();
+
+      // a molecule in a blocked pocket is rejected
+      for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
+      {
+        if(BlockedPocket(NewPosition[CurrentSystem][i]))
+          goto label_CFGibbsParticleTransferMove_rejected;
+      }
 
       for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
       {
@@ -26695,10 +26863,10 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
@@ -26876,9 +27044,9 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -27171,10 +27339,10 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
@@ -27355,9 +27523,9 @@ int CBCFGibbsParticleTransferAdsorbateMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceAdsorbate(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-adsorbate
-      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateVDWEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkAdsorbateChargeChargeEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkAdsorbateChargeBondDipoleEnergyDifference(CurrentAdsorbateMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -28517,10 +28685,10 @@ int CBCFGibbsParticleTransferCationMove(void)
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       // compute energy differences framework-cation
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
@@ -28698,9 +28866,9 @@ int CBCFGibbsParticleTransferCationMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-cation
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -28993,10 +29161,10 @@ int CBCFGibbsParticleTransferCationMove(void)
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       // compute energy differences framework-cation
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,TRUE,FALSE);
       if(OVERLAP) goto label_CBCFGibbsParticleTransferMove_rejected;
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
@@ -29177,9 +29345,9 @@ int CBCFGibbsParticleTransferCationMove(void)
       CalculateInterBondDipoleBondDipoleEnergyDifferenceCation(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
       // compute energy differences framework-cation
-      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationVDWEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
-      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,FALSE);
+      CalculateFrameworkCationChargeChargeEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE,FALSE,TRUE);
 
       CalculateFrameworkCationChargeBondDipoleEnergyDifference(CurrentCationMolecule,CurrentComponent,TRUE,TRUE);
 
@@ -30313,6 +30481,29 @@ int NumberOfProductsForReaction(int reaction)
   return n;
 }
 
+// checks whether any of the reservoir molecules grown by 'GrowReservoirMolecules' (products) or 'GrowReservoirMolecules2'
+// (reactants), stored in 'RXMCTrialAnisotropicPositions', is in a blocked pocket
+static int BlockedPocketReservoirMoleculesRXMC(int *Stoichiometry)
+{
+  int k,n,mol_index;
+  int StoredCurrentComponent;
+  int Blocked=FALSE;
+
+  StoredCurrentComponent=CurrentComponent;
+  mol_index=0;
+  for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
+  {
+    for(n=0;n<Stoichiometry[CurrentComponent];n++)
+    {
+      for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
+        if(BlockedPocket(RXMCTrialAnisotropicPositions[CurrentSystem][mol_index][k])) Blocked=TRUE;
+      mol_index++;
+    }
+  }
+  CurrentComponent=StoredCurrentComponent;
+  return Blocked;
+}
+
 /*********************************************************************************************************
  * Name       | CFCRXMCLambdaChangeMove                                                                  *
  * ----------------------------------------------------------------------------------------------------- *
@@ -30480,6 +30671,9 @@ void CFCRXMCLambdaChangeMove(void)
 
     GrowReservoirMolecules(CurrentReaction);
 
+    // a molecule in a blocked pocket is rejected
+    if(BlockedPocketReservoirMoleculesRXMC(ProductsStoichiometry[CurrentReaction])) goto rejected_move;
+
     // set the lambda of the retrace molecule to the new retrace-lambda (restore when the move is rejected)
     for(i=0;i<NumberOfComponents;i++)
     {
@@ -30569,6 +30763,9 @@ void CFCRXMCLambdaChangeMove(void)
     if(OVERLAP) goto rejected_move;
 
     GrowReservoirMolecules2(CurrentReaction);
+
+    // a molecule in a blocked pocket is rejected
+    if(BlockedPocketReservoirMoleculesRXMC(ReactantsStoichiometry[CurrentReaction])) goto rejected_move;
 
     // set the lambda of the retrace molecule to the new retrace-lambda (restore when the move is rejected)
     for(i=0;i<NumberOfComponents;i++)
@@ -31454,11 +31651,11 @@ int ExchangeFractionalParticleMove(void)
   UCationChargeChargeDeltaFirstStep2=-UCationChargeChargeRealDelta[CurrentSystem];
   if(OVERLAP) goto rejected_move;
 
-  CalculateFrameworkAdsorbateVDWEnergyDifference(FractionalMoleculeOld,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateVDWEnergyDifference(FractionalMoleculeOld,CurrentComponent,FALSE,TRUE,FALSE,TRUE);
   UHostVDWDeltaFirstStep1=-UHostVDWDelta[CurrentSystem];
   if(OVERLAP) goto rejected_move;
 
-  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(FractionalMoleculeOld,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(FractionalMoleculeOld,CurrentComponent,FALSE,TRUE,FALSE,TRUE);
   UHostChargeChargeRealDeltaFirstStep1=-UHostChargeChargeRealDelta[CurrentSystem];
   if(OVERLAP) goto rejected_move;
 
@@ -31527,9 +31724,9 @@ int ExchangeFractionalParticleMove(void)
   CalculateFrameworkAdsorbateChargeChargeEnergyDifference(FractionalMoleculeOld,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
   UHostChargeChargeRealDeltaSecondStep1=-UHostChargeChargeRealDelta[CurrentSystem];
 
-  CalculateFrameworkAdsorbateVDWEnergyDifference(FractionalMoleculeNew,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateVDWEnergyDifference(FractionalMoleculeNew,CurrentComponent,FALSE,TRUE,FALSE,TRUE);
   UHostVDWDeltaSecondStep2=-UHostVDWDelta[CurrentSystem];
-  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(FractionalMoleculeNew,CurrentComponent,FALSE,TRUE,FALSE,FALSE);
+  CalculateFrameworkAdsorbateChargeChargeEnergyDifference(FractionalMoleculeNew,CurrentComponent,FALSE,TRUE,FALSE,TRUE);
   UHostChargeChargeRealDeltaSecondStep2=-UHostChargeChargeRealDelta[CurrentSystem];
 
   // the bond-dipole terms of the two molecules (second step: the old state)
@@ -31836,6 +32033,13 @@ int CFGibbsSwapFractionalMoleculeToOtherBoxMove(void)
     NewPosition[CurrentSystem][i].x=cord[i].x+position.x;
     NewPosition[CurrentSystem][i].y=cord[i].y+position.y;
     NewPosition[CurrentSystem][i].z=cord[i].z+position.z;
+  }
+
+  // a molecule in a blocked pocket is rejected
+  for(i=0;i<nr_atoms;i++)
+  {
+    if(BlockedPocket(NewPosition[CurrentSystem][i]))
+      goto label_CFGibbsParticleTransferMove_rejected;
   }
 
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -32334,6 +32538,12 @@ int CFGibbsLambdaChangeMove(void)
     CurrentSystem=1;
   }
 
+  // there must be a fractional molecule (in one of the two boxes)
+  if(Components[CurrentComponent].FractionalMolecule[CurrentSystem]<0)
+  {
+    CurrentSystem=StoredCurrentSystem;
+    return 0;
+  }
 
   // get the fractional molecules for box A and B (for the current component)
   FractionalMolecule=Components[CurrentComponent].FractionalMolecule[CurrentSystem];

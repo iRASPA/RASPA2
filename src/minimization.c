@@ -970,6 +970,41 @@ int OrderNumberOfMinimiationVariables(void)
   NumberOfPositionalMinimizationVariables=0;
   NumberOfOrientationalMinimizationVariables=0;
 
+  // all indices are first set to -1 ('not a minimization variable'): the atoms of a rigid framework, the atoms of rigid
+  // groups, and the components beyond 'Dimension' are not assigned below (the routines check for an index >= 0)
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      Framework[CurrentSystem].Atoms[f1][i].HessianIndex.x=Framework[CurrentSystem].Atoms[f1][i].HessianIndex.y=
+        Framework[CurrentSystem].Atoms[f1][i].HessianIndex.z=-1;
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    Type=Adsorbates[CurrentSystem][m].Type;
+    for(i=0;i<Adsorbates[CurrentSystem][m].NumberOfAtoms;i++)
+      Adsorbates[CurrentSystem][m].Atoms[i].HessianIndex.x=Adsorbates[CurrentSystem][m].Atoms[i].HessianIndex.y=
+        Adsorbates[CurrentSystem][m].Atoms[i].HessianIndex.z=-1;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      Adsorbates[CurrentSystem][m].Groups[l].HessianIndex.x=Adsorbates[CurrentSystem][m].Groups[l].HessianIndex.y=
+        Adsorbates[CurrentSystem][m].Groups[l].HessianIndex.z=-1;
+      Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation.x=Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation.y=
+        Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation.z=-1;
+    }
+  }
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    for(i=0;i<Cations[CurrentSystem][m].NumberOfAtoms;i++)
+      Cations[CurrentSystem][m].Atoms[i].HessianIndex.x=Cations[CurrentSystem][m].Atoms[i].HessianIndex.y=
+        Cations[CurrentSystem][m].Atoms[i].HessianIndex.z=-1;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+    {
+      Cations[CurrentSystem][m].Groups[l].HessianIndex.x=Cations[CurrentSystem][m].Groups[l].HessianIndex.y=
+        Cations[CurrentSystem][m].Groups[l].HessianIndex.z=-1;
+      Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation.x=Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation.y=
+        Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation.z=-1;
+    }
+  }
+
   // loop over all the framwork-atoms and fix the order and 'index' into the Hessian
   index=0;
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
@@ -2746,7 +2781,8 @@ static void AddMissingMinimizationTerms(REAL *Energy,REAL *Gradient,REAL_MATRIX 
                                         int ComputeGradient,int ComputeHessian)
 {
   int i,j,k,f1,m,l,A,Type,nvar,np,nb,ntotal;
-  REAL_MATRIX3x3 S;
+  REAL_MATRIX3x3 S,SavedStoredBox,SavedStoredReplicaBox,SavedStoredInverseBox;
+  REAL SavedLastCellCoordinates[9];
   REAL *G,*Gf1,*Gf2,*Gb1,*Gb2,*x,store;
   int *perturb;
   const REAL delta=1e-5;
@@ -2822,8 +2858,12 @@ static void AddMissingMinimizationTerms(REAL *Energy,REAL *Gradient,REAL_MATRIX 
     Gf2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
     Gb1=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
     Gb2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
-    // the current cell-variables (with respect to 'StoredBox'), then the other generalized coordinates
-    for(i=0;i<nb;i++) x[np+i]=LastCellCoordinates[i];
+    // the analytical derivatives (and 'MissingTermsDerivatives') are with respect to the current box: the reference box
+    // is temporarily set to the current box (zero cell-variables), so that a change of a generalized coordinate is a
+    // displacement (or a strain) with respect to the current box and not to 'StoredBox'
+    SavedStoredBox=StoredBox; SavedStoredReplicaBox=StoredReplicaBox; SavedStoredInverseBox=StoredInverseBox;
+    memcpy(SavedLastCellCoordinates,LastCellCoordinates,sizeof(LastCellCoordinates));
+    StoredBox=Box[CurrentSystem]; StoredReplicaBox=ReplicaBox[CurrentSystem]; StoredInverseBox=InverseBox[CurrentSystem];
     CreateGeneralizedCoordinatesFromPositions(np,nb,x);
     nvar=0;
     for(i=0;i<ntotal;i++)
@@ -2843,9 +2883,11 @@ static void AddMissingMinimizationTerms(REAL *Energy,REAL *Gradient,REAL_MATRIX 
       for(j=i;j<ntotal;j++)
         Hessian.element[i][j]+=(-Gf2[j]+8.0*Gf1[j]-8.0*Gb1[j]+Gb2[j])/(6.0*delta);
     }
-    // restore the positions, the cell and the rotation derivatives
+    // restore the positions, the cell, the rotation derivatives and the reference box
     CreatePositionsFromGeneralizedCoordinates(np,nb,x);
     PreComputeRotationDerivatives();
+    StoredBox=SavedStoredBox; StoredReplicaBox=SavedStoredReplicaBox; StoredInverseBox=SavedStoredInverseBox;
+    memcpy(LastCellCoordinates,SavedLastCellCoordinates,sizeof(LastCellCoordinates));
 
     free(x); free(Gf1); free(Gf2); free(Gb1); free(Gb2);
     free(perturb);
@@ -4320,30 +4362,56 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
 
   lambdap=0.5*(EigenValues[0]+sqrt(SQR(EigenValues[0])+4.0*SQR(GX[0])));
 
-  if(EigenValues[1]>=0.01)
-    lambdan=0.0;
-  else
-    lambdan=0.5*(EigenValues[0]+EigenValues[1]);
-
   // the shift for the modes that are minimized: all valid modes except the followed mode 0
-  // (the modes beyond 'NumberOfValidModes' are the removed zero-eigenvalue modes)
-  k=0;
-  do
+  // (the modes beyond 'NumberOfValidModes' are the removed zero-eigenvalue modes). The shift is the root of
+  // f(lambda)=lambda-sum_i GX[i]^2/(lambda-EigenValues[i]) below min(0,EigenValues[1]): f increases monotonically on this
+  // interval, so the root is bracketed and found with Newton steps safeguarded by bisection (no step across the pole)
+  lambdan=0.0;
+  if(NumberOfValidModes>=2)
   {
+    REAL lower,upper,f_lower;
+
+    upper=MIN2((REAL)0.0,EigenValues[1]);
+    // f below the upper bound: if f<0 there (no pole, GX[1]=0), the shift is (just below) the upper bound
     sum1=0.0;
-    sum2=0.0;
-
     for(i=1;i<NumberOfValidModes;i++)
+      if(fabs(upper-1e-10-EigenValues[i])>0.0) sum1+=SQR(GX[i])/(upper-1e-10-EigenValues[i]);
+    if((upper-1e-10)-sum1<=0.0)
+      lambdan=upper-1e-10;
+    else
     {
-      sum1=sum1+SQR(GX[i])/(lambdan-EigenValues[i]);
-      sum2=sum2+SQR(GX[i])/SQR(lambdan-EigenValues[i]);
+      // find a lower bound with f(lower)<0
+      lower=upper-1.0;
+      for(k=0;k<200;k++)
+      {
+        sum1=0.0;
+        for(i=1;i<NumberOfValidModes;i++)
+          sum1+=SQR(GX[i])/(lower-EigenValues[i]);
+        f_lower=lower-sum1;
+        if(f_lower<0.0) break;
+        lower=upper-2.0*(upper-lower);
+      }
+      lambdan=0.5*(lower+upper);
+      for(k=0;k<10000;k++)
+      {
+        sum1=0.0;
+        sum2=0.0;
+        for(i=1;i<NumberOfValidModes;i++)
+        {
+          sum1+=SQR(GX[i])/(lambdan-EigenValues[i]);
+          sum2+=SQR(GX[i])/SQR(lambdan-EigenValues[i]);
+        }
+        flam=lambdan-sum1;
+        derivlam=1.0+sum2;
+        if(flam<0.0) lower=lambdan;
+        else if(flam>0.0) upper=lambdan;
+        lambdan=lambdan-flam/derivlam;
+        // bisection when the Newton step leaves the bracket
+        if((lambdan<=lower)||(lambdan>=upper)) lambdan=0.5*(lower+upper);
+        if((fabs(flam)<=1e-8)||(upper-lower<1e-14*MAX2((REAL)1.0,fabs(lambdan)))) break;
+      }
     }
-
-    flam=lambdan-sum1;
-    derivlam=1.0+sum2;
-
-    lambdan=lambdan-flam/derivlam;
-  }while((fabs(flam)>1e-8)&&(++k<10000));
+  }
 
   Lambda=lambdan;
 
@@ -4356,6 +4424,7 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   for(j=1;j<NumberOfValidModes;j++)
   {
     // skip the modes corresponding to no change in energy (zero eigenvalue)
+    if(fabs(Lambda-EigenValues[j])<1e-12) continue;
     scale=GX[j]/(Lambda-EigenValues[j]);
     for(i=0;i<NumberOfVariables;i++)
       dx[i]+=scale*HessianMatrix.element[j][i];
@@ -5552,10 +5621,93 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
   ComputeElasticConstantsAfterMinimization(np,nb,x);
 }
 
+// The Hessian of the generalized coordinates is singular for a uniform translation when no atom is kept fixed (no rigid
+// framework, no fixed coordinates). This zero mode is shifted to the eigenvalue 'scale' (a typical diagonal element) by adding
+// scale*t*t^T for the normalized translation vectors 't' (one per direction). Nothing is changed when the translation
+// is not a zero mode (e.g. adsorbates in a rigid framework).
+static void ShiftTranslationalZeroModes(REAL_MATRIX H,int np)
+{
+  int d,i,j,f1,m,l,A,k,Type,nr_molecules;
+  REAL *t[3],norm[3],scale,residual,sum;
+  INT_VECTOR3 idx;
+
+  if(np<=0) return;
+  for(d=0;d<Dimension;d++) t[d]=(REAL*)calloc(np,sizeof(REAL));
+
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      {
+        idx=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
+        if((Dimension>0)&&(idx.x>=0)&&(idx.x<np)) t[0][idx.x]=1.0;
+        if((Dimension>1)&&(idx.y>=0)&&(idx.y<np)) t[1][idx.y]=1.0;
+        if((Dimension>2)&&(idx.z>=0)&&(idx.z<np)) t[2][idx.z]=1.0;
+      }
+  for(k=0;k<2;k++)
+  {
+    nr_molecules=(k==0)?NumberOfAdsorbateMolecules[CurrentSystem]:NumberOfCationMolecules[CurrentSystem];
+    for(m=0;m<nr_molecules;m++)
+    {
+      Type=(k==0)?Adsorbates[CurrentSystem][m].Type:Cations[CurrentSystem][m].Type;
+      for(l=0;l<Components[Type].NumberOfGroups;l++)
+      {
+        if(Components[Type].Groups[l].Rigid)
+        {
+          idx=(k==0)?Adsorbates[CurrentSystem][m].Groups[l].HessianIndex:Cations[CurrentSystem][m].Groups[l].HessianIndex;
+          if((Dimension>0)&&(idx.x>=0)&&(idx.x<np)) t[0][idx.x]=1.0;
+          if((Dimension>1)&&(idx.y>=0)&&(idx.y<np)) t[1][idx.y]=1.0;
+          if((Dimension>2)&&(idx.z>=0)&&(idx.z<np)) t[2][idx.z]=1.0;
+        }
+        else
+        {
+          for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+          {
+            A=Components[Type].Groups[l].Atoms[i];
+            idx=(k==0)?Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex:Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+            if((Dimension>0)&&(idx.x>=0)&&(idx.x<np)) t[0][idx.x]=1.0;
+            if((Dimension>1)&&(idx.y>=0)&&(idx.y<np)) t[1][idx.y]=1.0;
+            if((Dimension>2)&&(idx.z>=0)&&(idx.z<np)) t[2][idx.z]=1.0;
+          }
+        }
+      }
+    }
+  }
+
+  // the typical size of the elements
+  scale=0.0;
+  for(i=0;i<np;i++) scale+=fabs(H.element[i][i]);
+  scale/=np;
+
+  // check that the translations are zero modes: |H t| small compared to 'scale'
+  for(d=0;d<Dimension;d++)
+  {
+    norm[d]=0.0;
+    for(i=0;i<np;i++) norm[d]+=SQR(t[d][i]);
+    if((norm[d]<0.5)||(scale<=0.0)) goto done;
+    residual=0.0;
+    for(i=0;i<np;i++)
+    {
+      sum=0.0;
+      for(j=0;j<np;j++) sum+=H.element[i][j]*t[d][j];
+      residual+=SQR(sum);
+    }
+    if(sqrt(residual/norm[d])>1e-6*scale) goto done;
+  }
+
+  for(d=0;d<Dimension;d++)
+    for(i=0;i<np;i++)
+      if(t[d][i]!=0.0)
+        for(j=0;j<np;j++)
+          H.element[i][j]+=scale*t[d][i]*t[d][j]/norm[d];
+
+  done:
+  for(d=0;d<Dimension;d++) free(t[d]);
+}
+
 void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
 {
   int i,j,k,l;
-  int NumberOfVariables;
+  int NumberOfVariables,npad;
   REAL Energy,fac;
   REAL *Gradient,*EigenValues;
   REAL_MATRIX HessianMatrix,HessianMatrixInverse,CrossTerm;
@@ -5683,54 +5835,60 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
           break;
       }
 
-      // inverse is singular, ommit last particle to remove com-translation
-      // the contribution of this particle is still contained in the remainder
-      HessianMatrixInverse=CreateRealMatrix(np-Dimension,np-Dimension);
-      CrossTerm=CreateRealMatrix(np,SQR(Dimension));
+      // the relaxation term is computed with the pseudo-inverse of the Hessian of all 'np' generalized coordinates. The
+      // matrices are padded with zeros to a multiple of 'Dimension' rows (the loops below handle the variables in blocks of
+      // 'Dimension'). A uniform translation is a zero mode when no atom is kept fixed: this mode is shifted to a non-zero
+      // eigenvalue (the cross terms have no component along it, so that the relaxation term is unchanged)
+      npad=Dimension*((np+Dimension-1)/Dimension);
+      HessianMatrixInverse=CreateRealMatrix(npad,npad);
+      CrossTerm=CreateRealMatrix(npad,SQR(Dimension));
 
-      for(i=0;i<np-Dimension;i++)
-        for(j=0;j<np-Dimension;j++)
+      for(i=0;i<np;i++)
+        for(j=0;j<np;j++)
           HessianMatrixInverse.element[i][j]=HessianMatrix.element[i][j];
+      ShiftTranslationalZeroModes(HessianMatrixInverse,np);
 
-      for(i=0;i<np/Dimension;i++)
+      #define CROSS_H(p,c) (((p)<np)?HessianMatrix.element[p][np+(c)]:0.0)
+      for(i=0;i<npad/Dimension;i++)
       {
         switch(Dimension)
         {
           case 3:
-            CrossTerm.element[3*i][2]=HessianMatrix.element[3*i][np+2];
-            CrossTerm.element[3*i+1][2]=HessianMatrix.element[3*i][np+4];
-            CrossTerm.element[3*i+2][0]=HessianMatrix.element[3*i][np+2];
-            CrossTerm.element[3*i+2][1]=HessianMatrix.element[3*i][np+4];
-            CrossTerm.element[3*i+2][2]=HessianMatrix.element[3*i][np+5];
+            CrossTerm.element[3*i][2]=CROSS_H(3*i,2);
+            CrossTerm.element[3*i+1][2]=CROSS_H(3*i,4);
+            CrossTerm.element[3*i+2][0]=CROSS_H(3*i,2);
+            CrossTerm.element[3*i+2][1]=CROSS_H(3*i,4);
+            CrossTerm.element[3*i+2][2]=CROSS_H(3*i,5);
 
-            CrossTerm.element[3*i][5]=HessianMatrix.element[3*i+1][np+2];
-            CrossTerm.element[3*i+1][5]=HessianMatrix.element[3*i+1][np+4];
-            CrossTerm.element[3*i+2][3]=HessianMatrix.element[3*i+1][np+2];
-            CrossTerm.element[3*i+2][4]=HessianMatrix.element[3*i+1][np+4];
-            CrossTerm.element[3*i+2][5]=HessianMatrix.element[3*i+1][np+5];
+            CrossTerm.element[3*i][5]=CROSS_H(3*i+1,2);
+            CrossTerm.element[3*i+1][5]=CROSS_H(3*i+1,4);
+            CrossTerm.element[3*i+2][3]=CROSS_H(3*i+1,2);
+            CrossTerm.element[3*i+2][4]=CROSS_H(3*i+1,4);
+            CrossTerm.element[3*i+2][5]=CROSS_H(3*i+1,5);
 
-            CrossTerm.element[3*i][6]=HessianMatrix.element[3*i+2][np];
-            CrossTerm.element[3*i][7]=HessianMatrix.element[3*i+2][np+1];
-            CrossTerm.element[3*i][8]=HessianMatrix.element[3*i+2][np+2];
-            CrossTerm.element[3*i+1][6]=HessianMatrix.element[3*i+2][np+1];
-            CrossTerm.element[3*i+1][7]=HessianMatrix.element[3*i+2][np+3];
-            CrossTerm.element[3*i+1][8]=HessianMatrix.element[3*i+2][np+4];
-            CrossTerm.element[3*i+2][6]=HessianMatrix.element[3*i+2][np+2];
-            CrossTerm.element[3*i+2][7]=HessianMatrix.element[3*i+2][np+4];
-            CrossTerm.element[3*i+2][8]=HessianMatrix.element[3*i+2][np+5];
+            CrossTerm.element[3*i][6]=CROSS_H(3*i+2,0);
+            CrossTerm.element[3*i][7]=CROSS_H(3*i+2,1);
+            CrossTerm.element[3*i][8]=CROSS_H(3*i+2,2);
+            CrossTerm.element[3*i+1][6]=CROSS_H(3*i+2,1);
+            CrossTerm.element[3*i+1][7]=CROSS_H(3*i+2,3);
+            CrossTerm.element[3*i+1][8]=CROSS_H(3*i+2,4);
+            CrossTerm.element[3*i+2][6]=CROSS_H(3*i+2,2);
+            CrossTerm.element[3*i+2][7]=CROSS_H(3*i+2,4);
+            CrossTerm.element[3*i+2][8]=CROSS_H(3*i+2,5);
           case 2:
-            CrossTerm.element[Dimension*i][1]=HessianMatrix.element[Dimension*i][np+1];
-            CrossTerm.element[Dimension*i+1][0]=HessianMatrix.element[Dimension*i][np+1];
-            CrossTerm.element[Dimension*i+1][1]=HessianMatrix.element[Dimension*i][np+Dimension];
-            CrossTerm.element[Dimension*i][Dimension]=HessianMatrix.element[Dimension*i+1][np];
-            CrossTerm.element[Dimension*i][Dimension+1]=HessianMatrix.element[Dimension*i+1][np+1];
-            CrossTerm.element[Dimension*i+1][Dimension]=HessianMatrix.element[Dimension*i+1][np+1];
-            CrossTerm.element[Dimension*i+1][Dimension+1]=HessianMatrix.element[Dimension*i+1][np+Dimension];
+            CrossTerm.element[Dimension*i][1]=CROSS_H(Dimension*i,1);
+            CrossTerm.element[Dimension*i+1][0]=CROSS_H(Dimension*i,1);
+            CrossTerm.element[Dimension*i+1][1]=CROSS_H(Dimension*i,Dimension);
+            CrossTerm.element[Dimension*i][Dimension]=CROSS_H(Dimension*i+1,0);
+            CrossTerm.element[Dimension*i][Dimension+1]=CROSS_H(Dimension*i+1,1);
+            CrossTerm.element[Dimension*i+1][Dimension]=CROSS_H(Dimension*i+1,1);
+            CrossTerm.element[Dimension*i+1][Dimension+1]=CROSS_H(Dimension*i+1,Dimension);
           case 1:
-            CrossTerm.element[Dimension*i][0]=HessianMatrix.element[Dimension*i][np];
+            CrossTerm.element[Dimension*i][0]=CROSS_H(Dimension*i,0);
             break;
         }
       }
+      #undef CROSS_H
 
 
       //InverseRealMatrix(HessianMatrixInverse);
@@ -5739,9 +5897,9 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
       InitializeMatrix9x9(&RelaxationTerm);
 
       fac=1.0;
-      for(i=0;i<(np-Dimension)/Dimension;i++)
+      for(i=0;i<npad/Dimension;i++)
       {
-        for(j=0;j<(np-Dimension)/Dimension;j++)
+        for(j=0;j<npad/Dimension;j++)
         {
           for(k=0;k<Dimension;k++)
           {
@@ -5846,6 +6004,9 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
           }
         }
       }
+
+      DeleteRealMatrix(HessianMatrixInverse);
+      DeleteRealMatrix(CrossTerm);
 
       // No pressure correction: the cell-block of the Hessian already contains the external-pressure (PV) terms and
       // Born-term minus relaxation-term divided by the volume are the stress-strain (Birch) coefficients at the
@@ -6228,7 +6389,8 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
   EigenValues=(REAL*)calloc(NumberOfMinimizationVariables,sizeof(REAL));
   HessianMatrix=CreateRealMatrix(NumberOfMinimizationVariables,NumberOfMinimizationVariables);
 
-  ComputeDerivativesMinimization(np,nb,x_new,&Energy,a_new,HessianMatrix,&StrainFirstDerivative);
+  // 'x' is the final point ('x_new' is not set when no step is done)
+  ComputeDerivativesMinimization(np,nb,x,&Energy,a_new,HessianMatrix,&StrainFirstDerivative);
 
   // project the constraints from the gradient and Hessian
   ProjectConstraintsFromHessianMatrix(np,nb,a_new,HessianMatrix,TRUE,TRUE);

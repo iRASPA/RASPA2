@@ -689,13 +689,19 @@ REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionNew(int comp)
   return InterChargeBondDipoleSelfEnergy(0,0,comp);
 }
 
+// the guards are checked before the molecule is indexed: when growing an ideal-gas (reservoir) molecule the
+// molecule-index is not a valid molecule (the inter-molecular interactions are then switched off)
 REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(int mol)
 {
+  if((ChargeMethod==NONE)||OmitInterMolecularInteractions||(!UseReplicas[CurrentSystem])) return 0.0;
+  if((mol<0)||(mol>=NumberOfAdsorbateMolecules[CurrentSystem])) return 0.0;
   return InterChargeBondDipoleSelfEnergy(1,mol,Adsorbates[CurrentSystem][mol].Type);
 }
 
 REAL CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(int mol)
 {
+  if((ChargeMethod==NONE)||OmitInterMolecularInteractions||(!UseReplicas[CurrentSystem])) return 0.0;
+  if((mol<0)||(mol>=NumberOfCationMolecules[CurrentSystem])) return 0.0;
   return InterChargeBondDipoleSelfEnergy(2,mol,Cations[CurrentSystem][mol].Type);
 }
 
@@ -1466,6 +1472,7 @@ int CalculateTotalInterVDWEnergy(void)
                     UAdsorbateAdsorbateVDW[CurrentSystem]+=energy;
                   else
                     UAdsorbateAdsorbateVDW[CurrentSystem]+=0.5*energy;
+                  if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
                 }
               }
             }
@@ -1495,6 +1502,7 @@ int CalculateTotalInterVDWEnergy(void)
                   energy=PotentialValue(typeA,typeB,rr,scalingA*scalingB);
 
                   UAdsorbateCationVDW[CurrentSystem]+=energy;
+                  if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
                 }
               }
             }
@@ -1540,6 +1548,7 @@ int CalculateTotalInterVDWEnergy(void)
                   UCationCationVDW[CurrentSystem]+=energy;
                 else
                   UCationCationVDW[CurrentSystem]+=0.5*energy;
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
               }
             }
           }

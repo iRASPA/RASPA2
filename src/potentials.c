@@ -535,7 +535,8 @@ void ParseForceFieldSelfParameters(char *Arguments,int i,char *PotentialName)
   // p_3/k_B [K]
   // p_4/k_B [K]  (non-zero for a shifted potential)
   if((strcasecmp(PotentialName,"12_6_2_0")==0)||(strcasecmp(PotentialName,"12-6-2-0")==0)||
-     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0")==0))
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0")==0))
   {
     PotentialType[i][i]=POTENTIAL_12_6_2_0;
     sscanf(Arguments,"%lf %lf %lf %lf",&arg1,&arg2,&arg3,&arg4);
@@ -552,7 +553,8 @@ void ParseForceFieldSelfParameters(char *Arguments,int i,char *PotentialName)
   // p_2/k_B [K A^2]
   // p_3/k_B [K]
   if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED3")==0)||
-     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED3")==0))
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED3")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0-SMOOTHED3")==0))
   {
     TailCorrection[i][i]=FALSE;
     ShiftPotential[i][i]=FALSE;
@@ -571,7 +573,8 @@ void ParseForceFieldSelfParameters(char *Arguments,int i,char *PotentialName)
   // p_2/k_B [K A^2]
   // p_3/k_B [K]
   if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED5")==0)||
-     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED5")==0))
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED5")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0-SMOOTHED5")==0))
   {
     TailCorrection[i][i]=FALSE;
     ShiftPotential[i][i]=FALSE;
@@ -4408,7 +4411,9 @@ void ReadForceFieldDefinitions(void)
   NumberOfInteractions=temp;
   IndividualInteractions=temp;
   if(NumberOfInteractions>0)
+  {
     fscanf(FilePtr,"%*[^\n]");fscanf(FilePtr,"%*c");  //skip line
+  }
 
   for(k=0;k<NumberOfInteractions;k++)
   {
@@ -11839,6 +11844,8 @@ void FrameworkPseudoAtomCounts(REAL *FrameworkCount)
 REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractFractional)
 {
   REAL Ni,Nj,count;
+  REAL Nfi,Nfj;
+  int f1,k;
 
   Ni=(REAL)NumberOfPseudoAtomsType[CurrentSystem][i];
   Nj=(REAL)NumberOfPseudoAtomsType[CurrentSystem][j];
@@ -11850,6 +11857,25 @@ REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractF
   count=Ni*Nj;
   if(!((Framework[CurrentSystem].FrameworkModel==FLEXIBLE)&&InternalFrameworkLennardJonesInteractions))
     count-=FrameworkCount[i]*FrameworkCount[j];
+  else
+  {
+    // the pairs between the frameworks interact, but the internal pairs of a rigid framework are not computed
+    // (as in 'CalculateFrameworkIntraVDWEnergy'), e.g. a rigid and a flexible framework, or several rigid
+    // frameworks with framework-shift moves
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    {
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)
+      {
+        Nfi=Nfj=0.0;
+        for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
+        {
+          if(Framework[CurrentSystem].Atoms[f1][k].Type==i) Nfi+=1.0;
+          if(Framework[CurrentSystem].Atoms[f1][k].Type==j) Nfj+=1.0;
+        }
+        count-=Nfi*Nfj;
+      }
+    }
+  }
   return count;
 }
 

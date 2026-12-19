@@ -235,7 +235,7 @@ void ComputeQuaternions(void)
           if(fabs(det)<1e-5)
           {
             fprintf(stderr, "failed to find principal axis system in routine 'void ComputeQuaternions(void)' in file 'rigid.c')\n");
-            exit(0);
+            exit(1);
           }
 
           Components[j].Groups[k].InverseOriginalCoordinateSystem=bb;
@@ -1493,7 +1493,7 @@ void NoSquishRotate(int k,REAL dt)
             break;
           default:
             fprintf(stderr, "error\n");
-            exit(0);
+            exit(1);
             break;
         }
         Adsorbates[CurrentSystem][i].Groups[l].QuaternionMomentum=pn;
@@ -1556,7 +1556,7 @@ void NoSquishRotate(int k,REAL dt)
             break;
           default:
             fprintf(stderr, "error\n");
-            exit(0);
+            exit(1);
             break;
         }
         Cations[CurrentSystem][i].Groups[l].QuaternionMomentum=pn;
@@ -1992,30 +1992,49 @@ void ComputeDegreesOfFreedom(void)
 
     }
 
+    // only the flexible frameworks have degrees of freedom (several frameworks can be a mix of rigid and flexible ones),
+    // and the fixed directions of the atoms have no degrees of freedom (the massless shells have none either)
     if(Framework[j].FrameworkModel==FLEXIBLE)
     {
       for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
       {
-        DegreesOfFreedomFramework[j]+=3*(Framework[j].NumberOfFreeAtoms[f1]-Framework[j].NumberOfCoreShells[f1]);
-        DegreesOfFreedomTranslation[j]+=3*(Framework[j].NumberOfFreeAtoms[f1]-Framework[j].NumberOfCoreShells[f1]);
+        if(Framework[j].FrameworkModels[f1]!=FLEXIBLE) continue;
+        nr_free=0;
+        for(k=0;k<Framework[j].NumberOfAtoms[f1];k++)
+          nr_free+=(Framework[j].Atoms[f1][k].Fixed.x?0:1)+(Framework[j].Atoms[f1][k].Fixed.y?0:1)+(Framework[j].Atoms[f1][k].Fixed.z?0:1);
+        DegreesOfFreedomFramework[j]+=nr_free-3*Framework[j].NumberOfCoreShells[f1];
+        DegreesOfFreedomTranslation[j]+=nr_free-3*Framework[j].NumberOfCoreShells[f1];
       }
     }
     else
       DegreesOfFreedomFramework[j]=0;
 
     // each global constraint (distance, angle, dihedral, improper dihedral, inversion bend; enforced by RATTLE)
-    // removes one degree of freedom, booked to the kind of its first atom
+    // removes one degree of freedom, booked to the kind of its first atom that can move (not an atom of a rigid
+    // framework, not fixed in all directions; a constraint between atoms that can not move removes nothing)
     {
-      int m,kind,n_con=NumberOfDistanceConstraints[j]+NumberOfAngleConstraints[j]+NumberOfDihedralConstraints[j]+
+      int m,a,n_atoms,kind,n_con=NumberOfDistanceConstraints[j]+NumberOfAngleConstraints[j]+NumberOfDihedralConstraints[j]+
                       NumberOfImproperDihedralConstraints[j]+NumberOfInversionBendConstraints[j];
+      int (*def)[3];
+      ATOM **atoms;
       for(m=0;m<n_con;m++)
       {
         k=m;
-        if(k<NumberOfDistanceConstraints[j]) kind=DistanceDefinitions[j][k][0][0];
-        else if((k-=NumberOfDistanceConstraints[j])<NumberOfAngleConstraints[j]) kind=AngleDefinitions[j][k][0][0];
-        else if((k-=NumberOfAngleConstraints[j])<NumberOfDihedralConstraints[j]) kind=DihedralDefinitions[j][k][0][0];
-        else if((k-=NumberOfDihedralConstraints[j])<NumberOfImproperDihedralConstraints[j]) kind=ImproperDihedralDefinitions[j][k][0][0];
-        else { k-=NumberOfImproperDihedralConstraints[j]; kind=InversionBendDefinitions[j][k][0][0]; }
+        if(k<NumberOfDistanceConstraints[j]) { n_atoms=2; def=DistanceDefinitions[j][k]; atoms=DistanceConstraints[j][k]; }
+        else if((k-=NumberOfDistanceConstraints[j])<NumberOfAngleConstraints[j]) { n_atoms=3; def=AngleDefinitions[j][k]; atoms=AngleConstraints[j][k]; }
+        else if((k-=NumberOfAngleConstraints[j])<NumberOfDihedralConstraints[j]) { n_atoms=4; def=DihedralDefinitions[j][k]; atoms=DihedralConstraints[j][k]; }
+        else if((k-=NumberOfDihedralConstraints[j])<NumberOfImproperDihedralConstraints[j]) { n_atoms=4; def=ImproperDihedralDefinitions[j][k]; atoms=ImproperDihedralConstraints[j][k]; }
+        else { k-=NumberOfImproperDihedralConstraints[j]; n_atoms=4; def=InversionBendDefinitions[j][k]; atoms=InversionBendConstraints[j][k]; }
+
+        kind=-1;
+        for(a=0;a<n_atoms;a++)
+        {
+          if((def[a][0]==FRAMEWORK)&&(Framework[j].FrameworkModels[def[a][1]]!=FLEXIBLE)) continue;
+          if(atoms[a]->Fixed.x&&atoms[a]->Fixed.y&&atoms[a]->Fixed.z) continue;
+          kind=def[a][0];
+          break;
+        }
+        if(kind<0) continue;
 
         DegreesOfFreedomTranslation[j]--;
         switch(kind)
@@ -2765,7 +2784,7 @@ REAL ReturnWilsonVectorsTorsionRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
 // d\sigma/d\lambda with sigma=acos[(r_ab x r_bc).(r_bc x r_cd)/(|r_ab x r_bc| |r_bc x r_cd|)]
 REAL ReturnTorsionConstrainDerivative(VECTOR Rab,VECTOR Rbc,VECTOR Rcd,VECTOR Vab,VECTOR Vbc,VECTOR Vcd)
 {
-  REAL term1,term2,Phi,CosPhi,sign;
+  REAL term1,term2,CosPhi;
   VECTOR CrossProduct1,CrossProduct2;
   VECTOR CrossProduct3,CrossProduct4;
   REAL CrossProduct1LengthSquared,CrossProduct2LengthSquared;
@@ -2804,12 +2823,26 @@ REAL ReturnTorsionConstrainDerivative(VECTOR Rab,VECTOR Rbc,VECTOR Rcd,VECTOR Va
       return -(term1-term2*CosPhi);
     default:
     case PHI:
-      // the proper sign for Phi is needed
-      sign=Rbc.x*(CrossProduct1.y*CrossProduct2.z-CrossProduct1.z*CrossProduct2.y)
-          +Rbc.y*(CrossProduct1.z*CrossProduct2.x-CrossProduct1.x*CrossProduct2.z)
-          +Rbc.z*(CrossProduct1.x*CrossProduct2.y-CrossProduct1.y*CrossProduct2.x);
-      Phi=SIGN(acos(CosPhi),sign);
-      return (term1-term2*cos(Phi))/SIGN(MAX2((REAL)1.0e-8,fabs(sin(Phi))),sin(Phi));
+      // the expression (term1-term2*cos(phi))/sin(phi) is 0/0 for a planar dihedral angle (phi=0 or phi=180 degrees),
+      // where the derivative itself is finite: use the gradient of 'phi' directly (Blondel and Karplus,
+      // J. Comput. Chem. 17, 1132 (1996)), the same as in 'ReturnWilsonVectorsTorsionRATTLE'
+      // d\phi/d\lambda = sum_i w_i.V_i = -w_a.V_ab + (w_c+w_d).V_bc + w_d.V_cd   (since sum_i w_i=0)
+      {
+        VECTOR wa,wc,wd;
+        REAL b2sq,fa,fd,d,e;
+
+        b2sq=SQR(Rbc.x)+SQR(Rbc.y)+SQR(Rbc.z);
+        fa=-sqrt(b2sq)/CrossProduct1LengthSquared;
+        fd=sqrt(b2sq)/CrossProduct2LengthSquared;
+        wa.x=fa*CrossProduct1.x; wa.y=fa*CrossProduct1.y; wa.z=fa*CrossProduct1.z;
+        wd.x=fd*CrossProduct2.x; wd.y=fd*CrossProduct2.y; wd.z=fd*CrossProduct2.z;
+        d=(Rab.x*Rbc.x+Rab.y*Rbc.y+Rab.z*Rbc.z)/b2sq;
+        e=(Rcd.x*Rbc.x+Rcd.y*Rbc.y+Rcd.z*Rbc.z)/b2sq;
+        wc.x=-(e+1.0)*wd.x+d*wa.x; wc.y=-(e+1.0)*wd.y+d*wa.y; wc.z=-(e+1.0)*wd.z+d*wa.z;
+        return -(wa.x*Vab.x+wa.y*Vab.y+wa.z*Vab.z)
+               +(wc.x+wd.x)*Vbc.x+(wc.y+wd.y)*Vbc.y+(wc.z+wd.z)*Vbc.z
+               +(wd.x*Vcd.x+wd.y*Vcd.y+wd.z*Vcd.z);
+      }
   }
 }
 
@@ -3206,6 +3239,9 @@ REAL ReturnOutOfPlaneDistanceConstrainDerivative(VECTOR Rij,VECTOR Rjk,VECTOR Rk
 }
 
 
+// a multiplier of zero when the denominator vanishes (e.g. massless atoms or a degenerate geometry): avoids a division by zero
+#define RATTLE_SAFE_DIVIDE(a,b) ((fabs(b)>0.0)?((a)/(b)):0.0)
+
 // Note that shake makes no contribution to the stress (and the constraint forces are zero) when used in minimization.
 // The routine is just used as a feasibility correction to satisfy the contraints
 // the inverse mass of an atom in the constraint-algorithms (SHAKE/RATTLE): an atom that is fixed in all directions
@@ -3409,7 +3445,7 @@ void ShakeInMinimization(void)
     if(iter==10000)
     {
       fprintf(stderr, "Shake in minimization failed, maximum number of iterations reached\n");
-      exit(0);
+      exit(1);
     }
 
     // distance constraints in adsorbate molecules
@@ -3454,7 +3490,7 @@ void ShakeInMinimization(void)
 
           r=ReturnConstraintDistance(posA,posB);
 
-          gamma=(r-r0)/ReturnDistanceConstrainDerivative(Rba,Vba);
+          gamma=RATTLE_SAFE_DIVIDE(r-r0,ReturnDistanceConstrainDerivative(Rba,Vba));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3525,7 +3561,7 @@ void ShakeInMinimization(void)
 
           r=ReturnConstraintDistance(posA,posB);
 
-          gamma=(r-r0)/ReturnDistanceConstrainDerivative(Rba,Vba);
+          gamma=RATTLE_SAFE_DIVIDE(r-r0,ReturnDistanceConstrainDerivative(Rba,Vba));
 
           Cations[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Cations[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3610,7 +3646,7 @@ void ShakeInMinimization(void)
           Rbc.y=posC.y-posB.y;
           Rbc.z=posC.z-posB.z;
 
-          gamma=(Theta-Theta0)/ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc);
+          gamma=RATTLE_SAFE_DIVIDE(Theta-Theta0,ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3701,7 +3737,7 @@ void ShakeInMinimization(void)
           Rbc.y=posC.y-posB.y;
           Rbc.z=posC.z-posB.z;
 
-          gamma=(Theta-Theta0)/ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc);
+          gamma=RATTLE_SAFE_DIVIDE(Theta-Theta0,ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc));
 
           Cations[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Cations[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3786,7 +3822,9 @@ void ShakeInMinimization(void)
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
           posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
           posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
-          Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+          // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+          if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+          else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
           Rab.x=posB.x-posA.x;
           Rab.y=posB.y-posA.y;
@@ -3800,7 +3838,9 @@ void ShakeInMinimization(void)
           Rcd.y=posD.y-posC.y;
           Rcd.z=posD.z-posC.z;
 
-          gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+          gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3888,7 +3928,9 @@ void ShakeInMinimization(void)
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
           posC=Cations[CurrentSystem][m].Atoms[C].Position;
           posD=Cations[CurrentSystem][m].Atoms[D].Position;
-          Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+          // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+          if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+          else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
           Rab.x=posB.x-posA.x;
           Rab.y=posB.y-posA.y;
@@ -3902,7 +3944,9 @@ void ShakeInMinimization(void)
           Rcd.y=posD.y-posC.y;
           Rcd.z=posD.z-posC.z;
 
-          gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+          gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
           Cations[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Cations[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -3994,7 +4038,9 @@ void ShakeInMinimization(void)
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
           posC=Adsorbates[CurrentSystem][m].Atoms[C].Position;
           posD=Adsorbates[CurrentSystem][m].Atoms[D].Position;
-          Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+          // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+          if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+          else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
           Rab.x=posB.x-posA.x;
           Rab.y=posB.y-posA.y;
@@ -4008,7 +4054,9 @@ void ShakeInMinimization(void)
           Rcd.y=posD.y-posC.y;
           Rcd.z=posD.z-posC.z;
 
-          gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+          gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -4096,7 +4144,9 @@ void ShakeInMinimization(void)
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
           posC=Cations[CurrentSystem][m].Atoms[C].Position;
           posD=Cations[CurrentSystem][m].Atoms[D].Position;
-          Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+          // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+          if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+          else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
           Rab.x=posB.x-posA.x;
           Rab.y=posB.y-posA.y;
@@ -4110,7 +4160,9 @@ void ShakeInMinimization(void)
           Rcd.y=posD.y-posC.y;
           Rcd.z=posD.z-posC.z;
 
-          gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+          // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+          if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+          gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
           Cations[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Cations[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -4215,7 +4267,7 @@ void ShakeInMinimization(void)
           Rbd.y=(posD.y-posB.y);
           Rbd.z=(posD.z-posB.z);
 
-          gamma=(Chi-Chi0)/(ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
+          gamma=RATTLE_SAFE_DIVIDE(Chi-Chi0,ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
 
           Adsorbates[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Adsorbates[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -4318,7 +4370,7 @@ void ShakeInMinimization(void)
           Rbd.y=posD.y-posB.y;
           Rbd.z=posD.z-posB.z;
 
-          gamma=(Chi-Chi0)/(ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
+          gamma=RATTLE_SAFE_DIVIDE(Chi-Chi0,ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
 
           Cations[CurrentSystem][m].Atoms[A].Position.x-=gamma*Va.x;
           Cations[CurrentSystem][m].Atoms[A].Position.y-=gamma*Va.y;
@@ -4387,7 +4439,7 @@ void ShakeInMinimization(void)
 
       r=ReturnConstraintDistance(posA,posB);
 
-      gamma=(r-r0)/ReturnDistanceConstrainDerivative(Rba,Vba);
+      gamma=RATTLE_SAFE_DIVIDE(r-r0,ReturnDistanceConstrainDerivative(Rba,Vba));
 
       DistanceConstraints[CurrentSystem][j][0]->Position.x-=gamma*DistanceConstraintsDerivatives[CurrentSystem][j][0].x;
       DistanceConstraints[CurrentSystem][j][0]->Position.y-=gamma*DistanceConstraintsDerivatives[CurrentSystem][j][0].y;
@@ -4453,7 +4505,7 @@ void ShakeInMinimization(void)
       Rbc.z=posC.z-posB.z;
       Rbc=ApplyBoundaryCondition(Rbc);
 
-      gamma=(Theta-Theta0)/ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc);
+      gamma=RATTLE_SAFE_DIVIDE(Theta-Theta0,ReturnAngleConstrainDerivative(Rba,Rbc,Vba,Vbc));
 
       AngleConstraints[CurrentSystem][j][0]->Position.x-=gamma*AngleConstraintsDerivatives[CurrentSystem][j][0].x;
       AngleConstraints[CurrentSystem][j][0]->Position.y-=gamma*AngleConstraintsDerivatives[CurrentSystem][j][0].y;
@@ -4537,7 +4589,7 @@ void ShakeInMinimization(void)
       Rbd.z=posD.z-posB.z;
       Rbd=ApplyBoundaryCondition(Rbd);
 
-      gamma=(Chi-Chi0)/(ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
+      gamma=RATTLE_SAFE_DIVIDE(Chi-Chi0,ReturnInversionBendConstrainDerivative(Rba,Rbc,Rbd,Vba,Vbc,Vbd));
 
       InversionBendConstraints[CurrentSystem][j][0]->Position.x-=gamma*InversionBendConstraintsDerivatives[CurrentSystem][j][0].x;
       InversionBendConstraints[CurrentSystem][j][0]->Position.y-=gamma*InversionBendConstraintsDerivatives[CurrentSystem][j][0].y;
@@ -4608,7 +4660,9 @@ void ShakeInMinimization(void)
       Vcd.y=DihedralConstraintsDerivatives[CurrentSystem][j][3].y-DihedralConstraintsDerivatives[CurrentSystem][j][2].y;
       Vcd.z=DihedralConstraintsDerivatives[CurrentSystem][j][3].z-DihedralConstraintsDerivatives[CurrentSystem][j][2].z;
 
-      Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+      // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+      if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+      else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
       Rab.x=posB.x-posA.x;
       Rab.y=posB.y-posA.y;
@@ -4625,7 +4679,9 @@ void ShakeInMinimization(void)
       Rcd.z=posD.z-posC.z;
       Rcd=ApplyBoundaryCondition(Rcd);
 
-      gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+      // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+      if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+      gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
       DihedralConstraints[CurrentSystem][j][0]->Position.x-=gamma*DihedralConstraintsDerivatives[CurrentSystem][j][0].x;
       DihedralConstraints[CurrentSystem][j][0]->Position.y-=gamma*DihedralConstraintsDerivatives[CurrentSystem][j][0].y;
@@ -4682,7 +4738,9 @@ void ShakeInMinimization(void)
       Vcd.y=ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].y-ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].y;
       Vcd.z=ImproperDihedralConstraintsDerivatives[CurrentSystem][j][3].z-ImproperDihedralConstraintsDerivatives[CurrentSystem][j][2].z;
 
-      Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
+      // (for 'phi' the accurate value from atan2, as in RATTLE: acos(cos(phi)) can not resolve a planar angle to the tolerance)
+      if(DihedralConstraintType==PHI) Phi=ReturnWilsonVectorsTorsionRATTLE(posA,posB,posC,posD,&ha,&hb,&hc,&hd);
+      else Phi=ReturnConstraintDihedralAngle(posA,posB,posC,posD);
 
       Rab.x=posB.x-posA.x;
       Rab.y=posB.y-posA.y;
@@ -4699,7 +4757,9 @@ void ShakeInMinimization(void)
       Rcd.z=posD.z-posC.z;
       Rcd=ApplyBoundaryCondition(Rcd);
 
-      gamma=(Phi-Phi0)/ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd);
+      // the angle phi is periodic: use the shortest difference (e.g. a target of 180 degrees and a current value of -179 degrees)
+      if(DihedralConstraintType==PHI) Phi-=2.0*M_PI*rint((Phi-Phi0)/(2.0*M_PI));
+      gamma=RATTLE_SAFE_DIVIDE(Phi-Phi0,ReturnTorsionConstrainDerivative(Rab,Rbc,Rcd,Vab,Vbc,Vcd));
 
       ImproperDihedralConstraints[CurrentSystem][j][0]->Position.x-=gamma*ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].x;
       ImproperDihedralConstraints[CurrentSystem][j][0]->Position.y-=gamma*ImproperDihedralConstraintsDerivatives[CurrentSystem][j][0].y;
@@ -4787,9 +4847,6 @@ void ShakeInMinimization(void)
 // (e.g. cos(theta), a dihedral angle): use the magnitude of the target, and the absolute error for a
 // target close to zero (as for the inversion-bend) where a relative error can not be reached
 #define RATTLE_RELATIVE_ERROR(sigma,target) ((fabs(target)>1e-4)?(0.5*fabs(sigma)/fabs(target)):(0.5*fabs(sigma)))
-
-// a multiplier of zero when the denominator vanishes (e.g. massless atoms or a degenerate geometry): avoids a division by zero
-#define RATTLE_SAFE_DIVIDE(a,b) ((fabs(b)>0.0)?((a)/(b)):0.0)
 
 // the maximum number of iterations of the two stages of RATTLE
 #define MAX_NUMBER_OF_RATTLE_STEPS 100000
@@ -5995,7 +6052,7 @@ void RattleStageOne(void)
       fprintf(stderr,"ERROR: RATTLE (stage 1) did not converge in %d iterations (system %d, largest error: %g)\n",
               MAX_NUMBER_OF_RATTLE_STEPS,CurrentSystem,(double)max_error);
       fprintf(stderr,"       check the constraints (e.g. redundant or conflicting constraints) and the time step\n");
-      exit(0);
+      exit(1);
     }
   }while(max_error>1e-8);
 
@@ -6830,7 +6887,7 @@ void RattleStageTwo(void)
       fprintf(stderr,"ERROR: RATTLE (stage 2) did not converge in %d iterations (system %d, largest error: %g)\n",
               MAX_NUMBER_OF_RATTLE_STEPS,CurrentSystem,(double)max_error);
       fprintf(stderr,"       check the constraints (e.g. redundant or conflicting constraints) and the time step\n");
-      exit(0);
+      exit(1);
     }
   }while(max_error>1e-8);
 
@@ -7295,8 +7352,9 @@ void CalculateConstraintsExclusionEnergy(void)
     typeA=DistanceConstraints[CurrentSystem][m][0]->Type;
     typeB=DistanceConstraints[CurrentSystem][m][1]->Type;
 
-    chargeA=PseudoAtoms[typeA].Charge1;
-    chargeB=PseudoAtoms[typeB].Charge1;
+    // (the charges of the atoms themselves, as used in the energy routines, e.g. charges from a cif-file)
+    chargeA=DistanceConstraints[CurrentSystem][m][0]->Charge;
+    chargeB=DistanceConstraints[CurrentSystem][m][1]->Charge;
 
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
@@ -7305,37 +7363,16 @@ void CalculateConstraintsExclusionEnergy(void)
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
-    if(rr<CutOffChargeChargeSquared[CurrentSystem])
-    {
-      switch(ChargeMethod)
-      {
-         case NONE:
-           energy=0.0;
-           break;
-         case SHIFTED_COULOMB:
-           energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
-           break;
-         case TRUNCATED_COULOMB:
-           energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
-           break;
-        case SMOOTHED_COULOMB:
-          PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
-          break;
-        case EWALD:
-        default:
-          energy=COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*
-                                              chargeA*chargeB/r;
+    // the real-space part (all charge-methods, e.g. also Wolf) is only present within the cutoff
+    energy=0.0;
+    if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+      PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
 
-          if(!OmitEwaldFourier)
-          {
-            energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-                             chargeA*chargeB/r;
-          }
-          break;
-      }
+    // the Fourier part of the Ewald summation contains the pair at any distance
+    if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+      energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
 
-      UExclusionConstraints[CurrentSystem]-=energy;
-    }
+    UExclusionConstraints[CurrentSystem]-=energy;
   }
 }
 
@@ -7407,8 +7444,9 @@ void CalculateConstraintsExclusionForce(void)
     typeA=DistanceConstraints[CurrentSystem][m][0]->Type;
     typeB=DistanceConstraints[CurrentSystem][m][1]->Type;
 
-    chargeA=PseudoAtoms[typeA].Charge1;
-    chargeB=PseudoAtoms[typeB].Charge1;
+    // (the charges of the atoms themselves, as used in the energy routines, e.g. charges from a cif-file)
+    chargeA=DistanceConstraints[CurrentSystem][m][0]->Charge;
+    chargeB=DistanceConstraints[CurrentSystem][m][1]->Charge;
 
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
@@ -7417,46 +7455,20 @@ void CalculateConstraintsExclusionForce(void)
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
-    if(rr<CutOffChargeChargeSquared[CurrentSystem])
+    // the real-space part (all charge-methods, e.g. also Wolf) is only present within the cutoff,
+    // the Fourier part of the Ewald summation contains the pair at any distance
+    energy=force_factor=0.0;
+    if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+      PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
+    if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     {
-      switch(ChargeMethod)
-      {
-        case NONE:
-          energy=0.0;
-          force_factor=0.0;
-          break;
-        case SHIFTED_COULOMB:
-          energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-InverseCutOffChargeCharge[CurrentSystem]);
-          force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
-          break;
-        case TRUNCATED_COULOMB:
-          energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
-          force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/(rr*r);
-          break;
-        case SMOOTHED_COULOMB:
-          PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
-          break;
-        case EWALD:
-        default:
-          energy=COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*
-                                              chargeA*chargeB/r;
+      energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
+      force_factor-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+          (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+         (r*rr);
+    }
 
-          force_factor=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-              (erfc(Alpha[CurrentSystem]*r)+2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-              (r*rr);
-
-          if(!OmitEwaldFourier)
-          {
-            energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-                             chargeA*chargeB/r;
-
-            force_factor-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-               (r*rr);
-          }
-          break;
-      }
-
+    {
       UExclusionConstraints[CurrentSystem]-=energy;
 
       // the interaction is excluded, therefore minus the force of the interaction

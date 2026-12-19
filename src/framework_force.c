@@ -77,6 +77,8 @@ static void AddAnisotropicStrainDerivative(VECTOR u,REAL factor)
   StrainDerivativeTensor[CurrentSystem].cz+=factor*u.z*u.z;
 }
 
+static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR dr,REAL force_factor,REAL sign,int AddStrain);
+
 void CalculateFrameworkFullForce(int m)
 {
   POINT pos1,pos2;
@@ -4371,9 +4373,9 @@ void CalculateFrameworkAdsorbateVDWForce(void)
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.x+=f.x;
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.y+=f.y;
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.z+=f.z;
+        // the grid-force acts on the (anisotropic) VDW-site: distribute it over the atoms that define the site
+        // (no strain derivative: as for the isotropic sites, the grid contributes no strain derivative)
+        AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,TypeMolA,j,f,1.0,1.0,FALSE);
       }
       else
       {
@@ -4633,6 +4635,27 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                   Framework[CurrentSystem].Atoms[f1][k].Force.z+=f.z;
                 }
               }
+              else if(PseudoAtoms[typeB].AnisotropicCorrection)
+              {
+                // rigid framework: no forces on the framework atoms, but the site of an anisotropic framework atom
+                // still moves non-affinely under strain (non-affine part of the strain derivative, as above)
+                switch(Framework[CurrentSystem].Connectivity[f1][k])
+                {
+                  case 1:
+                    if(PseudoAtoms[typeB].AnisotropicType!=RELATIVE)
+                    {
+                      dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
+                      AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
+                    }
+                    break;
+                  case 2:
+                    dot_product=w.x*dr.x+w.y*dr.y+w.z*dr.z;
+                    AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
+                    break;
+                  default:
+                    break;
+                }
+              }
 
               StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
               StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;
@@ -4738,9 +4761,9 @@ void CalculateFrameworkCationVDWForce(void)
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
-        Cations[CurrentSystem][i].Atoms[j].Force.x+=f.x;
-        Cations[CurrentSystem][i].Atoms[j].Force.y+=f.y;
-        Cations[CurrentSystem][i].Atoms[j].Force.z+=f.z;
+        // the grid-force acts on the (anisotropic) VDW-site: distribute it over the atoms that define the site
+        // (no strain derivative: as for the isotropic sites, the grid contributes no strain derivative)
+        AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][i].Atoms,TypeMolA,j,f,1.0,1.0,FALSE);
       }
       else
       {
@@ -4998,6 +5021,27 @@ void CalculateFrameworkCationVDWForce(void)
                   Framework[CurrentSystem].Atoms[f1][k].Force.x+=f.x;
                   Framework[CurrentSystem].Atoms[f1][k].Force.y+=f.y;
                   Framework[CurrentSystem].Atoms[f1][k].Force.z+=f.z;
+                }
+              }
+              else if(PseudoAtoms[typeB].AnisotropicCorrection)
+              {
+                // rigid framework: no forces on the framework atoms, but the site of an anisotropic framework atom
+                // still moves non-affinely under strain (non-affine part of the strain derivative, as above)
+                switch(Framework[CurrentSystem].Connectivity[f1][k])
+                {
+                  case 1:
+                    if(PseudoAtoms[typeB].AnisotropicType!=RELATIVE)
+                    {
+                      dot_product=dr.x*drB.x+dr.y*drB.y+dr.z*drB.z;
+                      AddAnisotropicStrainDerivative(drB,-ReductionB*force_factor*dot_product/CUBE(rb));
+                    }
+                    break;
+                  case 2:
+                    dot_product=w.x*dr.x+w.y*dr.y+w.z*dr.z;
+                    AddAnisotropicStrainDerivative(w,ReductionB*force_factor*dot_product/CUBE(length_w));
+                    break;
+                  default:
+                    break;
                 }
               }
 
@@ -6571,7 +6615,7 @@ int CalculateFrameworkAdsorbateInducedDipoleInducedDipoleForce(void)
 
 // distributes the force on the (anisotropic) VDW-site of atom 'k' of a molecule over the atoms that define the site
 // (same expressions as in the non-replica routines); 'sign' is -1 for the first and +1 for the second atom of the pair
-static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR dr,REAL force_factor,REAL sign)
+static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR dr,REAL force_factor,REAL sign,int AddStrain)
 {
   int type,A1,A2;
   REAL d,ra,length_v,dot_product;
@@ -6622,7 +6666,7 @@ static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR
           Atoms[A1].Force.z+=sign*fb.z;
 
           // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
-          AddAnisotropicStrainDerivative(drA,-sign*d*force_factor*dot_product/CUBE(ra));
+          if(AddStrain) AddAnisotropicStrainDerivative(drA,-sign*d*force_factor*dot_product/CUBE(ra));
         }
         return;
       case 2:
@@ -6663,7 +6707,7 @@ static void AddAnisotropicSiteForceMolecule(ATOM *Atoms,int TypeMol,int k,VECTOR
         Atoms[A2].Force.z+=sign*fa.z;
 
         // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
-        AddAnisotropicStrainDerivative(v,sign*d*force_factor*dot_product/CUBE(length_v));
+        if(AddStrain) AddAnisotropicStrainDerivative(v,sign*d*force_factor*dot_product/CUBE(length_v));
         return;
       default:
         // the site is not displaced ('CalculateAnisotropicSites')
@@ -6687,8 +6731,11 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
   REAL d,ra,length_v,dot_product;
   VECTOR pos,posA1,posA2,drA,drB,v,fa,fb;
   ATOM *Atoms;
+  int flexible;
 
   Atoms=Framework[CurrentSystem].Atoms[f1];
+  // forces only act on the atoms of a flexible framework; the strain derivative is needed for all frameworks
+  flexible=(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE);
   type=Atoms[i].Type;
   if(PseudoAtoms[type].AnisotropicCorrection)
   {
@@ -6699,6 +6746,7 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
         A1=Framework[CurrentSystem].Neighbours[f1][i][0];
         if(PseudoAtoms[type].AnisotropicType==RELATIVE)
         {
+          if(!flexible) return;
           Atoms[i].Force.x+=sign*(1.0+d)*force_factor*dr.x;
           Atoms[i].Force.y+=sign*(1.0+d)*force_factor*dr.y;
           Atoms[i].Force.z+=sign*(1.0+d)*force_factor*dr.z;
@@ -6726,13 +6774,16 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
           fb.y=(d*drA.y*dot_product/CUBE(ra)-(d/ra)*dr.y)*force_factor;
           fb.z=(d*drA.z*dot_product/CUBE(ra)-(d/ra)*dr.z)*force_factor;
 
-          Atoms[i].Force.x+=sign*fa.x;
-          Atoms[i].Force.y+=sign*fa.y;
-          Atoms[i].Force.z+=sign*fa.z;
+          if(flexible)
+          {
+            Atoms[i].Force.x+=sign*fa.x;
+            Atoms[i].Force.y+=sign*fa.y;
+            Atoms[i].Force.z+=sign*fa.z;
 
-          Atoms[A1].Force.x+=sign*fb.x;
-          Atoms[A1].Force.y+=sign*fb.y;
-          Atoms[A1].Force.z+=sign*fb.z;
+            Atoms[A1].Force.x+=sign*fb.x;
+            Atoms[A1].Force.y+=sign*fb.y;
+            Atoms[A1].Force.z+=sign*fb.z;
+          }
 
           // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
           AddAnisotropicStrainDerivative(drA,-sign*d*force_factor*dot_product/CUBE(ra));
@@ -6772,17 +6823,20 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
         fb.y=(-d*v.y*dot_product/CUBE(length_v)+(1.0+d/length_v)*dr.y)*force_factor;
         fb.z=(-d*v.z*dot_product/CUBE(length_v)+(1.0+d/length_v)*dr.z)*force_factor;
 
-        Atoms[A1].Force.x+=sign*fa.x;
-        Atoms[A1].Force.y+=sign*fa.y;
-        Atoms[A1].Force.z+=sign*fa.z;
+        if(flexible)
+        {
+          Atoms[A1].Force.x+=sign*fa.x;
+          Atoms[A1].Force.y+=sign*fa.y;
+          Atoms[A1].Force.z+=sign*fa.z;
 
-        Atoms[i].Force.x+=sign*fb.x;
-        Atoms[i].Force.y+=sign*fb.y;
-        Atoms[i].Force.z+=sign*fb.z;
+          Atoms[i].Force.x+=sign*fb.x;
+          Atoms[i].Force.y+=sign*fb.y;
+          Atoms[i].Force.z+=sign*fb.z;
 
-        Atoms[A2].Force.x+=sign*fa.x;
-        Atoms[A2].Force.y+=sign*fa.y;
-        Atoms[A2].Force.z+=sign*fa.z;
+          Atoms[A2].Force.x+=sign*fa.x;
+          Atoms[A2].Force.y+=sign*fa.y;
+          Atoms[A2].Force.z+=sign*fa.z;
+        }
 
         // non-affine part of the strain derivative (the site-gradient is -sign*force_factor*dr)
         AddAnisotropicStrainDerivative(v,sign*d*force_factor*dot_product/CUBE(length_v));
@@ -6793,6 +6847,7 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
     }
   }
 
+  if(!flexible) return;
   fa.x=force_factor*dr.x;
   fa.y=force_factor*dr.y;
   fa.z=force_factor*dr.z;
@@ -7197,9 +7252,9 @@ void CalculateFrameworkAdsorbateReplicaVDWForce(void)
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalAdsorbateMolecule(i)))
       {
         UHostAdsorbateVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.x+=f.x;
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.y+=f.y;
-        Adsorbates[CurrentSystem][i].Atoms[j].Force.z+=f.z;
+        // the grid-force acts on the (anisotropic) VDW-site: distribute it over the atoms that define the site
+        // (no strain derivative: as for the isotropic sites, the grid contributes no strain derivative)
+        AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,type,j,f,1.0,1.0,FALSE);
       }
       else
       {
@@ -7243,12 +7298,10 @@ void CalculateFrameworkAdsorbateReplicaVDWForce(void)
                     f.y=force_factor*dr.y;
                     f.z=force_factor*dr.z;
 
-                    AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,type,j,dr,force_factor,-1.0);
+                    AddAnisotropicSiteForceMolecule(Adsorbates[CurrentSystem][i].Atoms,type,j,dr,force_factor,-1.0,TRUE);
 
-                   if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
-                   {
-                     AddAnisotropicSiteForceFramework(f1,k,dr,force_factor,1.0);
-                   }
+                   // (forces only on the atoms of a flexible framework, the strain derivative for all frameworks)
+                   AddAnisotropicSiteForceFramework(f1,k,dr,force_factor,1.0);
 
                    StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
                    StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;
@@ -7298,9 +7351,9 @@ void CalculateFrameworkCationReplicaVDWForce(void)
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(VDWGrid[typeA])&&(!IsFractionalCationMolecule(i)))
       {
         UHostCationVDW[CurrentSystem]+=InterpolateVDWForceGrid(typeA,posA,&f);
-        Cations[CurrentSystem][i].Atoms[j].Force.x+=f.x;
-        Cations[CurrentSystem][i].Atoms[j].Force.y+=f.y;
-        Cations[CurrentSystem][i].Atoms[j].Force.z+=f.z;
+        // the grid-force acts on the (anisotropic) VDW-site: distribute it over the atoms that define the site
+        // (no strain derivative: as for the isotropic sites, the grid contributes no strain derivative)
+        AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][i].Atoms,type,j,f,1.0,1.0,FALSE);
       }
       else
       {
@@ -7344,12 +7397,10 @@ void CalculateFrameworkCationReplicaVDWForce(void)
                     f.y=force_factor*dr.y;
                     f.z=force_factor*dr.z;
 
-                    AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][i].Atoms,type,j,dr,force_factor,-1.0);
+                    AddAnisotropicSiteForceMolecule(Cations[CurrentSystem][i].Atoms,type,j,dr,force_factor,-1.0,TRUE);
 
-                   if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
-                   {
-                     AddAnisotropicSiteForceFramework(f1,k,dr,force_factor,1.0);
-                   }
+                   // (forces only on the atoms of a flexible framework, the strain derivative for all frameworks)
+                   AddAnisotropicSiteForceFramework(f1,k,dr,force_factor,1.0);
 
                    StrainDerivativeTensor[CurrentSystem].ax+=f.x*dr.x;
                    StrainDerivativeTensor[CurrentSystem].bx+=f.y*dr.x;

@@ -4852,8 +4852,9 @@ void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MA
     typeA=DistanceConstraints[CurrentSystem][m][a]->Type;
     typeB=DistanceConstraints[CurrentSystem][m][b]->Type;
 
-    ChargeA=PseudoAtoms[typeA].Charge1;
-    ChargeB=PseudoAtoms[typeB].Charge1;
+    // (the charges of the atoms themselves, as in 'CalculateConstraintsExclusionEnergy')
+    ChargeA=DistanceConstraints[CurrentSystem][m][a]->Charge;
+    ChargeB=DistanceConstraints[CurrentSystem][m][b]->Charge;
 
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
@@ -4906,44 +4907,26 @@ void CalculateBondConstraintExclusionHessian(REAL *Energy,REAL* Gradient,REAL_MA
       }
     }
 
-    if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+    // the real-space part (all charge-methods) within the cutoff, and the Fourier part of the Ewald summation at any distance
+    if(((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))||((ChargeMethod==EWALD)&&(!OmitEwaldFourier)))
     {
       energy=f1=f2=0.0;
 
-      switch(ChargeMethod)
+      if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+        PotentialSecondDerivativeCoulombic(ChargeA,ChargeB,rr,&energy,&f1,&f2);
+
+      if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
       {
-        case SHIFTED_COULOMB:
-        case TRUNCATED_COULOMB:
-        case SMOOTHED_COULOMB:
-          PotentialSecondDerivativeCoulombic(ChargeA,ChargeB,rr,&energy,&f1,&f2);
-          break;
-        case EWALD:
-        default:
-          energy=COULOMBIC_CONVERSION_FACTOR*erfc(Alpha[CurrentSystem]*r)*ChargeA*ChargeB/r;
+        energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*ChargeA*ChargeB/r;
 
-          f1=-COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
-              (erfc(Alpha[CurrentSystem]*r)+2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-              (r*rr);
+        f1-=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
+            (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
+            (r*rr);
 
-          f2=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
-              (((3.0*erfc(Alpha[CurrentSystem]*r)/(r*rr))+
-              (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
-              (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
-
-          if(!OmitEwaldFourier)
-          {
-            energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*ChargeA*ChargeB/r;
-
-            f1-=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
-                (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
-                (r*rr);
-
-            f2-=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
-                 (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
-                 (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
-                 (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
-          }
-          break;
+        f2-=ChargeA*ChargeB*COULOMBIC_CONVERSION_FACTOR*
+             (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
+             (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
+             (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
       }
 
       (*Energy)-=energy;

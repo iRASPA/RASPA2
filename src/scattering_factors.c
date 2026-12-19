@@ -158,7 +158,7 @@ const  ATOM_DATA AtomData[NUMBER_OF_ATOM_DATA_ELEMENTS] =
   {  1, "D",   "deuterium",   1.10, {0.32,0.32,0.32,0.32}, 0.0     ,    2.0},
   {  2, "He",  "helium",      1.40, {0.37,0.37,0.37,0.37}, 0.2050522,   (4.00260325415*99.999866+3.0160492777*0.000134)/100.0},                         // He(4) 99.999866%, He(3) 0.000134%
   {  3, "Li",  "lithium",     1.82, {1.30,1.30,1.30,1.30}, 24.33,       (7.01600455*92.41+6.015122795*7.59)/100.0},                                     // Li(7) 92.41%, Li(6) 7.59%
-  {  4, "Li+", "lithium",     1.82, {1.30,1.30,1.30,1.30}, 0.029,       (7.01600455*92.41+6.015122795*7.59)/100.0},                                     // Li(7) 92.41%, Li(6) 7.59%
+  {  3, "Li+", "lithium",     1.82, {1.30,1.30,1.30,1.30}, 0.029,       (7.01600455*92.41+6.015122795*7.59)/100.0},                                     // Li(7) 92.41%, Li(6) 7.59%
   {  4, "Be",  "beryllium",   1.53, {0.99,0.99,0.99,0.99}, 5.60,        9.0121822},                                                                     // Be(9) 100.00%
   {  4, "Be2+","beryllium",   1.53, {0.99,0.99,0.99,0.99}, 0.008,       9.0121822},                                                                     // Be(9) 100.00%
   {  4, "Be3+","beryllium",   1.53, {0.99,0.99,0.99,0.99}, 0.003,       9.0121822},                                                                     // Be(9) 100.00%
@@ -1156,20 +1156,28 @@ REAL ScatteringFactor(int index,REAL stol2)
   REAL  sf;
 
   sf=0.0;
+
+  // no tabulated data for this element (see 'GetScatteringNumber')
+  if(index<0) return 0.0;
+
   switch(Diffraction.Type)
   {
     case XRAY_DIFFRACTION:
+      if(index>=NUMBER_OF_XRAY_SCATTERING_FACTORS95) return 0.0;
       sf=XrayScatteringFactors95[index].c;
       for(i=0;i<5;i++)
         sf+=XrayScatteringFactors95[index].a[i]*exp(-XrayScatteringFactors95[index].b[i]*stol2);
       break;
     case ELECTRON_DIFFRACTION:
+      if(index>=NUMBER_OF_ELECTRONIC_SCATTERING_FACTORS) return 0.0;
       sf=0.0;
       for(i=0;i<4;i++)
         sf+=ElectronScatteringFactors[index].a[i]*exp(-ElectronScatteringFactors[index].b[i]*stol2);
       break;
     case NEUTRON_DIFFRACTION:
+      if(index>=NUMBER_OF_NEUTRON_SCATTERING_FACTORS) return 0.0;
       sf=NeutronScatteringFactors[index].BondCohScattLength;
+      break;
     default:
       break;
   }

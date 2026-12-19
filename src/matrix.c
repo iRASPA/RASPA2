@@ -1287,7 +1287,12 @@ void tqli(REAL d[], REAL e[], int n, REAL *z)
       }
       if(m!=l)
       {
-        if (iter++ == 100) fprintf(stderr, "Too many iterations in tqli\n");
+        // give up on this eigenvalue (instead of looping forever)
+        if (iter++ == 100)
+        {
+          fprintf(stderr, "Too many iterations in tqli\n");
+          break;
+        }
         g=(d[l+1-1]-d[l-1])/(2.0*e[l-1]);
         r=pythag(g,1.0);
         g=d[m-1]-d[l-1]+e[l-1]/(g+(g>=0.0?fabs(r):-fabs(r)));
@@ -1609,6 +1614,9 @@ void InverseComplexMatrix(COMPLEX_MATRIX a)
   // do the real call
   work=calloc(lwork,sizeof(COMPLEX));
   zgetri_(&n,&a.element[0][0],&n,ipiv,work,&lwork,&info);
+
+  free(work);
+  free(ipiv);
 }
 
 #else

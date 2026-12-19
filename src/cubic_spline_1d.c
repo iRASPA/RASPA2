@@ -103,6 +103,8 @@ void DeleteCubicSpline(CUBIC_SPLINE spline)
   free(spline.b);
   free(spline.c);
   free(spline.d);
+  free(spline.x);
+  free(spline.y);
 }
 
 
@@ -170,8 +172,8 @@ REAL Trapezoidal(CUBIC_SPLINE spline,REAL f(REAL),REAL a,REAL b,int n)
   if(n==1)
   {
     r=a;
-    if (r<spline.x[i]||r>=spline.x[i+1])
-      i=Interval(spline.n,r,spline.x);
+    if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+      i=Interval(spline.n-1,r,spline.x);
     r-=spline.x[i];
     tmp1=3.0*spline.d[i];
     tmp2=2.0*spline.c[i];
@@ -179,8 +181,8 @@ REAL Trapezoidal(CUBIC_SPLINE spline,REAL f(REAL),REAL a,REAL b,int n)
     valuea=((spline.d[i]*r+spline.c[i])*r+spline.b[i])*r+spline.a[i];
 
     r=b;
-    if (r<spline.x[i]||r>=spline.x[i+1])
-      i=Interval(spline.n,r,spline.x);
+    if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+      i=Interval(spline.n-1,r,spline.x);
     r-=spline.x[i];
     tmp1=3.0*spline.d[i];
     tmp2=2.0*spline.c[i];
@@ -198,8 +200,8 @@ REAL Trapezoidal(CUBIC_SPLINE spline,REAL f(REAL),REAL a,REAL b,int n)
     for (sum=0.0,j=1;j<=it;j++,x+=del)
     {
       r=x;
-      if (r<spline.x[i]||r>=spline.x[i+1])
-        i=Interval(spline.n,r,spline.x);
+      if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+        i=Interval(spline.n-1,r,spline.x);
       r-=spline.x[i];
       tmp1=3.0*spline.d[i];
       tmp2=2.0*spline.c[i];
@@ -249,8 +251,8 @@ REAL TrapezoidalWeight(CUBIC_SPLINE spline,REAL f(REAL),
   if(n==1)
   {
     r=a;
-    if (r<spline.x[i]||r>=spline.x[i+1])
-      i=Interval(spline.n,r,spline.x);
+    if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+      i=Interval(spline.n-1,r,spline.x);
     r-=spline.x[i];
     tmp1=3.0*spline.d[i];
     tmp2=2.0*spline.c[i];
@@ -258,8 +260,8 @@ REAL TrapezoidalWeight(CUBIC_SPLINE spline,REAL f(REAL),
     valuea=((spline.d[i]*r+spline.c[i])*r+spline.b[i])*r+spline.a[i];
 
     r=b;
-    if (r<spline.x[i]||r>=spline.x[i+1])
-      i=Interval(spline.n,r,spline.x);
+    if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+      i=Interval(spline.n-1,r,spline.x);
     r-=spline.x[i];
     tmp1=3.0*spline.d[i];
     tmp2=2.0*spline.c[i];
@@ -277,8 +279,8 @@ REAL TrapezoidalWeight(CUBIC_SPLINE spline,REAL f(REAL),
     for (sum=0.0,j=1;j<=it;j++,x+=del)
     {
       r=x;
-      if (r<spline.x[i]||r>=spline.x[i+1])
-        i=Interval(spline.n,r,spline.x);
+      if((i>=spline.n-1)||(r<spline.x[i])||(r>=spline.x[i+1]))
+        i=Interval(spline.n-1,r,spline.x);
       r-=spline.x[i];
       tmp1=3.0*spline.d[i];
       tmp2=2.0*spline.c[i];
@@ -906,7 +908,8 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
   CUBIC_SPLINE spline;
 
 
-  spline.n=n;
+  // 'spline.n' is the number of knots (n+1), the same convention as in 'CreateCubicSpline' and 'EvaluateCubicSpline'
+  spline.n=n+1;
   spline.a=(REAL*)calloc(n+1,sizeof(REAL));
   spline.b=(REAL*)calloc(n+1,sizeof(REAL));
   spline.c=(REAL*)calloc(n+1,sizeof(REAL));
@@ -973,6 +976,8 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
   free(md);
   free(ud1);
   free(ud2);
+  free(rs);
+  free(hup);
   return spline;
 }
 

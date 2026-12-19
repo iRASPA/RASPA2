@@ -8726,7 +8726,7 @@ int ReadFrameworkDefinition(void)
                   Framework[CurrentSystem].UreyBradleyType[CurrentFramework][index]=BondType;
                   Framework[CurrentSystem].NumberOfUreyBradleysPerType[i]++;
 
-                  for(j=0;j<BondTypes[BondType].nr_args;j++)
+                  for(j=0;j<UreyBradleyTypes[BondType].nr_args;j++)
                     Framework[CurrentSystem].UreyBradleyArguments[CurrentFramework][index][j]=arguments[j];
 
                   // set to appropriate bond-distance
@@ -9952,51 +9952,8 @@ int ReadFrameworkDefinition(void)
                       CurrentTypeD=Framework[CurrentSystem].Atoms[CurrentFramework][D].Type;
                       if((D!=A)&&(D!=C)&&(CurrentTypeD==TypeD))
                       {
-                        present=FALSE;
-
-                        switch(ImproperTorsionScanType)
-                        {
-                          case IMPROPER_TORSION_SCAN_GENERAL:
-                            for(n=0;n<index;n++)
-                              if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))||
-                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==C))||
-                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))||
-                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==A))||
-                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==C))||
-                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==A)))
-                                   present=TRUE;
-                            break;
-                          case IMPROPER_TORSION_SCAN_UNIQUE:
-                            for(n=0;(n<index)&&(!present);n++)
-                            {
-                              if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
-                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))&&
-                                 (Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][n]==ImproperTorsionType))
-                              {
-                                 present=TRUE;
-                                 for(j=0;j<ImproperTorsionTypes[ImproperTorsionType].nr_args;j++)
-                                   present=present&&(fabs(Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][n][j]-arguments[j])<1e-5);
-                              }
-                            }
-                            break;
-                        }
-
-                        if(!present)
-                        {
-                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].A=A;
-                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].B=B;
-                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].C=C;
-                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].D=D;
-
-                          Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][index]=ImproperTorsionType;
-                          Framework[CurrentSystem].NumberOfImproperTorsionsPerType[i]++;
-
+                        // store the converted arguments in the (not yet counted) slot 'index' so that IMPROPER_TORSION_SCAN_UNIQUE
+                        // compares converted with converted arguments
                           for(j=0;j<ImproperTorsionTypes[ImproperTorsionType].nr_args;j++)
                             Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][j]=arguments[j];
                           switch(ImproperTorsionType)
@@ -10145,6 +10102,51 @@ int ReadFrameworkDefinition(void)
                               exit(0);
                               break;
                           }
+                        present=FALSE;
+
+                        switch(ImproperTorsionScanType)
+                        {
+                          case IMPROPER_TORSION_SCAN_GENERAL:
+                            for(n=0;n<index;n++)
+                              if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))||
+                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==C))||
+                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))||
+                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==A))||
+                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==C))||
+                                 ((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==D)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==A)))
+                                   present=TRUE;
+                            break;
+                          case IMPROPER_TORSION_SCAN_UNIQUE:
+                            for(n=0;(n<index)&&(!present);n++)
+                            {
+                              if(((Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].A==A)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].B==B)&&
+                                 (Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].C==C)&&(Framework[CurrentSystem].ImproperTorsions[CurrentFramework][n].D==D))&&
+                                 (Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][n]==ImproperTorsionType))
+                              {
+                                 present=TRUE;
+                                 for(j=0;j<ImproperTorsionTypes[ImproperTorsionType].nr_args;j++)
+                                   present=present&&(fabs(Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][n][j]-Framework[CurrentSystem].ImproperTorsionArguments[CurrentFramework][index][j])<1e-5);
+                              }
+                            }
+                            break;
+                        }
+
+                        if(!present)
+                        {
+                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].A=A;
+                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].B=B;
+                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].C=C;
+                          Framework[CurrentSystem].ImproperTorsions[CurrentFramework][index].D=D;
+
+                          Framework[CurrentSystem].ImproperTorsionType[CurrentFramework][index]=ImproperTorsionType;
+                          Framework[CurrentSystem].NumberOfImproperTorsionsPerType[i]++;
+
                           Framework[CurrentSystem].NumberOfImproperTorsions[CurrentFramework]++;
                           index=Framework[CurrentSystem].NumberOfImproperTorsions[CurrentFramework];
 
@@ -12141,7 +12143,7 @@ void PrintFlexibleFrameworkModel(void)
             A,
             B,
             BondType);
-    for(j=0;j<BondTypes[BondType].nr_args;j++)
+    for(j=0;j<UreyBradleyTypes[BondType].nr_args;j++)
       fprintf(stderr, " %lf",(double)Framework[CurrentSystem].UreyBradleyArguments[CurrentFramework][i][j]);
     fprintf(stderr, "\n");
   }
@@ -12854,7 +12856,7 @@ void PutNoiseOnFrameworkAtomicPositions(void)
   }
 }
 
-static int versionNumber=1;
+static int versionNumber=2;  // 2: connectivity and neighbours of the replica cells are stored too
 
 void WriteRestartFramework(FILE *FilePtr)
 {
@@ -12967,8 +12969,9 @@ void WriteRestartFramework(FILE *FilePtr)
       // write the connectity and neighbor-list of the frameworks
       for(j=0;j<Framework[i].NumberOfFrameworks;j++)
       {
-        fwrite(Framework[i].Connectivity[j],sizeof(int),Framework[i].NumberOfAtoms[j],FilePtr);
-        for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
+        // (the lists of the replica cells are used as well, e.g. by 'MakeExclusionMatrix')
+        fwrite(Framework[i].Connectivity[j],sizeof(int),TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j],FilePtr);
+        for(k=0;k<TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j];k++)
           fwrite(Framework[i].Neighbours[j][k],sizeof(int),Framework[i].Connectivity[j][k],FilePtr);
       }
 
@@ -13483,7 +13486,7 @@ void ReadRestartFramework(FILE *FilePtr)
 
       for(j=0;j<Framework[i].NumberOfFrameworks;j++)
       {
-        Framework[i].MaxNumberOfAtoms=Framework[i].NumberOfAtoms;
+        Framework[i].MaxNumberOfAtoms[j]=Framework[i].NumberOfAtoms[j];
         Framework[i].Atoms[j]=(ATOM*)calloc(Framework[i].NumberOfAtoms[j],sizeof(ATOM));
         fread(Framework[i].Atoms[j],sizeof(ATOM),Framework[i].NumberOfAtoms[j],FilePtr);
       }
@@ -13542,14 +13545,20 @@ void ReadRestartFramework(FILE *FilePtr)
       Framework[i].Neighbours=(int***)calloc(Framework[i].NumberOfFrameworks,sizeof(int**));
       for(j=0;j<Framework[i].NumberOfFrameworks;j++)
       {
-        Framework[i].Connectivity[j]=(int*)calloc(Framework[i].NumberOfAtoms[j],sizeof(int));
-        fread(Framework[i].Connectivity[j],sizeof(int),Framework[i].NumberOfAtoms[j],FilePtr);
-
-        Framework[i].Neighbours[j]=(int**)calloc(TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j],sizeof(int*));
-        for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
         {
-          Framework[i].Neighbours[j][k]=(int*)calloc(Framework[i].Connectivity[j][k],sizeof(int));
-          fread(Framework[i].Neighbours[j][k],sizeof(int),Framework[i].Connectivity[j][k],FilePtr);
+          // version 2 also stores the lists of the replica cells (older files only those of the unit cells)
+          int nr_stored=(readversionNumber>=2)?TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j]:Framework[i].NumberOfAtoms[j];
+
+          Framework[i].Connectivity[j]=(int*)calloc(TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j],sizeof(int));
+          fread(Framework[i].Connectivity[j],sizeof(int),nr_stored,FilePtr);
+
+          Framework[i].Neighbours[j]=(int**)calloc(TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j],sizeof(int*));
+          for(k=0;k<TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j];k++)
+          {
+            Framework[i].Neighbours[j][k]=(int*)calloc(MAX2(64,Framework[i].Connectivity[j][k]),sizeof(int));
+            if(k<nr_stored)
+              fread(Framework[i].Neighbours[j][k],sizeof(int),Framework[i].Connectivity[j][k],FilePtr);
+          }
         }
       }
 
@@ -14252,7 +14261,10 @@ void ReadRestartFramework(FILE *FilePtr)
  
   fread(&NumberOfSubstitutions,sizeof(int),1,FilePtr);
   if(NumberOfSubstitutions>0)
+  {
+    ListOfAtomSubstitutions=(int(*)[3])calloc(NumberOfSubstitutions,sizeof(int[3]));
     fread(ListOfAtomSubstitutions,sizeof(int[3]),NumberOfSubstitutions,FilePtr);
+  }
 
   // read the framework atom modification rules
   fread(&NumberOfModificationRules,sizeof(int),1,FilePtr);
@@ -14387,7 +14399,7 @@ void printInteractionIndexAtoms(int system)
 				
 			  }
 			  
-			  fclose(FilePtr);
+			  if(FilePtr) fclose(FilePtr);
 		}
 	}
 	

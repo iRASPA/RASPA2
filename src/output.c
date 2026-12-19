@@ -420,7 +420,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant average temperature T)\n");
             break;
           case MONOCLINIC:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Initialization Ensemble: NPT beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)\n");
@@ -441,7 +441,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant average temperature T)\n");
             break;
           case MONOCLINIC_UPPER_TRIANGLE:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Initialization Ensemble: NPT beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)  using the upper triangle of the box-matrix\n");
@@ -479,7 +479,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant enthalpy H)\n");
             break;
           case MONOCLINIC:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Initialization Ensemble: NPH beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)\n");
@@ -500,7 +500,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant enthalpy)\n");
             break;
           case MONOCLINIC_UPPER_TRIANGLE:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Initialization Ensemble: NPH beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)  using the upper triangle of the box-matrix\n");
@@ -560,7 +560,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant average temperature T)\n");
             break;
           case MONOCLINIC:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Production run Ensemble: NPT beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)\n");
@@ -581,7 +581,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant average temperature T)\n");
             break;
           case MONOCLINIC_UPPER_TRIANGLE:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Production run Ensemble: NPT beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)  using the upper triangle of the box-matrix\n");
@@ -619,7 +619,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant enthalpy H)\n");
             break;
           case MONOCLINIC:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Production run Ensemble: NPH beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)\n");
@@ -640,7 +640,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             fprintf(FilePtr,"          (constant number of particles N, constant average pressure P, constant enthalpy)\n");
             break;
           case MONOCLINIC_UPPER_TRIANGLE:
-            switch(MonoclinicAngleType[CurrentSystem])
+            switch(MonoclinicAngleType[system])
             {
               case MONOCLINIC_ALPHA_ANGLE:
                 fprintf(FilePtr,"Production run Ensemble: NPH beta/gamma angles fixed, alpha angle and box-lengths are allowed to vary (monoclinic Parinello-Rahman)  using the upper triangle of the box-matrix\n");
@@ -2077,7 +2077,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"Number of active framework atoms: %d  (fixed: %d)\n",nr_free,nr_fixed);
       fprintf(FilePtr,"active atom-list: ");
       for(k=0;k<Framework[system].NumberOfAtoms[i];k++)
-        if(Framework[system].Atoms[i][k].Fixed.x&&Framework[system].Atoms[i][k].Fixed.y&&Framework[system].Atoms[i][k].Fixed.z)
+        if(!(Framework[system].Atoms[i][k].Fixed.x&&Framework[system].Atoms[i][k].Fixed.y&&Framework[system].Atoms[i][k].Fixed.z))
           fprintf(FilePtr,"%d ",k);
       fprintf(FilePtr,"\n");
     }
@@ -6157,7 +6157,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       for(k2=0;k2<NumberOfReplicaCells[system].y;k2++)
         for(k3=0;k3<NumberOfReplicaCells[system].z;k3++)
         {
-          fprintf(FilePtr,"\t[cell: %2d] %18.12f %18.12f %18.12f\n",ncell,ReplicaShift[ncell].x,ReplicaShift[ncell].y,ReplicaShift[ncell].z);
+          fprintf(FilePtr,"\t[cell: %2d] %18.12f %18.12f %18.12f\n",ncell,ReplicaShiftSystem[system][ncell].x,ReplicaShiftSystem[system][ncell].y,ReplicaShiftSystem[system][ncell].z);
           ncell++;
         }
     fprintf(FilePtr,"\n");
@@ -7322,6 +7322,7 @@ void PrintRestartFile(void)
   char buffer[1024];
   int index;
   int ncell;
+  int AdsorbateIndex,CationIndex;
   int FractionalMolecule;
   VECTOR flexible_drift;
   VECTOR com;
@@ -7781,44 +7782,51 @@ void PrintRestartFile(void)
 
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
-      index=0;
+      // same format as the restart-file: framework-id followed by the atom-id (of the replicated framework)
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
       {
+        index=0;
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
         {
           for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
           {
             fprintf(FilePtrOut,"Framework-atom-position: %d %d %18.12f %18.12f %18.12f\n",
-              index,CurrentFramework,
+              CurrentFramework,index,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Position.x+ReplicaShift[ncell].x-flexible_drift.x,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Position.y+ReplicaShift[ncell].y-flexible_drift.y,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Position.z+ReplicaShift[ncell].z-flexible_drift.z);
             fprintf(FilePtrOut,"Framework-atom-velocity: %d %d %18.12f %18.12f %18.12f\n",
-              index,CurrentFramework,
+              CurrentFramework,index,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Velocity.x,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Velocity.y,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Velocity.z);
             fprintf(FilePtrOut,"Framework-atom-force:    %d %d %18.12f %18.12f %18.12f\n",
-              index,CurrentFramework,
+              CurrentFramework,index,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Force.x,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Force.y,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Force.z);
             fprintf(FilePtrOut,"Framework-atom-charge:   %d %d %18.12f\n",
-              index,CurrentFramework,
+              CurrentFramework,index,
               (double)Framework[CurrentSystem].Atoms[CurrentFramework][j].Charge);
             fprintf(FilePtrOut,"Framework-atom-fixed:    %d %d       %d %d %d\n",
-              index,CurrentFramework,
+              CurrentFramework,index,
               Framework[CurrentSystem].Atoms[CurrentFramework][j].Fixed.x,
               Framework[CurrentSystem].Atoms[CurrentFramework][j].Fixed.y,
               Framework[CurrentSystem].Atoms[CurrentFramework][j].Fixed.z);
+            index++;
           }
-          index++;
         }
       }
       fprintf(FilePtrOut,"\n");
     }
 
-    index=0;
+    // the molecule-ids are the indices in the (replicated) list of adsorbates or cations, as in the restart-file
+    fprintf(FilePtrOut,"Components: %d (Adsorbates %d, Cations %d)\n",NumberOfComponents,
+       TotalNumberOfReplicaCells[CurrentSystem]*NumberOfAdsorbateMolecules[CurrentSystem],
+       TotalNumberOfReplicaCells[CurrentSystem]*NumberOfCationMolecules[CurrentSystem]);
+    fprintf(FilePtrOut,"========================================================================\n");
+    AdsorbateIndex=0;
+    CationIndex=0;
     for(j=0;j<NumberOfComponents;j++)
     {
       fprintf(FilePtrOut,"Component: %-5d %s    %d molecules of %s\n",
@@ -7830,7 +7838,6 @@ void PrintRestartFile(void)
 
       if(Components[j].ExtraFrameworkMolecule)
       {
-        index=0;
         for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
         {
           for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
@@ -7840,40 +7847,39 @@ void PrintRestartFile(void)
               for(l=0;l<Components[j].NumberOfAtoms;l++)
               {
                 fprintf(FilePtrOut,"Cation-atom-position: %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  CationIndex,l,
                   (double)Cations[CurrentSystem][k].Atoms[l].Position.x+ReplicaShift[ncell].x-flexible_drift.x,
                   (double)Cations[CurrentSystem][k].Atoms[l].Position.y+ReplicaShift[ncell].y-flexible_drift.y,
                   (double)Cations[CurrentSystem][k].Atoms[l].Position.z+ReplicaShift[ncell].z-flexible_drift.z);
                 fprintf(FilePtrOut,"Cation-atom-velocity: %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  CationIndex,l,
                   (double)Cations[CurrentSystem][k].Atoms[l].Velocity.x,
                   (double)Cations[CurrentSystem][k].Atoms[l].Velocity.y,
                   (double)Cations[CurrentSystem][k].Atoms[l].Velocity.z);
                 fprintf(FilePtrOut,"Cation-atom-force:    %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  CationIndex,l,
                   (double)Cations[CurrentSystem][k].Atoms[l].Force.x,
                   (double)Cations[CurrentSystem][k].Atoms[l].Force.y,
                   (double)Cations[CurrentSystem][k].Atoms[l].Force.z);
                 fprintf(FilePtrOut,"Cation-atom-charge:   %d %d %18.12f\n",
-                  index,l,
+                  CationIndex,l,
                   (double)Cations[CurrentSystem][k].Atoms[l].Charge);
                 fprintf(FilePtrOut,"Cation-atom-scaling:  %d %d %18.12f\n",
-                  index,l,
+                  CationIndex,l,
                   (double)Cations[CurrentSystem][k].Atoms[l].CFVDWScalingParameter);
                 fprintf(FilePtrOut,"Cation-atom-fixed:    %d %d       %d %d %d\n",
-                  index,l,
+                  CationIndex,l,
                   Cations[CurrentSystem][k].Atoms[l].Fixed.x,
                   Cations[CurrentSystem][k].Atoms[l].Fixed.y,
                   Cations[CurrentSystem][k].Atoms[l].Fixed.z);
               }
-              index++;
+              CationIndex++;
             }
           }
         }
       }
       else
       {
-        index=0;
         for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
         {
           for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
@@ -7883,33 +7889,33 @@ void PrintRestartFile(void)
               for(l=0;l<Components[j].NumberOfAtoms;l++)
               {
                 fprintf(FilePtrOut,"Adsorbate-atom-position: %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Position.x+ReplicaShift[ncell].x-flexible_drift.x,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Position.y+ReplicaShift[ncell].y-flexible_drift.y,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Position.z+ReplicaShift[ncell].z-flexible_drift.z);
                 fprintf(FilePtrOut,"Adsorbate-atom-velocity: %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Velocity.x,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Velocity.y,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Velocity.z);
                 fprintf(FilePtrOut,"Adsorbate-atom-force:    %d %d %18.12f %18.12f %18.12f\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Force.x,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Force.y,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Force.z);
                 fprintf(FilePtrOut,"Adsorbate-atom-charge:   %d %d %18.12f\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].Charge);
                 fprintf(FilePtrOut,"Adsorbate-atom-scaling:  %d %d %18.12f\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   (double)Adsorbates[CurrentSystem][k].Atoms[l].CFVDWScalingParameter);
                 fprintf(FilePtrOut,"Adsorbate-atom-fixed:    %d %d       %d %d %d\n",
-                  index,l,
+                  AdsorbateIndex,l,
                   Adsorbates[CurrentSystem][k].Atoms[l].Fixed.x,
                   Adsorbates[CurrentSystem][k].Atoms[l].Fixed.y,
                   Adsorbates[CurrentSystem][k].Atoms[l].Fixed.z);
               }
-              index++;
+              AdsorbateIndex++;
             }
           }
         }

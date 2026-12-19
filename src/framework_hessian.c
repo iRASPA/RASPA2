@@ -3340,6 +3340,8 @@ void ComputeFrameworkBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfBonds[f1];i++)
     {
       A=Framework[CurrentSystem].Bonds[f1][i].A;
@@ -3550,6 +3552,8 @@ void ComputeFrameworkUreyBradleyHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfUreyBradleys[f1];i++)
     {
       A=Framework[CurrentSystem].UreyBradleys[f1][i].A;
@@ -3825,6 +3829,8 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfBends[f1];i++)
     {
       A=Framework[CurrentSystem].Bends[f1][i].A;
@@ -4283,6 +4289,8 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[f1];i++)
     {
       A=Framework[CurrentSystem].Torsions[f1][i].A;
@@ -5023,6 +5031,8 @@ void ComputeFrameworkImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MAT
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfImproperTorsions[f1];i++)
     {
       A=Framework[CurrentSystem].ImproperTorsions[f1][i].A;
@@ -5933,6 +5943,8 @@ void ComputeFrameworkInversionBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRI
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfInversionBends[f1];i++)
     {
       A=Framework[CurrentSystem].InversionBends[f1][i].A;
@@ -6727,6 +6739,8 @@ void ComputeFrameworkBendTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
 
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
+    // a rigid framework (combined with flexible frameworks) has no bonded interactions, as in the energy and force routines
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
     for(i=0;i<Framework[CurrentSystem].NumberOfBendTorsions[f1];i++)
     {
       A=Framework[CurrentSystem].BendTorsions[f1][i].A;

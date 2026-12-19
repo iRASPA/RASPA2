@@ -384,6 +384,7 @@ typedef struct Component
   int Biased;
   int BiasingDirection;
   REAL *FreeEnergyXdata;
+  int NumberOfBiasingKnots;         // the number of data points of the biasing profile (the length of the spline arrays)
   REAL QStarA;
   REAL gA,gB;
   REAL LeftBoundary,RightBoundary;

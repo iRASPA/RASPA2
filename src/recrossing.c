@@ -98,6 +98,9 @@ int *PutMoleculeOnBarrier;
 // (for the isobaric ensembles the box changes during the integration)
 static REAL_MATRIX3x3 *BarrierStartBox;
 
+// the velocity of the (logarithm of the) volume of the isotropic barostat (thermo_baro_stats.c)
+extern REAL *LnVolumeVelocity;
+
 static void RestoreBarrierStartBox(void)
 {
   REAL det;
@@ -106,6 +109,7 @@ static void RestoreBarrierStartBox(void)
 
   Box[CurrentSystem]=BarrierStartBox[CurrentSystem];
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -550,6 +554,7 @@ int BarrierRecrossing(void)
   REAL **Kt;
   REAL Qdot,*QdotAv;
   REAL TempStartA,TempStartB,TempEndA,TempEndB;
+  REAL StoredLnVolumeVelocity=0.0;
   int stop,*Status;
 
   if (STREAM)
@@ -707,6 +712,13 @@ int BarrierRecrossing(void)
           {
             // both trajectories (forward and backward) start with the same, clean thermostat state
             InitializeNoseHooverCurrentSystem();
+            // the velocity of the volume is part of the initial momenta: draw it for trajectory A, and reverse it for trajectory B
+            // (before the chain-forces are computed, they depend on the kinetic energy of the volume)
+            if((Ensemble[CurrentSystem]==NPT)||(Ensemble[CurrentSystem]==NPH))
+            {
+              InitializeBoxVelocities();
+              StoredLnVolumeVelocity=LnVolumeVelocity[CurrentSystem];
+            }
             ResetNoseHooverStateCurrentSystem();
           }
           InitializeForces();
@@ -768,6 +780,9 @@ int BarrierRecrossing(void)
           {
             // both trajectories (forward and backward) start with the same, clean thermostat state
             InitializeNoseHooverCurrentSystem();
+            // trajectory B is the time-reversal of trajectory A: the velocity of the volume is reversed as well
+            if((Ensemble[CurrentSystem]==NPT)||(Ensemble[CurrentSystem]==NPH))
+              LnVolumeVelocity[CurrentSystem]=-StoredLnVolumeVelocity;
             ResetNoseHooverStateCurrentSystem();
           }
           InitializeForces();

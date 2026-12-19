@@ -644,8 +644,8 @@ void ConvertStringToUppercase(char *buffer)
     fread(mag01,1,sizeof(unsigned long[2]),FilePtr);
   }
 
-  #undef N 624
-  #undef M 397
+  #undef N
+  #undef M
   #undef MATRIX_A
   #undef UPPER_MASK
   #undef LOWER_MASK
@@ -1086,7 +1086,7 @@ VECTOR GenerateRandomCylinderPoint(int dir,VECTOR origin,VECTOR rotation,REAL ra
   switch(dir)
   {
     case X_DIR:
-      c.x=UnitCellSize[0].x*(RandomNumber()-0.5);
+      c.x=UnitCellSize[CurrentSystem].x*(RandomNumber()-0.5);
       do
       {
         c.y=radius*2.0*(RandomNumber()-0.5);
@@ -1094,7 +1094,7 @@ VECTOR GenerateRandomCylinderPoint(int dir,VECTOR origin,VECTOR rotation,REAL ra
       }while(sqrt(SQR(c.y)+SQR(c.z))>radius);
       break;
     case Y_DIR:
-      c.y=UnitCellSize[0].y*(RandomNumber()-0.5);
+      c.y=UnitCellSize[CurrentSystem].y*(RandomNumber()-0.5);
       do
       {
         c.x=radius*2.0*(RandomNumber()-0.5);
@@ -1102,7 +1102,7 @@ VECTOR GenerateRandomCylinderPoint(int dir,VECTOR origin,VECTOR rotation,REAL ra
       }while(sqrt(SQR(c.x)+SQR(c.z))>radius);
       break;
     case Z_DIR:
-      c.z=UnitCellSize[0].z*(RandomNumber()-0.5);
+      c.z=UnitCellSize[CurrentSystem].z*(RandomNumber()-0.5);
       do
       {
         c.x=radius*2.0*(RandomNumber()-0.5);
@@ -1308,8 +1308,18 @@ int quintic(REAL dd[6], REAL sol[5], REAL soli[5], int *Nsol, REAL xstart)
           zsol = MAX2(zsol, z[i]);  //Not sure C has max fct
   z[0] =zsol;
   xK2 = 2.0*z[0] -p;
-  xK = sqrt(xK2);
-  xL = q/(2.0*xK);
+  if(xK2>0.0)
+  {
+    xK = sqrt(xK2);
+    xL = q/(2.0*xK);
+  }
+  else
+  {
+    // biquadratic case (q=0): the factorization (y^2+z-xL)^2 requires xL^2=z^2-r
+    xK2 = 0.0;
+    xK = 0.0;
+    xL = sqrt(MAX2((REAL)0.0,z[0]*z[0]-r));
+  }
   sqp = xK2 - 4.0 * (z[0] + xL);
   sqm = xK2 - 4.0 * (z[0] - xL);
 
@@ -1437,9 +1447,9 @@ int cubic(REAL A[4], REAL X[3], int* L)
     // quadratic problem
     P = 0.5*A[1]/A[2];
     DIS = pow(P,2)-A[0]/A[2];
-    if (DIS > 0.0)
+    if (DIS >= 0.0)
     {
-      // 2 real solutions
+      // 2 real solutions (equal for DIS=0)
       X[0] = -P - sqrt(DIS);
       X[1] = -P + sqrt(DIS);
       *L=2;

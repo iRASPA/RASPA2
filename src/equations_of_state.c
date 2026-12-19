@@ -445,6 +445,9 @@ void ComputeGasPropertiesForAllSystems(void)
             FluidState[CurrentSystem]=VAPOUR;
           else if((Temperature<Components[i].CriticalTemperature)&&(Pressure>Components[i].CriticalPressure))
             FluidState[CurrentSystem]=LIQUID;
+          // remaining cases (above the critical temperature at sub-critical pressure, and on the critical lines): a gas
+          else
+            FluidState[CurrentSystem]=VAPOUR;
         }
         else
         {
@@ -503,6 +506,9 @@ void ComputeGasPropertiesForAllSystems(void)
               FluidState[CurrentSystem]=VAPOUR;
             else if((Temperature<Components[i].CriticalTemperature)&&(Pressure>Components[i].CriticalPressure))
               FluidState[CurrentSystem]=LIQUID;
+            // remaining cases (above the critical temperature at sub-critical pressure, and on the critical lines): a gas
+            else
+              FluidState[CurrentSystem]=VAPOUR;
           }
         }
       }

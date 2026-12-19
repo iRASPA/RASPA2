@@ -140,6 +140,7 @@ void SetSimulationUnits(void)
     KCAL15_PER_MOL_TO_ENERGY=1.0;
 
     TO_WAVENUMBERS=1.0;
+    TO_THZ=1.0;
   }
   else
   {

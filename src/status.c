@@ -3329,8 +3329,6 @@ void PrintVDWEnergyStatus(int nr,char *string,int typeA,int typeB,REAL r,REAL en
 REAL PrintChargeChargeEnergyStatus(int nr,char *string,REAL chargeA,REAL chargeB,REAL r)
 {
   REAL energy,rr;
-  REAL SwitchingValue;
-  REAL TranslationValue;
 
   rr=SQR(r);
   switch(ChargeMethod)
@@ -3356,17 +3354,10 @@ REAL PrintChargeChargeEnergyStatus(int nr,char *string,REAL chargeA,REAL chargeB
           energy*ENERGY_TO_KCAL_PER_MOL);
       break;
     case SMOOTHED_COULOMB:
-      energy=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*(1.0/r-2.0/(CutOffChargeChargeSwitch[CurrentSystem]+CutOffChargeCharge[CurrentSystem]));
+      // the same (per-system) switching as in the simulation
+      energy=PotentialValueCoulombic(chargeA,chargeB,r);
       if(rr>CutOffChargeChargeSwitchSquared[CurrentSystem])
       {
-        SwitchingValue=SwitchingChargeChargeFactors5[5]*(rr*rr*r)+SwitchingChargeChargeFactors5[4]*(rr*rr)+SwitchingChargeChargeFactors5[3]*(rr*r)+
-                       SwitchingChargeChargeFactors5[2]*rr+SwitchingChargeChargeFactors5[1]*r+SwitchingChargeChargeFactors5[0];
-
-        TranslationValue=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
-                         (SwitchingChargeChargeFactors7[7]*(rr*rr*rr*r)+SwitchingChargeChargeFactors7[6]*(rr*rr*rr)+
-                          SwitchingChargeChargeFactors7[5]*(rr*rr*r)+SwitchingChargeChargeFactors7[4]*(rr*rr)+SwitchingChargeChargeFactors7[3]*(rr*r)+
-                          SwitchingChargeChargeFactors7[2]*rr+SwitchingChargeChargeFactors7[1]*r+SwitchingChargeChargeFactors7[0]);
-        energy=energy*SwitchingValue+TranslationValue;
         fprintf(OutputFilePtr[CurrentSystem],"%4d SMOOTHED_COULOMB (Switching) %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
             nr,string,chargeA,chargeB,r,
             energy*ENERGY_TO_KELVIN,
@@ -4656,6 +4647,8 @@ int PrintFrameworkIntraVDWEnergyStatus(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are constant and not computed (as in the energy routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -4692,6 +4685,35 @@ int PrintFrameworkIntraVDWEnergyStatus(void)
       }
     }
   }
+
+  // the scaled 1-4 interactions of the torsions (as in 'CalculateFrameworkIntraVDWEnergy')
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+    for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[f1];i++)
+    {
+      REAL *parms=Framework[CurrentSystem].TorsionArguments[f1][i];
+      int A=Framework[CurrentSystem].Torsions[f1][i].A;
+      int B=Framework[CurrentSystem].Torsions[f1][i].D;
+      if((fabs(parms[6])>1e-8)&&(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7)))
+      {
+        typeA=Framework[CurrentSystem].Atoms[f1][A].Type;
+        typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+        posA=Framework[CurrentSystem].Atoms[f1][A].Position;
+        posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+        dr.x=posA.x-posB.x;
+        dr.y=posA.y-posB.y;
+        dr.z=posA.z-posB.z;
+        dr=ApplyBoundaryCondition(dr);
+        rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
+        energy=parms[6]*PotentialValue(typeA,typeB,rr,1.0);
+        UHostHostVDW+=energy;
+        sprintf(string,"(1-4 scaling: %8.5f) (F%1d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",parms[6],f1,A,f1,B,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+        PrintVDWEnergyStatus(nr++,string,typeA,typeB,sqrt(rr),energy);
+      }
+    }
+  }
+
   fprintf(OutputFilePtr[CurrentSystem],"\n");
   fprintf(OutputFilePtr[CurrentSystem],"Total interactions within cutoff-range: %d (excluded: %d)\n",nr,nr_excluded);
   fprintf(OutputFilePtr[CurrentSystem],"Total Energy: %10.6f [K] %10.6f [kJ/mol] %10.6f [kcal/mol]\n",
@@ -4726,6 +4748,8 @@ void PrintFrameworkIntraChargeChargeEnergyStatus(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are constant and not computed (as in the energy routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         typeA=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -4761,6 +4785,37 @@ void PrintFrameworkIntraChargeChargeEnergyStatus(void)
           else
             nr_excluded++;
         }
+      }
+    }
+  }
+
+  // the scaled 1-4 interactions of the torsions (as in 'CalculateFrameworkIntraChargeChargeEnergy')
+  for(f1=0;(ChargeMethod!=NONE)&&(f1<Framework[CurrentSystem].NumberOfFrameworks);f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+    for(i=0;i<Framework[CurrentSystem].NumberOfTorsions[f1];i++)
+    {
+      REAL *parms=Framework[CurrentSystem].TorsionArguments[f1][i];
+      int A=Framework[CurrentSystem].Torsions[f1][i].A;
+      int B=Framework[CurrentSystem].Torsions[f1][i].D;
+      if((fabs(parms[7])>1e-8)&&(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][A][B],7)))
+      {
+        typeA=Framework[CurrentSystem].Atoms[f1][A].Type;
+        typeB=Framework[CurrentSystem].Atoms[f1][B].Type;
+        chargeA=Framework[CurrentSystem].Atoms[f1][A].Charge;
+        chargeB=Framework[CurrentSystem].Atoms[f1][B].Charge;
+        posA=Framework[CurrentSystem].Atoms[f1][A].Position;
+        posB=Framework[CurrentSystem].Atoms[f1][B].Position;
+        dr.x=posA.x-posB.x;
+        dr.y=posA.y-posB.y;
+        dr.z=posA.z-posB.z;
+        dr=ApplyBoundaryCondition(dr);
+        r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+        energy=parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
+        UHostHostChargeChargeReal+=energy;
+        sprintf(string,"(1-4 scaling: %8.5f) (F%1d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",parms[7],f1,A,f1,B,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+        fprintf(OutputFilePtr[CurrentSystem],"%4d COULOMB-1-4 %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
+            nr++,string,chargeA,chargeB,r,energy*ENERGY_TO_KELVIN,energy*ENERGY_TO_KJ_PER_MOL,energy*ENERGY_TO_KCAL_PER_MOL);
       }
     }
   }
@@ -4804,6 +4859,8 @@ void PrintFrameworkIntraChargeBondDipoleEnergyStatus(void)
   {
     for(f2=0;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are constant and not computed (as in the energy routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfBondDipoles[f1];i++)
       {
         DipoleMagnitudeA=Framework[CurrentSystem].BondDipoleMagnitude[f1][i];
@@ -4903,6 +4960,8 @@ int PrintFrameworkIntraBondDipoleBondDipoleEnergyStatus(void)
   {
     for(f2=f1;f2<Framework[CurrentSystem].NumberOfFrameworks;f2++)
     {
+      // the internal interactions of a rigid framework are constant and not computed (as in the energy routines)
+      if((f1==f2)&&(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfBondDipoles[f1];i++)
       {
         DipoleMagnitudeA=Framework[CurrentSystem].BondDipoleMagnitude[f1][i];
@@ -5978,7 +6037,7 @@ void PrintAdsorbateIntraVDWEnergyStatus(void)
         energy=Scaling*PotentialValue(TypeA,TypeB,rr,1.0);
 
         sprintf(string,"(Scaling: %8.5f) (A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",Scaling,m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
-        PrintVDWEnergyStatus(nr,string,TypeA,TypeB,sqrt(rr),energy);
+        PrintVDWEnergyStatus(nr++,string,TypeA,TypeB,sqrt(rr),energy);
 
         UAdsorbateIntraVDW+=energy;
       }
@@ -6030,7 +6089,7 @@ void PrintAdsorbateIntraChargeChargeEnergyStatus(void)
 
       TypeB=Adsorbates[CurrentSystem][m].Atoms[B].Type;
       chargeB=Adsorbates[CurrentSystem][m].Atoms[B].Charge;
-      energy=Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
+      energy=(ChargeMethod==NONE)?0.0:Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
       sprintf(string,"(A%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
@@ -6107,7 +6166,7 @@ void PrintAdsorbateIntraChargeBondDipoleEnergyStatus(void)
 
       Bt1=1.0/(r*rr);
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-      energy=-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
+      energy=(ChargeMethod==NONE)?0.0:-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
 
       sprintf(string,"(A%-4d,%-4d-[%-4d,%-4d]) (%-6s-[%-6s,%-6s])",m,A,B1,B2,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A].Type].Name,
               PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[B2].Type].Name);
@@ -6206,7 +6265,7 @@ void PrintAdsorbateIntraBondDipoleBondDipoleEnergyStatus(void)
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-      energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
+      energy=(ChargeMethod==NONE)?0.0:COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
 
       sprintf(string,"(A%-4d,[%-4d,%-4d]-[%-4d,%-4d]) ([%-6s,%-6s]-[%-6s,%-6s])",m,A1,A2,B1,B2,
               PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A1].Type].Name,PseudoAtoms[Adsorbates[CurrentSystem][m].Atoms[A2].Type].Name,
@@ -7218,7 +7277,7 @@ void PrintCationIntraVDWEnergyStatus(void)
         energy=Scaling*PotentialValue(TypeA,TypeB,rr,1.0);
 
         sprintf(string,"(Scaling: %8.5f) (A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",Scaling,m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
-        PrintVDWEnergyStatus(nr,string,TypeA,TypeB,sqrt(rr),energy);
+        PrintVDWEnergyStatus(nr++,string,TypeA,TypeB,sqrt(rr),energy);
 
         UCationIntraVDW+=energy;
       }
@@ -7272,7 +7331,7 @@ void PrintCationIntraChargeChargeEnergyStatus(void)
 
       TypeB=Cations[CurrentSystem][m].Atoms[B].Type;
       chargeB=Cations[CurrentSystem][m].Atoms[B].Charge;
-      energy=Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
+      energy=(ChargeMethod==NONE)?0.0:Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
       sprintf(string,"(C%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
@@ -7349,7 +7408,7 @@ void PrintCationIntraChargeBondDipoleEnergyStatus(void)
 
       Bt1=1.0/(r*rr);
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-      energy=-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
+      energy=(ChargeMethod==NONE)?0.0:-COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
 
       sprintf(string,"(C%-4d,%-4d-[%-4d,%-4d]) (%-6s-[%-6s,%-6s])",m,A,B1,B2,PseudoAtoms[Cations[CurrentSystem][m].Atoms[A].Type].Name,
               PseudoAtoms[Cations[CurrentSystem][m].Atoms[B1].Type].Name,PseudoAtoms[Cations[CurrentSystem][m].Atoms[B2].Type].Name);
@@ -7445,7 +7504,7 @@ void PrintCationIntraBondDipoleBondDipoleEnergyStatus(void)
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-      energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
+      energy=(ChargeMethod==NONE)?0.0:COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
 
       sprintf(string,"(C%-4d,[%-4d,%-4d]-[%-4d,%-4d]) ([%-6s,%-6s]-[%-6s,%-6s])",m,A1,A2,B1,B2,
               PseudoAtoms[Cations[CurrentSystem][m].Atoms[A1].Type].Name,PseudoAtoms[Cations[CurrentSystem][m].Atoms[A2].Type].Name,
@@ -7487,6 +7546,11 @@ void PrintInterVDWEnergyStatus(void)
 
   fprintf(OutputFilePtr[CurrentSystem],"UInterVDW\n");
   fprintf(OutputFilePtr[CurrentSystem],"==========================================================================\n");
+  if(OmitInterMolecularInteractions)
+  {
+    fprintf(OutputFilePtr[CurrentSystem],"(inter-molecular interactions are omitted)\n\n\n");
+    return;
+  }
 
   nr=0;
   UAdsorbateAdsorbateVDW=0.0;
@@ -7523,13 +7587,13 @@ void PrintInterVDWEnergyStatus(void)
               energy=PotentialValue(typeA,typeB,rr,1.0);
               UAdsorbateAdsorbateVDW+=energy;
 
-              sprintf(string,"(A%-4d,%-4d)-(C%-4d,%-4d) (%-6s,%-6s)",i,k,j,l,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+              sprintf(string,"(A%-4d,%-4d)-(A%-4d,%-4d) (%-6s,%-6s)",i,k,j,l,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
               PrintVDWEnergyStatus(nr++,string,typeA,typeB,sqrt(rr),energy);
             }
           }
         }
       }
-      for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+      for(j=0;(!OmitAdsorbateCationVDWInteractions)&&(j<NumberOfCationMolecules[CurrentSystem]);j++)
       {
         TypeMolB=Cations[CurrentSystem][j].Type;
         for(l=0;l<Cations[CurrentSystem][j].NumberOfAtoms;l++)
@@ -7546,7 +7610,7 @@ void PrintInterVDWEnergyStatus(void)
           {
             energy=PotentialValue(typeA,typeB,rr,1.0);
             UAdsorbateCationVDW+=energy;
-            sprintf(string,"(A%-4d,%-4d)-(A%-4d,%-4d) (%-6s,%-6s)",i,k,j,l,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+            sprintf(string,"(A%-4d,%-4d)-(C%-4d,%-4d) (%-6s,%-6s)",i,k,j,l,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
             PrintVDWEnergyStatus(nr++,string,typeA,typeB,sqrt(rr),energy);
           }
         }
@@ -7631,6 +7695,11 @@ void PrintInterChargeChargeEnergyStatus(void)
 
   fprintf(OutputFilePtr[CurrentSystem],"UInterChargeChargeReal\n");
   fprintf(OutputFilePtr[CurrentSystem],"==========================================================================\n");
+  if(OmitInterMolecularInteractions)
+  {
+    fprintf(OutputFilePtr[CurrentSystem],"(inter-molecular interactions are omitted)\n\n\n");
+    return;
+  }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
@@ -7670,7 +7739,7 @@ void PrintInterChargeChargeEnergyStatus(void)
         }
       }
 
-      for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+      for(j=0;(!OmitAdsorbateCationCoulombInteractions)&&(j<NumberOfCationMolecules[CurrentSystem]);j++)
       {
         for(l=0;l<Cations[CurrentSystem][j].NumberOfAtoms;l++)
         {
@@ -7783,6 +7852,11 @@ void PrintInterChargeBondDipoleEnergyStatus(void)
 
   fprintf(OutputFilePtr[CurrentSystem],"UInterChargeBondDipoleReal\n");
   fprintf(OutputFilePtr[CurrentSystem],"==========================================================================\n");
+  if(OmitInterMolecularInteractions)
+  {
+    fprintf(OutputFilePtr[CurrentSystem],"(inter-molecular interactions are omitted)\n\n\n");
+    return;
+  }
 
   nr=0;
   UAdsorbateAdsorbateChargeBondDipoleReal=0.0;
@@ -8002,6 +8076,11 @@ void PrintInterBondDipoleBondDipoleEnergyStatus(void)
 
   fprintf(OutputFilePtr[CurrentSystem],"UInterBondDipoleBondDipoleReal\n");
   fprintf(OutputFilePtr[CurrentSystem],"==========================================================================\n");
+  if(OmitInterMolecularInteractions)
+  {
+    fprintf(OutputFilePtr[CurrentSystem],"(inter-molecular interactions are omitted)\n\n\n");
+    return;
+  }
 
   nr=0;
   Bt0=Bt1=Bt2=0.0;

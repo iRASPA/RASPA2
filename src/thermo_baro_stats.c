@@ -429,7 +429,7 @@ static void InitializeYoshidaSuzukiWeights(void)
       break;
     default:
       fprintf(stderr, "Error: Yoshida-Suzuki-steps should be: 1,3,5,7 or 9\n");
-      exit(0);
+      exit(1);
       break;
   }
 }
@@ -785,27 +785,27 @@ void InitializeNoseHooverAllSystems(void)
   if(M<1)
   {
     fprintf(stderr, "Error: Number of thermostats in the NHC chain %d has to be larger than 0\n",M);
-    exit(0);
+    exit(1);
   }
 
   if(M>=MAXIMUM_LENGTH_THERMOSTATS)
   {
     fprintf(stderr, "Number of thermostats in the NHC chain %d exceed the limit of %d\n",
       M,MAXIMUM_LENGTH_THERMOSTATS);
-    exit(0);
+    exit(1);
   }
 
   if(N<1)
   {
     fprintf(stderr, "Error: Number of barostats in the NHC chain %d has to be larger than 0\n",N);
-    exit(0);
+    exit(1);
   }
 
   if(N>=MAXIMUM_LENGTH_BAROSTATS)
   {
     fprintf(stderr, "Number of barostats in the NHC chain %d exceed the limit of %d\n",
-      M,MAXIMUM_LENGTH_BAROSTATS);
-    exit(0);
+      N,MAXIMUM_LENGTH_BAROSTATS);
+    exit(1);
   }
 
   InitializeYoshidaSuzukiWeights();
@@ -1417,15 +1417,15 @@ void UpdatePositions(void)
     Box[CurrentSystem].cx*=aa2;  Box[CurrentSystem].cy*=aa2;  Box[CurrentSystem].cz*=aa2;
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    UpdateReplicaBox();
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
-    if(MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,
-            BoxProperties[CurrentSystem].cz)<2.0*CutOffVDW)
+    if(SmallestPerpendicularWidth()<2.0*CutOffVDW)
     {
        fprintf(stderr, "ERROR: (System (%d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
        fprintf(stderr, "       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
                (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
-       exit(0);
+       exit(1);
     }
 
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -1972,7 +1972,7 @@ void NoseHooverNVTAdsorbates(void)
     }
   }
 
-  UNoseHoover[CurrentSystem]=0.5*SQR(ThermostatVelocityTranslationAdsorbates[CurrentSystem][0])*
+  UNoseHoover[CurrentSystem]+=0.5*SQR(ThermostatVelocityTranslationAdsorbates[CurrentSystem][0])*
         ThermostatMassTranslationAdsorbates[CurrentSystem][0]+
         DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]*K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*
         ThermostatPositionTranslationAdsorbates[CurrentSystem][0];
@@ -2986,7 +2986,7 @@ void UpdatePositionsVelocitiesNPTPR(void)
             }
             else
             {
-              if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
+              // (also when all atoms are fixed: the positions of fixed atoms are scaled with the box, as in 'UpdatePositions')
               {
                 for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
                 {
@@ -3049,7 +3049,7 @@ void UpdatePositionsVelocitiesNPTPR(void)
             }
             else
             {
-              if(DegreesOfFreedomTranslationalCations[CurrentSystem]>0)
+              // (also when all atoms are fixed: the positions of fixed atoms are scaled with the box, as in 'UpdatePositions')
               {
                 for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
                 {
@@ -3172,7 +3172,7 @@ void UpdatePositionsVelocitiesNPTPR(void)
           }
           else
           {
-            if(DegreesOfFreedomTranslationalAdsorbates[CurrentSystem]>0)
+            // (also when all atoms are fixed: the positions of fixed atoms are scaled with the box, as in 'UpdatePositions')
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
                 A=Components[Type].Groups[l].Atoms[j];
@@ -3227,7 +3227,7 @@ void UpdatePositionsVelocitiesNPTPR(void)
           }
           else
           {
-            if(DegreesOfFreedomTranslationalCations[CurrentSystem]>0)
+            // (also when all atoms are fixed: the positions of fixed atoms are scaled with the box, as in 'UpdatePositions')
               for(j=0;j<Components[Type].Groups[l].NumberOfGroupAtoms;j++)
               {
                 A=Components[Type].Groups[l].Atoms[j];
@@ -3295,6 +3295,7 @@ void UpdatePositionsVelocitiesNPTPR(void)
 
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  UpdateReplicaBox();
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
   AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);

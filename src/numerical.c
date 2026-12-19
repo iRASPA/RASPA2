@@ -328,6 +328,7 @@ void NumericallyComputeDerivatives(int np,int nb,REAL *x,REAL *GradientNumerical
     for(j=0;j<np+nb;j++)
       HessianNumerical.element[j][i]=HessianNumerical.element[i][j];
 
+  free(Gradient);
   free(GradientForward1);
   free(GradientForward2);
   free(GradientBackward1);
@@ -992,7 +993,7 @@ void TestGradientsNumerically(void)
 
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"# Largest difference: %22.10f\n\n",largest_difference);
-  fflush(FilePtr);
+  fclose(FilePtr);
 
   free(NumericalGradient);
   free(Gradient);
@@ -4701,6 +4702,8 @@ void CheckStatusNumerically(void)
   PrintPostSimulationStatus();
 
   CloseOutputFile();
+
+  FreeMinimizationLocalMemory();
 }
 
 void ComputeCrossTermNumerically(REAL_MATRIX CrossTerm)

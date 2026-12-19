@@ -506,6 +506,12 @@ int *ComputeMolecularPressure;
  * Parameters | -                                                                                        *
  *********************************************************************************************************/
 
+// the histogram bin of distance r<RDFRange (clamped: r/deltaR can round up to RDFHistogramSize for r just below the range)
+static inline int RDFBin(REAL r,REAL deltaR)
+{
+  return MIN2((int)(r/deltaR),RDFHistogramSize[CurrentSystem]-1);
+}
+
 void SampleRadialDistributionFunction(int Switch)
 {
   int f1,f2;
@@ -516,6 +522,7 @@ void SampleRadialDistributionFunction(int Switch)
   FILE *FilePtr;
   REAL normalization;
   char buffer[256];
+  int NumberOfSampledFrameworkAtoms;
 
   switch(Switch)
   {
@@ -581,8 +588,8 @@ void SampleRadialDistributionFunction(int Switch)
                     r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
                     if(r<RDFRange[CurrentSystem])
                     {
-                      RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                      RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                      RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                      RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
                     }
                   }
                 }
@@ -618,8 +625,8 @@ void SampleRadialDistributionFunction(int Switch)
                   r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -655,10 +662,10 @@ void SampleRadialDistributionFunction(int Switch)
                   r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
 
-                    RadialDistributionFunctionWithFramework[CurrentSystem][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunctionWithFramework[CurrentSystem][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -681,8 +688,8 @@ void SampleRadialDistributionFunction(int Switch)
 
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -705,8 +712,8 @@ void SampleRadialDistributionFunction(int Switch)
 
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -741,10 +748,10 @@ void SampleRadialDistributionFunction(int Switch)
                   r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
 
-                    RadialDistributionFunctionWithFramework[CurrentSystem][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunctionWithFramework[CurrentSystem][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -767,8 +774,8 @@ void SampleRadialDistributionFunction(int Switch)
 
                   if(r<RDFRange[CurrentSystem])
                   {
-                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][(int)(r/deltaR)]+=1.0;
-                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][(int)(r/deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeA][TypeB][RDFBin(r,deltaR)]+=1.0;
+                    RadialDistributionFunction[CurrentSystem][TypeB][TypeA][RDFBin(r,deltaR)]+=1.0;
                   }
                 }
               }
@@ -777,12 +784,17 @@ void SampleRadialDistributionFunction(int Switch)
         }
       }
       // the normalization of this sample: (number of pairs)/volume, for the volume and number of atoms of this sample
+      // (only the framework atoms that are sampled count: shells and other atoms that are not printed are skipped above)
+      NumberOfSampledFrameworkAtoms=0;
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+        for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
+          if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][j].Type].PrintToPDB) NumberOfSampledFrameworkAtoms++;
       for(i=0;i<NumberOfPseudoAtoms;i++)
       {
         if(NumberOfPseudoAtomsType[CurrentSystem][i]>0)
         {
           RDFNormalizationFramework[CurrentSystem][i]+=((REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*
-                  (REAL)Framework[CurrentSystem].TotalNumberOfAtoms)/Volume[CurrentSystem];
+                  (REAL)NumberOfSampledFrameworkAtoms)/Volume[CurrentSystem];
           for(j=0;j<NumberOfPseudoAtoms;j++)
             RDFNormalization[CurrentSystem][i][j]+=(REAL)((NumberOfPseudoAtomsType[CurrentSystem][i]-(i==j?1.0:0.0))*
                   NumberOfPseudoAtomsType[CurrentSystem][j])/Volume[CurrentSystem];
@@ -1162,6 +1174,10 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
           normalization.y+=ProjectedAnglesDistributionFunction[CurrentSystem][i][k].y;
           normalization.z+=ProjectedAnglesDistributionFunction[CurrentSystem][i][k].z;
         }
+        // no samples: avoid 0/0 in the output
+        if(normalization.x<=0.0) normalization.x=1.0;
+        if(normalization.y<=0.0) normalization.y=1.0;
+        if(normalization.z<=0.0) normalization.z=1.0;
 
         for(k=0;k<ProjectedAnglesHistogramSize[CurrentSystem];k++)
         {
@@ -3667,8 +3683,9 @@ void SamplePoreSizeDistribution(int Switch)
       fprintf(FilePtr,"# column 3: PSD: minus the derivative of column 2 with respect to the diameter d [1/A]\n");
       fprintf(FilePtr,"# value at d=0 is related to the void-fraction\n");
 
-      // avoid a division by zero (nan/inf in the file) when printing at cycle zero
-      NumberOfSamples=(CurrentCycle>0)?(REAL)CurrentCycle:1.0;
+      // the number of samples: within the cycle loop the sample of the current cycle has already been taken (cycles
+      // 0..CurrentCycle), after the loop CurrentCycle equals NumberOfCycles
+      NumberOfSamples=(REAL)MAX2((long long)1,MIN2((long long)CurrentCycle+1,(long long)NumberOfCycles));
 
       for(k=0;k<PSDHistogramSize[CurrentSystem];k++)
       {
@@ -4095,6 +4112,8 @@ void SampleThermoDynamicsFactor(int Choice)
       break;
     case PRINT:
       if((!ComputeThermoDynamicFactor[CurrentSystem])||(CurrentCycle%WriteThermoDynamicFactorEvery[CurrentSystem]!=0)) return;
+      // nothing sampled yet (e.g. during the initialization): no averages (avoids 0/0)
+      if(ThermoDynamicFactorNumberOfSamples[CurrentSystem]<=0.0) return;
       mkdir("ThermoDynamicFactor",S_IRWXU);
       sprintf(buffer,"ThermoDynamicFactor/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
@@ -5807,7 +5826,21 @@ void SampleInfraRedSpectra(int Switch)
     case SAMPLE:
       if((!ComputeInfraRedSpectra[CurrentSystem])||(CurrentCycle%SampleEveryInfraRed!=0)) return;
 
-      drift_system=GetCenterOfMassVelocityCurrentSystem();
+      // The velocity of the center of mass of the system is removed when the total momentum is conserved. With a rigid
+      // framework (fixed in space, it carries no momentum) the velocities are relative to the framework and are used as
+      // they are: the center-of-mass velocity of the mobile atoms is then physical motion (and the zero velocities of
+      // the rigid framework atoms must stay zero). An empty system has no center of mass (division by zero).
+      drift_system.x=drift_system.y=drift_system.z=0.0;
+      {
+        int f_d,rigid_framework=FALSE,mobile=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
+        for(f_d=0;f_d<Framework[CurrentSystem].NumberOfFrameworks;f_d++)
+        {
+          if(Framework[CurrentSystem].FrameworkModels[f_d]==FLEXIBLE) mobile+=Framework[CurrentSystem].NumberOfAtoms[f_d];
+          else if(Framework[CurrentSystem].NumberOfAtoms[f_d]>0) rigid_framework=TRUE;
+        }
+        if((!rigid_framework)&&(mobile>0))
+          drift_system=GetCenterOfMassVelocityCurrentSystem();
+      }
 
       corrvacf_all.x=0.0;
       corrvacf_all.y=0.0;
@@ -7058,7 +7091,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
             free(MsdOrderNPerMolecule[i]);
           }
 
-          if(ComputeIndividualMSDOrderN)
+          if(ComputeSiteTypeMSDOrderN)
           {
             free(MsdOrderNCountPerSiteType[i]);
             free(MsdOrderNPerSiteTypeDirAvg[i]);
@@ -8071,10 +8104,26 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
             else
               type=Cations[CurrentSystem][i-shift].Type;
 
-            if(i<NumberOfAdsorbateMolecules[CurrentSystem])
-              value=QuaternionMomentumToAngularVelocityAdsorbates(i,0);
-            else
-              value=QuaternionMomentumToAngularVelocityCations(i-shift,0);
+            // The self correlation (above) uses the angular velocity in the body frame (the principal axes of each molecule).
+            // The collective (Onsager) sum over molecules with different orientations is only defined in the laboratory
+            // frame: omega_lab=R(q)^T omega_body.
+            {
+              REAL_MATRIX3x3 M;
+              VECTOR wb;
+              if(i<NumberOfAdsorbateMolecules[CurrentSystem])
+              {
+                wb=QuaternionMomentumToAngularVelocityAdsorbates(i,0);
+                BuildRotationMatrixInverse(&M,Adsorbates[CurrentSystem][i].Groups[0].Quaternion);
+              }
+              else
+              {
+                wb=QuaternionMomentumToAngularVelocityCations(i-shift,0);
+                BuildRotationMatrixInverse(&M,Cations[CurrentSystem][i-shift].Groups[0].Quaternion);
+              }
+              value.x=M.ax*wb.x+M.bx*wb.y+M.cx*wb.z;
+              value.y=M.ay*wb.x+M.by*wb.y+M.cy*wb.z;
+              value.z=M.az*wb.x+M.bz*wb.y+M.cz*wb.z;
+            }
 
             value_onsager[type].x+=value.x;
             value_onsager[type].y+=value.y;
@@ -8570,9 +8619,13 @@ VECTOR GetOrientationalVectorAdsorbates(int i)
       orientation.y=Adsorbates[CurrentSystem][i].Atoms[0].Position.y-Adsorbates[CurrentSystem][i].Atoms[last-1].Position.y;
       orientation.z=Adsorbates[CurrentSystem][i].Atoms[0].Position.z-Adsorbates[CurrentSystem][i].Atoms[last-1].Position.z;
       r=sqrt(SQR(orientation.x)+SQR(orientation.y)+SQR(orientation.z));
-      orientation.x/=r;
-      orientation.y/=r;
-      orientation.z/=r;
+      // undefined for a molecule with a single atom (or coinciding end atoms): no orientation (avoids 0/0)
+      if(r>0.0)
+      {
+        orientation.x/=r;
+        orientation.y/=r;
+        orientation.z/=r;
+      }
       return orientation;
     default:
     case MOLECULAR_VECTOR:
@@ -8607,9 +8660,13 @@ VECTOR GetOrientationalVectorCations(int i)
       orientation.y=Cations[CurrentSystem][i].Atoms[0].Position.y-Cations[CurrentSystem][i].Atoms[last-1].Position.y;
       orientation.z=Cations[CurrentSystem][i].Atoms[0].Position.z-Cations[CurrentSystem][i].Atoms[last-1].Position.z;
       r=sqrt(SQR(orientation.x)+SQR(orientation.y)+SQR(orientation.z));
-      orientation.x/=r;
-      orientation.y/=r;
-      orientation.z/=r;
+      // undefined for a molecule with a single atom (or coinciding end atoms): no orientation (avoids 0/0)
+      if(r>0.0)
+      {
+        orientation.x/=r;
+        orientation.y/=r;
+        orientation.z/=r;
+      }
       return orientation;
     default:
     case MOLECULAR_VECTOR:
@@ -9909,9 +9966,9 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
                 pos.y=Cell.ay*s.x+Cell.by*s.y+Cell.cy*s.z;
                 pos.z=Cell.az*s.x+Cell.bz*s.y+Cell.cz*s.z;
                 
-                x=(int)((s.x)*(REAL)DensityProfile3DVTKGridPoints.x);
-                y=(int)((s.y)*(REAL)DensityProfile3DVTKGridPoints.y);
-                z=(int)((s.z)*(REAL)DensityProfile3DVTKGridPoints.z);
+                x=MIN2((int)((s.x)*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+                y=MIN2((int)((s.y)*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+                z=MIN2((int)((s.z)*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
                 
                 index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
                 if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -9934,9 +9991,9 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
           pos.y=Cell.ay*t.x+Cell.by*t.y+Cell.cy*t.z;
           pos.z=Cell.az*t.x+Cell.bz*t.y+Cell.cz*t.z;
           
-          x=(int)((t.x)*(REAL)DensityProfile3DVTKGridPoints.x);
-          y=(int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y);
-          z=(int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z);
+          x=MIN2((int)((t.x)*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+          y=MIN2((int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+          z=MIN2((int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
           
           index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
           if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -10149,9 +10206,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
                   s.y=(t.y+k2)/NumberOfUnitCells[CurrentSystem].y;
                   s.z=(t.z+k3)/NumberOfUnitCells[CurrentSystem].z;
 
-                  x=(int)(s.x*(REAL)DensityProfile3DVTKGridPoints.x);
-                  y=(int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y);
-                  z=(int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z);
+                  x=MIN2((int)(s.x*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+                  y=MIN2((int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+                  z=MIN2((int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
 
                   index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
                   if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -10171,9 +10228,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
             if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
-            x=(int)(t.x*(REAL)DensityProfile3DVTKGridPoints.x);
-            y=(int)(t.y*(REAL)DensityProfile3DVTKGridPoints.y);
-            z=(int)(t.z*(REAL)DensityProfile3DVTKGridPoints.z);
+            x=MIN2((int)(t.x*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+            y=MIN2((int)(t.y*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+            z=MIN2((int)(t.z*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
 
             index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
             if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -10212,9 +10269,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
                   s.y=(t.y+k2)/NumberOfUnitCells[CurrentSystem].y;
                   s.z=(t.z+k3)/NumberOfUnitCells[CurrentSystem].z;
 
-                  x=(int)(s.x*(REAL)DensityProfile3DVTKGridPoints.x);
-                  y=(int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y);
-                  z=(int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z);
+                  x=MIN2((int)(s.x*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+                  y=MIN2((int)(s.y*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+                  z=MIN2((int)(s.z*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
 
                   index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
                   if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -10234,9 +10291,9 @@ void SampleDensityProfile3DVTKGrid(int Switch)
             if(t.y<0.0) t.y+=1.0; if(t.y>=1.0) t.y-=1.0;
             if(t.z<0.0) t.z+=1.0; if(t.z>=1.0) t.z-=1.0;
 
-            x=(int)((t.x)*(REAL)DensityProfile3DVTKGridPoints.x);
-            y=(int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y);
-            z=(int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z);
+            x=MIN2((int)((t.x)*(REAL)DensityProfile3DVTKGridPoints.x),DensityProfile3DVTKGridPoints.x-1);
+            y=MIN2((int)((t.y)*(REAL)DensityProfile3DVTKGridPoints.y),DensityProfile3DVTKGridPoints.y-1);
+            z=MIN2((int)((t.z)*(REAL)DensityProfile3DVTKGridPoints.z),DensityProfile3DVTKGridPoints.z-1);
 
             index=x+y*DensityProfile3DVTKGridPoints.x+z*DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y;
             if((index>=0)&&(index<DensityProfile3DVTKGridPoints.x*DensityProfile3DVTKGridPoints.y*DensityProfile3DVTKGridPoints.z))
@@ -10317,7 +10374,7 @@ void SampleDensityProfile3DVTKGrid(int Switch)
               else
                 fprintf(FilePtr,"%g\n",0.0);
             }
-            fclose(FilePtr);
+        fclose(FilePtr);
       }
       break;
     case FINALIZE:

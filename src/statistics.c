@@ -117,7 +117,6 @@ static REAL **UAdsorbateBendAccumulated;
 static REAL **UAdsorbateInversionBendAccumulated;
 static REAL **UAdsorbateTorsionAccumulated;
 static REAL **UAdsorbateImproperTorsionAccumulated;
-static REAL **UAdsorbateBondBondAccumulated;
 static REAL **UAdsorbateBendBendAccumulated;
 static REAL **UAdsorbateBondBendAccumulated;
 static REAL **UAdsorbateBondTorsionAccumulated;
@@ -608,24 +607,58 @@ REAL_MATRIX6x6 ComputeCurrentAverageElasticConstants(REAL_MATRIX6x6 *ElasticBorn
   if(T<=0.0) T=therm_baro_stats.ExternalTemperature[CurrentSystem];
   // the ideal-gas (kinetic) term counts the point particles whose momenta enter the stress, as in the pressure: the atoms of
   // flexible frameworks, and for the adsorbates and cations the atoms of flexible groups and the centers of mass of rigid groups
+  // Particles without momentum are not counted: fully fixed atoms (fixed centers of mass) and massless (dummy) sites. (Shells
+  // with a mass are integrated like the other atoms in molecular dynamics and do carry momentum.)
   {
-    int f1,m,l,TypeMolecule;
+    int f1,m,l,k,A,TypeMolecule;
     REAL NumberOfParticles=0.0;
+    ATOM *at;
 
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)
-        NumberOfParticles+=Framework[CurrentSystem].NumberOfAtoms[f1];
+        for(A=0;A<Framework[CurrentSystem].NumberOfAtoms[f1];A++)
+        {
+          at=&Framework[CurrentSystem].Atoms[f1][A];
+          if((at->Fixed.x&&at->Fixed.y&&at->Fixed.z)||(PseudoAtoms[at->Type].Mass<=0.0)) continue;
+          NumberOfParticles+=1.0;
+        }
     for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
     {
       TypeMolecule=Adsorbates[CurrentSystem][m].Type;
       for(l=0;l<Components[TypeMolecule].NumberOfGroups;l++)
-        NumberOfParticles+=Components[TypeMolecule].Groups[l].Rigid?1.0:(REAL)Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;
+      {
+        if(Components[TypeMolecule].Groups[l].Rigid)
+        {
+          if(!(Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.x&&Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.y&&
+               Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.z)) NumberOfParticles+=1.0;
+        }
+        else
+          for(k=0;k<Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            at=&Adsorbates[CurrentSystem][m].Atoms[Components[TypeMolecule].Groups[l].Atoms[k]];
+            if((at->Fixed.x&&at->Fixed.y&&at->Fixed.z)||(PseudoAtoms[at->Type].Mass<=0.0)) continue;
+            NumberOfParticles+=1.0;
+          }
+      }
     }
     for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
     {
       TypeMolecule=Cations[CurrentSystem][m].Type;
       for(l=0;l<Components[TypeMolecule].NumberOfGroups;l++)
-        NumberOfParticles+=Components[TypeMolecule].Groups[l].Rigid?1.0:(REAL)Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;
+      {
+        if(Components[TypeMolecule].Groups[l].Rigid)
+        {
+          if(!(Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.x&&Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.y&&
+               Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.z)) NumberOfParticles+=1.0;
+        }
+        else
+          for(k=0;k<Components[TypeMolecule].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            at=&Cations[CurrentSystem][m].Atoms[Components[TypeMolecule].Groups[l].Atoms[k]];
+            if((at->Fixed.x&&at->Fixed.y&&at->Fixed.z)||(PseudoAtoms[at->Type].Mass<=0.0)) continue;
+            NumberOfParticles+=1.0;
+          }
+      }
     }
     rho=NumberOfParticles/V;
   }
@@ -995,7 +1028,6 @@ void InitializesEnergyAveragesAllSystems(void)
       UAdsorbateInversionBendAccumulated[k][i]=0.0;
       UAdsorbateTorsionAccumulated[k][i]=0.0;
       UAdsorbateImproperTorsionAccumulated[k][i]=0.0;
-      UAdsorbateBondBondAccumulated[k][i]=0.0;
       UAdsorbateBendBendAccumulated[k][i]=0.0;
       UAdsorbateBondBendAccumulated[k][i]=0.0;
       UAdsorbateBondTorsionAccumulated[k][i]=0.0;
@@ -1303,7 +1335,6 @@ void UpdateEnergyAveragesCurrentSystem(void)
 
     dipole_adsorbates=ComputeTotalDipoleMomentSystemAdsorbates();
     dipole_cations=ComputeTotalDipoleMomentSystemCations();
-    dipole_cations.x=dipole_cations.y=dipole_cations.z=0.0;
 
     TotalSystemDipoleAccumulated[CurrentSystem][Block].x+=weight*(dipole_adsorbates.x+dipole_cations.x);
     TotalSystemDipoleAccumulated[CurrentSystem][Block].y+=weight*(dipole_adsorbates.y+dipole_cations.y);
@@ -2569,7 +2600,10 @@ REAL GetAverageHeatCapacityConstantPressure(void)
     U/=count;
     UH/=count;
     T=therm_baro_stats.ExternalTemperature[CurrentSystem];
-    return HEAT_CAPACITY_CONVERSION_FACTOR*(((UH-U*H)+p*(VH-V*H))/(N*K_B*SQR(T))+(5.0/2.0)*K_B);
+    if(N<=0.0) return 0.0;
+    // <dH^2>/(N kB T^2) is the configurational part of Cp (it contains the pV-part, R for an ideal gas): add the
+    // kinetic part, here (3/2) kB for mono-atomic molecules (an ideal gas then gives Cp=(5/2) R)
+    return HEAT_CAPACITY_CONVERSION_FACTOR*(((UH-U*H)+p*(VH-V*H))/(N*K_B*SQR(T))+(3.0/2.0)*K_B);
   }
   else return 0.0;
 }
@@ -2603,8 +2637,9 @@ REAL GetAverageHeatCapacity(void)
       NumberOfBlocks++;
     }
   }
-  if(NumberOfBlocks==0) return 0.0;
-  return sum/NumberOfBlocks/(N*K_B*SQR(T))+HEAT_CAPACITY_CONVERSION_FACTOR*(5.0/2.0)*K_B;
+  if((NumberOfBlocks==0)||(N<=0.0)) return 0.0;
+  // configurational part plus the kinetic part of mono-atomic molecules (see 'GetAverageHeatCapacityConstantPressure')
+  return sum/NumberOfBlocks/(N*K_B*SQR(T))+HEAT_CAPACITY_CONVERSION_FACTOR*(3.0/2.0)*K_B;
 }
 
 /*
@@ -2902,6 +2937,13 @@ REAL GetAverageCationSurfaceArea(void)
   else return 0.0;
 }
 
+// the average volume (the surface area per volume is an average quantity), or the current volume before the first sample
+static REAL AverageOrCurrentVolume(void)
+{
+  REAL V=GetAverageVolume();
+  return (V>0.0)?V:Volume[CurrentSystem];
+}
+
 void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *FilePtr)
 {
   int i,k;
@@ -2916,14 +2958,14 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
   fprintf(FilePtr,"========================================================================================\n\n");
   fprintf(FilePtr,"Framework surface area: %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10lf [A^2]\n",
         (double)(GetAverageFrameworkSurfaceArea()*convert_to_m2_g),
-        (double)(1.0e4*GetAverageFrameworkSurfaceArea()/Volume[CurrentSystem]),(double)GetAverageFrameworkSurfaceArea());
+        (double)(1.0e4*GetAverageFrameworkSurfaceArea()/AverageOrCurrentVolume()),(double)GetAverageFrameworkSurfaceArea());
   for(i=0;i<Framework[CurrentSystem].NumberOfFrameworks;i++)
     fprintf(FilePtr,"\tFramework %d individual surface area: %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10f [A^2]\n",i,
         (double)(GetAverageFrameworksSurfaceArea(i)*convert_to_m2_g),
-        (double)(1.0e4*GetAverageFrameworksSurfaceArea(i)/Volume[CurrentSystem]),(double)GetAverageFrameworksSurfaceArea(i));
+        (double)(1.0e4*GetAverageFrameworksSurfaceArea(i)/AverageOrCurrentVolume()),(double)GetAverageFrameworksSurfaceArea(i));
   fprintf(FilePtr,"\tCation surface area:                 %18.10lf [m^2/g]  %18.10lf [m^2/cm^3] %18.10f [A^2]\n",
         (double)(GetAverageCationSurfaceArea()*convert_to_m2_g),
-        (double)(1.0e4*GetAverageCationSurfaceArea()/Volume[CurrentSystem]),(double)GetAverageCationSurfaceArea());
+        (double)(1.0e4*GetAverageCationSurfaceArea()/AverageOrCurrentVolume()),(double)GetAverageCationSurfaceArea());
 
   fprintf(FilePtr,"Compressibility: %18.10lf [-]\n",(double)GetAverageCompressibility());
 
@@ -3721,15 +3763,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)0.0);
   }
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
-  fprintf(FilePtr,"\tAverage Box.ax  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
+  fprintf(FilePtr,"\tAverage Box.ax  %18.5lf [A] +/- %18.5lf [A]\n\n", avg, error);
 
   sum=sum_squared=0.0;
   NumberOfFilledBlocks=0;
@@ -3741,15 +3783,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)0.0);
   }
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-  fprintf(FilePtr,"\tAverage Box.by  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
+  fprintf(FilePtr,"\tAverage Box.by  %18.5lf [A] +/- %18.5lf [A]\n\n", avg, error);
 
   sum=sum_squared=0.0;
   NumberOfFilledBlocks=0;
@@ -3761,15 +3803,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A]\n",i,(double)0.0);
   }
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-  fprintf(FilePtr,"\tAverage Box.cz  %18.5lf [A^3] +/- %18.5lf [A^3]\n\n", avg, error);
+  fprintf(FilePtr,"\tAverage Box.cz  %18.5lf [A] +/- %18.5lf [A]\n\n", avg, error);
 
   sum=sum_squared=0.0;
   NumberOfFilledBlocks=0;
@@ -3781,10 +3823,10 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)0.0);
   }
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
   avg=AVERAGE(sum);
@@ -3802,10 +3844,10 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)0.0);
   }
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
@@ -3823,10 +3865,10 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       sum+=tmp;
       sum_squared+=SQR(tmp);
       NumberOfFilledBlocks++;
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)tmp);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)tmp);
     }
     else
-      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [A^3]\n",i,(double)0.0);
+      fprintf(FilePtr,"\tBlock[%2d] %18.5lf [degrees]\n",i,(double)0.0);
   }
   avg=AVERAGE(sum);
   error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
@@ -3838,7 +3880,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"Average Surface Area:\n");
   fprintf(FilePtr,"=====================\n");
-  for(int j=0;j<NumberOfComponents;j++)
+  // (a property of the framework: printed once, not once per component)
   {
     sum=sum_squared=0.0;
     NumberOfFilledBlocks=0;
@@ -3861,7 +3903,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     fprintf(FilePtr,"\tAverage surface area:   %lf +/- %lf [A^2]\n", avg, error);
     REAL convert_to_m2_g = (Framework[CurrentSystem].FrameworkMass>0.0)?SQR(ANGSTROM)*AVOGADRO_CONSTANT/(Framework[CurrentSystem].FrameworkMass):0.0;
     fprintf(FilePtr,"\t                        %lf +/- %lf [m^2/g]\n", avg * convert_to_m2_g, error * convert_to_m2_g);
-    REAL convert_to_m2_cm3 = 1.0e4/Volume[CurrentSystem];
+    REAL convert_to_m2_cm3 = 1.0e4/AverageOrCurrentVolume();
     fprintf(FilePtr,"\t                        %lf +/- %lf [m^2/cm^3]\n\n", avg * convert_to_m2_cm3, error * convert_to_m2_cm3);
   }
 
@@ -5412,7 +5454,6 @@ void AllocateStatisticsMemory(void)
   UAdsorbateInversionBendAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   UAdsorbateTorsionAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   UAdsorbateImproperTorsionAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
-  UAdsorbateBondBondAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   UAdsorbateBendBendAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   UAdsorbateBondBendAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   UAdsorbateBondTorsionAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
@@ -5520,14 +5561,14 @@ void AllocateStatisticsMemory(void)
   StressTensorAccumulated=(REAL_MATRIX3x3**)calloc(NumberOfSystems,sizeof(REAL_MATRIX3x3*));
 
   SurfaceAreaFrameworkAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
-  SurfaceAreaFrameworksAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL*));
+  SurfaceAreaFrameworksAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   SurfaceAreaCationsAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   SurfaceAreaCount=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
 
   TotalEnergyTimesNumberOfMoleculesAccumulated=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
   TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
-  HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL*));
-  AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL*));
+  HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
+  AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
 
   NumberOfIntegerMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   NumberOfFractionalMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
@@ -5599,7 +5640,6 @@ void AllocateStatisticsMemory(void)
     UAdsorbateInversionBendAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     UAdsorbateTorsionAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     UAdsorbateImproperTorsionAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
-    UAdsorbateBondBondAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     UAdsorbateBendBendAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     UAdsorbateBondBendAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
     UAdsorbateBondTorsionAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
@@ -5720,9 +5760,9 @@ void AllocateStatisticsMemory(void)
 
     TotalEnergyTimesNumberOfMoleculesAccumulated[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
 
-    TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL));
-    HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL));
-    AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL));
+    TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
+    HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
+    AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
 
     WidomRosenbluthFactorAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
     WidomIdealGasAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));

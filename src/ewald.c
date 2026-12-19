@@ -3155,8 +3155,9 @@ int EwaldFourierForce(void)
   }
   nr_of_coulombic_sites_cation=nr_of_coulombic_sites;
 
+  // the bond-dipoles of a rigid framework-system are included as well (instead of their pre-computed structure factor):
+  // they do not move, but their dipole changes with the strain, which is needed for the stress (no forces are applied)
   nr_of_bonddipole_sites=0;
-  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
@@ -3507,13 +3508,7 @@ int EwaldFourierForce(void)
           sum_cation.re+=StoreRigidChargeCations[CurrentSystem][nvec].re;
           sum_cation.im+=StoreRigidChargeCations[CurrentSystem][nvec].im;
 
-          // note: all the bond-dipoles of the adsorbates, cations and of a flexible framework-system (fixed or not)
-          // are already included in the loops above; only the bond-dipoles of a rigid framework-system are pre-computed
-          if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)
-          {
-            sum_bonddipole_framework.re+=StoreRigidBondDipolesFramework[CurrentSystem][nvec].re;
-            sum_bonddipole_framework.im+=StoreRigidBondDipolesFramework[CurrentSystem][nvec].im;
-          }
+          // note: all the bond-dipoles (also those of a rigid framework-system) are already included in the loops above
 
 
           // Store the total structure factors
@@ -3671,6 +3666,18 @@ int EwaldFourierForce(void)
           stress.cy+=-fac*rk.z*rk.y;
           stress.cz+=current_energy-fac*rk.z*rk.z;
 
+          // a rigid framework-system: the framework-framework interactions are omitted (as in the energy), and no
+          // forces act on the framework atoms; the stress of the bond-dipoles is still needed
+          temp_sum=sum;
+          temp_sum_bonddipole=sum_bonddipole;
+          if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)
+          {
+            sum.re-=sum_framework.re;
+            sum.im-=sum_framework.im;
+            sum_bonddipole.re-=sum_bonddipole_framework.re;
+            sum_bonddipole.im-=sum_bonddipole_framework.im;
+          }
+
           // forces on bond-dipoles from charges and other bond-dipoles
           for(i=0;i<nr_of_bonddipole_sites_framework;i++)
           {
@@ -3710,13 +3717,16 @@ int EwaldFourierForce(void)
             fa2.y+=(fac1-fac2)*rk.y+fac3*dipole.y;
             fa2.z+=(fac1-fac2)*rk.z+fac3*dipole.z;
 
-            BondDipoleForcesA[i]->x+=fa1.x;
-            BondDipoleForcesA[i]->y+=fa1.y;
-            BondDipoleForcesA[i]->z+=fa1.z;
+            if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+            {
+              BondDipoleForcesA[i]->x+=fa1.x;
+              BondDipoleForcesA[i]->y+=fa1.y;
+              BondDipoleForcesA[i]->z+=fa1.z;
 
-            BondDipoleForcesB[i]->x+=fa2.x;
-            BondDipoleForcesB[i]->y+=fa2.y;
-            BondDipoleForcesB[i]->z+=fa2.z;
+              BondDipoleForcesB[i]->x+=fa2.x;
+              BondDipoleForcesB[i]->y+=fa2.y;
+              BondDipoleForcesB[i]->z+=fa2.z;
+            }
 
             // bond-dipole contribution to the stress
             fac=temp*(sum.im*Eikr_bd[i].re-sum.re*Eikr_bd[i].im
@@ -3746,6 +3756,9 @@ int EwaldFourierForce(void)
             stress.bz+=fac*(fa2.y-fa1.y)*dipole.z;
             stress.cz+=fac*(fa2.z-fa1.z)*dipole.z;
           }
+
+          sum=temp_sum;
+          sum_bonddipole=temp_sum_bonddipole;
 
           temp_sum.re=sum.re;
           temp_sum.im=sum.im;
@@ -14784,7 +14797,7 @@ int EwaldFourierStaticElectricField(void)
   PAIR pair;
   VECTOR *kvecs;
   COMPLEX temp_sum_bonddipole,temp_sum;
-  int considered_charged;
+  int considered_charged,fixed;
 
   // return immediately if the Ewald summation is not used
   if(ChargeMethod!=EWALD) return 0;
@@ -14813,9 +14826,12 @@ int EwaldFourierStaticElectricField(void)
       considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
       if(considered_charged)
       {
-        Charge[nr_of_coulombic_sites]=charge;
-        if(!(Framework[CurrentSystem].Atoms[f1][i].Fixed.x&&Framework[CurrentSystem].Atoms[f1][i].Fixed.y&&Framework[CurrentSystem].Atoms[f1][i].Fixed.z)||BackPolarization)
+        // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+        // (with zero charge) to compute the field on it, which is needed for a flexible framework-system
+        fixed=Framework[CurrentSystem].Atoms[f1][i].Fixed.x&&Framework[CurrentSystem].Atoms[f1][i].Fixed.y&&Framework[CurrentSystem].Atoms[f1][i].Fixed.z;
+        if((!fixed)||BackPolarization||(Framework[CurrentSystem].FrameworkModel==FLEXIBLE))
         {
+          Charge[nr_of_coulombic_sites]=((!fixed)||BackPolarization)?charge:0.0;
           Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Framework[CurrentSystem].Atoms[f1][i].Position);
           Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
           AtomVector[nr_of_coulombic_sites]=&Framework[CurrentSystem].Atoms[f1][i].ElectricField;
@@ -14839,9 +14855,10 @@ int EwaldFourierStaticElectricField(void)
         considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
         if(considered_charged)
         {
-          Charge[nr_of_coulombic_sites]=charge;
-          if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)
+          // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+          // (with zero charge) to compute the field on it
           {
+            Charge[nr_of_coulombic_sites]=(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)?charge:0.0;
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
             AtomVector[nr_of_coulombic_sites]=&Adsorbates[CurrentSystem][i].Atoms[j].ElectricField;
@@ -14866,9 +14883,10 @@ int EwaldFourierStaticElectricField(void)
         considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
         if(considered_charged)
         {
-          Charge[nr_of_coulombic_sites]=charge;
-          if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)
+          // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+          // (with zero charge) to compute the field on it
           {
+            Charge[nr_of_coulombic_sites]=(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)?charge:0.0;
             Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
             Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
             AtomVector[nr_of_coulombic_sites]=&Cations[CurrentSystem][i].Atoms[j].ElectricField;
@@ -15479,6 +15497,47 @@ int EwaldFourierStaticElectricField(void)
  * Problem    | A bond-dipole exerts forces on both the atoms -> E!=F/mu                                 *
  *********************************************************************************************************/
 
+// the full-system field routines below put all charged/polarizable sites (and, for a trial insertion, the sites of
+// the trial molecule) into the Ewald work arrays: make sure these are large enough (an upper bound is used: all atoms)
+static void EnsureEwaldMemoryForAllSites(int NewMolecule)
+{
+  int i,f1,nr_sites,nr_bonddipoles;
+
+  nr_sites=0;
+  nr_bonddipoles=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    nr_sites+=Framework[CurrentSystem].NumberOfAtoms[f1];
+    nr_bonddipoles+=Framework[CurrentSystem].NumberOfBondDipoles[f1];
+  }
+  for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+  {
+    nr_sites+=Adsorbates[CurrentSystem][i].NumberOfAtoms;
+    nr_bonddipoles+=Components[Adsorbates[CurrentSystem][i].Type].NumberOfBondDipoles;
+  }
+  for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+  {
+    nr_sites+=Cations[CurrentSystem][i].NumberOfAtoms;
+    nr_bonddipoles+=Components[Cations[CurrentSystem][i].Type].NumberOfBondDipoles;
+  }
+  if(NewMolecule)
+  {
+    nr_sites+=Components[CurrentComponent].NumberOfAtoms;
+    nr_bonddipoles+=Components[CurrentComponent].NumberOfBondDipoles;
+  }
+
+  if(nr_sites>=MaxNumberOfCoulombicSites)
+  {
+    MaxNumberOfCoulombicSites=nr_sites+MAX2(MaxNumberOfBeads,512);
+    ReallocateEwaldChargeMemory();
+  }
+  if(nr_bonddipoles>=MaxNumberOfBondDipoleSites)
+  {
+    MaxNumberOfBondDipoleSites=nr_bonddipoles+MAX2(MaxNumberOfBeads,512);
+    ReallocateEwaldBondDipoleMemory();
+  }
+}
+
 int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation)
 {
   int i,j,m,f1,ii,jj,kk;
@@ -15501,11 +15560,14 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
   REAL chargeA, chargeB,charge;
   int NumberOfExcludedPairs;
   COMPLEX temp_sum_bonddipole,temp_sum;
-  int considered_charged;
+  int considered_charged,fixed;
+  VECTOR UnusedElectricField={0.0,0.0,0.0};
 
   // return immediately if the Ewald summation is not used
   if(ChargeMethod!=EWALD) return 0;
   if(OmitEwaldFourier) return 0;
+
+  EnsureEwaldMemoryForAllSites(NewMolecule);
 
   alpha=Alpha[CurrentSystem];
   kmax_x=kvec[CurrentSystem].x;
@@ -15530,9 +15592,12 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
       considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
       if(considered_charged)
       {
-        Charge[nr_of_coulombic_sites]=charge;
-        if(!(Framework[CurrentSystem].Atoms[f1][i].Fixed.x&&Framework[CurrentSystem].Atoms[f1][i].Fixed.y&&Framework[CurrentSystem].Atoms[f1][i].Fixed.z)||BackPolarization)
+        // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+        // (with zero charge) to compute the field on it, which is needed for a flexible framework-system
+        fixed=Framework[CurrentSystem].Atoms[f1][i].Fixed.x&&Framework[CurrentSystem].Atoms[f1][i].Fixed.y&&Framework[CurrentSystem].Atoms[f1][i].Fixed.z;
+        if((!fixed)||BackPolarization||(Framework[CurrentSystem].FrameworkModel==FLEXIBLE))
         {
+          Charge[nr_of_coulombic_sites]=((!fixed)||BackPolarization)?charge:0.0;
           Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Framework[CurrentSystem].Atoms[f1][i].Position);
           Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
           AtomVector[nr_of_coulombic_sites]=&Framework[CurrentSystem].Atoms[f1][i].ElectricField;
@@ -15558,14 +15623,39 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
           if(considered_charged)
           {
-            Charge[nr_of_coulombic_sites]=charge;
-            if(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)
+            // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+            // (with zero charge) to compute the field on it
             {
+              Charge[nr_of_coulombic_sites]=(!EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j)||BackPolarization)?charge:0.0;
               Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
               Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
               AtomVector[nr_of_coulombic_sites]=&Adsorbates[CurrentSystem][i].Atoms[j].ElectricField;
               nr_of_coulombic_sites++;
             }
+          }
+        }
+      }
+    }
+    else if(!BackPolarization)
+    {
+      // the excluded molecule is replaced (by the trial molecule): its fixed atoms are part of the pre-computed
+      // structure factors and are removed here (negative charge, the field on these sites is not used)
+      type_mol=Adsorbates[CurrentSystem][i].Type;
+      if(Components[type_mol].HasCharges)
+      {
+        nr_atoms=Adsorbates[CurrentSystem][i].NumberOfAtoms;
+        for(j=0;j<nr_atoms;j++)
+        {
+          type=Adsorbates[CurrentSystem][i].Atoms[j].Type;
+          charge=Adsorbates[CurrentSystem][i].Atoms[j].Charge;
+          considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+          if(considered_charged&&EWALD_MOLECULE_ATOM_FIXED(Adsorbates[CurrentSystem][i],j))
+          {
+            Charge[nr_of_coulombic_sites]=-charge;
+            Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Adsorbates[CurrentSystem][i].Atoms[j].Position);
+            Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
+            AtomVector[nr_of_coulombic_sites]=&UnusedElectricField;
+            nr_of_coulombic_sites++;
           }
         }
       }
@@ -15604,14 +15694,39 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
           if(considered_charged)
           {
-            Charge[nr_of_coulombic_sites]=charge;
-            if(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)
+            // a fixed atom (without back-polarization) is part of the pre-computed structure factors: it is only included
+            // (with zero charge) to compute the field on it
             {
+              Charge[nr_of_coulombic_sites]=(!EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j)||BackPolarization)?charge:0.0;
               Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
               Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
               AtomVector[nr_of_coulombic_sites]=&Cations[CurrentSystem][i].Atoms[j].ElectricField;
               nr_of_coulombic_sites++;
             }
+          }
+        }
+      }
+    }
+    else if(!BackPolarization)
+    {
+      // the excluded molecule is replaced (by the trial molecule): its fixed atoms are part of the pre-computed
+      // structure factors and are removed here (negative charge, the field on these sites is not used)
+      type_mol=Cations[CurrentSystem][i].Type;
+      if(Components[type_mol].HasCharges)
+      {
+        nr_atoms=Cations[CurrentSystem][i].NumberOfAtoms;
+        for(j=0;j<nr_atoms;j++)
+        {
+          type=Cations[CurrentSystem][i].Atoms[j].Type;
+          charge=Cations[CurrentSystem][i].Atoms[j].Charge;
+          considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
+          if(considered_charged&&EWALD_MOLECULE_ATOM_FIXED(Cations[CurrentSystem][i],j))
+          {
+            Charge[nr_of_coulombic_sites]=-charge;
+            Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Cations[CurrentSystem][i].Atoms[j].Position);
+            Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
+            AtomVector[nr_of_coulombic_sites]=&UnusedElectricField;
+            nr_of_coulombic_sites++;
           }
         }
       }
@@ -17371,6 +17486,8 @@ void ComputeElectricFieldFromInducedDipolesEwaldMC(int NewMolecule,int excl_ads,
   // return immediately if the Ewald summation is not used
   if(ChargeMethod!=EWALD) return;
   if(OmitEwaldFourier) return;
+
+  EnsureEwaldMemoryForAllSites(NewMolecule);
 
   alpha=Alpha[CurrentSystem];
   kmax_x=kvec[CurrentSystem].x;
@@ -21189,7 +21306,8 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                     if(ComputeGradient&&(index_i.y>=0)) Gradient[index_i.y]+=f1_I*Rk.y;
                     if(ComputeGradient&&(index_i.z>=0)) Gradient[index_i.z]+=f1_I*Rk.z;
 
-                    if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)) index1++;
+                    // every site of the list is counted (also one without minimization variables, e.g. fixed in x,y in 2D)
+                    index1++;
                   }
                 }
               }
@@ -21267,8 +21385,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                     StrainFirstDerivative->cz-=f1_I*(posA.z-comA.z)*Rk.z;
                   }
 
-                  if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)||(index_i2.x>=0)||(index_i2.y>=0)||(index_i2.z>=0))
-                    index1++;
+                  index1++;
                 }
               }
             }
@@ -21345,8 +21462,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                     StrainFirstDerivative->cz-=f1_I*(posA.z-comA.z)*Rk.z;
                   }
 
-                  if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)||(index_i2.x>=0)||(index_i2.y>=0)||(index_i2.z>=0))
-                    index1++;
+                  index1++;
                 }
               }
             }
@@ -21413,8 +21529,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                           if((index_i.z>=0)&&(index_j.y>=0)&&(index_i.z<=index_j.y)) HessianMatrix.element[index_i.z][index_j.y]-=f2_IJ*Rk.z*Rk.y;
                           if((index_i.z>=0)&&(index_j.z>=0)&&(index_i.z<=index_j.z)) HessianMatrix.element[index_i.z][index_j.z]-=f2_IJ*Rk.z*Rk.z;
 
-                          if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                            index2++;
+                          index2++;
                         }
                       }
                     }
@@ -21493,8 +21608,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                               if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.z)][MAX2(index_i.z,index_j2.z)]-=f2_IJ*Rk.z*dot_product_j.z;
                             }
 
-                            if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                            index2++;
                           }
                         }
                       }
@@ -21572,14 +21686,12 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                               if((index_i.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[MIN2(index_i.z,index_j2.z)][MAX2(index_i.z,index_j2.z)]-=f2_IJ*Rk.z*dot_product_j.z;
                             }
 
-                            if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                            index2++;
                           }
                         }
                       }
                     }
-                    if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)||(index_i2.x>=0)||(index_i2.y>=0)||(index_i2.z>=0))
-                      index1++;
+                    index1++;
                   }//added
                 }
               }
@@ -21704,8 +21816,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                              index_j=Framework[CurrentSystem].Atoms[f1][j].HessianIndex;
                              index_j2=UNDEFINED_INT_VECTOR3;
 
-                             if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                               index2++;
+                             index2++;
                            }
                          }
 
@@ -21817,8 +21928,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                               }
                             }
 
-                             if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                             index2++;
                           }
                         }
                       }
@@ -21936,15 +22046,13 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                               if((index_i2.z>=0)&&(index_j2.z>=0)) HessianMatrix.element[index_i2.z][index_j2.z]-=f2_IJ*dot_product_i.z*dot_product_j.z;
                             }
 
-                            if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                            index2++;
                           }
                         }
                       }
                     }
 
-                    if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)||(index_i2.x>=0)||(index_i2.y>=0)||(index_i2.z>=0))
-                      index1++;
+                    index1++;
                   }
                 }
               }
@@ -22068,8 +22176,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                            index_j=Framework[CurrentSystem].Atoms[f1][j].HessianIndex;
                            index_j2=UNDEFINED_INT_VECTOR3;
 
-                           if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                             index2++;
+                           index2++;
                          }
 
                     for(J=0;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
@@ -22100,8 +22207,7 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
 
                             // SKIPPING
 
-                            if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                            index2++;
                           }
                         }
                       }
@@ -22216,14 +22322,12 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                               }
                             }
 
-                            if((index_j.x>=0)||(index_j.y>=0)||(index_j.z>=0)||(index_j2.x>=0)||(index_j2.y>=0)||(index_j2.z>=0))
-                              index2++;
+                            index2++;
                           }
                         }
                       }
                     }
-                    if((index_i.x>=0)||(index_i.y>=0)||(index_i.z>=0)||(index_i2.x>=0)||(index_i2.y>=0)||(index_i2.z>=0))
-                      index1++;
+                    index1++;
                   }
                 }
               }

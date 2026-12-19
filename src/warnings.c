@@ -60,6 +60,20 @@ char (*WarningValues)[MAX_NUMBER_OF_WARNINGS][MAX_NUMBER_OF_WARNING_ARGUMENTS][3
 
 // whether the cell of system 'sys' can change during the run (moves, hybrid moves, MD ensembles, or cell variables
 // in a minimization or a numerical-derivative check)
+// an atom of a RATTLE constraint that RATTLE can not handle: fixed in only one or two directions, or an atom of a rigid
+// framework (the integrator never moves those, while RATTLE would)
+static int ConstraintAtomNotSupported(int sys,ATOM *atom)
+{
+  int f1,n;
+
+  n=atom->Fixed.x+atom->Fixed.y+atom->Fixed.z;
+  if((n>0)&&(n<3)) return TRUE;
+  for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+    if((Framework[sys].FrameworkModels[f1]!=FLEXIBLE)&&(Framework[sys].Atoms[f1]!=NULL)&&
+       (atom>=Framework[sys].Atoms[f1])&&(atom<Framework[sys].Atoms[f1]+Framework[sys].NumberOfAtoms[f1])) return TRUE;
+  return FALSE;
+}
+
 static int CellCanChange(int sys)
 {
   int e;
@@ -273,6 +287,57 @@ void CheckForErrors(void)
         fprintf(stderr, "       bond dipoles are not supported in the reaction ensemble.\n");
         exit(1);
       }
+    }
+  }
+
+  // the framework-shift move: its energy routines have no loops over the replica cells
+  // the framework-change move: the replica branch of its charge routine has no bond-dipole terms
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if((ProbabilityFrameworkShiftMove>0.0)&&UseReplicas[j]&&(Framework[j].NumberOfFrameworks>1))
+    {
+      fprintf(stderr, "ERROR: the framework-shift move can not be combined with replica cells (system %d): increase the number of\n",j);
+      fprintf(stderr, "       unit cells such that the box is larger than twice the cutoff, or switch off the framework-shift move.\n");
+      exit(1);
+    }
+    if((ProbabilityFrameworkChangeMove>0.0)&&(ChargeMethod!=NONE)&&UseReplicas[j]&&(Framework[j].FrameworkModel==FLEXIBLE))
+    {
+      int f1;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+      {
+        if(Framework[j].NumberOfBondDipoles[f1]>0)
+        {
+          fprintf(stderr, "ERROR: the framework-change move can not be combined with replica cells and framework bond dipoles (system %d):\n",j);
+          fprintf(stderr, "       increase the number of unit cells such that the box is larger than twice the cutoff, or switch off the move.\n");
+          exit(1);
+        }
+      }
+    }
+  }
+
+  // barrier recrossing: trajectory B is the time-reversal of trajectory A, which needs the reversed velocity of the cell
+  // (implemented for the isotropic barostat, NPT and NPH, but not for the flexible cell of the Parrinello-Rahman ensembles)
+  if(SimulationType==BARRIER_RECROSSING)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if((RunEnsemble[j]==NPTPR)||(RunEnsemble[j]==NPHPR)||(RunEnsemble[j]==MuPTPR))
+      {
+        fprintf(stderr, "ERROR: barrier recrossing is not supported in the NPTPR, NPHPR, or MuPTPR ensemble (system %d).\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // the reaction-ensemble (CFC-RXMC) framework-energy routines compute the energies explicitly (no grid interpolation),
+  // while the total energy uses the grid for the integer reaction molecules
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if((NumberOfReactions>0)&&(Framework[j].FrameworkModel==GRID))
+    {
+      fprintf(stderr, "ERROR: the reaction ensemble (CFC-RXMC) can not be combined with energy grids ('UseTabularGrid')\n");
+      fprintf(stderr, "       for the framework (system %d).\n",j);
+      exit(1);
     }
   }
 
@@ -499,10 +564,10 @@ void CheckForErrors(void)
       if((NumberOfDistanceConstraints[sys]>0)||(NumberOfAngleConstraints[sys]>0)||(NumberOfDihedralConstraints[sys]>0)||
          (NumberOfImproperDihedralConstraints[sys]>0)||(NumberOfInversionBendConstraints[sys]>0)||
          (NumberOfHarmonicDistanceConstraints[sys]>0)||(NumberOfHarmonicAngleConstraints[sys]>0)||
-         (NumberOfHarmonicDihedralConstraints[sys]>0))
+         (NumberOfHarmonicDihedralConstraints[sys]>0)||(NumberOfOutOfPlaneDistanceConstraints[sys]>0))
       {
         fprintf(stderr, "ERROR: parallel tempering (and its hyper/mol-fraction variants) is not supported with distance, angle,\n");
-        fprintf(stderr, "       dihedral or inversion-bend constraints (system %d).\n",sys);
+        fprintf(stderr, "       dihedral, inversion-bend or out-of-plane-distance constraints (system %d).\n",sys);
         exit(1);
       }
 
@@ -529,6 +594,113 @@ void CheckForErrors(void)
                   Components[i].Name);
           exit(1);
         }
+    }
+  }
+
+  // the cell-variables of the minimizer (and of the numerical derivatives and vibrational spectra) are only implemented in 3D:
+  // the bonded, Ewald and strain routines of the Hessian have no 2D version
+  if(((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||(SimulationType==SPECTRA))&&(Dimension!=3))
+  {
+    for(j=0;j<NumberOfSystems;j++)
+      if((Ensemble[j]==NPT)||(Ensemble[j]==NPH)||(Ensemble[j]==NPTPR)||(Ensemble[j]==NPHPR))
+      {
+        fprintf(stderr, "ERROR: minimization, numerical derivatives and vibrational spectra with cell variables (NPT, NPH, NPTPR, NPHPR)\n");
+        fprintf(stderr, "       are only implemented for 'Dimension 3'.\n");
+        exit(1);
+      }
+  }
+
+  // intra-framework bond-dipole interactions are computed with the minimum image only (no replica cells)
+  {
+    int f1;
+
+    for(j=0;j<NumberOfSystems;j++)
+      if(UseReplicas[j]&&(ChargeMethod!=NONE))
+        for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+          if((Framework[j].FrameworkModels[f1]==FLEXIBLE)&&(Framework[j].NumberOfBondDipoles[f1]>0))
+          {
+            fprintf(stderr, "ERROR: system %d: the intra-framework bond-dipole interactions of a flexible framework are not computed\n",j);
+            fprintf(stderr, "       with replica cells: use enough unit cells so that the box is larger than twice the cutoff.\n");
+            exit(1);
+          }
+  }
+
+  // elastic constants (Born term) with Ewald: the Fourier stress and Born term of rigid bond dipoles, and the intra-rigid
+  // Fourier part of mixed rigid and flexible frameworks, are not handled
+  if(ComputeBornTerm&&(ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+  {
+    int f1,HasRigid,HasFlexible;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      HasRigid=HasFlexible=FALSE;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+      {
+        if(Framework[j].FrameworkModels[f1]==FLEXIBLE) HasFlexible=TRUE;
+        else
+        {
+          HasRigid=TRUE;
+          if(Framework[j].NumberOfBondDipoles[f1]>0)
+          {
+            fprintf(stderr,"ERROR: elastic constants are not supported for a rigid framework with bond dipoles and the Ewald summation\n"
+                           "       (the Born term and stress of the rigid bond dipoles are missing in the Fourier part).\n");
+            exit(1);
+          }
+        }
+      }
+      if(HasRigid&&HasFlexible)
+      {
+        fprintf(stderr,"ERROR: elastic constants are not supported for mixed rigid and flexible frameworks with the Ewald summation\n"
+                       "       (system %d: the stress and Born term contain the Fourier part of the rigid frameworks themselves).\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // several frameworks of which at least one is rigid, framework-shift moves and Ewald: the stored Fourier energy of the rigid
+  // frameworks is computed once and is not updated when the cell changes
+  if((ProbabilityFrameworkShiftMove>0.0)&&(ChargeMethod==EWALD))
+  {
+    int f1,HasRigid;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      HasRigid=FALSE;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        if(Framework[j].FrameworkModels[f1]!=FLEXIBLE) HasRigid=TRUE;
+      if((Framework[j].NumberOfFrameworks>1)&&HasRigid&&CellCanChange(j))
+      {
+        fprintf(stderr,"ERROR: system %d: framework-shift moves with rigid frameworks and the Ewald summation can not be combined with\n"
+                       "       a changing cell (volume or box-shape moves, NPT-type ensembles).\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // RATTLE constraints (molecular dynamics) on atoms fixed in only some directions, or on atoms of a rigid framework
+  if(SimulationType==MOLECULAR_DYNAMICS)
+  {
+    int m,k,bad;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      bad=FALSE;
+      for(m=0;m<NumberOfDistanceConstraints[j];m++)
+        for(k=0;k<2;k++) if(ConstraintAtomNotSupported(j,DistanceConstraints[j][m][k])) bad=TRUE;
+      for(m=0;m<NumberOfAngleConstraints[j];m++)
+        for(k=0;k<3;k++) if(ConstraintAtomNotSupported(j,AngleConstraints[j][m][k])) bad=TRUE;
+      for(m=0;m<NumberOfDihedralConstraints[j];m++)
+        for(k=0;k<4;k++) if(ConstraintAtomNotSupported(j,DihedralConstraints[j][m][k])) bad=TRUE;
+      for(m=0;m<NumberOfImproperDihedralConstraints[j];m++)
+        for(k=0;k<4;k++) if(ConstraintAtomNotSupported(j,ImproperDihedralConstraints[j][m][k])) bad=TRUE;
+      for(m=0;m<NumberOfInversionBendConstraints[j];m++)
+        for(k=0;k<4;k++) if(ConstraintAtomNotSupported(j,InversionBendConstraints[j][m][k])) bad=TRUE;
+      if(bad)
+      {
+        fprintf(stderr, "ERROR: system %d: a distance/angle/dihedral constraint (RATTLE) involves an atom that is fixed in only one or two\n",j);
+        fprintf(stderr, "       directions, or an atom of a rigid framework; this is not supported in molecular dynamics.\n");
+        exit(1);
+      }
     }
   }
 

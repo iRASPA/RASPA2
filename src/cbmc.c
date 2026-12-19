@@ -3246,32 +3246,44 @@ REAL RetraceMolecule(int Iicode)
     RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionReplicasOld+UChargeChargeCorrectionReplicasOld));
 
   // replicas: the interaction of the charges of the molecule with the replicas of its own bond-dipoles
-  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  // (skipped when the inter-molecular interactions are switched off, e.g. when growing a reservoir/ideal-gas molecule:
+  //  the molecule-index is then not a valid molecule)
+  if(UseReplicas[CurrentSystem]&&(!OmitInterMolecularInteractions))
   {
-    UCationChargeBondDipoleOld[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+    REAL UChargeBondDipoleCorrectionReplicasOld;
+
+    if(Components[CurrentComponent].ExtraFrameworkMolecule)
+    {
+      UChargeBondDipoleCorrectionReplicasOld=CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+      UCationChargeBondDipoleOld[CurrentSystem]+=UChargeBondDipoleCorrectionReplicasOld;
+    }
+    else
+    {
+      UChargeBondDipoleCorrectionReplicasOld=CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
+      UAdsorbateChargeBondDipoleOld[CurrentSystem]+=UChargeBondDipoleCorrectionReplicasOld;
+    }
     if(BiasingMethod!=LJ_BIASING)
-      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule));
-  }
-  else
-  {
-    UAdsorbateChargeBondDipoleOld[CurrentSystem]+=CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
-    if(BiasingMethod!=LJ_BIASING)
-      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterChargeBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule));
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*UChargeBondDipoleCorrectionReplicasOld);
   }
 
   // replicas: the interaction of the bond-dipoles of the molecule with the replicas of its own bond-dipoles
   // (for LJ-biasing it is included in the correction below, via 'U[Adsorbate/Cation]BondDipoleBondDipoleOld')
-  if(Components[CurrentComponent].ExtraFrameworkMolecule)
+  if(UseReplicas[CurrentSystem]&&(!OmitInterMolecularInteractions))
   {
-    UCationBondDipoleBondDipoleOld[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+    REAL UBondDipoleBondDipoleCorrectionReplicasOld;
+
+    if(Components[CurrentComponent].ExtraFrameworkMolecule)
+    {
+      UBondDipoleBondDipoleCorrectionReplicasOld=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule);
+      UCationBondDipoleBondDipoleOld[CurrentSystem]+=UBondDipoleBondDipoleCorrectionReplicasOld;
+    }
+    else
+    {
+      UBondDipoleBondDipoleCorrectionReplicasOld=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
+      UAdsorbateBondDipoleBondDipoleOld[CurrentSystem]+=UBondDipoleBondDipoleCorrectionReplicasOld;
+    }
     if(BiasingMethod!=LJ_BIASING)
-      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionCationOld(CurrentCationMolecule));
-  }
-  else
-  {
-    UAdsorbateBondDipoleBondDipoleOld[CurrentSystem]+=CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule);
-    if(BiasingMethod!=LJ_BIASING)
-      RosenbluthOld*=exp(-Beta[CurrentSystem]*CalculateInterBondDipoleBondDipoleSelfEnergyCorrectionAdsorbateOld(CurrentAdsorbateMolecule));
+      RosenbluthOld*=exp(-Beta[CurrentSystem]*UBondDipoleBondDipoleCorrectionReplicasOld);
   }
 
   // correction for certain cross-terms that can not be handled during the growth
@@ -3928,7 +3940,29 @@ void RescaleMaximumRotationAnglesSmallMC(void)
 
   // the maximum changes are only adjusted during the initialization and equilibration: adjusting them during the
   // production run (using the history of the run) violates detailed balance (as for the other moves)
-  if((SimulationStage==PRODUCTION)||(SimulationStage==FINISHED)) return;
+  // during the production run only the statistics are accumulated (printed by 'PrintSmallMCAddStatistics')
+  if((SimulationStage==PRODUCTION)||(SimulationStage==FINISHED))
+  {
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      for(j=0;j<Components[i].NumberOfAtoms;j++)
+      {
+        Components[i].TotalCBMCChangeBondLengthAttempts[CurrentSystem][j]+=Components[i].CBMCChangeBondLengthAttempts[CurrentSystem][j];
+        Components[i].TotalCBMCChangeBondLengthAccepted[CurrentSystem][j]+=Components[i].CBMCChangeBondLengthAccepted[CurrentSystem][j];
+        Components[i].CBMCChangeBondLengthAttempts[CurrentSystem][j]=0.0;
+        Components[i].CBMCChangeBondLengthAccepted[CurrentSystem][j]=0.0;
+        Components[i].TotalCBMCChangeBendAngleAttempts[CurrentSystem][j]+=Components[i].CBMCChangeBendAngleAttempts[CurrentSystem][j];
+        Components[i].TotalCBMCChangeBendAngleAccepted[CurrentSystem][j]+=Components[i].CBMCChangeBendAngleAccepted[CurrentSystem][j];
+        Components[i].CBMCChangeBendAngleAttempts[CurrentSystem][j]=0.0;
+        Components[i].CBMCChangeBendAngleAccepted[CurrentSystem][j]=0.0;
+        Components[i].TotalCBMCRotationOnConeAttempts[CurrentSystem][j]+=Components[i].CBMCRotationOnConeAttempts[CurrentSystem][j];
+        Components[i].TotalCBMCRotationOnConeAccepted[CurrentSystem][j]+=Components[i].CBMCRotationOnConeAccepted[CurrentSystem][j];
+        Components[i].CBMCRotationOnConeAttempts[CurrentSystem][j]=0.0;
+        Components[i].CBMCRotationOnConeAccepted[CurrentSystem][j]=0.0;
+      }
+    }
+    return;
+  }
 
   for(i=0;i<NumberOfComponents;i++)
   {

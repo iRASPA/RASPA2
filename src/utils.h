@@ -162,9 +162,9 @@ QUATERNION RandomQuarternion(void);
 void EulerToQuaternions(QUATERNION *q,VECTOR Ang);
 QUATERNION ScaleQuarternion(QUATERNION q1,REAL s);
 
-int quintic(REAL [], REAL [], REAL [], int*, REAL);
-int quartic(REAL[], REAL[], REAL[], int* );
-int cubic(REAL[], REAL[], int*);
+int quintic(REAL dd[6], REAL sol[5], REAL soli[5], int *Nsol, REAL xstart);
+int quartic(REAL dd[5], REAL sol[4], REAL soli[4], int *Nsol);
+int cubic(REAL A[4], REAL X[3], int *L);
 int signR(REAL);
 REAL CBRT(REAL);
 

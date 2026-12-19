@@ -1150,50 +1150,59 @@ void HessianBendStrainPosition(INT_VECTOR3 index_i,INT_VECTOR3 index_j,INT_VECTO
 void HessianBendStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR vec_v,REAL u,REAL v,REAL DF,REAL DDF,REAL_MATRIX3x3 S,REAL CosTheta)
 {
   int n;
-  REAL_MATRIX3x3 T;
+  REAL_MATRIX3x3 R,CT;
 
   n=NumberOfCoordinatesMinimizationVariables;
 
-  T.ax=(vec_u.x*vec_v.x+vec_v.x*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.x)/SQR(u)+(vec_v.x*vec_v.x)/SQR(v));
-  T.ay=(vec_u.x*vec_v.y+vec_v.x*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.y)/SQR(u)+(vec_v.x*vec_v.y)/SQR(v));
-  T.az=(vec_u.x*vec_v.z+vec_v.x*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.x*vec_u.z)/SQR(u)+(vec_v.x*vec_v.z)/SQR(v));
+  R.ax=(vec_u.x*vec_u.x)/SQR(u)+(vec_v.x*vec_v.x)/SQR(v);
+  CT.ax=(vec_u.x*vec_v.x+vec_v.x*vec_u.x)/(u*v)-CosTheta*R.ax;
+  R.ay=(vec_u.x*vec_u.y)/SQR(u)+(vec_v.x*vec_v.y)/SQR(v);
+  CT.ay=(vec_u.x*vec_v.y+vec_v.x*vec_u.y)/(u*v)-CosTheta*R.ay;
+  R.az=(vec_u.x*vec_u.z)/SQR(u)+(vec_v.x*vec_v.z)/SQR(v);
+  CT.az=(vec_u.x*vec_v.z+vec_v.x*vec_u.z)/(u*v)-CosTheta*R.az;
 
-  T.bx=(vec_u.y*vec_v.x+vec_v.y*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.x)/SQR(u)+(vec_v.y*vec_v.x)/SQR(v));
-  T.by=(vec_u.y*vec_v.y+vec_v.y*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.y)/SQR(u)+(vec_v.y*vec_v.y)/SQR(v));
-  T.bz=(vec_u.y*vec_v.z+vec_v.y*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.y*vec_u.z)/SQR(u)+(vec_v.y*vec_v.z)/SQR(v));
+  R.bx=(vec_u.y*vec_u.x)/SQR(u)+(vec_v.y*vec_v.x)/SQR(v);
+  CT.bx=(vec_u.y*vec_v.x+vec_v.y*vec_u.x)/(u*v)-CosTheta*R.bx;
+  R.by=(vec_u.y*vec_u.y)/SQR(u)+(vec_v.y*vec_v.y)/SQR(v);
+  CT.by=(vec_u.y*vec_v.y+vec_v.y*vec_u.y)/(u*v)-CosTheta*R.by;
+  R.bz=(vec_u.y*vec_u.z)/SQR(u)+(vec_v.y*vec_v.z)/SQR(v);
+  CT.bz=(vec_u.y*vec_v.z+vec_v.y*vec_u.z)/(u*v)-CosTheta*R.bz;
 
-  T.cx=(vec_u.z*vec_v.x+vec_v.z*vec_u.x)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.x)/SQR(u)+(vec_v.z*vec_v.x)/SQR(v));
-  T.cy=(vec_u.z*vec_v.y+vec_v.z*vec_u.y)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.y)/SQR(u)+(vec_v.z*vec_v.y)/SQR(v));
-  T.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)-((vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v));
+  R.cx=(vec_u.z*vec_u.x)/SQR(u)+(vec_v.z*vec_v.x)/SQR(v);
+  CT.cx=(vec_u.z*vec_v.x+vec_v.z*vec_u.x)/(u*v)-CosTheta*R.cx;
+  R.cy=(vec_u.z*vec_u.y)/SQR(u)+(vec_v.z*vec_v.y)/SQR(v);
+  CT.cy=(vec_u.z*vec_v.y+vec_v.z*vec_u.y)/(u*v)-CosTheta*R.cy;
+  R.cz=(vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v);
+  CT.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/(u*v)-CosTheta*R.cz;
 
   switch(Ensemble[CurrentSystem])
   {
     case NPT:
     case NPH:
-      HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                    +T.ax*T.ax)+2.0*S.ax;
-      HessianMatrix.element[n][n]+=2.0*(DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                    +T.ax*T.by));
-      HessianMatrix.element[n][n]+=2.0*(DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                    -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                    +T.ax*T.cz));
-      HessianMatrix.element[n][n]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                    +T.by*T.by)+2.0*S.by;
-      HessianMatrix.element[n][n]+=2.0*(DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                    -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                    +T.by*T.cz));
-      HessianMatrix.element[n][n]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                    -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                    2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                    +T.cz*T.cz)+2.0*S.cz;
+      HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                    -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                    CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                    +R.ax*R.ax))+2.0*S.ax;
+      HessianMatrix.element[n][n]+=2.0*(DDF*CT.ax*CT.by+DF*(
+                    -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                    CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                    +R.ax*R.by)));
+      HessianMatrix.element[n][n]+=2.0*(DDF*CT.ax*CT.cz+DF*(
+                    -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                    CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                    +R.ax*R.cz)));
+      HessianMatrix.element[n][n]+=DDF*CT.by*CT.by+DF*(
+                    -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                    CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                    +R.by*R.by))+2.0*S.by;
+      HessianMatrix.element[n][n]+=2.0*(DDF*CT.by*CT.cz+DF*(
+                    -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                    CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                    +R.by*R.cz)));
+      HessianMatrix.element[n][n]+=DDF*CT.cz*CT.cz+DF*(
+                    -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                    CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                    +R.cz*R.cz))+2.0*S.cz;
       break;
     case NPTPR:
     case NPHPR:
@@ -1201,352 +1210,352 @@ void HessianBendStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR vec_v
       {
         case ISOTROPIC:
         case ANISOTROPIC:
-          HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                        +T.ax*T.ax)+2.0*S.ax;
-          HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.ax*T.by);
-          HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.cz);
+          HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                        +R.ax*R.ax))+2.0*S.ax;
+          HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.by+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.ax*R.by));
+          HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.cz+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.cz));
 
-          HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.by*T.by)+2.0*S.by;
-          HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.by*T.cz);
+          HessianMatrix.element[n+1][n+1]+=DDF*CT.by*CT.by+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.by*R.by))+2.0*S.by;
+          HessianMatrix.element[n+1][n+2]+=DDF*CT.by*CT.cz+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.by*R.cz));
 
-          HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.cz*T.cz)+2.0*S.cz;
+          HessianMatrix.element[n+2][n+2]+=DDF*CT.cz*CT.cz+DF*(
+                        -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.cz*R.cz))+2.0*S.cz;
           break;
         case REGULAR:
-         HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                        +T.ax*T.ax)+2.0*S.ax;
-          HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.ay+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                        +T.ax*T.ay)+S.ay;
-          HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.az)+S.az;
-          HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.ax*T.by);
-          HessianMatrix.element[n][n+4]+=DDF*CosTheta*T.ax*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.bz);
-          HessianMatrix.element[n][n+5]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.cz);
+         HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                        +R.ax*R.ax))+2.0*S.ax;
+          HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.ay+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ay+R.ax*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                        +R.ax*R.ay))+S.ay;
+          HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.az+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.az+R.ax*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.az))+S.az;
+          HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.by+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.ax*R.by));
+          HessianMatrix.element[n][n+4]+=DDF*CT.ax*CT.bz+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.bz+R.ax*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.bz));
+          HessianMatrix.element[n][n+5]+=DDF*CT.ax*CT.cz+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.cz));
 
-          HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.ay*CosTheta*T.ay+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                        +T.ay*T.ay)+0.5*(S.ax+S.by);
-          HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.ay*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.az)+0.5*(S.bz);
-          HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.ay*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.ay*T.by)+S.ay;
-          HessianMatrix.element[n+1][n+4]+=DDF*CosTheta*T.ay*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.bz)+0.5*S.az;
-          HessianMatrix.element[n+1][n+5]+=DDF*CosTheta*T.ay*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.cz);
+          HessianMatrix.element[n+1][n+1]+=DDF*CT.ay*CT.ay+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.ay+R.ay*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                        +R.ay*R.ay))+0.5*(S.ax+S.by);
+          HessianMatrix.element[n+1][n+2]+=DDF*CT.ay*CT.az+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.az+R.ay*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.az))+0.5*(S.bz);
+          HessianMatrix.element[n+1][n+3]+=DDF*CT.ay*CT.by+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.by+R.ay*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.ay*R.by))+S.ay;
+          HessianMatrix.element[n+1][n+4]+=DDF*CT.ay*CT.bz+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.bz+R.ay*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.bz))+0.5*S.az;
+          HessianMatrix.element[n+1][n+5]+=DDF*CT.ay*CT.cz+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.cz+R.ay*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.cz));
 
-          HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.az*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.az)+0.5*(S.ax+S.cz);
-          HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.az*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.az*T.by);
-          HessianMatrix.element[n+2][n+4]+=DDF*CosTheta*T.az*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.bz)+0.5*S.ay;
-          HessianMatrix.element[n+2][n+5]+=DDF*CosTheta*T.az*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.cz)+S.az;
+          HessianMatrix.element[n+2][n+2]+=DDF*CT.az*CT.az+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.az+R.az*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.az))+0.5*(S.ax+S.cz);
+          HessianMatrix.element[n+2][n+3]+=DDF*CT.az*CT.by+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.by+R.az*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.az*R.by));
+          HessianMatrix.element[n+2][n+4]+=DDF*CT.az*CT.bz+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.bz+R.az*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.bz))+0.5*S.ay;
+          HessianMatrix.element[n+2][n+5]+=DDF*CT.az*CT.cz+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.cz+R.az*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.cz))+S.az;
 
-          HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.by*T.by)+2.0*S.by;
-          HessianMatrix.element[n+3][n+4]+=DDF*CosTheta*T.by*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.by*T.bz)+S.bz;
-          HessianMatrix.element[n+3][n+5]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.by*T.cz);
+          HessianMatrix.element[n+3][n+3]+=DDF*CT.by*CT.by+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.by*R.by))+2.0*S.by;
+          HessianMatrix.element[n+3][n+4]+=DDF*CT.by*CT.bz+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.bz+R.by*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.by*R.bz))+S.bz;
+          HessianMatrix.element[n+3][n+5]+=DDF*CT.by*CT.cz+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.by*R.cz));
 
-          HessianMatrix.element[n+4][n+4]+=DDF*CosTheta*T.bz*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.bz*T.bz)+0.5*(S.by+S.cz);
-          HessianMatrix.element[n+4][n+5]+=DDF*CosTheta*T.bz*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.bz*T.cz)+S.bz;
+          HessianMatrix.element[n+4][n+4]+=DDF*CT.bz*CT.bz+DF*(
+                        -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.bz+R.bz*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.bz*R.bz))+0.5*(S.by+S.cz);
+          HessianMatrix.element[n+4][n+5]+=DDF*CT.bz*CT.cz+DF*(
+                        -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.cz+R.bz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.bz*R.cz))+S.bz;
 
-          HessianMatrix.element[n+5][n+5]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.cz*T.cz)+2.0*S.cz;
+          HessianMatrix.element[n+5][n+5]+=DDF*CT.cz*CT.cz+DF*(
+                        -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.cz*R.cz))+2.0*S.cz;
           break;
         case REGULAR_UPPER_TRIANGLE:
-          HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                        +T.ax*T.ax)+2.0*S.ax;
-          HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.ay+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                        +T.ax*T.ay)+S.ay;
-          HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.az)+S.az;
-          HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.ax*T.by);
-          HessianMatrix.element[n][n+4]+=DDF*CosTheta*T.ax*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.bz);
-          HessianMatrix.element[n][n+5]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.ax*T.cz);
+          HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                        +R.ax*R.ax))+2.0*S.ax;
+          HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.ay+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ay+R.ax*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                        +R.ax*R.ay))+S.ay;
+          HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.az+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.az+R.ax*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.az))+S.az;
+          HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.by+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.ax*R.by));
+          HessianMatrix.element[n][n+4]+=DDF*CT.ax*CT.bz+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.bz+R.ax*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.bz));
+          HessianMatrix.element[n][n+5]+=DDF*CT.ax*CT.cz+DF*(
+                        -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.ax*R.cz));
 
-          HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.ay*CosTheta*T.ay+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                        +T.ay*T.ay)+S.by;
-          HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.ay*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.az)+S.bz;
-          HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.ay*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.ay*T.by);
-          HessianMatrix.element[n+1][n+4]+=DDF*CosTheta*T.ay*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.bz);
-          HessianMatrix.element[n+1][n+5]+=DDF*CosTheta*T.ay*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.ay*T.cz);
+          HessianMatrix.element[n+1][n+1]+=DDF*CT.ay*CT.ay+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.ay+R.ay*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                        +R.ay*R.ay))+S.by;
+          HessianMatrix.element[n+1][n+2]+=DDF*CT.ay*CT.az+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.az+R.ay*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.az))+S.bz;
+          HessianMatrix.element[n+1][n+3]+=DDF*CT.ay*CT.by+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.by+R.ay*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.ay*R.by));
+          HessianMatrix.element[n+1][n+4]+=DDF*CT.ay*CT.bz+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.bz+R.ay*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.bz));
+          HessianMatrix.element[n+1][n+5]+=DDF*CT.ay*CT.cz+DF*(
+                        -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.cz+R.ay*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.ay*R.cz));
 
-          HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.az*CosTheta*T.az+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.az)+S.cz;
-          HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.az*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.az*T.by);
-          HessianMatrix.element[n+2][n+4]+=DDF*CosTheta*T.az*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.bz);
-          HessianMatrix.element[n+2][n+5]+=DDF*CosTheta*T.az*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.az*T.cz);
+          HessianMatrix.element[n+2][n+2]+=DDF*CT.az*CT.az+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.az+R.az*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.az))+S.cz;
+          HessianMatrix.element[n+2][n+3]+=DDF*CT.az*CT.by+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.by+R.az*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.az*R.by));
+          HessianMatrix.element[n+2][n+4]+=DDF*CT.az*CT.bz+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.bz+R.az*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.bz));
+          HessianMatrix.element[n+2][n+5]+=DDF*CT.az*CT.cz+DF*(
+                        -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.cz+R.az*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.az*R.cz));
 
-          HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                        +T.by*T.by)+2.0*S.by;
-          HessianMatrix.element[n+3][n+4]+=DDF*CosTheta*T.by*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.by*T.bz)+S.bz;
-          HessianMatrix.element[n+3][n+5]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.by*T.cz);
+          HessianMatrix.element[n+3][n+3]+=DDF*CT.by*CT.by+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                        +R.by*R.by))+2.0*S.by;
+          HessianMatrix.element[n+3][n+4]+=DDF*CT.by*CT.bz+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.bz+R.by*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.by*R.bz))+S.bz;
+          HessianMatrix.element[n+3][n+5]+=DDF*CT.by*CT.cz+DF*(
+                        -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.by*R.cz));
 
-          HessianMatrix.element[n+4][n+4]+=DDF*CosTheta*T.bz*CosTheta*T.bz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                        +T.bz*T.bz)+S.cz;
-          HessianMatrix.element[n+4][n+5]+=DDF*CosTheta*T.bz*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.bz*T.cz);
+          HessianMatrix.element[n+4][n+4]+=DDF*CT.bz*CT.bz+DF*(
+                        -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.bz+R.bz*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                        +R.bz*R.bz))+S.cz;
+          HessianMatrix.element[n+4][n+5]+=DDF*CT.bz*CT.cz+DF*(
+                        -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.cz+R.bz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.bz*R.cz));
 
-          HessianMatrix.element[n+5][n+5]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                        -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                        2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                        +T.cz*T.cz)+2.0*S.cz;
+          HessianMatrix.element[n+5][n+5]+=DDF*CT.cz*CT.cz+DF*(
+                        -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                        CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                        +R.cz*R.cz))+2.0*S.cz;
           break;
         case MONOCLINIC:
           switch(MonoclinicAngleType[CurrentSystem])
           {
             case MONOCLINIC_ALPHA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.bz);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.bz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.bz+R.ax*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.bz));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.by*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.bz)+S.bz;
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.by*CT.bz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.bz+R.by*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.bz))+S.bz;
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.bz*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.bz*T.bz)+0.5*(S.by+S.cz);
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.bz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.bz*T.cz)+S.bz;
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.bz*CT.bz+DF*(
+                            -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.bz+R.bz*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.bz*R.bz))+0.5*(S.by+S.cz);
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.bz*CT.cz+DF*(
+                            -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.cz+R.bz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.bz*R.cz))+S.bz;
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
             case MONOCLINIC_BETA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.az+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.az)+S.az;
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.az+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.az+R.ax*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.az))+S.az;
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.az*CosTheta*T.az+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                            +T.az*T.az)+0.5*(S.ax+S.cz);
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.az*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.az*T.by);
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.az*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.az*T.cz)+S.az;
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.az*CT.az+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.az+R.az*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                            +R.az*R.az))+0.5*(S.ax+S.cz);
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.az*CT.by+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.by+R.az*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.az*R.by));
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.az*CT.cz+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.cz+R.az*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.az*R.cz))+S.az;
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
             case MONOCLINIC_GAMMA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.ay+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.ay)+S.ay;
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.ay+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ay+R.ax*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.ay))+S.ay;
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.ay*CosTheta*T.ay+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                            +T.ay*T.ay)+0.5*(S.ax+S.by);
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.ay*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ay*T.by)+S.ay;
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.ay*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ay*T.cz);
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.ay*CT.ay+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.ay+R.ay*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                            +R.ay*R.ay))+0.5*(S.ax+S.by);
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.ay*CT.by+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.by+R.ay*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ay*R.by))+S.ay;
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.ay*CT.cz+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.cz+R.ay*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ay*R.cz));
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
           }
           break;
@@ -1554,139 +1563,139 @@ void HessianBendStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR vec_v
           switch(MonoclinicAngleType[CurrentSystem])
           {
             case MONOCLINIC_ALPHA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.bz);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.bz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.bz+R.ax*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.bz));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.by*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.bz)+S.bz;
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.by*CT.bz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.bz+R.by*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.bz))+S.bz;
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.bz*CosTheta*T.bz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
-                            +T.bz*T.bz)+S.cz;
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.bz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.bz*T.cz);
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.bz*CT.bz+DF*(
+                            -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.bz+R.bz*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.y*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.y*vec_v.z)/SQR(SQR(v)))
+                            +R.bz*R.bz))+S.cz;
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.bz*CT.cz+DF*(
+                            -((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*R.cz+R.bz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.bz*R.cz));
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
             case MONOCLINIC_BETA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.az+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.az)+S.az;
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.az+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.az+R.ax*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.az))+S.az;
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.az*CosTheta*T.az+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
-                            +T.az*T.az)+S.cz;
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.az*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.az*T.by);
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.az*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.az*T.cz);
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.az*CT.az+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.az+R.az*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.x*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.x*vec_v.z)/SQR(SQR(v)))
+                            +R.az*R.az))+S.cz;
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.az*CT.by+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.by+R.az*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.az*R.by));
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.az*CT.cz+DF*(
+                            -((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*R.cz+R.az*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.az*R.cz));
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
             case MONOCLINIC_GAMMA_ANGLE:
-              HessianMatrix.element[n][n]+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
-                            +T.ax*T.ax)+2.0*S.ax;
-              HessianMatrix.element[n][n+1]+=DDF*CosTheta*T.ax*CosTheta*T.ay+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.ay)+S.ay;
-              HessianMatrix.element[n][n+2]+=DDF*CosTheta*T.ax*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ax*T.by);
-              HessianMatrix.element[n][n+3]+=DDF*CosTheta*T.ax*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ax*T.cz);
+              HessianMatrix.element[n][n]+=DDF*CT.ax*CT.ax+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ax+R.ax*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
+                            +R.ax*R.ax))+2.0*S.ax;
+              HessianMatrix.element[n][n+1]+=DDF*CT.ax*CT.ay+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.ay+R.ax*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.ay))+S.ay;
+              HessianMatrix.element[n][n+2]+=DDF*CT.ax*CT.by+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.by+R.ax*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ax*R.by));
+              HessianMatrix.element[n][n+3]+=DDF*CT.ax*CT.cz+DF*(
+                            -((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*R.cz+R.ax*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.x*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ax*R.cz));
 
-              HessianMatrix.element[n+1][n+1]+=DDF*CosTheta*T.ay*CosTheta*T.ay+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
-                            +T.ay*T.ay)+S.by;
-              HessianMatrix.element[n+1][n+2]+=DDF*CosTheta*T.ay*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.ay*T.by);
-              HessianMatrix.element[n+1][n+3]+=DDF*CosTheta*T.ay*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.ay*T.cz);
+              HessianMatrix.element[n+1][n+1]+=DDF*CT.ay*CT.ay+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.ay+R.ay*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
+                            +R.ay*R.ay))+S.by;
+              HessianMatrix.element[n+1][n+2]+=DDF*CT.ay*CT.by+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.by+R.ay*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.ay*R.by));
+              HessianMatrix.element[n+1][n+3]+=DDF*CT.ay*CT.cz+DF*(
+                            -((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*R.cz+R.ay*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.x*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.ay*R.cz));
 
-              HessianMatrix.element[n+2][n+2]+=DDF*CosTheta*T.by*CosTheta*T.by+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
-                            +T.by*T.by)+2.0*S.by;
-              HessianMatrix.element[n+2][n+3]+=DDF*CosTheta*T.by*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.by*T.cz);
+              HessianMatrix.element[n+2][n+2]+=DDF*CT.by*CT.by+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.by+R.by*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.y*vec_u.y)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.y*vec_v.y)/SQR(SQR(v)))
+                            +R.by*R.by))+2.0*S.by;
+              HessianMatrix.element[n+2][n+3]+=DDF*CT.by*CT.cz+DF*(
+                            -((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*R.cz+R.by*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.y*vec_u.y*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.y*vec_v.y*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.by*R.cz));
 
-              HessianMatrix.element[n+3][n+3]+=DDF*CosTheta*T.cz*CosTheta*T.cz+DF*CosTheta*(
-                            -(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)/SQR(vec_u.x*vec_v.x+vec_u.y*vec_v.y+vec_u.z*vec_v.z)+
-                            2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
-                            +T.cz*T.cz)+2.0*S.cz;
+              HessianMatrix.element[n+3][n+3]+=DDF*CT.cz*CT.cz+DF*(
+                            -((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*R.cz+R.cz*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))/(u*v)+
+                            CosTheta*(2.0*((vec_u.z*vec_u.z*vec_u.z*vec_u.z)/SQR(SQR(u))+(vec_v.z*vec_v.z*vec_v.z*vec_v.z)/SQR(SQR(v)))
+                            +R.cz*R.cz))+2.0*S.cz;
               break;
           }
           break;
@@ -2697,8 +2706,8 @@ void HessianTorsionStrainPosition(REAL_MATRIX HessianMatrix,INT_VECTOR3 index_i,
 void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR vec_v,VECTOR vec_w,REAL u,REAL v,REAL w,REAL DF,REAL DDF,REAL_MATRIX3x3 S,REAL CosPhi)
 {
   int n;
-  REAL_MATRIX3x3 dme,dne,dmn,T;
-  REAL m2,n2,dot_mn;
+  REAL_MATRIX3x3 dme,dne,dmn,T,dl;
+  REAL m2,n2,dot_mn,inv_mn;
   VECTOR vec_m,vec_n;
 
   n=NumberOfCoordinatesMinimizationVariables;
@@ -2774,17 +2783,30 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
 
   dot_mn=(vec_m.x*vec_n.x+vec_m.y*vec_n.y+vec_m.z*vec_n.z);
 
-  T.ax=0.5*CosPhi*(2.0*dmn.ax/dot_mn-dme.ax/m2-dne.ax/n2);
-  T.ay=0.5*CosPhi*(2.0*dmn.ay/dot_mn-dme.ay/m2-dne.ay/n2);
-  T.az=0.5*CosPhi*(2.0*dmn.az/dot_mn-dme.az/m2-dne.az/n2);
+  // the singular parts (1/dot_mn and 1/CosPhi) cancel algebraically (no 0/0 at CosPhi=0): with vec_m=v x u and
+  // vec_n=u x w the dihedral angle has CosPhi=-dot_mn/sqrt(m2*n2), so that 'inv_mn' below is CosPhi/dot_mn
+  inv_mn=-1.0/sqrt(m2*n2);
 
-  T.bx=0.5*CosPhi*(2.0*dmn.bx/dot_mn-dme.bx/m2-dne.bx/n2);
-  T.by=0.5*CosPhi*(2.0*dmn.by/dot_mn-dme.by/m2-dne.by/n2);
-  T.bz=0.5*CosPhi*(2.0*dmn.bz/dot_mn-dme.bz/m2-dne.bz/n2);
+  dl.ax=dme.ax/m2+dne.ax/n2;
+  T.ax=dmn.ax*inv_mn-0.5*CosPhi*dl.ax;
+  dl.ay=dme.ay/m2+dne.ay/n2;
+  T.ay=dmn.ay*inv_mn-0.5*CosPhi*dl.ay;
+  dl.az=dme.az/m2+dne.az/n2;
+  T.az=dmn.az*inv_mn-0.5*CosPhi*dl.az;
 
-  T.cx=0.5*CosPhi*(2.0*dmn.cx/dot_mn-dme.cx/m2-dne.cx/n2);
-  T.cy=0.5*CosPhi*(2.0*dmn.cy/dot_mn-dme.cy/m2-dne.cy/n2);
-  T.cz=0.5*CosPhi*(2.0*dmn.cz/dot_mn-dme.cz/m2-dne.cz/n2);
+  dl.bx=dme.bx/m2+dne.bx/n2;
+  T.bx=dmn.bx*inv_mn-0.5*CosPhi*dl.bx;
+  dl.by=dme.by/m2+dne.by/n2;
+  T.by=dmn.by*inv_mn-0.5*CosPhi*dl.by;
+  dl.bz=dme.bz/m2+dne.bz/n2;
+  T.bz=dmn.bz*inv_mn-0.5*CosPhi*dl.bz;
+
+  dl.cx=dme.cx/m2+dne.cx/n2;
+  T.cx=dmn.cx*inv_mn-0.5*CosPhi*dl.cx;
+  dl.cy=dme.cy/m2+dne.cy/n2;
+  T.cy=dmn.cy*inv_mn-0.5*CosPhi*dl.cy;
+  dl.cz=dme.cz/m2+dne.cz/n2;
+  T.cz=dmn.cz*inv_mn-0.5*CosPhi*dl.cz;
 
   switch(Ensemble[CurrentSystem])
   {
@@ -2792,70 +2814,64 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
     case NPH:
           HessianMatrix.element[n][n]+=
              DDF*T.ax*T.ax+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-             +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+             +0.25*CosPhi*dl.ax*dl.ax
+             +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-             +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
           HessianMatrix.element[n][n]+=
              2.0*(DDF*T.ax*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+             +0.25*CosPhi*dl.ax*dl.by
+             +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.by);
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))));
           HessianMatrix.element[n][n]+=
              2.0*(DDF*T.ax*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+             +0.25*CosPhi*dl.ax*dl.cz
+             +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.cz);
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))));
           HessianMatrix.element[n][n]+=
              DDF*T.by*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+             +0.25*CosPhi*dl.by*dl.by
+             +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
           HessianMatrix.element[n][n]+=
              2.0*(DDF*T.by*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+             +0.25*CosPhi*dl.by*dl.cz
+             +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.cz);
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))));
           HessianMatrix.element[n][n]+=
              DDF*T.cz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+             +0.25*CosPhi*dl.cz*dl.cz
+             +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
       break;
     case NPTPR:
     case NPHPR:
@@ -2865,545 +2881,497 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
         case ANISOTROPIC:
           HessianMatrix.element[n][n]+=
              DDF*T.ax*T.ax+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-             +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+             +0.25*CosPhi*dl.ax*dl.ax
+             +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-             +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
           HessianMatrix.element[n][n+1]+=
              DDF*T.ax*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+             +0.25*CosPhi*dl.ax*dl.by
+             +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n][n+2]+=
              DDF*T.ax*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+             +0.25*CosPhi*dl.ax*dl.cz
+             +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+1][n+1]+=
              DDF*T.by*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+             +0.25*CosPhi*dl.by*dl.by
+             +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
           HessianMatrix.element[n+1][n+2]+=
              DDF*T.by*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+             +0.25*CosPhi*dl.by*dl.cz
+             +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
           HessianMatrix.element[n+2][n+2]+=
              DDF*T.cz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+             +0.25*CosPhi*dl.cz*dl.cz
+             +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
           break;
         case REGULAR:
           HessianMatrix.element[n][n]+=
              DDF*T.ax*T.ax+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-             +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+             +0.25*CosPhi*dl.ax*dl.ax
+             +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-             +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
           HessianMatrix.element[n][n+1]+=
              DDF*T.ax*T.ay+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ay/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ay)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-             +(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ay+dl.ax*dmn.ay)
+             +0.25*CosPhi*dl.ax*dl.ay
+             +0.5*CosPhi*(+(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.ay+S.ay;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.ay;
           HessianMatrix.element[n][n+2]+=
              DDF*T.ax*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.az+dl.ax*dmn.az)
+             +0.25*CosPhi*dl.ax*dl.az
+             +0.5*CosPhi*(+(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.az+S.az;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.az;
           HessianMatrix.element[n][n+3]+=
              DDF*T.ax*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+             +0.25*CosPhi*dl.ax*dl.by
+             +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n][n+4]+=
              DDF*T.ax*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.bz+dl.ax*dmn.bz)
+             +0.25*CosPhi*dl.ax*dl.bz
+             +0.5*CosPhi*(+(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
           HessianMatrix.element[n][n+5]+=
              DDF*T.ax*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+             +0.25*CosPhi*dl.ax*dl.cz
+             +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+1][n+1]+=
              DDF*T.ay*T.ay+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.ay/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.ay)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-             +(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.ay+dl.ay*dmn.ay)
+             +0.25*CosPhi*dl.ay*dl.ay
+             +0.5*CosPhi*(+(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+0.5*(S.ax+S.by);
           HessianMatrix.element[n+1][n+2]+=
              DDF*T.ay*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.ay*dme.az/SQR(m2)+dne.ay*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.az+dl.ay*dmn.az)
+             +0.25*CosPhi*dl.ay*dl.az
+             +0.5*CosPhi*(+(dme.ay*dme.az/SQR(m2)+dne.ay*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.az+0.5*S.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+0.5*S.bz;
           HessianMatrix.element[n+1][n+3]+=
              DDF*T.ay*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.by+dl.ay*dmn.by)
+             +0.25*CosPhi*dl.ay*dl.by
+             +0.5*CosPhi*(+(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ay*T.by+S.ay;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+S.ay;
           HessianMatrix.element[n+1][n+4]+=
              DDF*T.ay*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.ay*dme.bz/SQR(m2)+dne.ay*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.bz+dl.ay*dmn.bz)
+             +0.25*CosPhi*dl.ay*dl.bz
+             +0.5*CosPhi*(+(dme.ay*dme.bz/SQR(m2)+dne.ay*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.bz+0.5*S.az;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+0.5*S.az;
           HessianMatrix.element[n+1][n+5]+=
              DDF*T.ay*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.cz+dl.ay*dmn.cz)
+             +0.25*CosPhi*dl.ay*dl.cz
+             +0.5*CosPhi*(+(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+2][n+2]+=DDF*T.az*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.az+dl.az*dmn.az)
+             +0.25*CosPhi*dl.az*dl.az
+             +0.5*CosPhi*(+(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.az+0.5*(S.ax+S.cz);
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+0.5*(S.ax+S.cz);
           HessianMatrix.element[n+2][n+3]+=
              DDF*T.az*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.by+dl.az*dmn.by)
+             +0.25*CosPhi*dl.az*dl.by
+             +0.5*CosPhi*(+(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.az*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n+2][n+4]+=
              DDF*T.az*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.az*dme.bz/SQR(m2)+dne.az*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.bz+dl.az*dmn.bz)
+             +0.25*CosPhi*dl.az*dl.bz
+             +0.5*CosPhi*(+(dme.az*dme.bz/SQR(m2)+dne.az*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.bz+0.5*S.ay;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+0.5*S.ay;
           HessianMatrix.element[n+2][n+5]+=
              DDF*T.az*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.cz+dl.az*dmn.cz)
+             +0.25*CosPhi*dl.az*dl.cz
+             +0.5*CosPhi*(+(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.cz+S.az;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+S.az;
 
           HessianMatrix.element[n+3][n+3]+=
              DDF*T.by*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+             +0.25*CosPhi*dl.by*dl.by
+             +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
           HessianMatrix.element[n+3][n+4]+=
              DDF*T.by*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.bz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.bz+dl.by*dmn.bz)
+             +0.25*CosPhi*dl.by*dl.bz
+             +0.5*CosPhi*(+(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.bz+S.bz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.bz;
           HessianMatrix.element[n+3][n+5]+=
              DDF*T.by*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+             +0.25*CosPhi*dl.by*dl.cz
+             +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+4][n+4]+=
              DDF*T.bz*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.bz*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.bz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.bz*dl.bz+dl.bz*dmn.bz)
+             +0.25*CosPhi*dl.bz*dl.bz
+             +0.5*CosPhi*(+(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.bz*T.bz+0.5*(S.by+S.cz);
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+0.5*(S.by+S.cz);
           HessianMatrix.element[n+4][n+5]+=
              DDF*T.bz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.bz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.bz*dl.cz+dl.bz*dmn.cz)
+             +0.25*CosPhi*dl.bz*dl.cz
+             +0.5*CosPhi*(+(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.bz*T.cz+S.bz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+S.bz;
 
           HessianMatrix.element[n+5][n+5]+=
              DDF*T.cz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+             +0.25*CosPhi*dl.cz*dl.cz
+             +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
           break;
         case REGULAR_UPPER_TRIANGLE:
           HessianMatrix.element[n][n]+=
              DDF*T.ax*T.ax+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-             +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+             +0.25*CosPhi*dl.ax*dl.ax
+             +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-             +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
           HessianMatrix.element[n][n+1]+=
              DDF*T.ax*T.ay+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.ay/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ay)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-             +(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.ay+dl.ax*dmn.ay)
+             +0.25*CosPhi*dl.ax*dl.ay
+             +0.5*CosPhi*(+(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.ay+S.ay;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.ay;
           HessianMatrix.element[n][n+2]+=
              DDF*T.ax*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.az+dl.ax*dmn.az)
+             +0.25*CosPhi*dl.ax*dl.az
+             +0.5*CosPhi*(+(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.az+S.az;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.az;
           HessianMatrix.element[n][n+3]+=
              DDF*T.ax*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+             +0.25*CosPhi*dl.ax*dl.by
+             +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ax*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n][n+4]+=
              DDF*T.ax*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.bz+dl.ax*dmn.bz)
+             +0.25*CosPhi*dl.ax*dl.bz
+             +0.5*CosPhi*(+(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
           HessianMatrix.element[n][n+5]+=
              DDF*T.ax*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+             +0.25*CosPhi*dl.ax*dl.cz
+             +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ax*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+1][n+1]+=
              DDF*T.ay*T.ay+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.ay/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.ay)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-             +(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.ay+dl.ay*dmn.ay)
+             +0.25*CosPhi*dl.ay*dl.ay
+             +0.5*CosPhi*(+(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ay*T.ay+S.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.by;
           HessianMatrix.element[n+1][n+2]+=
              DDF*T.ay*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.ay*dme.az/SQR(m2)+dne.ay*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.az+dl.ay*dmn.az)
+             +0.25*CosPhi*dl.ay*dl.az
+             +0.5*CosPhi*(+(dme.ay*dme.az/SQR(m2)+dne.ay*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.az+S.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.z+vec_u.x*vec_u.y*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.bz;
           HessianMatrix.element[n+1][n+3]+=
              DDF*T.ay*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.by+dl.ay*dmn.by)
+             +0.25*CosPhi*dl.ay*dl.by
+             +0.5*CosPhi*(+(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.ay*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n+1][n+4]+=
              DDF*T.ay*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.ay*dme.bz/SQR(m2)+dne.ay*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.bz+dl.ay*dmn.bz)
+             +0.25*CosPhi*dl.ay*dl.bz
+             +0.5*CosPhi*(+(dme.ay*dme.bz/SQR(m2)+dne.ay*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.z+vec_u.x*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
           HessianMatrix.element[n+1][n+5]+=
              DDF*T.ay*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.ay*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.ay*dl.cz+dl.ay*dmn.cz)
+             +0.25*CosPhi*dl.ay*dl.cz
+             +0.5*CosPhi*(+(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.ay*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+2][n+2]+=DDF*T.az*T.az+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.az/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.az)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-             +(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.az+dl.az*dmn.az)
+             +0.25*CosPhi*dl.az*dl.az
+             +0.5*CosPhi*(+(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.az+S.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.cz;
           HessianMatrix.element[n+2][n+3]+=
              DDF*T.az*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.by)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.by+dl.az*dmn.by)
+             +0.25*CosPhi*dl.az*dl.by
+             +0.5*CosPhi*(+(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.az*T.by;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
           HessianMatrix.element[n+2][n+4]+=
              DDF*T.az*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.bz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.az*dme.bz/SQR(m2)+dne.az*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.bz+dl.az*dmn.bz)
+             +0.25*CosPhi*dl.az*dl.bz
+             +0.5*CosPhi*(+(dme.az*dme.bz/SQR(m2)+dne.az*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.bz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.z+vec_u.x*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
           HessianMatrix.element[n+2][n+5]+=
              DDF*T.az*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.az*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.cz)+2.0*dot_mn*
-             ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.az*dl.cz+dl.az*dmn.cz)
+             +0.25*CosPhi*dl.az*dl.cz
+             +0.5*CosPhi*(+(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.az*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+3][n+3]+=
              DDF*T.by*T.by+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.by/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-             +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+             +0.25*CosPhi*dl.by*dl.by
+             +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-             +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
           HessianMatrix.element[n+3][n+4]+=
              DDF*T.by*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.bz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.bz+dl.by*dmn.bz)
+             +0.25*CosPhi*dl.by*dl.bz
+             +0.5*CosPhi*(+(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.bz+S.bz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.bz;
           HessianMatrix.element[n+3][n+5]+=
              DDF*T.by*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+             +0.25*CosPhi*dl.by*dl.cz
+             +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.by*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+4][n+4]+=
              DDF*T.bz*T.bz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.bz*dmn.bz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.bz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
              -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-             +(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
+             -0.5*inv_mn*(dmn.bz*dl.bz+dl.bz*dmn.bz)
+             +0.25*CosPhi*dl.bz*dl.bz
+             +0.5*CosPhi*(+(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.bz*T.bz+S.cz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.cz;
           HessianMatrix.element[n+4][n+5]+=
              DDF*T.bz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.bz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.bz*dl.cz+dl.bz*dmn.cz)
+             +0.25*CosPhi*dl.bz*dl.cz
+             +0.5*CosPhi*(+(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.bz*T.cz;
+             -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
           HessianMatrix.element[n+5][n+5]+=
              DDF*T.cz*T.cz+
-             DF*0.5*CosPhi*(
-             -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-             +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-             ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+             DF*(
+             inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
              -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-             +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+             -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+             +0.25*CosPhi*dl.cz*dl.cz
+             +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
              -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-             +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+             -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
           break;
         case MONOCLINIC:
           switch(MonoclinicAngleType[CurrentSystem])
@@ -3411,346 +3379,316 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
             case MONOCLINIC_ALPHA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.bz+dl.ax*dmn.bz)
+                 +0.25*CosPhi*dl.ax*dl.bz
+                 +0.5*CosPhi*(+(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.bz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.by*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.bz+dl.by*dmn.bz)
+                 +0.25*CosPhi*dl.by*dl.bz
+                 +0.5*CosPhi*(+(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.bz+S.bz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.bz;
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.bz*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.bz*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.bz*dl.bz+dl.bz*dmn.bz)
+                 +0.25*CosPhi*dl.bz*dl.bz
+                 +0.5*CosPhi*(+(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.bz*T.bz+0.5*(S.by+S.cz);
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+0.5*(S.by+S.cz);
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.bz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.bz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.bz*dl.cz+dl.bz*dmn.cz)
+                 +0.25*CosPhi*dl.bz*dl.cz
+                 +0.5*CosPhi*(+(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.bz*T.cz+S.bz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+S.bz;
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
             case MONOCLINIC_BETA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.az+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.az/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.az)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-                 +(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.az+dl.ax*dmn.az)
+                 +0.25*CosPhi*dl.ax*dl.az
+                 +0.5*CosPhi*(+(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.az+S.az;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.az;
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=DDF*T.az*T.az+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.az/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.az)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-                 +(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.az+dl.az*dmn.az)
+                 +0.25*CosPhi*dl.az*dl.az
+                 +0.5*CosPhi*(+(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.az*T.az+0.5*(S.ax+S.cz);
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+0.5*(S.ax+S.cz);
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.az*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.by+dl.az*dmn.by)
+                 +0.25*CosPhi*dl.az*dl.by
+                 +0.5*CosPhi*(+(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.az*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.az*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.cz+dl.az*dmn.cz)
+                 +0.25*CosPhi*dl.az*dl.cz
+                 +0.5*CosPhi*(+(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.az*T.cz+S.az;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+S.az;
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
             case MONOCLINIC_GAMMA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.ay+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ay/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ay)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-                 +(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ay+dl.ax*dmn.ay)
+                 +0.25*CosPhi*dl.ax*dl.ay
+                 +0.5*CosPhi*(+(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ay+S.ay;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.ay;
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=
                  DDF*T.ay*T.ay+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.ay/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.ay)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-                 +(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.ay+dl.ay*dmn.ay)
+                 +0.25*CosPhi*dl.ay*dl.ay
+                 +0.5*CosPhi*(+(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+0.5*(S.ax+S.by);
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.ay*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.by+dl.ay*dmn.by)
+                 +0.25*CosPhi*dl.ay*dl.by
+                 +0.5*CosPhi*(+(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ay*T.by+S.ay;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+S.ay;
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.ay*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.cz+dl.ay*dmn.cz)
+                 +0.25*CosPhi*dl.ay*dl.cz
+                 +0.5*CosPhi*(+(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ay*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
           }
           break;
@@ -3760,346 +3698,316 @@ void HessianTorsionStrainStrain(REAL_MATRIX HessianMatrix,VECTOR vec_u,VECTOR ve
             case MONOCLINIC_ALPHA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.bz+dl.ax*dmn.bz)
+                 +0.25*CosPhi*dl.ax*dl.bz
+                 +0.5*CosPhi*(+(dme.ax*dme.bz/SQR(m2)+dne.ax*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_v.y*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.bz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.z+vec_u.x*vec_u.x*vec_w.y*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.by*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.bz+dl.by*dmn.bz)
+                 +0.25*CosPhi*dl.by*dl.bz
+                 +0.5*CosPhi*(+(dme.by*dme.bz/SQR(m2)+dne.by*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.bz+S.bz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.z+vec_u.y*vec_u.y*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.bz;
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.bz*T.bz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.bz*dmn.bz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.bz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)
                  -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.y*vec_u.z+vec_u.y*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.y*vec_w.z+vec_w.y*vec_v.z)))
-                 +(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
+                 -0.5*inv_mn*(dmn.bz*dl.bz+dl.bz*dmn.bz)
+                 +0.25*CosPhi*dl.bz*dl.bz
+                 +0.5*CosPhi*(+(dme.bz*dme.bz/SQR(m2)+dne.bz*dne.bz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_v.y*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.y*vec_u.z+vec_u.y*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.bz*T.bz+S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.y*vec_u.z+vec_u.y*vec_u.z*vec_w.y*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.y*vec_u.z+vec_u.y*vec_w.z))))+S.cz;
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.bz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.bz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.bz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.z+vec_w.y*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.z+vec_u.y*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.bz*dl.cz+dl.bz*dmn.cz)
+                 +0.25*CosPhi*dl.bz*dl.cz
+                 +0.5*CosPhi*(+(dme.bz*dme.cz/SQR(m2)+dne.bz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.z+vec_u.y*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.bz*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.z*vec_u.z*vec_u.z+vec_u.y*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.z+vec_u.y*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
             case MONOCLINIC_BETA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.az+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.az/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.az)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-                 +(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.az+dl.ax*dmn.az)
+                 +0.25*CosPhi*dl.ax*dl.az
+                 +0.5*CosPhi*(+(dme.ax*dme.az/SQR(m2)+dne.ax*dne.az/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.az+S.az;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.z+vec_u.x*vec_u.x*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.az;
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=DDF*T.az*T.az+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.az/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.az)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.x*vec_u.z+vec_u.x*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.x*vec_w.z+vec_w.x*vec_v.z)))
-                 +(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.az+dl.az*dmn.az)
+                 +0.25*CosPhi*dl.az*dl.az
+                 +0.5*CosPhi*(+(dme.az*dme.az/SQR(m2)+dne.az*dne.az/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_v.x*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.x*vec_u.z+vec_u.x*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.az*T.az+S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.x*vec_u.z+vec_u.x*vec_u.z*vec_w.x*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.x*vec_u.z+vec_u.x*vec_w.z))))+S.cz;
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.az*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.by+dl.az*dmn.by)
+                 +0.25*CosPhi*dl.az*dl.by
+                 +0.5*CosPhi*(+(dme.az*dme.by/SQR(m2)+dne.az*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.az*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.y*vec_u.y+vec_u.x*vec_u.z*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.az*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.az*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.az*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.z+vec_w.x*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.z+vec_u.x*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.az*dl.cz+dl.az*dmn.cz)
+                 +0.25*CosPhi*dl.az*dl.cz
+                 +0.5*CosPhi*(+(dme.az*dme.cz/SQR(m2)+dne.az*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.z+vec_u.x*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.az*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.z*vec_u.z*vec_u.z+vec_u.x*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.z+vec_u.x*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
             case MONOCLINIC_GAMMA_ANGLE:
               HessianMatrix.element[n][n]+=
                  DDF*T.ax*T.ax+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ax/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ax)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.x+vec_u.x*vec_u.x)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.x+vec_w.x*vec_v.x)))
-                 +(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ax+dl.ax*dmn.ax)
+                 +0.25*CosPhi*dl.ax*dl.ax
+                 +0.5*CosPhi*(+(dme.ax*dme.ax/SQR(m2)+dne.ax*dne.ax/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_v.x*vec_v.x)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ax+2.0*S.ax;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.x+vec_u.x*vec_u.x*vec_w.x*vec_w.x)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.x+vec_u.x*vec_w.x))))+2.0*S.ax;
               HessianMatrix.element[n][n+1]+=
                  DDF*T.ax*T.ay+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.ay/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.ay)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-                 +(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.ay+dl.ax*dmn.ay)
+                 +0.25*CosPhi*dl.ax*dl.ay
+                 +0.5*CosPhi*(+(dme.ax*dme.ay/SQR(m2)+dne.ax*dne.ay/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.ay+S.ay;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.x*vec_u.y+vec_u.x*vec_u.x*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.ay;
               HessianMatrix.element[n][n+2]+=
                  DDF*T.ax*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.by+dl.ax*dmn.by)
+                 +0.25*CosPhi*dl.ax*dl.by
+                 +0.5*CosPhi*(+(dme.ax*dme.by/SQR(m2)+dne.ax*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ax*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.y*vec_u.y+vec_u.x*vec_u.x*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n][n+3]+=
                  DDF*T.ax*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ax*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ax*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.x+vec_w.x*vec_v.x)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.x+vec_u.x*vec_u.x)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ax*dl.cz+dl.ax*dmn.cz)
+                 +0.25*CosPhi*dl.ax*dl.cz
+                 +0.5*CosPhi*(+(dme.ax*dme.cz/SQR(m2)+dne.ax*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ax*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.x*vec_u.z*vec_u.z+vec_u.x*vec_u.x*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.x+vec_u.x*vec_w.x)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+1][n+1]+=
                  DDF*T.ay*T.ay+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.ay/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.ay)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.x*vec_u.y+vec_u.x*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.x*vec_w.y+vec_w.x*vec_v.y)))
-                 +(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.ay+dl.ay*dmn.ay)
+                 +0.25*CosPhi*dl.ay*dl.ay
+                 +0.5*CosPhi*(+(dme.ay*dme.ay/SQR(m2)+dne.ay*dne.ay/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ay*T.ay+S.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y))))+S.by;
               HessianMatrix.element[n+1][n+2]+=
                  DDF*T.ay*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.by)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.by+dl.ay*dmn.by)
+                 +0.25*CosPhi*dl.ay*dl.by
+                 +0.5*CosPhi*(+(dme.ay*dme.by/SQR(m2)+dne.ay*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.ay*T.by;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.y*vec_u.y+vec_u.x*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))));
               HessianMatrix.element[n+1][n+3]+=
                  DDF*T.ay*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.ay*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.ay*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.x*vec_w.y+vec_w.x*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.x*vec_u.y+vec_u.x*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.ay*dl.cz+dl.ay*dmn.cz)
+                 +0.25*CosPhi*dl.ay*dl.cz
+                 +0.5*CosPhi*(+(dme.ay*dme.cz/SQR(m2)+dne.ay*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.ay*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.z*vec_u.z+vec_u.x*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+2][n+2]+=
                  DDF*T.by*T.by+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.by/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.by)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.y*vec_u.y+vec_u.y*vec_u.y)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.y*vec_w.y+vec_w.y*vec_v.y)))
-                 +(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.by+dl.by*dmn.by)
+                 +0.25*CosPhi*dl.by*dl.by
+                 +0.5*CosPhi*(+(dme.by*dme.by/SQR(m2)+dne.by*dne.by/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_v.y*vec_v.y)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.y*vec_u.y+vec_u.y*vec_v.y))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)))
-                 +DF*(1.0/CosPhi)*T.by*T.by+2.0*S.by;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.y*vec_u.y+vec_u.y*vec_u.y*vec_w.y*vec_w.y)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.y*vec_u.y+vec_u.y*vec_w.y))))+2.0*S.by;
               HessianMatrix.element[n+2][n+3]+=
                  DDF*T.by*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.by*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.by*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.y*vec_w.y+vec_w.y*vec_v.y)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.y*vec_u.y+vec_u.y*vec_u.y)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.by*dl.cz+dl.by*dmn.cz)
+                 +0.25*CosPhi*dl.by*dl.cz
+                 +0.5*CosPhi*(+(dme.by*dme.cz/SQR(m2)+dne.by*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.y*vec_v.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_v.z*vec_v.z)-2.0*(vec_v.y*vec_u.y+vec_u.y*vec_v.y)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.by*T.cz;
+                 -(1.0/n2)*(4.0*(vec_w.y*vec_w.y*vec_u.z*vec_u.z+vec_u.y*vec_u.y*vec_w.z*vec_w.z)-2.0*(vec_w.y*vec_u.y+vec_u.y*vec_w.y)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))));
 
               HessianMatrix.element[n+3][n+3]+=
                  DDF*T.cz*T.cz+
-                 DF*0.5*CosPhi*(
-                 -4.0*dmn.cz*dmn.cz/SQR(dot_mn)
-                 +(1.0/SQR(dot_mn))*(2.0*(dmn.cz*dmn.cz)+2.0*dot_mn*
-                 ((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
+                 DF*(
+                 inv_mn*(((vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)+(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)
                  -(vec_v.z*vec_w.z+vec_w.z*vec_v.z)*(vec_u.z*vec_u.z+vec_u.z*vec_u.z)-(vec_u.z*vec_u.z+vec_u.z*vec_u.z)*(vec_v.z*vec_w.z+vec_w.z*vec_v.z)))
-                 +(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
+                 -0.5*inv_mn*(dmn.cz*dl.cz+dl.cz*dmn.cz)
+                 +0.25*CosPhi*dl.cz*dl.cz
+                 +0.5*CosPhi*(+(dme.cz*dme.cz/SQR(m2)+dne.cz*dne.cz/SQR(n2))
                  -(1.0/m2)*(4.0*(vec_v.z*vec_v.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_v.z*vec_v.z)-2.0*(vec_v.z*vec_u.z+vec_u.z*vec_v.z)*(vec_v.z*vec_u.z+vec_u.z*vec_v.z))
-                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)))
-                 +DF*(1.0/CosPhi)*T.cz*T.cz+2.0*S.cz;
+                 -(1.0/n2)*(4.0*(vec_w.z*vec_w.z*vec_u.z*vec_u.z+vec_u.z*vec_u.z*vec_w.z*vec_w.z)-2.0*(vec_w.z*vec_u.z+vec_u.z*vec_w.z)*(vec_w.z*vec_u.z+vec_u.z*vec_w.z))))+2.0*S.cz;
               break;
           }
           break;
@@ -11187,8 +11095,6 @@ void CalculateHarmonicBondConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     dr.z=posA.z-posB.z;
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
-
-    fprintf(stderr, "Distance: %g\n",r);
 
     U=0.5*parms0*SQR(r-parms1);
     DF=parms0*(r-parms1)/r;

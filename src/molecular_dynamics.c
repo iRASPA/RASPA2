@@ -68,6 +68,13 @@ void MolecularDynamicsSimulation(void)
   int NumberOfMoleculesBeforeSwap;
   REAL ran;
 
+  // molecules inserted during the dynamics (MuVT, MuPT, MuPTPR) start with the velocities in 'NewVelocity' (zero):
+  // remove the velocities that are left from reading the restart-file (those of the last molecule read), which
+  // do not belong to the inserted molecule and do not satisfy its velocity constraints (RATTLE)
+  for(i=0;i<NumberOfSystems;i++)
+    for(j=0;j<MaxNumberOfBeads;j++)
+      NewVelocity[i][j].x=NewVelocity[i][j].y=NewVelocity[i][j].z=0.0;
+
   // for a crash-recovery we skip the initialization and jump to the
   // position right after the crash-file was written in the production run
   if(ContinueAfterCrash)
@@ -271,6 +278,23 @@ void MolecularDynamicsSimulation(void)
         if((Components[i].NumberOfMolecules[CurrentSystem]>0)&&
            ((Components[i].NumberOfConstraintBends>0)||(Components[i].NumberOfConstraintInversionBends>0)||
             (Components[i].NumberOfConstraintTorsions>0)||(Components[i].NumberOfConstraintImproperTorsions>0))) break;
+      // also for fixed bonds with fixed atoms: the removal of the velocity-drift only changes the velocities of
+      // the free atoms, which changes the relative velocity along a fixed bond between a free and a fixed atom
+      if(i==NumberOfComponents)
+      {
+        int FixedAtomInConstrainedMolecule=FALSE;
+        for(j=0;j<NumberOfAdsorbateMolecules[CurrentSystem];j++)
+          if(Components[Adsorbates[CurrentSystem][j].Type].NumberOfConstraintBonds>0)
+            for(k=0;k<Adsorbates[CurrentSystem][j].NumberOfAtoms;k++)
+              if(Adsorbates[CurrentSystem][j].Atoms[k].Fixed.x||Adsorbates[CurrentSystem][j].Atoms[k].Fixed.y||
+                 Adsorbates[CurrentSystem][j].Atoms[k].Fixed.z) FixedAtomInConstrainedMolecule=TRUE;
+        for(j=0;j<NumberOfCationMolecules[CurrentSystem];j++)
+          if(Components[Cations[CurrentSystem][j].Type].NumberOfConstraintBonds>0)
+            for(k=0;k<Cations[CurrentSystem][j].NumberOfAtoms;k++)
+              if(Cations[CurrentSystem][j].Atoms[k].Fixed.x||Cations[CurrentSystem][j].Atoms[k].Fixed.y||
+                 Cations[CurrentSystem][j].Atoms[k].Fixed.z) FixedAtomInConstrainedMolecule=TRUE;
+        if(FixedAtomInConstrainedMolecule) i=0;
+      }
       if((i<NumberOfComponents)||(NumberOfDistanceConstraints[CurrentSystem]>0)||(NumberOfAngleConstraints[CurrentSystem]>0)||
          (NumberOfDihedralConstraints[CurrentSystem]>0)||(NumberOfImproperDihedralConstraints[CurrentSystem]>0)||
          (NumberOfInversionBendConstraints[CurrentSystem]>0))
@@ -337,7 +361,7 @@ void MolecularDynamicsSimulation(void)
         {
           fprintf(stderr,"ERROR: 'ExternalStress' is not available in molecular dynamics (system %d): the barostats only apply\n"
                          "       the external pressure ('ExternalPressure'); the external stress is used in the minimization only\n",CurrentSystem);
-          exit(0);
+          exit(1);
         }
       }
     }
@@ -555,7 +579,7 @@ void MolecularDynamicsSimulation(void)
           fprintf(OutputFilePtr[CurrentSystem],"            2) the time step is not too large\n");
           fprintf(OutputFilePtr[CurrentSystem],"            3) the system is equilibrated\n\n");
           fflush(OutputFilePtr[CurrentSystem]);
-          exit(0);
+          exit(1);
         }
       }
     }

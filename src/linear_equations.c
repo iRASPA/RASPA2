@@ -204,7 +204,7 @@ int fzyfsy(int n,REAL * md,REAL *ud1, REAL *ud2,
 
   if (!error)  /* factorization without error */
     fzyfsl(n,rs,x,cmd,cld_1,cld_2,cld_l2,cld_l1,bud_1,bud_2,brs_2,brs_1);
-  return (0);
+  return (error);
 }
 
 int fzyfsz(int n,REAL *md,REAL *ud1,REAL *ud2,REAL *cmd,

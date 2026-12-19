@@ -520,6 +520,13 @@ static REAL CapGridDerivative(REAL d)
   return d;
 }
 
+// a non-finite derivative at a grid point with a finite (non-overlapping) energy, e.g. a potential with a finite
+// value but a singular derivative at r=0, is set to zero (finite derivatives are kept unchanged)
+static REAL FiniteGridDerivative(REAL d)
+{
+  return isfinite(d)?d:0.0;
+}
+
 void MakeGrid(void)
 {
   int i,j,k,l,tel2,typeA,save;
@@ -654,7 +661,8 @@ void MakeGrid(void)
 
           // cap the value
           // a grid point on top of a framework atom (r=0) gives NaN: also capped (NaN-derivatives are set to zero)
-          if(!(value<=EnergyOverlapCriteria))
+          // (a non-finite negative value, e.g. -INFINITY for a Buckingham potential at r=0, is also an overlap)
+          if((!(value<=EnergyOverlapCriteria))||(!isfinite(value)))
           {
             value=2.0*EnergyOverlapCriteria;
             first_derivative.x=CapGridDerivative(first_derivative.x);
@@ -664,6 +672,16 @@ void MakeGrid(void)
             second_derivative.ay=second_derivative.by=second_derivative.cy=0.0;
             second_derivative.az=second_derivative.bz=second_derivative.cz=0.0;
             third_derivative=0.0;
+          }
+          else
+          {
+            first_derivative.x=FiniteGridDerivative(first_derivative.x);
+            first_derivative.y=FiniteGridDerivative(first_derivative.y);
+            first_derivative.z=FiniteGridDerivative(first_derivative.z);
+            second_derivative.ay=FiniteGridDerivative(second_derivative.ay);
+            second_derivative.az=FiniteGridDerivative(second_derivative.az);
+            second_derivative.bz=FiniteGridDerivative(second_derivative.bz);
+            third_derivative=FiniteGridDerivative(third_derivative);
           }
 
           // store energy, and derivatives in "unit cube format"
@@ -774,7 +792,7 @@ void MakeGrid(void)
 
         // cap the value
         // a grid point on top of a framework atom (r=0) gives NaN: also capped (NaN-derivatives are set to zero)
-        if(!(value<=EnergyOverlapCriteria)||smallest_r<1.0)
+        if(!(value<=EnergyOverlapCriteria)||(!isfinite(value))||smallest_r<1.0)
         {
           value=2.0*EnergyOverlapCriteria;
           first_derivative.x=CapGridDerivative(first_derivative.x);

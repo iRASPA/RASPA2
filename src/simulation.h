@@ -221,7 +221,9 @@ extern REAL_MATRIX3x3 *ReplicaBox;
 extern REAL_MATRIX3x3 *InverseReplicaBox;
 extern INT_VECTOR3 *NumberOfReplicaCells;
 extern int *TotalNumberOfReplicaCells;
-extern VECTOR *ReplicaShift;
+// the shift in a,b,c for each replica cell, stored per system ('ReplicaShift' is the array of the current system)
+extern VECTOR **ReplicaShiftSystem;
+#define ReplicaShift (ReplicaShiftSystem[CurrentSystem])
 extern int *UseReplicas;
 extern REAL_MATRIX3x3 *BoxProperties;
 extern REAL_MATRIX3x3 *InverseBoxProperties;
@@ -493,6 +495,8 @@ void AddContributionToBornTerm(REAL DDF,REAL DF,VECTOR dr);
 void FillInRemainingTermsInBornTerm(void);
 
 void InitializeReplicaBox(void);
+void UpdateReplicaBox(void);
+REAL SmallestPerpendicularWidth(void);
 void InverseBoxMatrix(REAL_MATRIX3x3 *Box,REAL_MATRIX3x3 *InverseBox);
 
 void WriteRestartSimulation(FILE *FilePtr);

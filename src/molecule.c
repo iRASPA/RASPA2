@@ -131,7 +131,7 @@ int ReturnPseudoAtomNumber(char *buffer)
     if(strncasecmp(PseudoAtoms[j].Name,buffer,MAX2(strlen(PseudoAtoms[j].Name),strlen(buffer)))==0) return j;
 
   fprintf(stderr, "ReturnPseudoAtomNumber: Error!!!! :%s\n",buffer);
-  exit(0);
+  exit(1);
   return -1;
 }
 
@@ -1317,7 +1317,7 @@ void SetUpNumberMoitiesExchangedAlchemicalReaction(void)
 		if(Total_charge != 0)
 		{
 			printf("ERROR: The charge of cation or anion is not well settled...\n");
-			exit(0);
+			exit(1);
 		}
 	}
 }
@@ -1390,7 +1390,7 @@ void ReadComponentDefinition(int comp)
   {
     fprintf(stderr, "Error:  Number of atoms per molecule (%d) smaller or equal than zero \n",
            Components[comp].NumberOfAtoms);
-    exit(0);
+    exit(1);
   }
   
   // allocate charility-centers
@@ -1520,7 +1520,7 @@ void ReadComponentDefinition(int comp)
   {
     fprintf(stderr, "Error:  Number of groups per molecule (%d) smaller or equal than zero \n",
            Components[comp].NumberOfGroups);
-    exit(0);
+    exit(1);
   }
 
   total_mass=0.0;
@@ -1544,7 +1544,7 @@ void ReadComponentDefinition(int comp)
     else
     {
       fprintf(stderr, "Error:  Unknown group type (should be 'Flexible' or 'Rigid')\n");
-      exit(0);
+      exit(1);
     }
 
     ReadLine(line,1024,FilePtr);  // skip line
@@ -1988,7 +1988,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bond potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
        }
     }
@@ -2122,7 +2122,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bend potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
        }
     }
@@ -2241,7 +2241,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Urey-Bradley potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
        }
     }
@@ -2313,7 +2313,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Inversion potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
        }
     }
@@ -2528,7 +2528,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Torsion potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
        }
     }
@@ -2722,7 +2722,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Improper Torsion potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -2767,11 +2767,11 @@ void ReadComponentDefinition(int comp)
           break;
         case HARMONIC_BOND_BOND_CROSS:
           fprintf(stderr, "ERROR: the bond-bond potential 'HARMONIC_BOND_BOND_CROSS' is not implemented (use CVFF_BOND_BOND_CROSS or CFF_BOND_BOND_CROSS)\n");
-          exit(0);
+          exit(1);
           break;
         default:
           fprintf(stderr, "Undefined Bond-Bond potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -2868,7 +2868,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bond-Bend potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -2924,7 +2924,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bend-Bend potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -2970,7 +2970,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bond-Torsion potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -3070,7 +3070,7 @@ void ReadComponentDefinition(int comp)
           break;
         default:
           fprintf(stderr, "Undefined Bend-Torsion potential in routine 'ReadComponentDefinition' ('molecule.c')\n");
-          exit(0);
+          exit(1);
           break;
       }
     }
@@ -4234,7 +4234,7 @@ VECTOR GetCenterOfMassCurrentSystem(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Mass=Components[Type].Mass;
+        Mass=Components[Type].Groups[l].Mass;
         TotalMass+=Mass;
         com.x+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
         com.y+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
@@ -4263,7 +4263,7 @@ VECTOR GetCenterOfMassCurrentSystem(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Mass=Components[Type].Mass;
+        Mass=Components[Type].Groups[l].Mass;
         TotalMass+=Mass;
         com.x+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
         com.y+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
@@ -4300,9 +4300,12 @@ VECTOR GetCenterOfMassCurrentSystem(void)
       }
     }
   }
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
 }
 
@@ -4363,9 +4366,12 @@ VECTOR GetCenterOfCurrentSystem(void)
       }
     }
   }
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
 }
 
@@ -4387,7 +4393,7 @@ VECTOR GetCenterOfMassVelocityCurrentSystem(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Mass=Components[Type].Mass;
+        Mass=Components[Type].Groups[l].Mass;
         TotalMass+=Mass;
         com.x+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x;
         com.y+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y;
@@ -4416,7 +4422,7 @@ VECTOR GetCenterOfMassVelocityCurrentSystem(void)
     {
       if(Components[Type].Groups[l].Rigid)
       {
-        Mass=Components[Type].Mass;
+        Mass=Components[Type].Groups[l].Mass;
         TotalMass+=Mass;
         com.x+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x;
         com.y+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y;
@@ -4452,9 +4458,12 @@ VECTOR GetCenterOfMassVelocityCurrentSystem(void)
       }
     }
   }
-  com.x/=TotalMass;
-  com.y/=TotalMass;
-  com.z/=TotalMass;
+  if(TotalMass>0.0)
+  {
+    com.x/=TotalMass;
+    com.y/=TotalMass;
+    com.z/=TotalMass;
+  }
   return com;
 }
 
@@ -4473,7 +4482,7 @@ VECTOR GetAdsorbateCenterOfMass(int m)
   {
     if(Components[Type].Groups[l].Rigid)
     {
-      Mass=Components[Type].Mass;
+      Mass=Components[Type].Groups[l].Mass;
       TotalMass+=Mass;
       com.x+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
       com.y+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
@@ -4570,7 +4579,7 @@ VECTOR GetAdsorbateCenterOfMassVelocity(int m)
   {
     if(Components[Type].Groups[l].Rigid)
     {
-      Mass=Components[Type].Mass;
+      Mass=Components[Type].Groups[l].Mass;
       TotalMass+=Mass;
       com.x+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x;
       com.y+=Mass*Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y;
@@ -4609,7 +4618,7 @@ VECTOR GetCationCenterOfMassVelocity(int m)
   {
     if(Components[Type].Groups[l].Rigid)
     {
-      Mass=Components[Type].Mass;
+      Mass=Components[Type].Groups[l].Mass;
       TotalMass+=Mass;
       com.x+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x;
       com.y+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y;
@@ -4650,7 +4659,7 @@ VECTOR GetCationCenterOfMass(int m)
   {
     if(Components[Type].Groups[l].Rigid)
     {
-      Mass=Components[Type].Mass;
+      Mass=Components[Type].Groups[l].Mass;
       TotalMass+=Mass;
       com.x+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.x;
       com.y+=Mass*Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition.y;
@@ -5040,6 +5049,7 @@ void InitializeVelocityAdsorbate(int m)
   VECTOR I,posA,posB,dr,velA,velB;
   REAL length,wwA,wwB,max_error;
   REAL MassA,MassB,vel;
+  int FixedA,FixedB;
   const int max_iter=5000;
 
   Type=Adsorbates[CurrentSystem][m].Type;
@@ -5078,6 +5088,10 @@ void InitializeVelocityAdsorbate(int m)
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/Mass);
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.z=RandomGaussianNumber()*
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/Mass);
+        // the fixed directions do not move (their velocity is used in the velocity-constraints of RATTLE)
+        if(Adsorbates[CurrentSystem][m].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x=0.0;
+        if(Adsorbates[CurrentSystem][m].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y=0.0;
+        if(Adsorbates[CurrentSystem][m].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][m].Atoms[A].Velocity.z=0.0;
       }
     }
   }
@@ -5115,6 +5129,12 @@ void InitializeVelocityAdsorbate(int m)
 
         wwA=vel*MassB/(MassA+MassB);
         wwB=vel*MassA/(MassA+MassB);
+        // an atom fixed in all directions does not move (infinite mass, as in RATTLE)
+        FixedA=Adsorbates[CurrentSystem][m].Atoms[A].Fixed.x&&Adsorbates[CurrentSystem][m].Atoms[A].Fixed.y&&Adsorbates[CurrentSystem][m].Atoms[A].Fixed.z;
+        FixedB=Adsorbates[CurrentSystem][m].Atoms[B].Fixed.x&&Adsorbates[CurrentSystem][m].Atoms[B].Fixed.y&&Adsorbates[CurrentSystem][m].Atoms[B].Fixed.z;
+        if(FixedA&&FixedB) continue;
+        if(FixedA) { wwA=0.0; wwB=vel; }
+        if(FixedB) { wwA=vel; wwB=0.0; }
 
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=wwA*dr.x;
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=wwA*dr.y;
@@ -5185,6 +5205,7 @@ void InitializeVelocityCation(int m)
   VECTOR I,posA,posB,dr,velA,velB;
   REAL length,wwA,wwB,max_error;
   REAL MassA,MassB,vel;
+  int FixedA,FixedB;
   const int max_iter=5000;
 
   Type=Cations[CurrentSystem][m].Type;
@@ -5222,6 +5243,10 @@ void InitializeVelocityCation(int m)
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/Mass);
         Cations[CurrentSystem][m].Atoms[A].Velocity.z=RandomGaussianNumber()*
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/Mass);
+        // the fixed directions do not move (their velocity is used in the velocity-constraints of RATTLE)
+        if(Cations[CurrentSystem][m].Atoms[A].Fixed.x) Cations[CurrentSystem][m].Atoms[A].Velocity.x=0.0;
+        if(Cations[CurrentSystem][m].Atoms[A].Fixed.y) Cations[CurrentSystem][m].Atoms[A].Velocity.y=0.0;
+        if(Cations[CurrentSystem][m].Atoms[A].Fixed.z) Cations[CurrentSystem][m].Atoms[A].Velocity.z=0.0;
       }
     }
   }
@@ -5259,6 +5284,12 @@ void InitializeVelocityCation(int m)
 
         wwA=vel*MassB/(MassA+MassB);
         wwB=vel*MassA/(MassA+MassB);
+        // an atom fixed in all directions does not move (infinite mass, as in RATTLE)
+        FixedA=Cations[CurrentSystem][m].Atoms[A].Fixed.x&&Cations[CurrentSystem][m].Atoms[A].Fixed.y&&Cations[CurrentSystem][m].Atoms[A].Fixed.z;
+        FixedB=Cations[CurrentSystem][m].Atoms[B].Fixed.x&&Cations[CurrentSystem][m].Atoms[B].Fixed.y&&Cations[CurrentSystem][m].Atoms[B].Fixed.z;
+        if(FixedA&&FixedB) continue;
+        if(FixedA) { wwA=0.0; wwB=vel; }
+        if(FixedB) { wwA=vel; wwB=0.0; }
 
         Cations[CurrentSystem][m].Atoms[A].Velocity.x-=wwA*dr.x;
         Cations[CurrentSystem][m].Atoms[A].Velocity.y-=wwA*dr.y;
@@ -5697,6 +5728,60 @@ void RemoveVelocityDrift(void)
   com.y=(mass.y>0.0)?momentum.y/mass.y:0.0;
   com.z=(mass.z>0.0)?momentum.z/mass.z:0.0;
 
+  // the drift is only removed when the total momentum is conserved: with a rigid framework (an external potential) or fixed
+  // atoms the center-of-mass velocity is an ordinary degree of freedom that keeps its share of the kinetic energy
+  {
+    int f1,ok=TRUE;
+
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    {
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) ok=FALSE;
+      else
+        for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+          if(Framework[CurrentSystem].Atoms[f1][i].Fixed.x||Framework[CurrentSystem].Atoms[f1][i].Fixed.y||
+             Framework[CurrentSystem].Atoms[f1][i].Fixed.z) ok=FALSE;
+    }
+    for(i=0;(i<NumberOfAdsorbateMolecules[CurrentSystem])&&ok;i++)
+    {
+      Type=Adsorbates[CurrentSystem][i].Type;
+      for(l=0;l<Components[Type].NumberOfGroups;l++)
+      {
+        if(Components[Type].Groups[l].Rigid)
+        {
+          if(Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.x||Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.y||
+             Adsorbates[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) ok=FALSE;
+        }
+        else
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            if(Adsorbates[CurrentSystem][i].Atoms[A].Fixed.x||Adsorbates[CurrentSystem][i].Atoms[A].Fixed.y||
+               Adsorbates[CurrentSystem][i].Atoms[A].Fixed.z) ok=FALSE;
+          }
+      }
+    }
+    for(i=0;(i<NumberOfCationMolecules[CurrentSystem])&&ok;i++)
+    {
+      Type=Cations[CurrentSystem][i].Type;
+      for(l=0;l<Components[Type].NumberOfGroups;l++)
+      {
+        if(Components[Type].Groups[l].Rigid)
+        {
+          if(Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.x||Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.y||
+             Cations[CurrentSystem][i].Groups[l].FixedCenterOfMass.z) ok=FALSE;
+        }
+        else
+          for(k=0;k<Components[Type].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            A=Components[Type].Groups[l].Atoms[k];
+            if(Cations[CurrentSystem][i].Atoms[A].Fixed.x||Cations[CurrentSystem][i].Atoms[A].Fixed.y||
+               Cations[CurrentSystem][i].Atoms[A].Fixed.z) ok=FALSE;
+          }
+      }
+    }
+    if(!ok) com.x=com.y=com.z=0.0;
+  }
+
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
   {
     Type=Adsorbates[CurrentSystem][i].Type;
@@ -6012,7 +6097,7 @@ void CalculateAnisotropicSites(void)
         {
           case 0:
             fprintf(stderr, "Error in routine 'CalculateAnisotropicSites'\n");
-            exit(0);
+            exit(1);
             break;
           case 1:
             A=Framework[CurrentSystem].Neighbours[f1][i][0];
@@ -6104,7 +6189,7 @@ void CalculateAnisotropicSites(void)
             break;
           default:
             fprintf(stderr, "ERROR: undefined anisotropic atom with connectivity: %d\n",Framework[CurrentSystem].Connectivity[f1][i]);
-            exit(0);
+            exit(1);
             break;
         }
       }
@@ -6206,7 +6291,7 @@ void CalculateAnisotropicSites(void)
             break;
           default:
             fprintf(stderr, "ERROR: undefined anisotropic atom with connecvity: %d\n",Components[TypeMolA].Connectivity[k]);
-            exit(0);
+            exit(1);
             break;
         }
       }
@@ -6310,7 +6395,7 @@ void CalculateAnisotropicSites(void)
             break;
           default:
             fprintf(stderr, "ERROR: undefined anisotropic atom with connecvity: %d\n",Components[TypeMolA].Connectivity[k]);
-            exit(0);
+            exit(1);
             break;
         }
       }
@@ -6342,6 +6427,7 @@ void ReadBiasingProfile(int comp)
 
     fscanf(FilePtr,"# %d%*[^\n]",&n);fscanf(FilePtr,"%*c");
     Components[comp].BiasingFunction.n=n;
+    Components[comp].NumberOfBiasingKnots=n;
 
     fscanf(FilePtr,"# %lf%*[^\n]",&temp1);fscanf(FilePtr,"%*c");
     Components[comp].QStarA=(REAL)temp1;
@@ -6378,6 +6464,7 @@ void ReadBiasingProfile(int comp)
         FreeEnergyWeights[i]=1.0;
       }
     }
+    fclose(FilePtr);
 
     Components[comp].BiasingFunction=
         CreateCubicFittingSpline(n-1,Components[comp].FreeEnergyXdata,FreeEnergyYdata,
@@ -6444,7 +6531,8 @@ void ReadBiasingProfile(int comp)
     fprintf(FilePtr,"# D^TST: %18.12g [m^2/s]\n\n",
        (double)((prefactor*exp(-FA)/(Sum*ANGSTROM))*SQR(JumpDistance*ANGSTROM)));
 
-    Components[comp].TST_estimate=(prefactor*exp(-FA)/Sum)*DIFFUSION_CONVERSION_FACTOR;
+    // the TST estimate of the self-diffusion coefficient D^TST in [m^2/s] (as printed above)
+    Components[comp].TST_estimate=(prefactor*exp(-FA)/(Sum*ANGSTROM))*SQR(JumpDistance*ANGSTROM);
 
     norm1=QuadratureSimpson(Components[comp].BiasingFunction,
               Exp,
@@ -6752,7 +6840,7 @@ int ValidCartesianPoint(int i, POINT pos)
             break;
           default:
             fprintf(stderr, "ERROR: unknown CylinderDirection in ValidCartesianPoint()\n");
-            exit(0);
+            exit(1);
             break;
         }
       }
@@ -7207,7 +7295,7 @@ void ReadRestartPseudoAtoms(FILE *FilePtr)
   }
 }
 
-static int versionNumberMolecules=1;
+static int versionNumberMolecules=2;
 void WriteRestartMolecules(FILE *FilePtr)
 {
   int i,j;
@@ -7266,6 +7354,21 @@ void WriteRestartMolecules(FILE *FilePtr)
       if(Components[Type].NumberOfGroups>0)
         fwrite(Cations[i][j].Groups,sizeof(GROUP),Components[Type].NumberOfGroups,FilePtr);
     }
+  }
+
+  // the shares of the removed momentum degrees of freedom of the groups (set by 'RemoveVelocityDrift', which is not called
+  // again when continuing after a crash, while the degrees of freedom themselves are restored)
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    REAL Share[3]={0.0,0.0,0.0};
+
+    if(MomentumDegreesOfFreedomShare!=NULL)
+    {
+      Share[0]=MomentumDegreesOfFreedomShare[i][0];
+      Share[1]=MomentumDegreesOfFreedomShare[i][1];
+      Share[2]=MomentumDegreesOfFreedomShare[i][2];
+    }
+    fwrite(Share,sizeof(REAL),3,FilePtr);
   }
 
   Check=123456789.0;
@@ -7386,6 +7489,14 @@ void ReadRestartMolecules(FILE *FilePtr)
     }
   }
 
+  if(readversionNumber>=2)
+  {
+    if(MomentumDegreesOfFreedomShare==NULL)
+      MomentumDegreesOfFreedomShare=(REAL(*)[3])calloc(NumberOfSystems,sizeof(REAL[3]));
+    for(i=0;i<NumberOfSystems;i++)
+      fread(MomentumDegreesOfFreedomShare[i],sizeof(REAL),3,FilePtr);
+  }
+
   fread(&Check,1,sizeof(REAL),FilePtr);
   if(fabs(Check-123456789.0)>1e-10)
   {
@@ -7454,7 +7565,7 @@ void CheckChiralityMolecules(void)
                m,j,computed_chirality==R_CHIRAL?"R":"S",chirality==R_CHIRAL?"R":"S");
             fclose(OutputFilePtr[k]);
           }
-          exit(0);
+          exit(1);
         }
       }
     }
@@ -7502,14 +7613,14 @@ void CheckChiralityMolecules(void)
                m,j,computed_chirality==R_CHIRAL?"R":"S",chirality==R_CHIRAL?"R":"S");
             fclose(OutputFilePtr[k]);
           }
-          exit(0);
+          exit(1);
         }
       }
     }
   }
 }
 
-static int versionNumberComponent=1;
+static int versionNumberComponent=2;
 
 void WriteRestartComponent(FILE *FilePtr)
 {
@@ -7559,16 +7670,17 @@ void WriteRestartComponent(FILE *FilePtr)
     fwrite(Components[i].BlockPocketsFilename,sizeof(char[256]),NumberOfSystems,FilePtr);
     fwrite(Components[i].NumberOfBlockCenters,sizeof(int),NumberOfSystems,FilePtr);
 
+    // the arrays of the biasing spline and the data have one entry per knot (independent of the meaning of 'BiasingFunction.n')
     if(Components[i].Biased)
     {
-      n=Components[i].BiasingFunction.n;
+      n=Components[i].NumberOfBiasingKnots;
       fwrite(Components[i].BiasingFunction.a,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.b,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.c,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.d,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.x,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.y,sizeof(REAL),n,FilePtr);
-      fwrite(Components[i].FreeEnergyXdata,sizeof(REAL),n+1,FilePtr);
+      fwrite(Components[i].FreeEnergyXdata,sizeof(REAL),n,FilePtr);
     }
 
     fwrite(Components[i].Fixed,sizeof(int),Components[i].NumberOfAtoms,FilePtr);
@@ -7586,6 +7698,20 @@ void WriteRestartComponent(FILE *FilePtr)
       fwrite(Components[i].Groups,sizeof(GROUP_DEFINITION),Components[i].NumberOfGroups,FilePtr);
       for(j=0;j<Components[i].NumberOfGroups;j++)
         fwrite(Components[i].Groups[j].Atoms,sizeof(int),Components[i].Groups[j].NumberOfGroupAtoms,FilePtr);
+      // the (body-fixed) permanent dipoles and polarizabilities of the groups
+      for(j=0;j<Components[i].NumberOfGroups;j++)
+      {
+        if(Components[i].Groups[j].NumberOfPermanentDipoles>0)
+        {
+          fwrite(Components[i].Groups[j].PermanentDipoles,sizeof(VECTOR),Components[i].Groups[j].NumberOfPermanentDipoles,FilePtr);
+          fwrite(Components[i].Groups[j].PermanentDipolePositions,sizeof(VECTOR),Components[i].Groups[j].NumberOfPermanentDipoles,FilePtr);
+        }
+        if(Components[i].Groups[j].NumberOfPolarizabilities>0)
+        {
+          fwrite(Components[i].Groups[j].Polarizabilites,sizeof(REAL_MATRIX3x3),Components[i].Groups[j].NumberOfPolarizabilities,FilePtr);
+          fwrite(Components[i].Groups[j].PolarizabilityPositions,sizeof(VECTOR),Components[i].Groups[j].NumberOfPolarizabilities,FilePtr);
+        }
+      }
     }
     fwrite(Components[i].group,sizeof(int),Components[i].NumberOfAtoms,FilePtr);
 
@@ -7859,14 +7985,14 @@ void ReadRestartComponent(FILE *FilePtr)
 
     if(Components[i].Biased)
     {
-      n=Components[i].BiasingFunction.n;
+      n=Components[i].NumberOfBiasingKnots;
       Components[i].BiasingFunction.a=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.b=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.c=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.d=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.x=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.y=(REAL*)calloc(n,sizeof(REAL));
-      Components[i].FreeEnergyXdata=(REAL*)calloc(n+1,sizeof(REAL));
+      Components[i].FreeEnergyXdata=(REAL*)calloc(n,sizeof(REAL));
     }
 
     Components[i].Fixed=(int*)calloc(Components[i].NumberOfAtoms,sizeof(int));
@@ -7912,14 +8038,14 @@ void ReadRestartComponent(FILE *FilePtr)
 
     if(Components[i].Biased)
     {
-      n=Components[i].BiasingFunction.n;
+      n=Components[i].NumberOfBiasingKnots;
       fread(Components[i].BiasingFunction.a,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.b,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.c,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.d,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.x,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.y,sizeof(REAL),n,FilePtr);
-      fread(Components[i].FreeEnergyXdata,sizeof(REAL),n+1,FilePtr);
+      fread(Components[i].FreeEnergyXdata,sizeof(REAL),n,FilePtr);
     }
 
     fread(Components[i].Fixed,sizeof(int),Components[i].NumberOfAtoms,FilePtr);
@@ -7942,6 +8068,33 @@ void ReadRestartComponent(FILE *FilePtr)
       {
         Components[i].Groups[j].Atoms=(int*)calloc(Components[i].Groups[j].NumberOfGroupAtoms,sizeof(int));
         fread(Components[i].Groups[j].Atoms,sizeof(int),Components[i].Groups[j].NumberOfGroupAtoms,FilePtr);
+      }
+      // the (body-fixed) permanent dipoles and polarizabilities of the groups (the stored pointers are from the previous run)
+      for(j=0;j<Components[i].NumberOfGroups;j++)
+      {
+        Components[i].Groups[j].PermanentDipoles=NULL;
+        Components[i].Groups[j].PermanentDipolePositions=NULL;
+        Components[i].Groups[j].Polarizabilites=NULL;
+        Components[i].Groups[j].PolarizabilityPositions=NULL;
+        if(readversionNumber<2)
+        {
+          Components[i].Groups[j].NumberOfPermanentDipoles=0;
+          Components[i].Groups[j].NumberOfPolarizabilities=0;
+        }
+        if(Components[i].Groups[j].NumberOfPermanentDipoles>0)
+        {
+          Components[i].Groups[j].PermanentDipoles=(VECTOR*)calloc(Components[i].Groups[j].NumberOfPermanentDipoles,sizeof(VECTOR));
+          Components[i].Groups[j].PermanentDipolePositions=(VECTOR*)calloc(Components[i].Groups[j].NumberOfPermanentDipoles,sizeof(VECTOR));
+          fread(Components[i].Groups[j].PermanentDipoles,sizeof(VECTOR),Components[i].Groups[j].NumberOfPermanentDipoles,FilePtr);
+          fread(Components[i].Groups[j].PermanentDipolePositions,sizeof(VECTOR),Components[i].Groups[j].NumberOfPermanentDipoles,FilePtr);
+        }
+        if(Components[i].Groups[j].NumberOfPolarizabilities>0)
+        {
+          Components[i].Groups[j].Polarizabilites=(REAL_MATRIX3x3*)calloc(Components[i].Groups[j].NumberOfPolarizabilities,sizeof(REAL_MATRIX3x3));
+          Components[i].Groups[j].PolarizabilityPositions=(VECTOR*)calloc(Components[i].Groups[j].NumberOfPolarizabilities,sizeof(VECTOR));
+          fread(Components[i].Groups[j].Polarizabilites,sizeof(REAL_MATRIX3x3),Components[i].Groups[j].NumberOfPolarizabilities,FilePtr);
+          fread(Components[i].Groups[j].PolarizabilityPositions,sizeof(VECTOR),Components[i].Groups[j].NumberOfPolarizabilities,FilePtr);
+        }
       }
     }
     fread(Components[i].group,sizeof(int),Components[i].NumberOfAtoms,FilePtr);
@@ -8032,12 +8185,12 @@ void ReadRestartComponent(FILE *FilePtr)
         {
           if(ReactantsStoichiometry[k][i]>0)
           {
-            Components[i].ReactantFractionalMolecules[j][k]=(int*)calloc(ReactantsStoichiometry[j][i],sizeof(int));
+            Components[i].ReactantFractionalMolecules[j][k]=(int*)calloc(ReactantsStoichiometry[k][i],sizeof(int));
             fread(Components[i].ReactantFractionalMolecules[j][k],sizeof(int),ReactantsStoichiometry[k][i],FilePtr);
           }
           if(ProductsStoichiometry[k][i]>0)
           {
-            Components[i].ProductFractionalMolecules[j][k]=(int*)calloc(ProductsStoichiometry[j][i],sizeof(int));
+            Components[i].ProductFractionalMolecules[j][k]=(int*)calloc(ProductsStoichiometry[k][i],sizeof(int));
             fread(Components[i].ProductFractionalMolecules[j][k],sizeof(int),ProductsStoichiometry[k][i],FilePtr);
           }
         }

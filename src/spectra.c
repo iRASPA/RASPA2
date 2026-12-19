@@ -186,19 +186,32 @@ void RemoveShellInteractionsFromHessian(REAL_MATRIX Hessian,REAL_MATRIX *Correct
 // with e' the normalized un-mass-weighted eigenvector
 static REAL *ModeLengths=NULL;
 
-// 'SetWeights' does not fill in the charges: set the charge of the Cartesian triple (x,y,z) of each atom,
-// 'Charges[k]' belongs to the Hessian elements 3k,3k+1,3k+2 (as used in 'WriteVibrationalData').
+// 'SetWeights' does not fill in the charges: set the charge of each Cartesian coordinate of each atom,
+// 'Charges[k]' belongs to the Hessian element k, and 'ChargeAxis[k]' is its Cartesian direction (0,1,2 for x,y,z; -1 for
+// coordinates without a charge, e.g. orientations). This also holds when individual directions of atoms are fixed (no
+// Hessian index): the coordinates are then not grouped in triples (as used in 'WriteVibrationalData').
 // A rigid group moves its net charge with the center of mass (its orientational coordinates are left at zero).
+static int *ChargeAxis=NULL;
+
 static void SetChargesOfHessianTriple(REAL *Charges,INT_VECTOR3 index,REAL Charge,int n)
 {
-  if((index.x>=0)&&(index.x%3==0)&&(index.y==index.x+1)&&(index.z==index.x+2)&&(index.z<n))
-    Charges[index.x/3]=Charge;
+  if((index.x>=0)&&(index.x<n)) { Charges[index.x]=Charge; ChargeAxis[index.x]=0; }
+  if((index.y>=0)&&(index.y<n)) { Charges[index.y]=Charge; ChargeAxis[index.y]=1; }
+  if((index.z>=0)&&(index.z<n)) { Charges[index.z]=Charge; ChargeAxis[index.z]=2; }
 }
 
 static void SetCharges(int n,REAL *Charges)
 {
   int i,m,l,f1,A,MolType;
   REAL Charge;
+
+  free(ChargeAxis);
+  ChargeAxis=(int*)malloc((n>0?n:1)*sizeof(int));
+  for(i=0;i<n;i++)
+  {
+    ChargeAxis[i]=-1;
+    Charges[i]=0.0;
+  }
 
   if(Dimension!=3) return;
 
@@ -349,6 +362,8 @@ void VibrationalAnalysis(void)
   free(Gradients);
   free(ModeLengths);
   ModeLengths=NULL;
+  free(ChargeAxis);
+  ChargeAxis=NULL;
   DeleteRealMatrix(GeneralizedHessianMatrix);
   DeleteRealMatrix(ReducedGeneralizedHessianMatrix);
 }
@@ -583,6 +598,7 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
   REAL norm_intensities1,norm_intensities2,norm_intensities3,norm_intensities4,norm_intensities5;
   REAL norm_spectrum1,norm_spectrum2,norm_spectrum3,norm_spectrum4,norm_spectrum5;
   FILE *FilePtr;
+  int *RemovedMode;
 
   if (STREAM)
   {
@@ -622,12 +638,23 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
   for(i=0;i<n;i++)
     Frequencies[i]=SIGN(sqrt(fabs(Eigenvalues[i]))*TO_WAVENUMBERS,Eigenvalues[i]);
 
+  // The projected-out modes have a zero eigenvalue. The modes are sorted on the eigenvalue, so with negative eigenvalues
+  // (a saddle point) these are not the first 'NumberOfRemovedModes' modes: mark the modes with the smallest |eigenvalue|.
+  RemovedMode=(int*)calloc(n>0?n:1,sizeof(int));
+  for(k=0;k<MIN2(NumberOfRemovedModes,n);k++)
+  {
+    index=-1;
+    for(i=0;i<n;i++)
+      if((!RemovedMode[i])&&((index<0)||(fabs(Eigenvalues[i])<fabs(Eigenvalues[index])))) index=i;
+    RemovedMode[index]=TRUE;
+  }
+
   mkdir("VibrationalData",S_IRWXU);
   mkdir("VibrationalData/Spectrum",S_IRWXU);
 
   // write frequencies (related to eigenvalues)
   FilePtr=fopen("VibrationalData/Spectrum/Frequencies.data","w");
-  fprintf(FilePtr,"# %d frequencies (sorted), first %d are zero,\n", n,NumberOfRemovedModes);
+  fprintf(FilePtr,"# %d frequencies (sorted), %d are zero,\n", n,NumberOfRemovedModes);
   fprintf(FilePtr,"# (projected out and correspond to translation and rotation of the full system)\n");
   fprintf(FilePtr,"# all positive frequencies signals a true local minimum\n");
   fprintf(FilePtr,"# 'n' negative frequencies signals an 'n'-order saddle point\n");
@@ -638,7 +665,7 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
 
   // write normal modes (related to unweighted eigenvectors)
   FilePtr=fopen("VibrationalData/Spectrum/NormalModes.data","w");
-   fprintf(FilePtr,"# %d unweighted eigenmodes (sorted), first %d are projected out\n", n,NumberOfRemovedModes);
+   fprintf(FilePtr,"# %d unweighted eigenmodes (sorted), %d are projected out (zero frequency)\n", n,NumberOfRemovedModes);
   for(j=0;j<n;j++)
   {
     for(i=0;i<n;i++)
@@ -647,22 +674,24 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
   }
   fclose(FilePtr);
 
-  for(i=NumberOfRemovedModes;i<n;i++)
+  for(i=0;i<n;i++)
   {
+    if(RemovedMode[i]) continue;  // s1..s5 stay zero
     dot_produkt=0.0;
     dot_produktx=0.0;
     dot_produkty=0.0;
     dot_produktz=0.0;
-    for(k=0;k<n/3;k++)
-      dot_produkt+=HessianMatrix.element[i][3*k]*Charges[k]+
-                   HessianMatrix.element[i][3*k+1]*Charges[k]+
-                   HessianMatrix.element[i][3*k+2]*Charges[k];
-    for(k=0;k<n/3;k++)
+    for(k=0;k<n;k++)
     {
-      dot_produktx+=HessianMatrix.element[i][3*k]*Charges[k];
-      dot_produkty+=HessianMatrix.element[i][3*k+1]*Charges[k];
-      dot_produktz+=HessianMatrix.element[i][3*k+2]*Charges[k];
+      switch(ChargeAxis?ChargeAxis[k]:-1)
+      {
+        case 0: dot_produktx+=HessianMatrix.element[i][k]*Charges[k]; break;
+        case 1: dot_produkty+=HessianMatrix.element[i][k]*Charges[k]; break;
+        case 2: dot_produktz+=HessianMatrix.element[i][k]*Charges[k]; break;
+        default: break;
+      }
     }
+    dot_produkt=dot_produktx+dot_produkty+dot_produktz;
     if(ModeLengths)
     {
       dot_produktx*=ModeLengths[i];
@@ -712,24 +741,24 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
     freq=LeftFrequencyBoundarySpectrum+(REAL)index*BinSize;
 
     spectrum1[index]=0.0;
-    for(j=NumberOfRemovedModes;j<n;j++)
-      spectrum1[index]+=s1[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
+    for(j=0;j<n;j++)
+      if(!RemovedMode[j]) spectrum1[index]+=s1[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
 
     spectrum2[index]=0.0;
-    for(j=NumberOfRemovedModes;j<n;j++)
-      spectrum2[index]+=s2[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
+    for(j=0;j<n;j++)
+      if(!RemovedMode[j]) spectrum2[index]+=s2[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
 
     spectrum3[index]=0.0;
-    for(j=NumberOfRemovedModes;j<n;j++)
-      spectrum3[index]+=s3[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
+    for(j=0;j<n;j++)
+      if(!RemovedMode[j]) spectrum3[index]+=s3[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
 
     spectrum4[index]=0.0;
-    for(j=NumberOfRemovedModes;j<n;j++)
-      spectrum4[index]+=s4[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
+    for(j=0;j<n;j++)
+      if(!RemovedMode[j]) spectrum4[index]+=s4[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
 
     spectrum5[index]=0.0;
-    for(j=NumberOfRemovedModes;j<n;j++)
-      spectrum5[index]+=s5[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
+    for(j=0;j<n;j++)
+      if(!RemovedMode[j]) spectrum5[index]+=s5[j]*exp(-32.0*SQR(freq-fabs(Frequencies[j]))/fabs(Frequencies[j]));
   }
 
   norm_spectrum1=norm_spectrum2=norm_spectrum3=norm_spectrum4=norm_spectrum5=1e-10;
@@ -773,6 +802,7 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
   free(intensities3);
   free(intensities4);
   free(intensities5);
+  free(RemovedMode);
 }
 
 #ifdef HAVE_LAPACK
@@ -1331,6 +1361,24 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
             }
           }
         }
+        for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        {
+          for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
+          {
+            Type=Cations[CurrentSystem][i].Atoms[j].Type;
+            if(PseudoAtoms[Type].PrintToPDB)
+            {
+              pos=Cations[CurrentSystem][i].Atoms[j].Position;
+              index=Cations[CurrentSystem][i].Atoms[j].HessianIndex;
+
+              sprintf(AtomName,"%2s",PseudoAtoms[Type].PrintToPDBName);
+              sprintf(Element,"%2s",PseudoAtoms[Type].PrintToPDBName);
+              fprintf(FilePtr,"%s%-s %4s%s%s %s%s%s   %8.3lf%8.3lf%8.3lf%6.2lf%6.2lf      %s%s%s\n",
+                      RecordName,SerialNumber,AtomName,AltLoc,ResIdueName,
+                      ChainId,ResSeq,iCode,(double)(scale*pos.x),(double)(scale*pos.y),(double)(scale*pos.z),(double)Occupancy,(double)Temp,SegID,Element,Charge);
+            }
+          }
+        }
         fprintf(FilePtr,"ENDMDL\n");
       }
       fclose(FilePtr);
@@ -1387,7 +1435,7 @@ void FindUniqueMillerPlanes(void)
   int i;
   int h,k,l,hmax,kmax,lmax;
   VECTOR a,b,c,k1,k2,k3,dvec;
-  REAL sinlambda,sintheta,theta,two_theta,delta_theta;
+  REAL sinlambda,sintheta,theta,two_theta;
   REAL d,Lp,scattering_factor,Intensity;
   REAL scat,s,B;
   int PeakIsPresent,Type;
@@ -1435,7 +1483,7 @@ void FindUniqueMillerPlanes(void)
         else theta=100.0;
 
         two_theta=2.0*theta;
-        delta_theta=2.0*asin(0.5*Diffraction.lambda2*d);
+        // (the position of the second wavelength 'lambda2' is not used; asin is undefined for 0.5*lambda2*d>1)
         s=sinlambda;
 
         part.re=part.im=0.0;
@@ -1482,7 +1530,7 @@ void FindUniqueMillerPlanes(void)
               PowderDiffractionPeaks[i].k=k;
               PowderDiffractionPeaks[i].l=l;
             }
-            continue;
+            break;
           }
         }
         // peak was not already stored, so store peak-data now but skip when h=k=l=0
@@ -1675,6 +1723,8 @@ void PowderDiffraction(void)
     HeapSortMillerPlanes();
     CalculatePowderDiffractionPattern();
   }
+  free(PowderDiffractionPeaks);
+  PowderDiffractionPeaks=NULL;
 }
 
 // NEW1
@@ -1950,11 +2000,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         switch(Dimension)
         {
           case 2:
-            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z)/Weights[index_i.y];
-
-            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=(posA.z-com.z)/Weights[index_i.x];
-            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+            // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y)/Weights[index_i.x];
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=(posA.x-com.x)/Weights[index_i.y];
             break;
           case 3:
             if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -1986,11 +2034,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
           switch(Dimension)
           {
             case 2:
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z)/Weights[index_i.y];
-
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=(posA.z-com.z)/Weights[index_i.x];
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+              // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y)/Weights[index_i.x];
+              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=(posA.x-com.x)/Weights[index_i.y];
               break;
             case 3:
               if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -2018,11 +2064,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
             switch(Dimension)
             {
               case 2:
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z)/Weights[index_i.y];
-
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=(posA.z-com.z)/Weights[index_i.x];
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+                // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y)/Weights[index_i.x];
+                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=(posA.x-com.x)/Weights[index_i.y];
                 break;
               case 3:
                 if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -2056,11 +2100,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
           switch(Dimension)
           {
             case 2:
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z)/Weights[index_i.y];
-
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=(posA.z-com.z)/Weights[index_i.x];
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+              // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y)/Weights[index_i.x];
+              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=(posA.x-com.x)/Weights[index_i.y];
               break;
             case 3:
               if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -2088,11 +2130,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
             switch(Dimension)
             {
               case 2:
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z)/Weights[index_i.y];
-
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=(posA.z-com.z)/Weights[index_i.x];
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+                // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y)/Weights[index_i.x];
+                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=(posA.x-com.x)/Weights[index_i.y];
                 break;
               case 3:
                 if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -2164,7 +2204,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=1.0/sqrt(length);
+        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -2220,7 +2260,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=1.0/sqrt(length);
+        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -2265,7 +2305,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     length=0.0;
     for(j=0;j<n;j++)
       length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-    length=1.0/sqrt(length);
+    length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
     for(j=0;j<n;j++)
       PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3163,11 +3203,9 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         switch(Dimension)
         {
           case 2:
-            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z);
-
-            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=posA.z-com.z;
-            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+            // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+            if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y);
+            if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=posA.x-com.x;
             break;
           case 3:
             if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -3199,11 +3237,9 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
           switch(Dimension)
           {
             case 2:
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z);
-
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=posA.z-com.z;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+              // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y);
+              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=posA.x-com.x;
               break;
             case 3:
               if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -3231,11 +3267,9 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
             switch(Dimension)
             {
               case 2:
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z);
-
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=posA.z-com.z;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+                // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y);
+                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=posA.x-com.x;
                 break;
               case 3:
                 if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -3269,11 +3303,9 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
           switch(Dimension)
           {
             case 2:
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z);
-
-              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=posA.z-com.z;
-              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+              // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+              if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y);
+              if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=posA.x-com.x;
               break;
             case 3:
               if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -3302,11 +3334,9 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
             switch(Dimension)
             {
               case 2:
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=-(posA.z-com.z);
-
-                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.x]=posA.z-com.z;
-                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints+1][index_i.y]=0.0;
+                // in two dimensions there is only the rotation around the z-axis (in the x-y plane)
+                if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=-(posA.y-com.y);
+                if(index_i.y>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.y]=posA.x-com.x;
                 break;
               case 3:
                 if(index_i.x>=0) PrimativeUnitvectors.element[NumberOfConstraints][index_i.x]=0.0;
@@ -3377,7 +3407,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=1.0/sqrt(length);
+        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3433,7 +3463,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=1.0/sqrt(length);
+        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3479,7 +3509,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     length=0.0;
     for(j=0;j<n;j++)
       length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-    length=1.0/sqrt(length);
+    length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
     for(j=0;j<n;j++)
       PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 

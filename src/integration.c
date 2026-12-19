@@ -1296,8 +1296,17 @@ void CalculateMolecularExcessPressure(void)
     }
   }
 
-  CalculateTotalInterVDWForce();
-  CalculateTotalInterChargeChargeCoulombForce();
+  // (with replicas of the cell, as in 'CalculateForce')
+  if(UseReplicas[CurrentSystem])
+  {
+    CalculateTotalInterReplicaVDWForce();
+    CalculateTotalInterReplicaChargeChargeCoulombForce();
+  }
+  else
+  {
+    CalculateTotalInterVDWForce();
+    CalculateTotalInterChargeChargeCoulombForce();
+  }
   CalculateTotalInterChargeBondDipoleCoulombForce();
   CalculateTotalInterBondDipoleBondDipoleCoulombForce();
 
