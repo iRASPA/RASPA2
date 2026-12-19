@@ -52,6 +52,7 @@ libraspa2_la_SOURCES = alchemical_transformation.c alchemical_transformation.h\
                        spacegroup.c spacegroup.h \
                        spectra.c spectra.h \
                        statistics.c statistics.h \
+                       strain_derivatives.c strain_derivatives.h \
                        status.c status.h \
                        thermo_baro_stats.c thermo_baro_stats.h \
                        utils.c utils.h \

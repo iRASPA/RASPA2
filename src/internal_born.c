@@ -44,6 +44,7 @@
 #include "ewald.h"
 #include "matrix.h"
 #include "spectra.h"
+#include "strain_derivatives.h"
 
 // CVFF dihedral p_0*(1+cos(p_1*phi-p_2)) close to phi=0 and phi=pi: the expressions in terms of 1/sin(phi) are
 // numerically unstable there (DDF is a difference of large terms divided by sin^3(phi), and DF is 0/0 at phi=0,pi).
@@ -264,7 +265,8 @@ void CalculateAdsorbateBondBornTerm(void)
 
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
     }
   }
 }
@@ -449,7 +451,8 @@ void CalculateCationBondBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
     }
   }
 }
@@ -629,7 +632,8 @@ void CalculateAdsorbateUreyBradleyBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,C,DDF,DF,dr);
     }
   }
 }
@@ -809,7 +813,8 @@ void CalculateCationUreyBradleyBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,C,DDF,DF,dr);
     }
   }
 }
@@ -1065,6 +1070,12 @@ void CalculateAdsorbateBendBornTerm(void)
       T.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/dot_uv-((vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v));
 
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C))
+        AddBendBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,C,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
                                     -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
@@ -1154,6 +1165,7 @@ void CalculateAdsorbateBendBornTerm(void)
                                     -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.ay*T.ay)+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -1404,6 +1416,12 @@ void CalculateCationBendBornTerm(void)
       T.cy=(vec_u.z*vec_v.y+vec_v.z*vec_u.y)/dot_uv-((vec_u.z*vec_u.y)/SQR(u)+(vec_v.z*vec_v.y)/SQR(v));
       T.cz=(vec_u.z*vec_v.z+vec_v.z*vec_u.z)/dot_uv-((vec_u.z*vec_u.z)/SQR(u)+(vec_v.z*vec_v.z)/SQR(v));
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C))
+        AddBendBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,C,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=DDF*CosTheta*T.ax*CosTheta*T.ax+DF*CosTheta*(
                                     -(vec_v.x*vec_u.x+vec_u.x*vec_v.x)*(vec_v.x*vec_u.x+vec_u.x*vec_v.x)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.x*vec_u.x*vec_u.x)/SQR(SQR(u))+(vec_v.x*vec_v.x*vec_v.x*vec_v.x)/SQR(SQR(v)))
@@ -1493,6 +1511,7 @@ void CalculateCationBendBornTerm(void)
                                     -(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)/SQR(dot_uv)+
                                     2.0*((vec_u.x*vec_u.y*vec_u.x*vec_u.y)/SQR(SQR(u))+(vec_v.x*vec_v.y*vec_v.x*vec_v.y)/SQR(SQR(v)))
                                     +T.ay*T.ay)+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -1992,6 +2011,12 @@ void CalculateAdsorbateTorsionBornTerm(void)
       T.cy=0.5*CosPhi*(2.0*dmn.cy/dot_mn-dme.cy/m2-dne.cy/n2);
       T.cz=0.5*CosPhi*(2.0*dmn.cz/dot_mn-dme.cz/m2-dne.cz/n2);
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C)||AtomInRigidGroup(Type,D))
+        AddTorsionBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,C,D,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=
         DDF*T.ax*T.ax+
         DF*0.5*CosPhi*(
@@ -2228,6 +2253,7 @@ void CalculateAdsorbateTorsionBornTerm(void)
         -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
         -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
         +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -2729,6 +2755,12 @@ void CalculateCationTorsionBornTerm(void)
       T.cy=0.5*CosPhi*(2.0*dmn.cy/dot_mn-dme.cy/m2-dne.cy/n2);
       T.cz=0.5*CosPhi*(2.0*dmn.cz/dot_mn-dme.cz/m2-dne.cz/n2);
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C)||AtomInRigidGroup(Type,D))
+        AddTorsionBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,C,D,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=
         DDF*T.ax*T.ax+
         DF*0.5*CosPhi*(
@@ -2965,6 +2997,7 @@ void CalculateCationTorsionBornTerm(void)
         -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
         -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
         +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -3425,6 +3458,12 @@ void CalculateAdsorbateImproperTorsionBornTerm(void)
       T.cy=0.5*CosPhi*(2.0*dmn.cy/dot_mn-dme.cy/m2-dne.cy/n2);
       T.cz=0.5*CosPhi*(2.0*dmn.cz/dot_mn-dme.cz/m2-dne.cz/n2);
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C)||AtomInRigidGroup(Type,D))
+        AddTorsionBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,C,D,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=
         DDF*T.ax*T.ax+
         DF*0.5*CosPhi*(
@@ -3661,6 +3700,7 @@ void CalculateAdsorbateImproperTorsionBornTerm(void)
         -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
         -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
         +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -4125,6 +4165,12 @@ void CalculateCationImproperTorsionBornTerm(void)
       T.cy=0.5*CosPhi*(2.0*dmn.cy/dot_mn-dme.cy/m2-dne.cy/n2);
       T.cz=0.5*CosPhi*(2.0*dmn.cz/dot_mn-dme.cz/m2-dne.cz/n2);
 
+      // along the strain path of rigid groups when an atom is part of a rigid group (centers-of-mass strained,
+      // offsets in the rigid group not strained)
+      if(AtomInRigidGroup(Type,A)||AtomInRigidGroup(Type,B)||AtomInRigidGroup(Type,C)||AtomInRigidGroup(Type,D))
+        AddTorsionBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,C,D,DDF,DF);
+      else
+      {
       BornTerm[CurrentSystem].xxxx+=
         DDF*T.ax*T.ax+
         DF*0.5*CosPhi*(
@@ -4361,6 +4407,7 @@ void CalculateCationImproperTorsionBornTerm(void)
         -(1.0/m2)*(4.0*(vec_v.x*vec_v.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_v.x*vec_v.y)-2.0*(vec_v.x*vec_u.y+vec_u.x*vec_v.y)*(vec_v.x*vec_u.y+vec_u.x*vec_v.y))
         -(1.0/n2)*(4.0*(vec_w.x*vec_w.y*vec_u.x*vec_u.y+vec_u.x*vec_u.y*vec_w.x*vec_w.y)-2.0*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)*(vec_w.x*vec_u.y+vec_u.x*vec_w.y)))
         +DF*(1.0/CosPhi)*T.ay*T.ay+0.5*(S.ax+S.by);
+      }
     }
   }
 }
@@ -4428,7 +4475,8 @@ void CalculateAdsorbateIntraVDWBornTerm(void)
         StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
         // add contribution to the born term
-        AddContributionToBornTerm(DDF,DF,dr);
+        // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
       }
     }
   }
@@ -4497,7 +4545,8 @@ void CalculateCationIntraVDWBornTerm(void)
         StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
         // add contribution to the born term
-        AddContributionToBornTerm(DDF,DF,dr);
+        // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
       }
     }
   }
@@ -4581,7 +4630,8 @@ void CalculateAdsorbateIntraCoulombBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Adsorbates[CurrentSystem][m].Groups,Adsorbates[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
     }
   }
 }
@@ -4664,7 +4714,8 @@ void CalculateCationIntraCoulombBornTerm(void)
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
 
       // add contribution to the born term
-      AddContributionToBornTerm(DDF,DF,dr);
+      // along the strain path of rigid groups when an atom is part of a rigid group
+      AddPairBornTermMolecule(Type,Cations[CurrentSystem][m].Groups,Cations[CurrentSystem][m].Atoms,A,B,DDF,DF,dr);
     }
   }
 }

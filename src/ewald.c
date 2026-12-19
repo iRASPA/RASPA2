@@ -49,6 +49,7 @@
 #include "spectra.h"
 #include "rigid.h"
 #include "minimization.h"
+#include "strain_derivatives.h"
 
 
 // an atom is 'fixed' for the Ewald summation (i.e. part of the pre-computed structure factors of
@@ -4977,114 +4978,6 @@ static void EwaldAddRigidContributionToBornTerm(REAL DDF,REAL DF,VECTOR dr,VECTO
   BornTerm[CurrentSystem].xyxy+=DDF*Sxy*Sxy+0.25*DF*(Mxx+Myy);
 }
 
-// the strained part 'R' (center-of-mass of a rigid group, or the position of a flexible atom) and the rigid offset 'o'
-// (position minus center-of-mass, zero for a flexible atom) of atom 'a' of molecule 'mol'
-static void EwaldStrainedPartAndOffset(int Type,GROUP *Groups,ATOM *Atoms,int a,VECTOR *R,VECTOR *o)
-{
-  int g=Components[Type].group[a];
-  VECTOR pos=Atoms[a].Position;
-
-  if(Components[Type].Groups[g].Rigid)
-  {
-    *R=Groups[g].CenterOfMassPosition;
-    o->x=pos.x-R->x; o->y=pos.y-R->y; o->z=pos.z-R->z;
-  }
-  else
-  {
-    *R=pos;
-    o->x=o->y=o->z=0.0;
-  }
-}
-
-// A value with its exact first and second derivatives with respect to the 9 strain elements (p=3a+b), used for the
-// Born term of the excluded charge-bonddipole and bonddipole-bonddipole pairs.
-typedef struct
-{
-  REAL v;
-  REAL g[9];
-  REAL h[9][9];
-} STRAIN_HD;
-
-static STRAIN_HD HDConstant(REAL c)
-{
-  STRAIN_HD r;
-  memset(&r,0,sizeof(STRAIN_HD));
-  r.v=c;
-  return r;
-}
-
-static STRAIN_HD HDAdd(STRAIN_HD a,STRAIN_HD b)
-{
-  int p,q;
-  a.v+=b.v;
-  for(p=0;p<9;p++)
-  {
-    a.g[p]+=b.g[p];
-    for(q=0;q<9;q++) a.h[p][q]+=b.h[p][q];
-  }
-  return a;
-}
-
-static STRAIN_HD HDScale(STRAIN_HD a,REAL c)
-{
-  int p,q;
-  a.v*=c;
-  for(p=0;p<9;p++)
-  {
-    a.g[p]*=c;
-    for(q=0;q<9;q++) a.h[p][q]*=c;
-  }
-  return a;
-}
-
-static STRAIN_HD HDMul(STRAIN_HD a,STRAIN_HD b)
-{
-  int p,q;
-  STRAIN_HD r;
-  r.v=a.v*b.v;
-  for(p=0;p<9;p++)
-  {
-    r.g[p]=a.v*b.g[p]+b.v*a.g[p];
-    for(q=0;q<9;q++)
-      r.h[p][q]=a.v*b.h[p][q]+b.v*a.h[p][q]+a.g[p]*b.g[q]+b.g[p]*a.g[q];
-  }
-  return r;
-}
-
-// f(a) with f0=f(a.v), f1=f'(a.v), f2=f''(a.v)
-static STRAIN_HD HDFunction(STRAIN_HD a,REAL f0,REAL f1,REAL f2)
-{
-  int p,q;
-  STRAIN_HD r;
-  r.v=f0;
-  for(p=0;p<9;p++)
-  {
-    r.g[p]=f1*a.g[p];
-    for(q=0;q<9;q++)
-      r.h[p][q]=f1*a.h[p][q]+f2*a.g[p]*a.g[q];
-  }
-  return r;
-}
-
-// the vector X(eps)=h.XS+XO (XS is strained, XO is not), with h=1+eps
-static void HDStrainedVector(VECTOR XS,VECTOR XO,STRAIN_HD x[3])
-{
-  int m,b;
-  REAL xs[3]={XS.x,XS.y,XS.z};
-  REAL xo[3]={XO.x,XO.y,XO.z};
-
-  for(m=0;m<3;m++)
-  {
-    x[m]=HDConstant(xs[m]+xo[m]);
-    for(b=0;b<3;b++)
-      x[m].g[3*m+b]=xs[b];
-  }
-}
-
-static STRAIN_HD HDDot(STRAIN_HD a[3],STRAIN_HD b[3])
-{
-  return HDAdd(HDAdd(HDMul(a[0],b[0]),HDMul(a[1],b[1])),HDMul(a[2],b[2]));
-}
 
 // the bond-dipole vector mu=m u/|u|
 static void HDDipole(STRAIN_HD u[3],REAL magnitude,STRAIN_HD mu[3])
@@ -5120,41 +5013,6 @@ static void HDExclusionFunctions(STRAIN_HD rr,REAL alpha,STRAIN_HD *Bt1,STRAIN_H
   *Bt2=HDFunction(rr,B2,-0.5*B3,0.25*B4);
 }
 
-// adds the Born term of an energy U(eps) (symmetrized, plus the stress-term of the Born-term convention)
-static void HDAddToBornTerm(STRAIN_HD U)
-{
-  int a,b,c,d;
-  REAL sym[3][3],C[3][3][3][3];
-
-  for(a=0;a<3;a++)
-    for(b=0;b<3;b++)
-      sym[a][b]=0.5*(U.g[3*a+b]+U.g[3*b+a]);
-  for(a=0;a<3;a++) for(b=0;b<3;b++) for(c=0;c<3;c++) for(d=0;d<3;d++)
-    C[a][b][c][d]=0.25*(U.h[3*a+b][3*c+d]+U.h[3*b+a][3*c+d]+U.h[3*a+b][3*d+c]+U.h[3*b+a][3*d+c])+
-                  0.25*(((a==c)?sym[b][d]:0.0)+((b==c)?sym[a][d]:0.0)+((a==d)?sym[b][c]:0.0)+((b==d)?sym[a][c]:0.0));
-
-  BornTerm[CurrentSystem].xxxx+=C[0][0][0][0];
-  BornTerm[CurrentSystem].xxyy+=C[0][0][1][1];
-  BornTerm[CurrentSystem].xxzz+=C[0][0][2][2];
-  BornTerm[CurrentSystem].xxyz+=C[0][0][1][2];
-  BornTerm[CurrentSystem].xxzx+=C[0][0][2][0];
-  BornTerm[CurrentSystem].xxxy+=C[0][0][0][1];
-  BornTerm[CurrentSystem].yyyy+=C[1][1][1][1];
-  BornTerm[CurrentSystem].yyzz+=C[1][1][2][2];
-  BornTerm[CurrentSystem].yyyz+=C[1][1][1][2];
-  BornTerm[CurrentSystem].yyzx+=C[1][1][2][0];
-  BornTerm[CurrentSystem].yyxy+=C[1][1][0][1];
-  BornTerm[CurrentSystem].zzzz+=C[2][2][2][2];
-  BornTerm[CurrentSystem].zzyz+=C[2][2][1][2];
-  BornTerm[CurrentSystem].zzzx+=C[2][2][2][0];
-  BornTerm[CurrentSystem].zzxy+=C[2][2][0][1];
-  BornTerm[CurrentSystem].yzyz+=C[1][2][1][2];
-  BornTerm[CurrentSystem].yzzx+=C[1][2][2][0];
-  BornTerm[CurrentSystem].yzxy+=C[1][2][0][1];
-  BornTerm[CurrentSystem].zxzx+=C[2][0][2][0];
-  BornTerm[CurrentSystem].zxxy+=C[2][0][0][1];
-  BornTerm[CurrentSystem].xyxy+=C[0][1][0][1];
-}
 
 // Born term of an excluded charge-bonddipole pair: U=-Bt1 q (mu_B.dr), dr=posB-posA (as in 'EwaldFourierBornTerm');
 // each vector is given as its strained part and its unstrained (rigid) part
@@ -5193,10 +5051,10 @@ static void EwaldMoleculeVectorParts(int Type,GROUP *Groups,ATOM *Atoms,int A1,i
 {
   VECTOR RA1,RA2,RB1,RB2,oA1,oA2,oB1,oB2;
 
-  EwaldStrainedPartAndOffset(Type,Groups,Atoms,A1,&RA1,&oA1);
-  EwaldStrainedPartAndOffset(Type,Groups,Atoms,A2,&RA2,&oA2);
-  EwaldStrainedPartAndOffset(Type,Groups,Atoms,B1,&RB1,&oB1);
-  EwaldStrainedPartAndOffset(Type,Groups,Atoms,B2,&RB2,&oB2);
+  StrainedPartAndOffset(Type,Groups,Atoms,A1,&RA1,&oA1);
+  StrainedPartAndOffset(Type,Groups,Atoms,A2,&RA2,&oA2);
+  StrainedPartAndOffset(Type,Groups,Atoms,B1,&RB1,&oB1);
+  StrainedPartAndOffset(Type,Groups,Atoms,B2,&RB2,&oB2);
   XS->x=wB*RB1.x+(1.0-wB)*RB2.x-(wA*RA1.x+(1.0-wA)*RA2.x);
   XS->y=wB*RB1.y+(1.0-wB)*RB2.y-(wA*RA1.y+(1.0-wA)*RA2.y);
   XS->z=wB*RB1.z+(1.0-wB)*RB2.z-(wA*RA1.z+(1.0-wA)*RA2.z);
@@ -5451,7 +5309,7 @@ static void EwaldFourierBornTermMolecularCorrection(void)
             site[nr_sites].group=X;
             site[nr_sites].q=charge*atoms[i].CFChargeScalingParameter;
             site[nr_sites].pos=atoms[i].Position;
-            EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,i,&R1,&site[nr_sites].o);
+            StrainedPartAndOffset(mol_type,mol_groups,atoms,i,&R1,&site[nr_sites].o);
             nr_sites++;
           }
         }
@@ -5459,8 +5317,8 @@ static void EwaldFourierBornTermMolecularCorrection(void)
       for(i=0;i<Components[mol_type].NumberOfBondDipoles;i++)
       {
         pair=Components[mol_type].BondDipoles[i];
-        EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,pair.A,&R1,&o1);
-        EwaldStrainedPartAndOffset(mol_type,mol_groups,atoms,pair.B,&R2,&o2);
+        StrainedPartAndOffset(mol_type,mol_groups,atoms,pair.A,&R1,&o1);
+        StrainedPartAndOffset(mol_type,mol_groups,atoms,pair.B,&R2,&o2);
         site[nr_sites].u.x=atoms[pair.B].Position.x-atoms[pair.A].Position.x;
         site[nr_sites].u.y=atoms[pair.B].Position.y-atoms[pair.A].Position.y;
         site[nr_sites].u.z=atoms[pair.B].Position.z-atoms[pair.A].Position.z;
@@ -7314,8 +7172,8 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         // atoms of the same rigid group: the pair vector is not strained (no contribution)
         {
           VECTOR RA,RB,oA,oB,drJI;
-          EwaldStrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
-          EwaldStrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
+          StrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
+          StrainedPartAndOffset(type,Adsorbates[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
           drJI.x=RA.x-RB.x; drJI.y=RA.y-RB.y; drJI.z=RA.z-RB.z;
           EwaldAddRigidContributionToBornTerm(DDF,DF,dr,drJI);
         }
@@ -7623,8 +7481,8 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         // atoms of the same rigid group: the pair vector is not strained (no contribution)
         {
           VECTOR RA,RB,oA,oB,drJI;
-          EwaldStrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
-          EwaldStrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
+          StrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.A,&RA,&oA);
+          StrainedPartAndOffset(type,Cations[CurrentSystem][m].Groups,atom_pointer,pair.B,&RB,&oB);
           drJI.x=RA.x-RB.x; drJI.y=RA.y-RB.y; drJI.z=RA.z-RB.z;
           EwaldAddRigidContributionToBornTerm(DDF,DF,dr,drJI);
         }
