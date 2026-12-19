@@ -3498,6 +3498,61 @@ void PrintEnergies(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
 }
 
 
+// Solves C x = b for a symmetric covariance matrix C (n x n, row-major; C and b are overwritten) by a Cholesky
+// decomposition of the correlation matrix C_ij/sqrt(C_ii C_jj). Returns FALSE when C is not positive definite,
+// i.e. when the fluctuations are linearly dependent (a pivot of the correlation matrix below 1e-8).
+static int SolveCovarianceSystem(int n,REAL *C,REAL *b,REAL *x)
+{
+  int i,j,k;
+  REAL sum,*scale;
+
+  scale=(REAL*)calloc(n,sizeof(REAL));
+  for(i=0;i<n;i++)
+  {
+    if(C[i*n+i]<=0.0) { free(scale); return FALSE; }
+    scale[i]=1.0/sqrt(C[i*n+i]);
+  }
+  for(i=0;i<n;i++)
+  {
+    for(j=0;j<n;j++)
+      C[i*n+j]*=scale[i]*scale[j];
+    b[i]*=scale[i];
+  }
+
+  // Cholesky: C = L L^T, L stored in the lower triangle
+  for(j=0;j<n;j++)
+  {
+    sum=C[j*n+j];
+    for(k=0;k<j;k++) sum-=SQR(C[j*n+k]);
+    if(sum<1e-8) { free(scale); return FALSE; }
+    C[j*n+j]=sqrt(sum);
+    for(i=j+1;i<n;i++)
+    {
+      sum=C[i*n+j];
+      for(k=0;k<j;k++) sum-=C[i*n+k]*C[j*n+k];
+      C[i*n+j]=sum/C[j*n+j];
+    }
+  }
+
+  // forward (L y = b) and backward (L^T x = y) substitution
+  for(i=0;i<n;i++)
+  {
+    sum=b[i];
+    for(k=0;k<i;k++) sum-=C[i*n+k]*x[k];
+    x[i]=sum/C[i*n+i];
+  }
+  for(i=n-1;i>=0;i--)
+  {
+    sum=x[i];
+    for(k=i+1;k<n;k++) sum-=C[k*n+i]*x[k];
+    x[i]=sum/C[i*n+i];
+  }
+
+  for(i=0;i<n;i++) x[i]*=scale[i];
+  free(scale);
+  return TRUE;
+}
+
 void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 {
   REAL sum,sum_squared; 
@@ -4052,12 +4107,20 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   if(NumberOfComponents>1)
   {
     REAL (*HeatOfAdsorptionPerComponent)[NR_BLOCKS];
-    REAL_MATRIX matrix;
-    int *ActiveComponents;
-    int NumberOfActiveComponents;
+    int (*HeatOfAdsorptionDefined)[NR_BLOCKS];
+    int *BlockIsSingular;
+    REAL *matrix,*rhs,*solution;
+    int *ActiveComponents,*BlockComponents;
+    int NumberOfActiveComponents,NumberOfBlockComponents;
 
     HeatOfAdsorptionPerComponent=(REAL(*)[NR_BLOCKS])calloc(NumberOfComponents,sizeof(REAL[NR_BLOCKS]));
+    HeatOfAdsorptionDefined=(int(*)[NR_BLOCKS])calloc(NumberOfComponents,sizeof(int[NR_BLOCKS]));
+    BlockIsSingular=(int*)calloc(NR_BLOCKS,sizeof(int));
     ActiveComponents=(int*)calloc(NumberOfComponents,sizeof(int));
+    BlockComponents=(int*)calloc(NumberOfComponents,sizeof(int));
+    matrix=(REAL*)calloc(NumberOfComponents*NumberOfComponents,sizeof(REAL));
+    rhs=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
+    solution=(REAL*)calloc(NumberOfComponents,sizeof(REAL));
 
     // The enthalpy of adsorption follows from the fluctuations of the number of molecules. A component with a
     // fixed number of molecules (e.g. cations, or an adsorbate without swap-moves) has a zero row and column in
@@ -4079,42 +4142,54 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if(fluctuates) ActiveComponents[NumberOfActiveComponents++]=k1;
     }
 
+    // Per block, h_k = sum_j (<U N_j>-<U><N_j>) [C^-1]_jk - k_B T with C_jk=<N_j N_k>-<N_j><N_k>, over the components
+    // whose number of molecules fluctuates in that block. A component that is constant in a block has no value in that
+    // block (it is left out of the average of that component). When the numbers of molecules of the components are
+    // linearly dependent (e.g. a closed mixture with only identity changes: N_A+N_B constant), the matrix is singular
+    // and the individual enthalpies of that block are not defined.
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if((NumberOfActiveComponents==0)||(BlockWeightedCount[CurrentSystem][i]<=0.0)) continue;
+      REAL count=BlockWeightedCount[CurrentSystem][i];
 
-      matrix=CreateRealMatrix(NumberOfActiveComponents,NumberOfActiveComponents);
+      if((NumberOfActiveComponents==0)||(count<=0.0)) continue;
 
+      NumberOfBlockComponents=0;
       for(int a1=0;a1<NumberOfActiveComponents;a1++)
       {
         int k1=ActiveComponents[a1];
-        for(int a2=0;a2<NumberOfActiveComponents;a2++)
-        {
-          int k2=ActiveComponents[a2];
-          matrix.element[a1][a2]=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k2][i]/BlockWeightedCount[CurrentSystem][i]-
-                              ( NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/BlockWeightedCount[CurrentSystem][i])*
-                              ( NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i]);
-        }
+        REAL N=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count;
+        REAL NSquared=NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k1][i]/count;
+        if(NSquared-SQR(N)>1e-10*MAX2((REAL)1.0,NSquared)) BlockComponents[NumberOfBlockComponents++]=k1;
       }
+      if(NumberOfBlockComponents==0) continue;
 
-      InverseRealMatrix(matrix);
-
-      for(int a1=0;a1<NumberOfActiveComponents;a1++)
+      for(int a1=0;a1<NumberOfBlockComponents;a1++)
       {
-        int k1=ActiveComponents[a1];
-        HeatOfAdsorptionPerComponent[k1][i]=0.0;
-        for(int a2=0;a2<NumberOfActiveComponents;a2++)
+        int k1=BlockComponents[a1];
+        REAL N1=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count;
+        for(int a2=0;a2<NumberOfBlockComponents;a2++)
         {
-          int k2=ActiveComponents[a2];
-          REAL UTotalTimesNcomp = TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i];
-          REAL UTotal = UTotalAccumulated[CurrentSystem][i]/BlockWeightedCount[CurrentSystem][i];
-          REAL Ncomp = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/BlockWeightedCount[CurrentSystem][i];
-          HeatOfAdsorptionPerComponent[k1][i]+=ENERGY_TO_KELVIN*((UTotalTimesNcomp-UTotal*Ncomp)*matrix.element[a2][a1]);
+          int k2=BlockComponents[a2];
+          REAL N2=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k2][i]/count;
+          matrix[a1*NumberOfBlockComponents+a2]=0.5*(NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k1][k2][i]+
+                                                     NumberOfMoleculesPerComponentSquaredAccumulated[CurrentSystem][k2][k1][i])/count-N1*N2;
         }
-        HeatOfAdsorptionPerComponent[k1][i]-=therm_baro_stats.ExternalTemperature[CurrentSystem];
+        rhs[a1]=TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[CurrentSystem][k1][i]/count-
+                (UTotalAccumulated[CurrentSystem][i]/count)*N1;
       }
 
-      DeleteRealMatrix(matrix);
+      if(!SolveCovarianceSystem(NumberOfBlockComponents,matrix,rhs,solution))
+      {
+        BlockIsSingular[i]=TRUE;
+        continue;
+      }
+
+      for(int a1=0;a1<NumberOfBlockComponents;a1++)
+      {
+        int k1=BlockComponents[a1];
+        HeatOfAdsorptionPerComponent[k1][i]=ENERGY_TO_KELVIN*solution[a1]-therm_baro_stats.ExternalTemperature[CurrentSystem];
+        HeatOfAdsorptionDefined[k1][i]=TRUE;
+      }
     }
 
     for(int k1=0;k1<NumberOfComponents;k1++)
@@ -4134,16 +4209,20 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       }
       for(int i=0;i<NR_BLOCKS;i++)
       {
-        if(BlockWeightedCount[CurrentSystem][i]>0.0)
+        if(BlockWeightedCount[CurrentSystem][i]<=0.0)
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
+        else if(BlockIsSingular[i])
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K] (not defined: the numbers of molecules of the components are linearly dependent)\n",i,(double)0.0);
+        else if(!HeatOfAdsorptionDefined[k1][i])
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K] (the number of molecules does not fluctuate in this block)\n",i,(double)0.0);
+        else
         {
           REAL tmp=HeatOfAdsorptionPerComponent[k1][i];
           sum+=tmp;
           sum_squared+=SQR(tmp);
           NumberOfFilledBlocks++;
-          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,tmp);
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
         }
-        else
-          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
       }
       avg=AVERAGE(sum);
       error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
@@ -4166,7 +4245,18 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     {
       for(int i=0;i<NR_BLOCKS;i++)
       {
-        if(BlockWeightedCount[CurrentSystem][i]>0.0)
+        // the block is used only when every exchanged component that is present has an enthalpy in this block
+        int defined=(BlockWeightedCount[CurrentSystem][i]>0.0)&&(!BlockIsSingular[i]);
+        if(defined)
+          for(int a1=0;a1<NumberOfActiveComponents;a1++)
+          {
+            int k1=ActiveComponents[a1];
+            if((!HeatOfAdsorptionDefined[k1][i])&&(NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i]>0.0)) defined=FALSE;
+          }
+
+        if((BlockWeightedCount[CurrentSystem][i]>0.0)&&(!defined))
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K] (not defined in this block)\n",i,(double)0.0);
+        else if(defined)
         {
           // the mol-fractions are those of the components that are exchanged (not of e.g. the cations)
           double loading_total = 0.0;
@@ -4177,13 +4267,13 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
           {
             int k1=ActiveComponents[a1];
             double loading_i = NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][k1][i];
-            if(loading_total>0.0)
+            if((loading_total>0.0)&&(loading_i>0.0))
               sumc+=(loading_i/loading_total)*HeatOfAdsorptionPerComponent[k1][i];
           }
           sum+=sumc;
           sum_squared+=SQR(sumc);
           NumberOfFilledBlocks++;
-          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [-]\n",i,(double)sumc);
+          fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)sumc);
         }
         else
           fprintf(FilePtr,"\t\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
@@ -4198,6 +4288,12 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     }
 
     free(ActiveComponents);
+    free(BlockComponents);
+    free(matrix);
+    free(rhs);
+    free(solution);
+    free(BlockIsSingular);
+    free(HeatOfAdsorptionDefined);
     free(HeatOfAdsorptionPerComponent);
   }
 
