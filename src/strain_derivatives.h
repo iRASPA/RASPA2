@@ -62,8 +62,42 @@ void StrainedPartAndOffset(int Type,GROUP *Groups,ATOM *Atoms,int a,VECTOR *R,VE
 int AtomInRigidGroup(int Type,int a);
 void MoleculeVectorStrain(int Type,GROUP *Groups,ATOM *Atoms,int A,int B,STRAIN_HD x[3]);
 
+// the source of the vectors between atoms: a molecule (rigid groups: strained centers-of-mass, unstrained offsets)
+// or a (flexible) framework (all atoms strained, minimum-image vectors)
+typedef struct
+{
+  int framework;
+  int f1;
+  int Type;
+  GROUP *Groups;
+  ATOM *Atoms;
+} STRAIN_CONTEXT;
+
+STRAIN_CONTEXT MoleculeStrainContext(int Type,GROUP *Groups,ATOM *Atoms);
+STRAIN_CONTEXT FrameworkStrainContext(int f1);
+void StrainVector(STRAIN_CONTEXT *ctx,int A,int B,STRAIN_HD x[3]);
+
+void AddInversionBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D);
+void AddBondBondBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C);
+void AddBondBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C);
+void AddBendBendBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D);
+void AddBondTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D);
+void AddBendTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B,int C,int D);
+
 void AddPairBornTermMolecule(int Type,GROUP *Groups,ATOM *Atoms,int A,int B,REAL DDF,REAL DF,VECTOR dr);
 void AddBendBornTermMolecule(int Type,GROUP *Groups,ATOM *Atoms,int A,int B,int C,REAL DDF,REAL DF);
 void AddTorsionBornTermMolecule(int Type,GROUP *Groups,ATOM *Atoms,int A,int B,int C,int D,REAL DDF,REAL DF);
+
+void CalculateInversionBendAndCrossTermBornTerms(void);
+
+VECTOR AtomRigidOffset(int IsCation,int m,int a);
+void AddChargeBondDipolePairBornTerm(REAL charge,REAL magnitude,REAL length,VECTOR dipole,VECTOR dr,VECTOR drO,VECTOR uO,REAL weight);
+void AddBondDipoleBondDipolePairBornTerm(REAL magnitudeA,REAL lengthA,VECTOR dipoleA,VECTOR uAO,
+                                         REAL magnitudeB,REAL lengthB,VECTOR dipoleB,VECTOR uBO,
+                                         VECTOR dr,VECTOR drO,REAL weight);
+void AddChargeBondDipolePairBornTermCoulomb(REAL charge,REAL magnitude,REAL length,VECTOR dipole,VECTOR dr,VECTOR drO,VECTOR uO,REAL weight);
+void AddBondDipoleBondDipolePairBornTermCoulomb(REAL magnitudeA,REAL lengthA,VECTOR dipoleA,VECTOR uAO,
+                                                REAL magnitudeB,REAL lengthB,VECTOR dipoleB,VECTOR uBO,
+                                                VECTOR dr,VECTOR drO,REAL weight);
 
 #endif

@@ -47,6 +47,7 @@
 #include "framework_force.h"
 #include "framework_born.h"
 #include "integration.h"
+#include "strain_derivatives.h"
 #include "ewald.h"
 #include "internal_energy.h"
 #include "internal_force.h"
@@ -826,6 +827,16 @@ void CalculateForce(void)
         CalculateFrameworkIntraVDWBornTerm();
         CalculateFrameworkIntraChargeChargeBornTerm();
       }
+
+      // the terms without a Born-term routine: energy, forces and strain derivative (Born term added below)
+      CalculateFrameworkInversionBendForce();
+      CalculateFrameworkBondBondForce();
+      CalculateFrameworkBondBendForce();
+      CalculateFrameworkBendBendForce();
+      CalculateFrameworkBondTorsionForce();
+      CalculateFrameworkBendTorsionForce();
+      CalculateFrameworkIntraChargeBondDipoleForce();
+      CalculateFrameworkIntraBondDipoleBondDipoleForce();
     }
 
     CalculateAdsorbateBondBornTerm();
@@ -844,8 +855,43 @@ void CalculateForce(void)
     CalculateCationIntraVDWBornTerm();
     CalculateCationIntraCoulombBornTerm();
 
+    // the intra-molecular terms without a Born-term routine: energy, forces and strain derivative
+    for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+    {
+      CalculateAdsorbateInversionBendForce(i);
+      CalculateAdsorbateBondBondForce(i);
+      CalculateAdsorbateBondBendForce(i);
+      CalculateAdsorbateBendBendForce(i);
+      CalculateAdsorbateBondTorsionForce(i);
+      CalculateAdsorbateBendTorsionForce(i);
+      CalculateAdsorbateIntraChargeBondDipoleForce(i);
+      CalculateAdsorbateIntraBondDipoleBondDipoleForce(i);
+    }
+    for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+    {
+      CalculateCationInversionBendForce(i);
+      CalculateCationBondBondForce(i);
+      CalculateCationBondBendForce(i);
+      CalculateCationBendBendForce(i);
+      CalculateCationBondTorsionForce(i);
+      CalculateCationBendTorsionForce(i);
+      CalculateCationIntraChargeBondDipoleForce(i);
+      CalculateCationIntraBondDipoleBondDipoleForce(i);
+    }
+
     ComputeInterVDWBornTerm();
     ComputeInterChargeChargeBornTerm();
+
+    // the Born term of the inversion bends and cross terms (molecules and flexible frameworks)
+    CalculateInversionBendAndCrossTermBornTerms();
+
+    // the inter-molecular and host-molecule bond-dipole interactions: energy, forces and strain derivative
+    CalculateTotalInterChargeBondDipoleCoulombForce();
+    CalculateTotalInterBondDipoleBondDipoleCoulombForce();
+    CalculateFrameworkAdsorbateChargeBondDipoleForce();
+    CalculateFrameworkAdsorbateBondDipoleBondDipoleForce();
+    CalculateFrameworkCationChargeBondDipoleForce();
+    CalculateFrameworkCationBondDipoleBondDipoleForce();
 
     if(UseReplicas[CurrentSystem])
     {

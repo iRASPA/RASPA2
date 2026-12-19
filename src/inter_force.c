@@ -43,6 +43,7 @@
 #include "utils.h"
 #include "simulation.h"
 #include "potentials.h"
+#include "strain_derivatives.h"
 #include "output.h"
 #include "molecule.h"
 #include "framework.h"
@@ -1265,6 +1266,17 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
                   if(rr<CutOffChargeBondDipoleSquared)
                   {
                     PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+                    if(ComputeBornTerm)
+                    {
+                      // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                      VECTOR oA1=AtomRigidOffset(FALSE,i,A1);
+                      VECTOR oA2=AtomRigidOffset(FALSE,i,A2);
+                      VECTOR oB=AtomRigidOffset(FALSE,k,l);
+                      VECTOR drO,uO;
+                      drO.x=0.5*(oA1.x+oA2.x)-oB.x; drO.y=0.5*(oA1.y+oA2.y)-oB.y; drO.z=0.5*(oA1.z+oA2.z)-oB.z;
+                      uO.x=oA2.x-oA1.x; uO.y=oA2.y-oA1.y; uO.z=oA2.z-oA1.z;
+                      AddChargeBondDipolePairBornTerm(chargeB,DipoleMagnitudeA,sqrt(ri2),dipoleA,dr,drO,uO,-1.0);
+                    }
 
                     UAdsorbateAdsorbateChargeBondDipoleReal[CurrentSystem]-=energy;
 
@@ -1345,6 +1357,17 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
                 if(rr<CutOffChargeBondDipoleSquared)
                 {
                   PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+                  if(ComputeBornTerm)
+                  {
+                    // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                    VECTOR oA1=AtomRigidOffset(FALSE,i,A1);
+                    VECTOR oA2=AtomRigidOffset(FALSE,i,A2);
+                    VECTOR oB=AtomRigidOffset(TRUE,k,l);
+                    VECTOR drO,uO;
+                    drO.x=0.5*(oA1.x+oA2.x)-oB.x; drO.y=0.5*(oA1.y+oA2.y)-oB.y; drO.z=0.5*(oA1.z+oA2.z)-oB.z;
+                    uO.x=oA2.x-oA1.x; uO.y=oA2.y-oA1.y; uO.z=oA2.z-oA1.z;
+                    AddChargeBondDipolePairBornTerm(chargeB,DipoleMagnitudeA,sqrt(ri2),dipoleA,dr,drO,uO,-1.0);
+                  }
 
                   UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
 
@@ -1449,6 +1472,17 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
                   if(rr<CutOffChargeBondDipoleSquared)
                   {
                     PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+                    if(ComputeBornTerm)
+                    {
+                      // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                      VECTOR oA1=AtomRigidOffset(TRUE,i,A1);
+                      VECTOR oA2=AtomRigidOffset(TRUE,i,A2);
+                      VECTOR oB=AtomRigidOffset(TRUE,k,l);
+                      VECTOR drO,uO;
+                      drO.x=0.5*(oA1.x+oA2.x)-oB.x; drO.y=0.5*(oA1.y+oA2.y)-oB.y; drO.z=0.5*(oA1.z+oA2.z)-oB.z;
+                      uO.x=oA2.x-oA1.x; uO.y=oA2.y-oA1.y; uO.z=oA2.z-oA1.z;
+                      AddChargeBondDipolePairBornTerm(chargeB,DipoleMagnitudeA,sqrt(ri2),dipoleA,dr,drO,uO,-1.0);
+                    }
 
                     UCationCationChargeBondDipoleReal[CurrentSystem]-=energy;
 
@@ -1528,6 +1562,17 @@ int CalculateTotalInterChargeBondDipoleCoulombForce(void)
                 if(rr<CutOffChargeBondDipoleSquared)
                 {
                   PotentialGradientChargeBondDipole(chargeB,DipoleMagnitudeA,length,dipoleA,dr,rr,&energy,&fa1,&fa2,&fb1,&term);
+                  if(ComputeBornTerm)
+                  {
+                    // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                    VECTOR oA1=AtomRigidOffset(TRUE,i,A1);
+                    VECTOR oA2=AtomRigidOffset(TRUE,i,A2);
+                    VECTOR oB=AtomRigidOffset(FALSE,k,l);
+                    VECTOR drO,uO;
+                    drO.x=0.5*(oA1.x+oA2.x)-oB.x; drO.y=0.5*(oA1.y+oA2.y)-oB.y; drO.z=0.5*(oA1.z+oA2.z)-oB.z;
+                    uO.x=oA2.x-oA1.x; uO.y=oA2.y-oA1.y; uO.z=oA2.z-oA1.z;
+                    AddChargeBondDipolePairBornTerm(chargeB,DipoleMagnitudeA,sqrt(ri2),dipoleA,dr,drO,uO,-1.0);
+                  }
 
                   UAdsorbateCationChargeBondDipoleReal[CurrentSystem]-=energy;
 
@@ -1672,6 +1717,19 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
               {
                 PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
                                                       &energy,&fa1,&fa2,&fb1,&fb2,&term);
+                if(ComputeBornTerm)
+                {
+                  // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                  VECTOR oA1=AtomRigidOffset(FALSE,i,A1);
+                  VECTOR oA2=AtomRigidOffset(FALSE,i,A2);
+                  VECTOR oB1=AtomRigidOffset(FALSE,k,B1);
+                  VECTOR oB2=AtomRigidOffset(FALSE,k,B2);
+                  VECTOR drO,uAO,uBO;
+                  drO.x=0.5*(oA1.x+oA2.x-oB1.x-oB2.x); drO.y=0.5*(oA1.y+oA2.y-oB1.y-oB2.y); drO.z=0.5*(oA1.z+oA2.z-oB1.z-oB2.z);
+                  uAO.x=oA2.x-oA1.x; uAO.y=oA2.y-oA1.y; uAO.z=oA2.z-oA1.z;
+                  uBO.x=oB2.x-oB1.x; uBO.y=oB2.y-oB1.y; uBO.z=oB2.z-oB1.z;
+                  AddBondDipoleBondDipolePairBornTerm(DipoleMagnitudeA,sqrt(ri2),dipoleA,uAO,DipoleMagnitudeB,sqrt(rk2),dipoleB,uBO,dr,drO,((k==i)?0.5:1.0));
+                }
 
                 // the replica-images of the molecule itself: the pairs are visited twice
                 if(k==i)
@@ -1779,6 +1837,19 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
               {
                 PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
                                                       &energy,&fa1,&fa2,&fb1,&fb2,&term);
+                if(ComputeBornTerm)
+                {
+                  // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                  VECTOR oA1=AtomRigidOffset(FALSE,i,A1);
+                  VECTOR oA2=AtomRigidOffset(FALSE,i,A2);
+                  VECTOR oB1=AtomRigidOffset(TRUE,k,B1);
+                  VECTOR oB2=AtomRigidOffset(TRUE,k,B2);
+                  VECTOR drO,uAO,uBO;
+                  drO.x=0.5*(oA1.x+oA2.x-oB1.x-oB2.x); drO.y=0.5*(oA1.y+oA2.y-oB1.y-oB2.y); drO.z=0.5*(oA1.z+oA2.z-oB1.z-oB2.z);
+                  uAO.x=oA2.x-oA1.x; uAO.y=oA2.y-oA1.y; uAO.z=oA2.z-oA1.z;
+                  uBO.x=oB2.x-oB1.x; uBO.y=oB2.y-oB1.y; uBO.z=oB2.z-oB1.z;
+                  AddBondDipoleBondDipolePairBornTerm(DipoleMagnitudeA,sqrt(ri2),dipoleA,uAO,DipoleMagnitudeB,sqrt(rk2),dipoleB,uBO,dr,drO,1.0);
+                }
 
                 UAdsorbateCationBondDipoleBondDipoleReal[CurrentSystem]+=energy;
 
@@ -1899,6 +1970,19 @@ int CalculateTotalInterBondDipoleBondDipoleCoulombForce(void)
               {
                 PotentialGradientBondDipoleBondDipole(DipoleMagnitudeA,ri2,dipoleA,DipoleMagnitudeB,rk2,dipoleB,dr,rr,
                                                       &energy,&fa1,&fa2,&fb1,&fb2,&term);
+                if(ComputeBornTerm)
+                {
+                  // the Born term of this pair (rigid groups: only the centers-of-mass are strained)
+                  VECTOR oA1=AtomRigidOffset(TRUE,i,A1);
+                  VECTOR oA2=AtomRigidOffset(TRUE,i,A2);
+                  VECTOR oB1=AtomRigidOffset(TRUE,k,B1);
+                  VECTOR oB2=AtomRigidOffset(TRUE,k,B2);
+                  VECTOR drO,uAO,uBO;
+                  drO.x=0.5*(oA1.x+oA2.x-oB1.x-oB2.x); drO.y=0.5*(oA1.y+oA2.y-oB1.y-oB2.y); drO.z=0.5*(oA1.z+oA2.z-oB1.z-oB2.z);
+                  uAO.x=oA2.x-oA1.x; uAO.y=oA2.y-oA1.y; uAO.z=oA2.z-oA1.z;
+                  uBO.x=oB2.x-oB1.x; uBO.y=oB2.y-oB1.y; uBO.z=oB2.z-oB1.z;
+                  AddBondDipoleBondDipolePairBornTerm(DipoleMagnitudeA,sqrt(ri2),dipoleA,uAO,DipoleMagnitudeB,sqrt(rk2),dipoleB,uBO,dr,drO,((k==i)?0.5:1.0));
+                }
 
                 // the replica-images of the molecule itself: the pairs are visited twice
                 if(k==i)

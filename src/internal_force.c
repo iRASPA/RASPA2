@@ -36,6 +36,7 @@
 #include <string.h>
 #include <math.h>
 #include "potentials.h"
+#include "strain_derivatives.h"
 #include "molecule.h"
 #include "cbmc.h"
 #include "utils.h"
@@ -5828,6 +5829,14 @@ void CalculateAdsorbateIntraChargeBondDipoleForce(int m)
     cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
     UAdsorbateIntraChargeBondDipole[CurrentSystem]-=energy;
+    if(ComputeBornTerm)
+    {
+      // dr from the charge A to the midpoint of bond-dipole B1-B2 (rigid groups: only the centers-of-mass are strained)
+      VECTOR oA=AtomRigidOffset(FALSE,m,A),oB1=AtomRigidOffset(FALSE,m,B1),oB2=AtomRigidOffset(FALSE,m,B2),drO,uO;
+      drO.x=0.5*(oB1.x+oB2.x)-oA.x; drO.y=0.5*(oB1.y+oB2.y)-oA.y; drO.z=0.5*(oB1.z+oB2.z)-oA.z;
+      uO.x=oB2.x-oB1.x; uO.y=oB2.y-oB1.y; uO.z=oB2.z-oB1.z;
+      AddChargeBondDipolePairBornTermCoulomb(ChargeA,DipoleMagnitudeB,sqrt(ri2),dipoleB,dr,drO,uO,-1.0);
+    }
 
     term.x=COULOMBIC_CONVERSION_FACTOR*ChargeA*(Bt2*cosB*dr.x-Bt1*dipoleB.x);
     term.y=COULOMBIC_CONVERSION_FACTOR*ChargeA*(Bt2*cosB*dr.y-Bt1*dipoleB.y);
@@ -5942,6 +5951,14 @@ void CalculateCationIntraChargeBondDipoleForce(int m)
     cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
     UCationIntraChargeBondDipole[CurrentSystem]-=energy;
+    if(ComputeBornTerm)
+    {
+      // dr from the charge A to the midpoint of bond-dipole B1-B2 (rigid groups: only the centers-of-mass are strained)
+      VECTOR oA=AtomRigidOffset(TRUE,m,A),oB1=AtomRigidOffset(TRUE,m,B1),oB2=AtomRigidOffset(TRUE,m,B2),drO,uO;
+      drO.x=0.5*(oB1.x+oB2.x)-oA.x; drO.y=0.5*(oB1.y+oB2.y)-oA.y; drO.z=0.5*(oB1.z+oB2.z)-oA.z;
+      uO.x=oB2.x-oB1.x; uO.y=oB2.y-oB1.y; uO.z=oB2.z-oB1.z;
+      AddChargeBondDipolePairBornTermCoulomb(ChargeA,DipoleMagnitudeB,sqrt(ri2),dipoleB,dr,drO,uO,-1.0);
+    }
 
     term.x=COULOMBIC_CONVERSION_FACTOR*ChargeA*(Bt2*cosB*dr.x-Bt1*dipoleB.x);
     term.y=COULOMBIC_CONVERSION_FACTOR*ChargeA*(Bt2*cosB*dr.y-Bt1*dipoleB.y);
@@ -6072,6 +6089,15 @@ void CalculateAdsorbateIntraBondDipoleBondDipoleForce(int m)
     cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
     UAdsorbateIntraBondDipoleBondDipole[CurrentSystem]+=energy;
+    if(ComputeBornTerm)
+    {
+      VECTOR oA1=AtomRigidOffset(FALSE,m,A1),oA2=AtomRigidOffset(FALSE,m,A2),oB1=AtomRigidOffset(FALSE,m,B1),oB2=AtomRigidOffset(FALSE,m,B2);
+      VECTOR drO,uAO,uBO;
+      drO.x=0.5*(oA1.x+oA2.x-oB1.x-oB2.x); drO.y=0.5*(oA1.y+oA2.y-oB1.y-oB2.y); drO.z=0.5*(oA1.z+oA2.z-oB1.z-oB2.z);
+      uAO.x=oA2.x-oA1.x; uAO.y=oA2.y-oA1.y; uAO.z=oA2.z-oA1.z;
+      uBO.x=oB2.x-oB1.x; uBO.y=oB2.y-oB1.y; uBO.z=oB2.z-oB1.z;
+      AddBondDipoleBondDipolePairBornTermCoulomb(DipoleMagnitudeA,sqrt(ri2),dipoleA,uAO,DipoleMagnitudeB,sqrt(rk2),dipoleB,uBO,dr,drO,1.0);
+    }
 
     term.x=COULOMBIC_CONVERSION_FACTOR*(Bt3*(cosA*cosB)*dr.x-Bt2*(cosAB*dr.x+cosB*dipoleA.x+cosA*dipoleB.x));
     term.y=COULOMBIC_CONVERSION_FACTOR*(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
@@ -6243,6 +6269,15 @@ void CalculateCationIntraBondDipoleBondDipoleForce(int m)
     cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     energy=COULOMBIC_CONVERSION_FACTOR*(Bt1*cosAB-Bt2*cosA*cosB);
     UCationIntraBondDipoleBondDipole[CurrentSystem]+=energy;
+    if(ComputeBornTerm)
+    {
+      VECTOR oA1=AtomRigidOffset(TRUE,m,A1),oA2=AtomRigidOffset(TRUE,m,A2),oB1=AtomRigidOffset(TRUE,m,B1),oB2=AtomRigidOffset(TRUE,m,B2);
+      VECTOR drO,uAO,uBO;
+      drO.x=0.5*(oA1.x+oA2.x-oB1.x-oB2.x); drO.y=0.5*(oA1.y+oA2.y-oB1.y-oB2.y); drO.z=0.5*(oA1.z+oA2.z-oB1.z-oB2.z);
+      uAO.x=oA2.x-oA1.x; uAO.y=oA2.y-oA1.y; uAO.z=oA2.z-oA1.z;
+      uBO.x=oB2.x-oB1.x; uBO.y=oB2.y-oB1.y; uBO.z=oB2.z-oB1.z;
+      AddBondDipoleBondDipolePairBornTermCoulomb(DipoleMagnitudeA,sqrt(ri2),dipoleA,uAO,DipoleMagnitudeB,sqrt(rk2),dipoleB,uBO,dr,drO,1.0);
+    }
 
     term.x=COULOMBIC_CONVERSION_FACTOR*(Bt3*(cosA*cosB)*dr.x-Bt2*(cosAB*dr.x+cosB*dipoleA.x+cosA*dipoleB.x));
     term.y=COULOMBIC_CONVERSION_FACTOR*(Bt3*(cosA*cosB)*dr.y-Bt2*(cosAB*dr.y+cosB*dipoleA.y+cosA*dipoleB.y));
