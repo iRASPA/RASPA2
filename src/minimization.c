@@ -2368,6 +2368,402 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
 
 // Compute the energy, generalized gradient, generalized Hessian matrix
 // This routine expects that state 'x' is expanded into the positions and cell-info
+/*********************************************************************************************************
+ * The terms without analytical minimization routines: Urey-Bradley (molecules), bond-bond (cations, frameworks),     *
+ * bond-bend, bend-bend, bond-torsion (molecules, frameworks) and bend-torsion (molecules).                          *
+ * The energy and the gradient are computed exactly from the force routines (forces on the atoms, mapped to the      *
+ * generalized coordinates: positions, centers-of-mass and orientations of rigid groups, and the cell). The Hessian  *
+ * is computed by central differences of this exact gradient.                                                        *
+ *********************************************************************************************************/
+
+// A molecule with rigid groups: the analytical bend, torsion, improper-torsion, inversion-bend, bond-bond and
+// intra-molecular VDW/Coulomb routines do not include the center-of-mass and orientation of the rigid groups;
+// these terms are then also handled here (the bond routine includes the rigid groups).
+int ComponentHasRigidGroups(int Type)
+{
+  int l;
+  for(l=0;l<Components[Type].NumberOfGroups;l++)
+    if(Components[Type].Groups[l].Rigid) return TRUE;
+  return FALSE;
+}
+
+static int MoleculeHasMissingMinimizationTerms(int Type)
+{
+  COMPONENT *c=&Components[Type];
+  if(ComponentHasRigidGroups(Type)&&((c->NumberOfBends>0)||(c->NumberOfTorsions>0)||(c->NumberOfImproperTorsions>0)||
+     (c->NumberOfInversionBends>0)||(c->NumberOfIntraVDW>0)||(c->NumberOfIntraChargeCharge>0)||(c->NumberOfBondBonds>0)))
+    return TRUE;
+  return (c->NumberOfUreyBradleys>0)||(c->NumberOfBondBends>0)||(c->NumberOfBendBends>0)||(c->NumberOfBondTorsions>0)||
+         (c->NumberOfBendTorsions>0)||(c->ExtraFrameworkMolecule&&(c->NumberOfBondBonds>0));
+}
+
+static int FrameworkHasMissingMinimizationTerms(void)
+{
+  int f1;
+
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return FALSE;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    if((Framework[CurrentSystem].NumberOfBondBonds[f1]>0)||(Framework[CurrentSystem].NumberOfBondBends[f1]>0)||
+       (Framework[CurrentSystem].NumberOfBendBends[f1]>0)||(Framework[CurrentSystem].NumberOfBondTorsions[f1]>0)) return TRUE;
+  return FALSE;
+}
+
+static int HasMissingMinimizationTerms(void)
+{
+  int i;
+
+  if(FrameworkHasMissingMinimizationTerms()) return TRUE;
+  for(i=0;i<NumberOfComponents;i++)
+    if(MoleculeHasMissingMinimizationTerms(i)) return TRUE;
+  return FALSE;
+}
+
+static void MissingTermsGradientStrain(REAL *Gradient,REAL_MATRIX3x3 S)
+{
+  int n=NumberOfCoordinatesMinimizationVariables;
+
+  switch(Ensemble[CurrentSystem])
+  {
+    case NPT:
+    case NPH:
+      Gradient[n]+=S.ax+S.by+S.cz;
+      break;
+    case NPTPR:
+    case NPHPR:
+      switch(NPTPRCellType[CurrentSystem])
+      {
+        case ISOTROPIC:
+        case ANISOTROPIC:
+          Gradient[n]+=S.ax;
+          Gradient[n+1]+=S.by;
+          Gradient[n+2]+=S.cz;
+          break;
+        case REGULAR:
+        case REGULAR_UPPER_TRIANGLE:
+          Gradient[n]+=S.ax;
+          Gradient[n+1]+=S.bx;
+          Gradient[n+2]+=S.cx;
+          Gradient[n+3]+=S.by;
+          Gradient[n+4]+=S.cy;
+          Gradient[n+5]+=S.cz;
+          break;
+        case MONOCLINIC:
+        case MONOCLINIC_UPPER_TRIANGLE:
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=S.by; Gradient[n+2]+=S.cy; Gradient[n+3]+=S.cz;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=S.cx; Gradient[n+2]+=S.by; Gradient[n+3]+=S.cz;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              Gradient[n]+=S.ax; Gradient[n+1]+=S.bx; Gradient[n+2]+=S.by; Gradient[n+3]+=S.cz;
+              break;
+          }
+          break;
+        default:
+          break;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+// adds minus the force 'f' on an atom to the gradient (flexible atom: its position; atom of a rigid group: the
+// center-of-mass and the orientation of the group); for an atom of a rigid group 'o' (offset to the center-of-mass)
+// is added to the strain derivative as in 'CalculateForce'
+static void MissingTermsAddAtomGradient(REAL *G,REAL_MATRIX3x3 *S,VECTOR f,int rigid,INT_VECTOR3 index,INT_VECTOR3 index_ori,int atom_index,VECTOR o)
+{
+  if(index.x>=0) G[index.x]-=f.x;
+  if(index.y>=0) G[index.y]-=f.y;
+  if(index.z>=0) G[index.z]-=f.z;
+  if(rigid)
+  {
+    if(index_ori.x>=0) G[index_ori.x]-=f.x*DVecX[atom_index].x+f.y*DVecX[atom_index].y+f.z*DVecX[atom_index].z;
+    if(index_ori.y>=0) G[index_ori.y]-=f.x*DVecY[atom_index].x+f.y*DVecY[atom_index].y+f.z*DVecY[atom_index].z;
+    if(index_ori.z>=0) G[index_ori.z]-=f.x*DVecZ[atom_index].x+f.y*DVecZ[atom_index].y+f.z*DVecZ[atom_index].z;
+    S->ax+=o.x*f.x; S->ay+=o.x*f.y; S->az+=o.x*f.z;
+    S->bx+=o.y*f.x; S->by+=o.y*f.y; S->bz+=o.y*f.z;
+    S->cx+=o.z*f.x; S->cy+=o.z*f.y; S->cz+=o.z*f.z;
+  }
+}
+
+// the energy, the gradient (added to 'G', if not NULL) and the strain derivative of the missing terms at the current positions
+static REAL MissingTermsDerivatives(REAL *G,REAL_MATRIX3x3 *Strain)
+{
+  int i,f1,m,l,A,Type,count,nr_atoms;
+  REAL energy;
+  VECTOR *StoredForces,f,o,zero={0.0,0.0,0.0};
+  REAL_MATRIX3x3 StoredStrain,S;
+  REAL StoredU[28];
+  INT_VECTOR3 none=UNDEFINED_INT_VECTOR3;
+  REAL *U[28];
+
+  U[0]=&UHostBondBond[CurrentSystem]; U[1]=&UHostBondBend[CurrentSystem]; U[2]=&UHostBendBend[CurrentSystem]; U[3]=&UHostBondTorsion[CurrentSystem];
+  U[4]=&UAdsorbateUreyBradley[CurrentSystem]; U[5]=&UAdsorbateBondBend[CurrentSystem]; U[6]=&UAdsorbateBendBend[CurrentSystem];
+  U[7]=&UAdsorbateBondTorsion[CurrentSystem]; U[8]=&UAdsorbateBendTorsion[CurrentSystem];
+  U[9]=&UCationUreyBradley[CurrentSystem]; U[10]=&UCationBondBond[CurrentSystem]; U[11]=&UCationBondBend[CurrentSystem];
+  U[12]=&UCationBendBend[CurrentSystem]; U[13]=&UCationBondTorsion[CurrentSystem]; U[14]=&UCationBendTorsion[CurrentSystem];
+  U[15]=&UAdsorbateBend[CurrentSystem]; U[16]=&UAdsorbateTorsion[CurrentSystem]; U[17]=&UAdsorbateImproperTorsion[CurrentSystem];
+  U[18]=&UAdsorbateInversionBend[CurrentSystem]; U[19]=&UAdsorbateIntraVDW[CurrentSystem]; U[20]=&UAdsorbateIntraChargeCharge[CurrentSystem];
+  U[21]=&UAdsorbateBondBond[CurrentSystem];
+  U[22]=&UCationBend[CurrentSystem]; U[23]=&UCationTorsion[CurrentSystem]; U[24]=&UCationImproperTorsion[CurrentSystem];
+  U[25]=&UCationInversionBend[CurrentSystem]; U[26]=&UCationIntraVDW[CurrentSystem]; U[27]=&UCationIntraChargeCharge[CurrentSystem];
+
+  // save and clear the forces, the strain derivative and the energies that the force routines change
+  nr_atoms=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++) nr_atoms+=Framework[CurrentSystem].NumberOfAtoms[f1];
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++) nr_atoms+=Adsorbates[CurrentSystem][m].NumberOfAtoms;
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++) nr_atoms+=Cations[CurrentSystem][m].NumberOfAtoms;
+  StoredForces=(VECTOR*)calloc(MAX2(nr_atoms,1),sizeof(VECTOR));
+  count=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+    { StoredForces[count++]=Framework[CurrentSystem].Atoms[f1][i].Force; Framework[CurrentSystem].Atoms[f1][i].Force=zero; }
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+    for(i=0;i<Adsorbates[CurrentSystem][m].NumberOfAtoms;i++)
+    { StoredForces[count++]=Adsorbates[CurrentSystem][m].Atoms[i].Force; Adsorbates[CurrentSystem][m].Atoms[i].Force=zero; }
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    for(i=0;i<Cations[CurrentSystem][m].NumberOfAtoms;i++)
+    { StoredForces[count++]=Cations[CurrentSystem][m].Atoms[i].Force; Cations[CurrentSystem][m].Atoms[i].Force=zero; }
+  StoredStrain=StrainDerivativeTensor[CurrentSystem];
+  StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
+  StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
+  StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
+  for(i=0;i<28;i++) { StoredU[i]=*U[i]; *U[i]=0.0; }
+
+  if(FrameworkHasMissingMinimizationTerms())
+  {
+    CalculateFrameworkBondBondForce();
+    CalculateFrameworkBondBendForce();
+    CalculateFrameworkBendBendForce();
+    CalculateFrameworkBondTorsionForce();
+  }
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    if(!MoleculeHasMissingMinimizationTerms(Adsorbates[CurrentSystem][m].Type)) continue;
+    CalculateAdsorbateUreyBradleyForce(m);
+    CalculateAdsorbateBondBendForce(m);
+    CalculateAdsorbateBendBendForce(m);
+    CalculateAdsorbateBondTorsionForce(m);
+    CalculateAdsorbateBendTorsionForce(m);
+    if(ComponentHasRigidGroups(Adsorbates[CurrentSystem][m].Type))
+    {
+      CalculateAdsorbateBendForce(m);
+      CalculateAdsorbateTorsionForce(m);
+      CalculateAdsorbateImproperTorsionForce(m);
+      CalculateAdsorbateInversionBendForce(m);
+      CalculateAdsorbateIntraVDWForce(m);
+      CalculateAdsorbateIntraChargeChargeForce(m);
+      CalculateAdsorbateBondBondForce(m);
+    }
+  }
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    if(!MoleculeHasMissingMinimizationTerms(Cations[CurrentSystem][m].Type)) continue;
+    CalculateCationUreyBradleyForce(m);
+    CalculateCationBondBondForce(m);
+    CalculateCationBondBendForce(m);
+    CalculateCationBendBendForce(m);
+    CalculateCationBondTorsionForce(m);
+    CalculateCationBendTorsionForce(m);
+    if(ComponentHasRigidGroups(Cations[CurrentSystem][m].Type))
+    {
+      CalculateCationBendForce(m);
+      CalculateCationTorsionForce(m);
+      CalculateCationImproperTorsionForce(m);
+      CalculateCationInversionBendForce(m);
+      CalculateCationIntraVDWForce(m);
+      CalculateCationIntraChargeChargeForce(m);
+    }
+  }
+
+  energy=0.0;
+  for(i=0;i<28;i++) energy+=*U[i];
+  S=StrainDerivativeTensor[CurrentSystem];
+
+  // forces to the gradient (and the rigid-group correction of the strain derivative)
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+    {
+      f=Framework[CurrentSystem].Atoms[f1][i].Force;
+      if(G) MissingTermsAddAtomGradient(G,&S,f,FALSE,Framework[CurrentSystem].Atoms[f1][i].HessianIndex,none,0,zero);
+    }
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+  {
+    Type=Adsorbates[CurrentSystem][m].Type;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+      for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+      {
+        A=Components[Type].Groups[l].Atoms[i];
+        f=Adsorbates[CurrentSystem][m].Atoms[A].Force;
+        if(Components[Type].Groups[l].Rigid)
+        {
+          VECTOR com=Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassPosition;
+          o.x=Adsorbates[CurrentSystem][m].Atoms[A].Position.x-com.x;
+          o.y=Adsorbates[CurrentSystem][m].Atoms[A].Position.y-com.y;
+          o.z=Adsorbates[CurrentSystem][m].Atoms[A].Position.z-com.z;
+          MissingTermsAddAtomGradient(G?G:NULL,&S,f,TRUE,Adsorbates[CurrentSystem][m].Groups[l].HessianIndex,
+                                      Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation,Adsorbates[CurrentSystem][m].Atoms[A].HessianAtomIndex,o);
+        }
+        else if(G)
+          MissingTermsAddAtomGradient(G,&S,f,FALSE,Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex,none,0,zero);
+      }
+  }
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    Type=Cations[CurrentSystem][m].Type;
+    for(l=0;l<Components[Type].NumberOfGroups;l++)
+      for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+      {
+        A=Components[Type].Groups[l].Atoms[i];
+        f=Cations[CurrentSystem][m].Atoms[A].Force;
+        if(Components[Type].Groups[l].Rigid)
+        {
+          VECTOR com=Cations[CurrentSystem][m].Groups[l].CenterOfMassPosition;
+          o.x=Cations[CurrentSystem][m].Atoms[A].Position.x-com.x;
+          o.y=Cations[CurrentSystem][m].Atoms[A].Position.y-com.y;
+          o.z=Cations[CurrentSystem][m].Atoms[A].Position.z-com.z;
+          MissingTermsAddAtomGradient(G?G:NULL,&S,f,TRUE,Cations[CurrentSystem][m].Groups[l].HessianIndex,
+                                      Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation,Cations[CurrentSystem][m].Atoms[A].HessianAtomIndex,o);
+        }
+        else if(G)
+          MissingTermsAddAtomGradient(G,&S,f,FALSE,Cations[CurrentSystem][m].Atoms[A].HessianIndex,none,0,zero);
+      }
+  }
+  if(G) MissingTermsGradientStrain(G,S);
+  if(Strain) *Strain=S;
+
+  // restore
+  count=0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      Framework[CurrentSystem].Atoms[f1][i].Force=StoredForces[count++];
+  for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
+    for(i=0;i<Adsorbates[CurrentSystem][m].NumberOfAtoms;i++)
+      Adsorbates[CurrentSystem][m].Atoms[i].Force=StoredForces[count++];
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+    for(i=0;i<Cations[CurrentSystem][m].NumberOfAtoms;i++)
+      Cations[CurrentSystem][m].Atoms[i].Force=StoredForces[count++];
+  free(StoredForces);
+  StrainDerivativeTensor[CurrentSystem]=StoredStrain;
+  for(i=0;i<28;i++) *U[i]=StoredU[i];
+
+  return energy;
+}
+
+// adds the energy, gradient, strain derivative and Hessian of the missing terms
+static void AddMissingMinimizationTerms(REAL *Energy,REAL *Gradient,REAL_MATRIX Hessian,REAL_MATRIX3x3 *StrainFirstDerivative,
+                                        int ComputeGradient,int ComputeHessian)
+{
+  int i,j,k,f1,m,l,A,Type,nvar,np,nb,ntotal;
+  REAL_MATRIX3x3 S;
+  REAL *G,*Gf1,*Gf2,*Gb1,*Gb2,*x,store;
+  int *perturb;
+  const REAL delta=1e-5;
+
+  if(!HasMissingMinimizationTerms()) return;
+
+  np=NumberOfCoordinatesMinimizationVariables;
+  nb=NumberOfCellMinimizationVariables;
+  ntotal=np+nb;
+
+  G=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+  *Energy+=MissingTermsDerivatives(G,&S);
+  StrainFirstDerivative->ax+=S.ax; StrainFirstDerivative->bx+=S.bx; StrainFirstDerivative->cx+=S.cx;
+  StrainFirstDerivative->ay+=S.ay; StrainFirstDerivative->by+=S.by; StrainFirstDerivative->cy+=S.cy;
+  StrainFirstDerivative->az+=S.az; StrainFirstDerivative->bz+=S.bz; StrainFirstDerivative->cz+=S.cz;
+  if(ComputeGradient)
+    for(i=0;i<ntotal;i++)
+      Gradient[i]+=G[i];
+
+  if(ComputeHessian)
+  {
+    // the generalized coordinates the missing terms depend on (and all cell variables)
+    perturb=(int*)calloc(MAX2(ntotal,1),sizeof(int));
+    if(FrameworkHasMissingMinimizationTerms())
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+        for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+        {
+          INT_VECTOR3 idx=Framework[CurrentSystem].Atoms[f1][i].HessianIndex;
+          if(idx.x>=0) perturb[idx.x]=TRUE;
+          if(idx.y>=0) perturb[idx.y]=TRUE;
+          if(idx.z>=0) perturb[idx.z]=TRUE;
+        }
+    for(k=0;k<2;k++)
+    {
+      int nr_molecules=(k==0)?NumberOfAdsorbateMolecules[CurrentSystem]:NumberOfCationMolecules[CurrentSystem];
+      for(m=0;m<nr_molecules;m++)
+      {
+        Type=(k==0)?Adsorbates[CurrentSystem][m].Type:Cations[CurrentSystem][m].Type;
+        if(!MoleculeHasMissingMinimizationTerms(Type)) continue;
+        for(l=0;l<Components[Type].NumberOfGroups;l++)
+        {
+          INT_VECTOR3 idx,idx2;
+          if(Components[Type].Groups[l].Rigid)
+          {
+            idx=(k==0)?Adsorbates[CurrentSystem][m].Groups[l].HessianIndex:Cations[CurrentSystem][m].Groups[l].HessianIndex;
+            idx2=(k==0)?Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation:Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation;
+            if(idx.x>=0) perturb[idx.x]=TRUE;
+            if(idx.y>=0) perturb[idx.y]=TRUE;
+            if(idx.z>=0) perturb[idx.z]=TRUE;
+            if(idx2.x>=0) perturb[idx2.x]=TRUE;
+            if(idx2.y>=0) perturb[idx2.y]=TRUE;
+            if(idx2.z>=0) perturb[idx2.z]=TRUE;
+          }
+          else
+          {
+            for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+            {
+              A=Components[Type].Groups[l].Atoms[i];
+              idx=(k==0)?Adsorbates[CurrentSystem][m].Atoms[A].HessianIndex:Cations[CurrentSystem][m].Atoms[A].HessianIndex;
+              if(idx.x>=0) perturb[idx.x]=TRUE;
+              if(idx.y>=0) perturb[idx.y]=TRUE;
+              if(idx.z>=0) perturb[idx.z]=TRUE;
+            }
+          }
+        }
+      }
+    }
+    for(i=np;i<ntotal;i++) perturb[i]=TRUE;
+
+    // central differences of the exact gradient: H[i][j]=dG_j/dx_i (upper triangle), as in 'NumericallyComputeDerivatives'
+    x=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    Gf1=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    Gf2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    Gb1=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    Gb2=(REAL*)calloc(MAX2(ntotal,1),sizeof(REAL));
+    CreateGeneralizedCoordinatesFromPositions(np,nb,x);
+    nvar=0;
+    for(i=0;i<ntotal;i++)
+    {
+      if(!perturb[i]) continue;
+      nvar++;
+      store=x[i];
+      #define MISSING_TERMS_GRADIENT_AT(shift,Gout) \
+        { memset(Gout,0,ntotal*sizeof(REAL)); x[i]=store+(shift); CreatePositionsFromGeneralizedCoordinates(np,nb,x); \
+          PreComputeRotationDerivatives(); MissingTermsDerivatives(Gout,NULL); }
+      MISSING_TERMS_GRADIENT_AT(delta,Gf2)
+      MISSING_TERMS_GRADIENT_AT(0.5*delta,Gf1)
+      MISSING_TERMS_GRADIENT_AT(-0.5*delta,Gb1)
+      MISSING_TERMS_GRADIENT_AT(-delta,Gb2)
+      #undef MISSING_TERMS_GRADIENT_AT
+      x[i]=store;
+      for(j=i;j<ntotal;j++)
+        Hessian.element[i][j]+=(-Gf2[j]+8.0*Gf1[j]-8.0*Gb1[j]+Gb2[j])/(6.0*delta);
+    }
+    // restore the positions, the cell and the rotation derivatives
+    CreatePositionsFromGeneralizedCoordinates(np,nb,x);
+    PreComputeRotationDerivatives();
+
+    free(x); free(Gf1); free(Gf2); free(Gb1); free(Gb2);
+    free(perturb);
+  }
+  free(G);
+}
+
 void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,REAL_MATRIX3x3 *StrainFirstDerivative,
                          int ComputeGradient,int ComputeHessian)
 {
@@ -2435,6 +2831,9 @@ void EvaluateDerivatives(int n,REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian,R
   // compute the Ewald-summation contributions
   if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     CalculateEwaldFourierDerivatives(Energy,Gradient,Hessian,StrainFirstDerivative,ComputeGradient,ComputeHessian);
+
+  // the terms without analytical minimization routines (exact energy and gradient, numerical Hessian)
+  AddMissingMinimizationTerms(Energy,Gradient,Hessian,StrainFirstDerivative,ComputeGradient,ComputeHessian);
 
   // these are not yet implemented analytically
   if(ComputeHessian)

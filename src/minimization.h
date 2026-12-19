@@ -288,6 +288,7 @@ extern REAL_MATRIX3x3 StoredBox;
 extern REAL_MATRIX3x3 StoredReplicaBox;
 extern REAL_MATRIX3x3 StoredInverseBox;
 
+int ComponentHasRigidGroups(int Type);
 extern VECTOR *DVecX;
 extern VECTOR *DVecY;
 extern VECTOR *DVecZ;

@@ -4722,6 +4722,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfBends=Components[Type].NumberOfBends;
 
     for(i=0;i<NumberOfBends;i++)
@@ -5171,6 +5172,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfBends=Components[Type].NumberOfBends;
 
     for(i=0;i<NumberOfBends;i++)
@@ -5621,6 +5623,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfTorsions;i++)
     {
       A=Components[Type].Torsions[i].A;
@@ -6445,6 +6448,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfTorsions;i++)
     {
       A=Components[Type].Torsions[i].A;
@@ -7267,6 +7271,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfImproperTorsions;i++)
     {
       A=Components[Type].ImproperTorsions[i].A;
@@ -8050,6 +8055,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfImproperTorsions;i++)
     {
       A=Components[Type].ImproperTorsions[i].A;
@@ -8824,6 +8830,7 @@ void CalculateAdsorbateBondBondHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfBondBonds=Components[Type].NumberOfBondBonds;
     for(i=0;i<NumberOfBondBonds;i++)
     {
@@ -9079,6 +9086,7 @@ void CalculateAdsorbateIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX H
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfIntraVDW=Components[Type].NumberOfIntraVDW;
     for(i=0;i<NumberOfIntraVDW;i++)
     {
@@ -9217,6 +9225,7 @@ void CalculateCationIntraVDWHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfIntraVDW=Components[Type].NumberOfIntraVDW;
     for(i=0;i<NumberOfIntraVDW;i++)
     {
@@ -9355,6 +9364,7 @@ void CalculateAdsorbateIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATR
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfIntraCoulomb=Components[Type].NumberOfIntraChargeCharge;
     for(i=0;i<NumberOfIntraCoulomb;i++)
     {
@@ -9503,6 +9513,7 @@ void CalculateCationIntraCoulombHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX 
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     NumberOfIntraCoulomb=Components[Type].NumberOfIntraChargeCharge;
     for(i=0;i<NumberOfIntraCoulomb;i++)
     {
@@ -9859,6 +9870,7 @@ void CalculateAdsorbateInversionBendHessian(REAL *Energy,REAL* Gradient,REAL_MAT
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfInversionBends;i++)
     {
       A=Components[Type].InversionBends[i].A;
@@ -10574,6 +10586,7 @@ void CalculateCationInversionBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
+    if(ComponentHasRigidGroups(Type)) continue; // handled (exactly) by 'AddMissingMinimizationTerms'
     for(i=0;i<Components[Type].NumberOfInversionBends;i++)
     {
       A=Components[Type].InversionBends[i].A;

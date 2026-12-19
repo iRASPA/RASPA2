@@ -5024,13 +5024,11 @@ void CalculateStrainDerivativeOfNumericalParts(void)
   StrainDerivativeTensor[CurrentSystem].ax=StrainDerivativeTensor[CurrentSystem].bx=StrainDerivativeTensor[CurrentSystem].cx=0.0;
   StrainDerivativeTensor[CurrentSystem].ay=StrainDerivativeTensor[CurrentSystem].by=StrainDerivativeTensor[CurrentSystem].cy=0.0;
   StrainDerivativeTensor[CurrentSystem].az=StrainDerivativeTensor[CurrentSystem].bz=StrainDerivativeTensor[CurrentSystem].cz=0.0;
+  // the cross terms (bond-bond, bond-bend, bend-bend, bond-torsion) and the Urey-Bradley terms are handled completely
+  // (energy, gradient and Hessian) by 'AddMissingMinimizationTerms' in 'minimization.c'
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
     CalculateFrameworkInversionBendForce();
-    CalculateFrameworkBondBondForce();
-    CalculateFrameworkBondBendForce();
-    CalculateFrameworkBendBendForce();
-    CalculateFrameworkBondTorsionForce();
     CalculateFrameworkBendTorsionForce();
   }
 
@@ -5039,22 +5037,11 @@ void CalculateStrainDerivativeOfNumericalParts(void)
   {
     CalculateAdsorbateInversionBendForce(m);
     CalculateAdsorbateBondBondForce(m);
-    CalculateAdsorbateBondBendForce(m);
-    CalculateAdsorbateBendBendForce(m);
-    CalculateAdsorbateBondTorsionForce(m);
-    CalculateAdsorbateBendTorsionForce(m);
   }
 
   // contribution of the intra molecular interactions of the cations
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
-  {
     CalculateCationInversionBendForce(m);
-    CalculateCationBondBondForce(m);
-    CalculateCationBondBendForce(m);
-    CalculateCationBendBendForce(m);
-    CalculateCationBondTorsionForce(m);
-    CalculateCationBendTorsionForce(m);
-  }
 }
 
 // the part of 'CalculateStrainDerivativeOfNumericalParts' that depends on the position of a single atom:
@@ -5324,6 +5311,7 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
     if((Components[Type].NumberOfInversionBends==0)&&(Components[Type].NumberOfBondBonds==0)) continue;
+    if(ComponentHasRigidGroups(Type)) continue;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
       if(Components[Type].Groups[l].Rigid) continue;
@@ -5341,6 +5329,7 @@ void AddRemainderOfCrossTermNumerically(REAL_MATRIX HessianMatrix)
   {
     Type=Cations[CurrentSystem][m].Type;
     if(Components[Type].NumberOfInversionBends==0) continue;
+    if(ComponentHasRigidGroups(Type)) continue;
     for(l=0;l<Components[Type].NumberOfGroups;l++)
     {
       if(Components[Type].Groups[l].Rigid) continue;
@@ -5369,14 +5358,19 @@ static void CalculateStrainDerivativeOfNumericalBornParts(void)
     CalculateFrameworkBendTorsionForce();
   }
 
+  // (molecules with rigid groups are handled exactly by 'AddMissingMinimizationTerms')
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
+    if(ComponentHasRigidGroups(Adsorbates[CurrentSystem][m].Type)) continue;
     CalculateAdsorbateInversionBendForce(m);
     CalculateAdsorbateBondBondForce(m);
   }
 
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    if(ComponentHasRigidGroups(Cations[CurrentSystem][m].Type)) continue;
     CalculateCationInversionBendForce(m);
+  }
 }
 
 void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
