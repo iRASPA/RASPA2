@@ -82,7 +82,7 @@ static int CellCanChange(int sys)
      (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
 
   if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||
-     (SimulationType==NUMERICAL))
+     (SimulationType==NUMERICAL)||(SimulationType==BARRIER_RECROSSING))
   {
     for(e=0;e<2;e++)
     {
@@ -91,7 +91,7 @@ static int CellCanChange(int sys)
         case NPT: case NPH: case NPTPR: case NPHPR:
           return TRUE;
         case MuPT: case MuPTPR:
-          if(SimulationType==MOLECULAR_DYNAMICS) return TRUE;
+          if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)) return TRUE;
           break;
         default:
           break;
@@ -321,9 +321,9 @@ void CheckForErrors(void)
   {
     for(j=0;j<NumberOfSystems;j++)
     {
-      if((RunEnsemble[j]==NPTPR)||(RunEnsemble[j]==NPHPR)||(RunEnsemble[j]==MuPTPR))
+      if((RunEnsemble[j]==NPTPR)||(RunEnsemble[j]==NPHPR)||(RunEnsemble[j]==MuPTPR)||(RunEnsemble[j]==MuPT))
       {
-        fprintf(stderr, "ERROR: barrier recrossing is not supported in the NPTPR, NPHPR, or MuPTPR ensemble (system %d).\n",j);
+        fprintf(stderr, "ERROR: barrier recrossing is not supported in the NPTPR, NPHPR, MuPT, or MuPTPR ensemble (system %d).\n",j);
         exit(1);
       }
     }
@@ -597,17 +597,35 @@ void CheckForErrors(void)
     }
   }
 
-  // the cell-variables of the minimizer (and of the numerical derivatives and vibrational spectra) are only implemented in 3D:
-  // the bonded, Ewald and strain routines of the Hessian have no 2D version
+  // the minimizer (and the numerical derivatives and vibrational spectra) is only implemented in 3D: the bonded, Ewald and
+  // strain routines of the Hessian have no 2D version
   if(((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||(SimulationType==SPECTRA))&&(Dimension!=3))
   {
+    fprintf(stderr, "ERROR: minimization, numerical derivatives and vibrational spectra are only implemented for 'Dimension 3'.\n");
+    exit(1);
+  }
+
+  // mixed rigid and flexible frameworks with the Ewald summation in molecular dynamics: the Fourier stress (pressure) contains
+  // the Fourier part of the rigid frameworks themselves (alpha-dependent pressure)
+  if((SimulationType==MOLECULAR_DYNAMICS)&&(ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+  {
+    int f1,HasRigid,HasFlexible;
+
     for(j=0;j<NumberOfSystems;j++)
-      if((Ensemble[j]==NPT)||(Ensemble[j]==NPH)||(Ensemble[j]==NPTPR)||(Ensemble[j]==NPHPR))
+    {
+      HasRigid=HasFlexible=FALSE;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
       {
-        fprintf(stderr, "ERROR: minimization, numerical derivatives and vibrational spectra with cell variables (NPT, NPH, NPTPR, NPHPR)\n");
-        fprintf(stderr, "       are only implemented for 'Dimension 3'.\n");
+        if(Framework[j].FrameworkModels[f1]==FLEXIBLE) HasFlexible=TRUE;
+        else HasRigid=TRUE;
+      }
+      if(HasRigid&&HasFlexible)
+      {
+        fprintf(stderr,"ERROR: system %d: molecular dynamics with mixed rigid and flexible frameworks is not supported with the Ewald\n"
+                       "       summation (the Fourier stress contains the self-interaction of the rigid frameworks).\n",j);
         exit(1);
       }
+    }
   }
 
   // intra-framework bond-dipole interactions are computed with the minimum image only (no replica cells)
@@ -700,6 +718,31 @@ void CheckForErrors(void)
         fprintf(stderr, "ERROR: system %d: a distance/angle/dihedral constraint (RATTLE) involves an atom that is fixed in only one or two\n",j);
         fprintf(stderr, "       directions, or an atom of a rigid framework; this is not supported in molecular dynamics.\n");
         exit(1);
+      }
+    }
+  }
+
+  // molecular dynamics (and barrier recrossing) with a barostat and a rigid framework: the cell changes but the rigid framework
+  // does not follow it (unphysical; the energy of the resulting configuration is meaningless)
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING))
+  {
+    int f1,e,ens,HasRigid;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      HasRigid=FALSE;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        if(Framework[j].FrameworkModels[f1]!=FLEXIBLE) HasRigid=TRUE;
+      if(!HasRigid) continue;
+      for(e=0;e<2;e++)
+      {
+        ens=(e==0)?InitEnsemble[j]:RunEnsemble[j];
+        if((ens==NPT)||(ens==NPH)||(ens==NPTPR)||(ens==NPHPR)||(ens==MuPT)||(ens==MuPTPR))
+        {
+          fprintf(stderr,"ERROR: system %d: molecular dynamics with a barostat (NPT, NPH, NPTPR, NPHPR, MuPT, MuPTPR) requires a\n"
+                         "       flexible framework: a rigid framework does not follow the changes of the cell.\n",j);
+          exit(1);
+        }
       }
     }
   }

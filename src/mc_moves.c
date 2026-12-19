@@ -11186,6 +11186,18 @@ static VECTOR VolumeMoveDisplacement(VECTOR pos,REAL scale,REAL_MATRIX3x3 OldInv
  * Note       | CF scaling factors are used when set.                                                    *
  *********************************************************************************************************/
 
+// the number of fractional (non-integer) molecules of a system: the CFCMC fractional molecules and the reaction (RXMC)
+// fractional molecules; they are not counted in the V^N factor of the volume moves (only the integer molecules)
+static int NumberOfNonIntegerMolecules(int sys)
+{
+  int c,n;
+
+  n=NumberOfFractionalMolecules[sys];
+  for(c=0;c<NumberOfComponents;c++)
+    n+=Components[c].NumberOfRXMCMoleculesPresent[sys];
+  return n;
+}
+
 int VolumeMove(void)
 {
   int i,j,f1;
@@ -11198,7 +11210,7 @@ int VolumeMove(void)
 
   // the number of scaled positions: the atoms of a flexible framework are scaled individually, a rigid framework
   // (in a system with also flexible frameworks) is moved as a whole
-  NumberOfMolecules=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
+  NumberOfMolecules=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]-NumberOfNonIntegerMolecules(CurrentSystem);
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -11209,7 +11221,7 @@ int VolumeMove(void)
         NumberOfMolecules+=1;
     }
   }
-  if(NumberOfMolecules==0) return 0;
+  if(NumberOfMolecules+NumberOfNonIntegerMolecules(CurrentSystem)==0) return 0;
 
   // do not do volumes when a rigid framework is present
   if((Framework[CurrentSystem].FrameworkModel!=NONE)&&(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)) return 0;
@@ -12319,7 +12331,7 @@ int BoxShapeChangeMove(void)
 
   // the number of scaled positions: the atoms of a flexible framework are scaled individually, a rigid framework
   // is moved as a whole
-  NumberOfMolecules=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
+  NumberOfMolecules=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]-NumberOfNonIntegerMolecules(CurrentSystem);
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -15920,6 +15932,9 @@ int GibbsVolumeMove(void)
     NumberOfMoleculesA-=NumberOfFractionalMolecules[A];
     NumberOfMoleculesB-=NumberOfFractionalMolecules[B];
   }
+  // the reaction (RXMC) fractional molecules are always present in every box: only the integer molecules are counted
+  NumberOfMoleculesA-=NumberOfNonIntegerMolecules(A)-NumberOfFractionalMolecules[A];
+  NumberOfMoleculesB-=NumberOfNonIntegerMolecules(B)-NumberOfFractionalMolecules[B];
 
   if(RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
         ((NumberOfMoleculesA+1.0)*log(Volume[A]/StoredVolume[A]))+

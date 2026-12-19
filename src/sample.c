@@ -512,6 +512,10 @@ static inline int RDFBin(REAL r,REAL deltaR)
   return MIN2((int)(r/deltaR),RDFHistogramSize[CurrentSystem]-1);
 }
 
+// the histogram of the internal pairs of the rigid frameworks of each system: these distances do not change (rigid frameworks
+// have a fixed cell and shape), so it is computed once and added at every sample (the pairs are part of the normalization)
+static REAL **RigidFrameworkRDF=NULL;
+
 void SampleRadialDistributionFunction(int Switch)
 {
   int f1,f2;
@@ -596,6 +600,57 @@ void SampleRadialDistributionFunction(int Switch)
               }
             }
           }
+        }
+      }
+
+      // contributions from the internal pairs of rigid frameworks (computed once)
+      {
+        int HasRigid=FALSE,nh=RDFHistogramSize[CurrentSystem],np=NumberOfPseudoAtoms;
+        REAL *h;
+
+        for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+          if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) HasRigid=TRUE;
+        if(HasRigid)
+        {
+          if(!RigidFrameworkRDF) RigidFrameworkRDF=(REAL**)calloc(NumberOfSystems,sizeof(REAL*));
+          if(!RigidFrameworkRDF[CurrentSystem])
+          {
+            h=RigidFrameworkRDF[CurrentSystem]=(REAL*)calloc((size_t)np*np*nh,sizeof(REAL));
+            for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+            {
+              if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE) continue;
+              for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+              {
+                TypeA=Framework[CurrentSystem].Atoms[f1][i].Type;
+                if(!PseudoAtoms[TypeA].PrintToPDB) continue;
+                posA=Framework[CurrentSystem].Atoms[f1][i].Position;
+                for(j=i+1;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
+                {
+                  // (the same exclusions as for flexible frameworks, when the exclusion matrix is available)
+                  if(Framework[CurrentSystem].ExclusionMatrix&&Framework[CurrentSystem].ExclusionMatrix[f1]&&
+                     BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][i][j],0)) continue;
+                  TypeB=Framework[CurrentSystem].Atoms[f1][j].Type;
+                  if(!PseudoAtoms[TypeB].PrintToPDB) continue;
+                  posB=Framework[CurrentSystem].Atoms[f1][j].Position;
+                  dr.x=posA.x-posB.x;
+                  dr.y=posA.y-posB.y;
+                  dr.z=posA.z-posB.z;
+                  dr=ApplyBoundaryCondition(dr);
+                  r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+                  if(r<RDFRange[CurrentSystem])
+                  {
+                    h[((size_t)TypeA*np+TypeB)*nh+RDFBin(r,deltaR)]+=1.0;
+                    h[((size_t)TypeB*np+TypeA)*nh+RDFBin(r,deltaR)]+=1.0;
+                  }
+                }
+              }
+            }
+          }
+          h=RigidFrameworkRDF[CurrentSystem];
+          for(i=0;i<np;i++)
+            for(j=0;j<np;j++)
+              for(k=0;k<nh;k++)
+                RadialDistributionFunction[CurrentSystem][i][j][k]+=h[((size_t)i*np+j)*nh+k];
         }
       }
 

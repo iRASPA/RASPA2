@@ -440,7 +440,7 @@ void MolecularDynamicsSimulation(void)
       // evolve the system a full time-step
       Integration();
 
-      // prevent heating of the core-shells
+      // prevent heating of the core-shells during the equilibration (adiabatic start)
       AdjustCoreShellVelocities();
 
       // update the current energy-drift
@@ -461,6 +461,30 @@ void MolecularDynamicsSimulation(void)
   // initialize sampling-routines at the start of the production run
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
+    // core-shell frameworks: the relative core-shell motion is kept cold during the equilibration only (adiabatic start);
+    // in the production run the shells move freely with their own mass, so from here on their (free) degrees of freedom
+    // are counted (temperature and thermostat consistent with the kinetic energy, which includes the shells)
+    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    {
+      int f1,k,nr_shell_free=0;
+
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      {
+        if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+        for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
+          if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][k].Type].CoreShell==SHELL)
+            nr_shell_free+=(Framework[CurrentSystem].Atoms[f1][k].Fixed.x?0:1)+(Framework[CurrentSystem].Atoms[f1][k].Fixed.y?0:1)+
+                           (Framework[CurrentSystem].Atoms[f1][k].Fixed.z?0:1);
+      }
+      if(nr_shell_free>0)
+      {
+        DegreesOfFreedom[CurrentSystem]+=nr_shell_free;
+        DegreesOfFreedomTranslation[CurrentSystem]+=nr_shell_free;
+        DegreesOfFreedomFramework[CurrentSystem]+=nr_shell_free;
+        UpdateNoseHooverDegreesOfFreedomCurrentSystem();
+      }
+    }
+
     if(Ensemble[CurrentSystem]!=RunEnsemble[CurrentSystem])
     {
       Ensemble[CurrentSystem]=RunEnsemble[CurrentSystem];

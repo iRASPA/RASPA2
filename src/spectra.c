@@ -676,7 +676,8 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
 
   for(i=0;i<n;i++)
   {
-    if(RemovedMode[i]) continue;  // s1..s5 stay zero
+    // s1..s5 stay zero for the projected-out modes and for imaginary modes (negative eigenvalue, a saddle point)
+    if(RemovedMode[i]||(Eigenvalues[i]<0.0)) continue;
     dot_produkt=0.0;
     dot_produktx=0.0;
     dot_produkty=0.0;

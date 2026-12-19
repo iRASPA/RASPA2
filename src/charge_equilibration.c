@@ -292,9 +292,11 @@ REAL getJ(int i, int j)
 //  bVnum=3;
 //  cVnum=3;
   minCellLength = 250;
-  aVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].ax) ) - 1;
-  bVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].by) ) - 1;
-  cVnum = ceil(minCellLength / (2.0 * Box[CurrentSystem].cz) ) - 1;
+  // the number of images along a, b and c follows from the perpendicular widths of the cell (equal to the box lengths
+  // only for orthogonal cells; for triclinic cells the widths are smaller and more images are needed)
+  aVnum = ceil(minCellLength / (2.0 * BoxProperties[CurrentSystem].cx) ) - 1;
+  bVnum = ceil(minCellLength / (2.0 * BoxProperties[CurrentSystem].cy) ) - 1;
+  cVnum = ceil(minCellLength / (2.0 * BoxProperties[CurrentSystem].cz) ) - 1;
 
   // the positions are not wrapped to the minimum image: the direct neighbouring cells must always be included
   // (otherwise, for a cell length >= 125 A, the nearest image of a pair across the cell boundary is missed)

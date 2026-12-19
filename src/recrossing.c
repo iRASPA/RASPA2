@@ -97,18 +97,28 @@ int *PutMoleculeOnBarrier;
 // the box at the start of the recrossing run: every trajectory (A and B) starts from this box
 // (for the isobaric ensembles the box changes during the integration)
 static REAL_MATRIX3x3 *BarrierStartBox;
+// the positions of a rigid framework at the start of the recrossing run: in the isobaric ensembles they are scaled with the box
+// (a flexible framework is restored from the reference positions instead)
+static VECTOR ***BarrierStartFrameworkPositions;
 
 // the velocity of the (logarithm of the) volume of the isotropic barostat (thermo_baro_stats.c)
 extern REAL *LnVolumeVelocity;
 
 static void RestoreBarrierStartBox(void)
 {
+  int i,f1;
   REAL det;
 
   if(memcmp(&Box[CurrentSystem],&BarrierStartBox[CurrentSystem],sizeof(REAL_MATRIX3x3))==0) return;
 
   Box[CurrentSystem]=BarrierStartBox[CurrentSystem];
   Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)
+  {
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+        Framework[CurrentSystem].Atoms[f1][i].Position=BarrierStartFrameworkPositions[CurrentSystem][f1][i];
+  }
   UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
@@ -527,6 +537,27 @@ void RetrievePositionsAndVelocitiesAndInvertVelocities(void)
   }
 }
 
+// the barrier position in the current box: in the isobaric ensembles the positions (and a rigid or flexible framework)
+// are scaled with the box, and the barrier, fixed in fractional coordinates, has to move with it
+static VECTOR CurrentBarrierPosition(void)
+{
+  REAL det;
+  REAL_MATRIX3x3 InverseStartBox;
+  VECTOR s,r;
+
+  if(memcmp(&Box[CurrentSystem],&BarrierStartBox[CurrentSystem],sizeof(REAL_MATRIX3x3))==0) return BarrierPosition[CurrentSystem];
+
+  Invert3x3Matrix(&BarrierStartBox[CurrentSystem],&InverseStartBox,&det);
+  r=BarrierPosition[CurrentSystem];
+  s.x=InverseStartBox.ax*r.x+InverseStartBox.bx*r.y+InverseStartBox.cx*r.z;
+  s.y=InverseStartBox.ay*r.x+InverseStartBox.by*r.y+InverseStartBox.cy*r.z;
+  s.z=InverseStartBox.az*r.x+InverseStartBox.bz*r.y+InverseStartBox.cz*r.z;
+  r.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z;
+  r.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
+  r.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
+  return r;
+}
+
 // the conversion factor from the fractional reaction coordinate q=n.s (n: 'BarrierNormal', s: fractional position)
 // to the Cartesian distance to the plane q=0: 1/|grad q|, with grad q=h^{-T} n
 static REAL BarrierDistanceScale(void)
@@ -545,7 +576,7 @@ int BarrierRecrossing(void)
   int i,j,k,count[NumberOfSystems],index,*iterations;
   static FILE **FilePtr;
   FILE *FilePtrOut;
-  VECTOR ra,rb,velA;
+  VECTOR ra,rb,velA,Barrier;
   REAL DistanceAToPlaneABC,DistanceBToPlaneABC;
   REAL DistanceAToPlaneXYZ,DistanceBToPlaneXYZ;
   REAL U0=0.0,drift;
@@ -583,6 +614,17 @@ int BarrierRecrossing(void)
   BarrierStartBox=(REAL_MATRIX3x3*)calloc(NumberOfSystems,sizeof(REAL_MATRIX3x3));
   for(i=0;i<NumberOfSystems;i++)
     BarrierStartBox[i]=Box[i];
+  BarrierStartFrameworkPositions=(VECTOR***)calloc(NumberOfSystems,sizeof(VECTOR**));
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    BarrierStartFrameworkPositions[i]=(VECTOR**)calloc(Framework[i].NumberOfFrameworks>0?Framework[i].NumberOfFrameworks:1,sizeof(VECTOR*));
+    for(j=0;j<Framework[i].NumberOfFrameworks;j++)
+    {
+      BarrierStartFrameworkPositions[i][j]=(VECTOR*)calloc(Framework[i].NumberOfAtoms[j]>0?Framework[i].NumberOfAtoms[j]:1,sizeof(VECTOR));
+      for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
+        BarrierStartFrameworkPositions[i][j][k]=Framework[i].Atoms[j][k].Position;
+    }
+  }
 
   InitializeNoseHooverAllSystems();
 
@@ -730,9 +772,10 @@ int BarrierRecrossing(void)
           for(index=0;index<iterations[CurrentSystem];index++)
           {
             // compute the distance from the barrier
-            ra.x=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.x-BarrierPosition[CurrentSystem].x;
-            ra.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-BarrierPosition[CurrentSystem].y;
-            ra.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-BarrierPosition[CurrentSystem].z;
+            Barrier=CurrentBarrierPosition();
+            ra.x=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.x-Barrier.x;
+            ra.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-Barrier.y;
+            ra.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-Barrier.z;
             DistanceAToPlaneABC=DotProduct(ConvertFromXYZtoABCUnitCell(ra),BarrierNormal[CurrentSystem]);
             // the Cartesian distance to the plane: the fractional distance divided by the length of the Cartesian gradient
             // of the (fractional) reaction coordinate; it has the same sign as the reaction coordinate for any cell shape
@@ -794,9 +837,10 @@ int BarrierRecrossing(void)
           for(index=0;index<iterations[CurrentSystem];index++)
           {
             // compute the distance from the barrier
-            rb.x=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.x-BarrierPosition[CurrentSystem].x;
-            rb.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-BarrierPosition[CurrentSystem].y;
-            rb.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-BarrierPosition[CurrentSystem].z;
+            Barrier=CurrentBarrierPosition();
+            rb.x=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.x-Barrier.x;
+            rb.y=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.y-Barrier.y;
+            rb.z=Adsorbates[CurrentSystem][0].Atoms[ReactionBead].Position.z-Barrier.z;
             DistanceBToPlaneABC=DotProduct(ConvertFromXYZtoABCUnitCell(rb),BarrierNormal[CurrentSystem]);
             // the Cartesian distance to the plane: the fractional distance divided by the length of the Cartesian gradient
             // of the (fractional) reaction coordinate; it has the same sign as the reaction coordinate for any cell shape
