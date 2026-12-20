@@ -745,7 +745,10 @@ int ReadInput(char *input)
     strcpy(keyword,"keyword");
     sscanf(line,"%s%[^\n]",keyword,arguments);
     if(strcasecmp("FileNameAppend",keyword)==0)
-      sscanf(arguments,"%255s",FileNameAppend);
+    {
+      // read from 'line': 'arguments' is not overwritten (stale or uninitialized) when nothing follows the keyword
+      if(sscanf(line,"%*s%255s",FileNameAppend)!=1) FileNameAppend[0]='\0';
+    }
   }
   free(tmp);
 
@@ -1804,7 +1807,10 @@ int ReadInput(char *input)
       if(strcasecmp("file",firstargument)==0) Output=OUTPUT_TO_FILE;
     }
     if(strcasecmp("FileNameAppend",keyword)==0)
-      sscanf(arguments,"%255s",FileNameAppend);
+    {
+      // read from 'line': 'arguments' is not overwritten (stale or uninitialized) when nothing follows the keyword
+      if(sscanf(line,"%*s%255s",FileNameAppend)!=1) FileNameAppend[0]='\0';
+    }
     if(strcasecmp("PrintForcefieldToOutput",keyword)==0)
     {
       if(strcasecmp("yes",firstargument)==0) WriteForcefieldToOutput=TRUE;
@@ -7220,6 +7226,25 @@ int ReadInput(char *input)
       }
     }
 
+    // a given 'FrameworkFixedInitialization' overwrites the fixed-flags of the restart-file (as for the adsorbates and cations)
+    // precedence (low to high): restart-file flags, 'FrameworkFixedInitialization', 'ActiveAtomType'/'FixedAtomType',
+    // the individual 'ActiveFrameworkAtom(s)'/'FixedFrameworkAtom(s)' directives
+    if(Framework[i].FrameworkModel==FLEXIBLE)
+    {
+      for(j=0;j<Framework[i].NumberOfFrameworks;j++)
+      {
+        if((FrameworkFixedInitialization[i][j]==FIXED)||(FrameworkFixedInitialization[i][j]==FREE))
+        {
+          for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
+          {
+            Framework[i].Atoms[j][k].Fixed.x=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+            Framework[i].Atoms[j][k].Fixed.y=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+            Framework[i].Atoms[j][k].Fixed.z=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+          }
+        }
+      }
+    }
+
     // overwrite based on atom type
 
     for(f1=0;f1<Framework[i].NumberOfFrameworks;f1++)
@@ -7378,20 +7403,6 @@ int ReadInput(char *input)
     // overwrite individual settings for the framework
     for(j=0;j<Framework[i].NumberOfFrameworks;j++)
     {
-      // a given 'FrameworkFixedInitialization' overwrites the fixed-flags of the restart-file (as for the adsorbates and cations)
-      if(Framework[i].FrameworkModel==FLEXIBLE)
-      {
-        if((FrameworkFixedInitialization[i][j]==FIXED)||(FrameworkFixedInitialization[i][j]==FREE))
-        {
-          for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
-          {
-            Framework[i].Atoms[j][k].Fixed.x=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
-            Framework[i].Atoms[j][k].Fixed.y=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
-            Framework[i].Atoms[j][k].Fixed.z=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
-          }
-        }
-      }
-
       for(k=0;k<NumberOfActiveFrameworkAtoms[i][j];k++)
       {
         A1=ActiveFrameworkAtoms[i][j][k];
@@ -9991,7 +10002,7 @@ void ReadRestartFile(void)
     for(i=0;i<NumberOfComponents;i++)
       FractionalMolecules[i]=-1;
 
-    sprintf(buffer,"RestartInitial/System_%d/restart_%s_%d.%d.%d_%lf_%lg",
+    snprintf(buffer,sizeof(buffer),"RestartInitial/System_%d/restart_%s_%d.%d.%d_%lf_%lg",
             CurrentSystem,
             Framework[CurrentSystem].Name[0],
             NumberOfUnitCells[CurrentSystem].x,
@@ -10926,7 +10937,7 @@ void ReadBinaryRestartFiles(void)
   fprintf(stderr, "read binary file\n");
 
   // the crash-file is written with the 'FileNameAppend' string (fall back to the name without it)
-  sprintf(buffer,"CrashRestart/binary_restart%s.dat",FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"CrashRestart/binary_restart%s.dat",FileNameAppend);
   if(!(FilePtr=fopen(buffer,"r")))
   {
     sprintf(buffer,"CrashRestart/binary_restart.dat");

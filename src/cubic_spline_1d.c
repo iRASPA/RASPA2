@@ -117,6 +117,7 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
 
   alpha=MAX2(MIN2(a,b),x[0]);
   beta=MIN2(MAX2(a,b),x[n-1]);
+  if(alpha>=beta) return 0.0; // [a,b] does not overlap the range of the spline
 
   // there are n-1 spline-pieces (i=0..n-2)
   k=Interval(n-1,alpha,x);

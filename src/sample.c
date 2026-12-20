@@ -541,8 +541,9 @@ void SampleRadialDistributionFunction(int Switch)
   REAL r,deltaR;
   FILE *FilePtr;
   REAL normalization;
-  char buffer[256];
+  char buffer[2048];
   int NumberOfSampledFrameworkAtoms;
+  int *NumberOfGuestAtomsType;
 
   switch(Switch)
   {
@@ -880,17 +881,27 @@ void SampleRadialDistributionFunction(int Switch)
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
           if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][j].Type].PrintToPDB) NumberOfSampledFrameworkAtoms++;
+      // the guest-framework rdf only counts adsorbate and cation atoms of type i: count those (and not the framework
+      // atoms that share the pseudo-atom type, which 'NumberOfPseudoAtomsType' includes)
+      NumberOfGuestAtomsType=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+        for(k=0;k<Adsorbates[CurrentSystem][i].NumberOfAtoms;k++)
+          NumberOfGuestAtomsType[Adsorbates[CurrentSystem][i].Atoms[k].Type]++;
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        for(k=0;k<Cations[CurrentSystem][i].NumberOfAtoms;k++)
+          NumberOfGuestAtomsType[Cations[CurrentSystem][i].Atoms[k].Type]++;
       for(i=0;i<NumberOfPseudoAtoms;i++)
       {
+        RDFNormalizationFramework[CurrentSystem][i]+=((REAL)NumberOfGuestAtomsType[i]*
+                (REAL)NumberOfSampledFrameworkAtoms)/Volume[CurrentSystem];
         if(NumberOfPseudoAtomsType[CurrentSystem][i]>0)
         {
-          RDFNormalizationFramework[CurrentSystem][i]+=((REAL)NumberOfPseudoAtomsType[CurrentSystem][i]*
-                  (REAL)NumberOfSampledFrameworkAtoms)/Volume[CurrentSystem];
           for(j=0;j<NumberOfPseudoAtoms;j++)
             RDFNormalization[CurrentSystem][i][j]+=(REAL)((NumberOfPseudoAtomsType[CurrentSystem][i]-(i==j?1.0:0.0))*
                   NumberOfPseudoAtomsType[CurrentSystem][j])/Volume[CurrentSystem];
         }
       }
+      free(NumberOfGuestAtomsType);
 
       CountRDF[CurrentSystem]+=2.0;
       break;
@@ -902,7 +913,7 @@ void SampleRadialDistributionFunction(int Switch)
       mkdir("RadialDistributionFunctions",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"RadialDistributionFunctions/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"RadialDistributionFunctions/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       deltaR=RDFRange[CurrentSystem]/RDFHistogramSize[CurrentSystem];
@@ -923,7 +934,7 @@ void SampleRadialDistributionFunction(int Switch)
 
           if((NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)||(RDFNormalizationFramework[CurrentSystem][i]>0.0))
           {
-            sprintf(buffer,"RadialDistributionFunctions/System_%d/RDF_Framework_%s%s.dat",
+            snprintf(buffer,sizeof(buffer),"RadialDistributionFunctions/System_%d/RDF_Framework_%s%s.dat",
                   CurrentSystem,PseudoAtoms[i].Name,SamplerFileNameAppend(CurrentSystem));
             FilePtr=fopen(buffer,"w");
             fprintf(FilePtr,"# column 1: index\n");
@@ -954,7 +965,7 @@ void SampleRadialDistributionFunction(int Switch)
               if(((NumberOfPseudoAtomsType[CurrentSystem][i]>0.0)&&(NumberOfPseudoAtomsType[CurrentSystem][j]>0.0))||
                  (RDFNormalization[CurrentSystem][i][j]>0.0))
               {
-                sprintf(buffer,"RadialDistributionFunctions/System_%d/RDF_%s_%s%s.dat",
+                snprintf(buffer,sizeof(buffer),"RadialDistributionFunctions/System_%d/RDF_%s_%s%s.dat",
                       CurrentSystem,PseudoAtoms[i].Name,PseudoAtoms[j].Name,SamplerFileNameAppend(CurrentSystem));
                 FilePtr=fopen(buffer,"w");
                 fprintf(FilePtr,"# column 1: index\n");
@@ -1032,7 +1043,7 @@ void SampleProjectedLengthsDistributionFunction(int Switch)
   REAL deltaR;
   FILE *FilePtr;
   REAL normalization;
-  char buffer[256];
+  char buffer[2048];
   VECTOR min,max;
 
   switch(Switch)
@@ -1120,14 +1131,14 @@ void SampleProjectedLengthsDistributionFunction(int Switch)
       mkdir("ProjectedLengthsDistributionFunctions",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"ProjectedLengthsDistributionFunctions/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"ProjectedLengthsDistributionFunctions/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       deltaR=ProjectedLengthsRange[CurrentSystem]/ProjectedLengthsHistogramSize[CurrentSystem];
 
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"ProjectedLengthsDistributionFunctions/System_%d/ProjectedLength_%s%s.dat",
+        snprintf(buffer,sizeof(buffer),"ProjectedLengthsDistributionFunctions/System_%d/ProjectedLength_%s%s.dat",
               CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
         normalization=CountProjectedLengths[CurrentSystem][i];
@@ -1186,7 +1197,7 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
   FILE *FilePtr;
   VECTOR normalization;
   REAL length;
-  char buffer[256];
+  char buffer[2048];
   VECTOR v,w;
   int A,B,C;
   VECTOR dr1,dr2;
@@ -1283,14 +1294,14 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
       mkdir("ProjectedAnglesDistributionFunctions",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"ProjectedAnglesDistributionFunctions/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"ProjectedAnglesDistributionFunctions/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       deltaR=ProjectedAnglesRange[CurrentSystem]/ProjectedAnglesHistogramSize[CurrentSystem];
 
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"ProjectedAnglesDistributionFunctions/System_%d/ProjectedAngle_%s%s.dat",
+        snprintf(buffer,sizeof(buffer),"ProjectedAnglesDistributionFunctions/System_%d/ProjectedAngle_%s%s.dat",
               CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
 
@@ -1354,7 +1365,7 @@ void SampleCFCRXMCLambdaHistogram(int Switch)
 {
   int i,j,k,index;
   REAL norm,r,delta;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   switch(Switch)
@@ -1397,7 +1408,7 @@ void SampleCFCRXMCLambdaHistogram(int Switch)
     case PRINT:
       if((!ComputeCFCRXMCLambdaHistogram[CurrentSystem])||(CurrentCycle%WriteCFCRXMCLambdaHistogramEvery[CurrentSystem]!=0)) return;
       mkdir("CFCRXMCLambdaHistograms",S_IRWXU);
-      sprintf(buffer,"CFCRXMCLambdaHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"CFCRXMCLambdaHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       delta=CFCRXMCLambdaHistogramBins[CurrentSystem];
@@ -1408,7 +1419,7 @@ void SampleCFCRXMCLambdaHistogram(int Switch)
           norm+=CFCRXMCLambdaHistogram[CurrentSystem][i][k];
         norm/=delta;
 
-        sprintf(buffer,"CFCRXMCLambdaHistograms/System_%d/Histogram_Reaction_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"CFCRXMCLambdaHistograms/System_%d/Histogram_Reaction_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
         for(k=0;k<=CFCRXMCLambdaHistogramBins[CurrentSystem];k++)
         {
@@ -1447,7 +1458,7 @@ void SampleNumberOfMoleculesHistogram(int Switch)
 {
   int i,j,k,index;
   REAL norm,r,delta;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   switch(Switch)
@@ -1490,7 +1501,7 @@ void SampleNumberOfMoleculesHistogram(int Switch)
     case PRINT:
       if((!ComputeNumberOfMoleculesHistogram[CurrentSystem])||(CurrentCycle%WriteNumberOfMoleculesHistogramEvery[CurrentSystem]!=0)) return;
       mkdir("NumberOfMoleculesHistograms",S_IRWXU);
-      sprintf(buffer,"NumberOfMoleculesHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"NumberOfMoleculesHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       delta=NumberOfMoleculesHistogramSize[CurrentSystem]/NumberOfMoleculesRange[CurrentSystem];
@@ -1501,7 +1512,7 @@ void SampleNumberOfMoleculesHistogram(int Switch)
           norm+=NumberOfMoleculesHistogram[CurrentSystem][i][k];
         norm/=delta;
 
-        sprintf(buffer,"NumberOfMoleculesHistograms/System_%d/Histogram_%s_%d_Density_%g%s.dat",
+        snprintf(buffer,sizeof(buffer),"NumberOfMoleculesHistograms/System_%d/Histogram_%s_%d_Density_%g%s.dat",
                 CurrentSystem,Components[i].Name,i,
                 (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
                 FileNameAppend);
@@ -1545,7 +1556,7 @@ void SamplePositionHistogram(int Switch)
   REAL F;
   VECTOR pos,s,fcom,drift;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   VECTOR norm;
   VECTOR4 norm4;
   VECTOR dr;
@@ -1793,7 +1804,7 @@ void SamplePositionHistogram(int Switch)
 
           mkdir("Histograms",S_IRWXU);
 
-          sprintf(buffer,"Histograms/System_%d",CurrentSystem);
+          snprintf(buffer,sizeof(buffer),"Histograms/System_%d",CurrentSystem);
           mkdir(buffer,S_IRWXU);
 
           switch(PositionHistogramMappingType[CurrentSystem])
@@ -1801,7 +1812,7 @@ void SamplePositionHistogram(int Switch)
             case NO_MAPPING:
               break;
             case A_MAPPING:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
@@ -1838,7 +1849,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -1858,7 +1869,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case B_MAPPING:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. b in fractional units\n");
@@ -1895,7 +1906,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -1915,7 +1926,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case C_MAPPING:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. c in fractional units\n");
@@ -1952,7 +1963,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. c in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -1972,7 +1983,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case ABC_MAPPING:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
@@ -2009,7 +2020,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2027,7 +2038,7 @@ void SamplePositionHistogram(int Switch)
                   (double)(F-log(PositionABCHistogram[CurrentSystem][i][j][index].x/norm.x)));
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. b in fractional units\n");
@@ -2064,7 +2075,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. a in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2082,7 +2093,7 @@ void SamplePositionHistogram(int Switch)
                   (double)(F-log(PositionABCHistogram[CurrentSystem][i][j][index].y/norm.y)));
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. c in fractional units\n");
@@ -2119,7 +2130,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. c in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2157,12 +2168,12 @@ void SamplePositionHistogram(int Switch)
 
           mkdir("Histograms",S_IRWXU);
 
-          sprintf(buffer,"Histograms/System_%d",CurrentSystem);
+          snprintf(buffer,sizeof(buffer),"Histograms/System_%d",CurrentSystem);
           mkdir(buffer,S_IRWXU);
           switch(PositionHistogramMappingType[CurrentSystem])
           {
             case MAP_AB_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_AB_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_AB_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AB-diagonal in fractional units\n");
@@ -2199,7 +2210,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_AB_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_AB_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AB-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2219,7 +2230,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_AC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_AC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_AC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AC-diagonal in fractional units\n");
@@ -2256,7 +2267,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_AC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_AC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AC-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2276,7 +2287,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_BC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_BC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_BC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
@@ -2313,7 +2324,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_BC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_BC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2349,12 +2360,12 @@ void SamplePositionHistogram(int Switch)
 
           mkdir("Histograms",S_IRWXU);
 
-          sprintf(buffer,"Histograms/System_%d",CurrentSystem);
+          snprintf(buffer,sizeof(buffer),"Histograms/System_%d",CurrentSystem);
           mkdir(buffer,S_IRWXU);
           switch(PositionHistogramMappingType[CurrentSystem])
           {
             case MAP_O_AB_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_AB_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_AB_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-A+B-diagonal in fractional units\n");
@@ -2391,7 +2402,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_AB_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_AB_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-A+B-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2411,7 +2422,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_AC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_AC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_AC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-A+C-diagonal in fractional units\n");
@@ -2448,7 +2459,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_AC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_AC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-A+C-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2468,7 +2479,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_BC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_BC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_BC_2D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-B+C-diagonal in fractional units\n");
@@ -2505,7 +2516,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_BC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_BC_2D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D O-B+C-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2546,12 +2557,12 @@ void SamplePositionHistogram(int Switch)
 
           mkdir("Histograms",S_IRWXU);
 
-          sprintf(buffer,"Histograms/System_%d",CurrentSystem);
+          snprintf(buffer,sizeof(buffer),"Histograms/System_%d",CurrentSystem);
           mkdir(buffer,S_IRWXU);
           switch(PositionHistogramMappingType[CurrentSystem])
           {
             case MAP_A_BC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A_BC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_A_BC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AB-diagonal in fractional units\n");
@@ -2588,7 +2599,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A_BC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_A_BC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AB-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2608,7 +2619,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_B_AC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B_AC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_B_AC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AC-diagonal in fractional units\n");
@@ -2645,7 +2656,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B_AC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_B_AC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D AC-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2665,7 +2676,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_C_AB_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C_AB_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_C_AB_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
@@ -2702,7 +2713,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C_AB_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_C_AB_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2722,7 +2733,7 @@ void SamplePositionHistogram(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_ABC_DIAGONAL:
-              sprintf(buffer,"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_ABC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/Histogram_%s_%d_Bead%d%s.dat_O_ABC_3D",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# Biased %s\n",(Components[i].Biased!=NO_BIASING)?"yes":"no");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
@@ -2759,7 +2770,7 @@ void SamplePositionHistogram(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_ABC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+              snprintf(buffer,sizeof(buffer),"Histograms/System_%d/FreeEnergy_%s_%d_Bead%d_O_ABC_3D%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: the reaction coordinate q, i.e. the 2D BC-diagonal in fractional units\n");
               fprintf(FilePtr,"# column 2: the free energy profile [k_BT], (including a possible biasing free energy)\n");
@@ -2874,7 +2885,7 @@ void SampleFreeEnergyProfile(int Switch)
   int i,j,k,index,StartingBead;
   REAL value,IdealGasRosenBluth,error;
   VECTOR A,C,drift,fcom;
-  char buffer[1024];
+  char buffer[2048];
   FILE *FilePtr;
   VECTOR dr;
   REAL q;
@@ -3216,7 +3227,7 @@ void SampleFreeEnergyProfile(int Switch)
       mkdir("FreeEnergyProfile",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"FreeEnergyProfile/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(CurrentComponent=0;CurrentComponent<NumberOfComponents;CurrentComponent++)
@@ -3228,7 +3239,7 @@ void SampleFreeEnergyProfile(int Switch)
             case NO_MAPPING:
               break;
             case A_MAPPING:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3254,7 +3265,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case B_MAPPING:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3280,7 +3291,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case C_MAPPING:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3306,7 +3317,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case ABC_MAPPING:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               for(j=0;j<=FreeEnergyHistogramSize[CurrentSystem];j++)   // note the '<='
@@ -3327,7 +3338,7 @@ void SampleFreeEnergyProfile(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3351,7 +3362,7 @@ void SampleFreeEnergyProfile(int Switch)
                 }
               }
               fclose(FilePtr);
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3377,7 +3388,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_AB_DIAGONAL:   // e.g. DDR
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_AB_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_AB_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3403,7 +3414,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_AC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_AC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_AC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3429,7 +3440,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_BC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_BC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_BC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3455,7 +3466,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_AB_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_AB_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_AB_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3481,7 +3492,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_AC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_AC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_AC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3507,7 +3518,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_BC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_BC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_BC_2D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3533,7 +3544,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_A_BC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A_BC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_A_BC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3559,7 +3570,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_B_AC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B_AC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_B_AC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3585,7 +3596,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_C_AB_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C_BC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_C_BC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3611,7 +3622,7 @@ void SampleFreeEnergyProfile(int Switch)
               fclose(FilePtr);
               break;
             case MAP_O_ABC_DIAGONAL:
-              sprintf(buffer,"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_ABC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
+              snprintf(buffer,sizeof(buffer),"FreeEnergyProfile/System_%d/FreeEnergy_%d_%s%s.dat_%d_O_ABC_3D",CurrentSystem,CurrentComponent,Components[CurrentComponent].Name,SamplerFileNameAppend(CurrentSystem),
                       Components[CurrentComponent].StartingBead);
               FilePtr=fopen(buffer,"w");
               fprintf(FilePtr,"# column 1: reaction coordinate q\n");
@@ -3752,7 +3763,7 @@ void SamplePoreSizeDistribution(int Switch)
   REAL deriv;
   REAL left,mid,right;
   REAL NumberOfSamples;
-  char buffer[256];
+  char buffer[2048];
 
 
   switch(Switch)
@@ -3842,10 +3853,10 @@ void SamplePoreSizeDistribution(int Switch)
       else
       {
         mkdir("PoreSizeDistributionHistogram",S_IRWXU);
-        sprintf(buffer,"PoreSizeDistributionHistogram/System_%d",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"PoreSizeDistributionHistogram/System_%d",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
-        sprintf(buffer,"PoreSizeDistributionHistogram/System_%d/HistogramPoreSizeDistribution_%s_%d.%d.%d_%lf_%lf%s.dat",
+        snprintf(buffer,sizeof(buffer),"PoreSizeDistributionHistogram/System_%d/HistogramPoreSizeDistribution_%s_%d.%d.%d_%lf_%lf%s.dat",
                 CurrentSystem,
                 Framework[CurrentSystem].Name[0],
                 NumberOfUnitCells[CurrentSystem].x,
@@ -3923,7 +3934,7 @@ void SampleEndToEndDistanceHistogram(int Switch)
   VECTOR dr;
   REAL r,norm,delta;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
 
   switch(Switch)
@@ -3996,7 +4007,7 @@ void SampleEndToEndDistanceHistogram(int Switch)
       delta=EndToEndHistogramSize[CurrentSystem]/EndToEndRange[CurrentSystem];
 
       mkdir("EndToEndDistanceHistograms",S_IRWXU);
-      sprintf(buffer,"EndToEndDistanceHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"EndToEndDistanceHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfComponents;i++)
@@ -4006,7 +4017,7 @@ void SampleEndToEndDistanceHistogram(int Switch)
           norm+=EndToEndDistanceHistogram[CurrentSystem][i][k];
         norm/=delta;
 
-        sprintf(buffer,"EndToEndDistanceHistograms/System_%d/Histogram_%s_%d_Density_%g%s.dat",
+        snprintf(buffer,sizeof(buffer),"EndToEndDistanceHistograms/System_%d/Histogram_%s_%d_Density_%g%s.dat",
                 CurrentSystem,Components[i].Name,i,
                 (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
                 FileNameAppend);
@@ -4047,7 +4058,7 @@ void SampleEnergyHistogram(int Switch)
 {
   int i,j,k,index;
   REAL norm,U,Range;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   switch(Switch)
@@ -4111,7 +4122,7 @@ void SampleEnergyHistogram(int Switch)
     case PRINT:
       if((!ComputeEnergyHistogram[CurrentSystem])||(CurrentCycle%WriteEnergyHistogramEvery[CurrentSystem]!=0)) return;
       mkdir("EnergyHistograms",S_IRWXU);
-      sprintf(buffer,"EnergyHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       Range=fabs(EnergyHistogramUpperLimit[CurrentSystem]-EnergyHistogramLowerLimit[CurrentSystem]);
@@ -4121,7 +4132,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][0][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_Total_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_Total_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4138,7 +4149,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][1][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_Coulomb_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_Coulomb_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4155,7 +4166,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][2][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_VDW_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_VDW_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4172,7 +4183,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][3][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_Polarization_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_Polarization_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4189,7 +4200,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][4][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_HostGuest_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_HostGuest_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4206,7 +4217,7 @@ void SampleEnergyHistogram(int Switch)
         norm+=EnergyHistogram[CurrentSystem][5][k];
       norm*=Range/(REAL)EnergyHistogramSize[CurrentSystem];
 
-      sprintf(buffer,"EnergyHistograms/System_%d/Histogram_GuestGuest_Energy_%g%s.dat",CurrentSystem,
+      snprintf(buffer,sizeof(buffer),"EnergyHistograms/System_%d/Histogram_GuestGuest_Energy_%g%s.dat",CurrentSystem,
               (double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR),
               FileNameAppend);
       FilePtr=fopen(buffer,"w");
@@ -4242,7 +4253,7 @@ void SampleThermoDynamicsFactor(int Choice)
 {
   int i,j,k;
   REAL temp1,temp2,temp3;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   switch(Choice)
@@ -4304,10 +4315,10 @@ void SampleThermoDynamicsFactor(int Choice)
       // nothing sampled yet (e.g. during the initialization): no averages (avoids 0/0)
       if(ThermoDynamicFactorNumberOfSamples[CurrentSystem]<=0.0) return;
       mkdir("ThermoDynamicFactor",S_IRWXU);
-      sprintf(buffer,"ThermoDynamicFactor/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"ThermoDynamicFactor/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
-      sprintf(buffer,"ThermoDynamicFactor/System_%d/ThermoDynamicFactor%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
+      snprintf(buffer,sizeof(buffer),"ThermoDynamicFactor/System_%d/ThermoDynamicFactor%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
       FilePtr=fopen(buffer,"w");
       for(i=0;i<NumberOfComponents;i++)
         fprintf(FilePtr,"# component %d: %s\n",i,Components[i].Name);
@@ -4360,7 +4371,7 @@ void SampleFrameworkSpacingHistogram(int Choice)
   VECTOR dr;
   POINT posf1,posf2;
   REAL r,norm[4],delta;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
 
@@ -4446,7 +4457,7 @@ void SampleFrameworkSpacingHistogram(int Choice)
       delta=FrameworkSpacingHistogramSize[CurrentSystem]/FrameworkSpacingRange[CurrentSystem];
 
       mkdir("FrameworkDistanceHistogram",S_IRWXU);
-      sprintf(buffer,"FrameworkDistanceHistogram/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"FrameworkDistanceHistogram/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -4461,7 +4472,7 @@ void SampleFrameworkSpacingHistogram(int Choice)
             norm[i]/=delta;
           }
 
-          sprintf(buffer,"FrameworkDistanceHistogram/System_%d/Histogram_%d_%d_FrameworkDistance_%g%s.dat",
+          snprintf(buffer,sizeof(buffer),"FrameworkDistanceHistogram/System_%d/Histogram_%d_%d_FrameworkDistance_%g%s.dat",
               CurrentSystem,f1,f2,therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR,
               FileNameAppend);
           FilePtr=fopen(buffer,"w");
@@ -4525,7 +4536,7 @@ void SampleResidenceTimes(int Switch)
   int StartingBead,Type;
   int StoredCurrentSystem,StoredCurrentComponent;
   REAL time_difference,deltaR,temp;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   switch(Switch)
@@ -4672,10 +4683,10 @@ void SampleResidenceTimes(int Switch)
 
       deltaR=RangeResidenceTimes[CurrentSystem]/ResidenceTimesHistogramSize[CurrentSystem];
       mkdir("ResidenceTimesHistogram",S_IRWXU);
-      sprintf(buffer,"ResidenceTimesHistogram/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"ResidenceTimesHistogram/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
-      sprintf(buffer,"ResidenceTimesHistogram/System_%d/HistogramResidenceTimes%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
+      snprintf(buffer,sizeof(buffer),"ResidenceTimesHistogram/System_%d/HistogramResidenceTimes%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: t [ps]\n");
@@ -4684,7 +4695,7 @@ void SampleResidenceTimes(int Switch)
         fprintf(FilePtr,"%g %g\n",deltaR*(i+0.5),ResidenceTimesHistogram[CurrentSystem][i]);
       fclose(FilePtr);
 
-      sprintf(buffer,"ResidenceTimesHistogram/System_%d/FractionResidenceTimes%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
+      snprintf(buffer,sizeof(buffer),"ResidenceTimesHistogram/System_%d/FractionResidenceTimes%s.dat",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# fraction of time spent inside the 'blocking-pockets'\n");
@@ -4748,7 +4759,7 @@ void SampleDistanceHistogram(int Switch)
   VECTOR posA,posB,dr;
   REAL r,norm;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -4790,7 +4801,7 @@ void SampleDistanceHistogram(int Switch)
       if((!ComputeDistanceHistograms[CurrentSystem])||(CurrentCycle%WriteDistanceHistogramsEvery[CurrentSystem]!=0)) return;
 
       mkdir("DistanceHistograms",S_IRWXU);
-      sprintf(buffer,"DistanceHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"DistanceHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfDistanceHistogramDefinitions[CurrentSystem];i++)
@@ -4800,7 +4811,7 @@ void SampleDistanceHistogram(int Switch)
           norm+=DistanceHistograms[CurrentSystem][i][k];
         norm*=(REAL)MaxRangeDistanceHistogram/(REAL)NumberOfElementsDistanceHistogram;
 
-        sprintf(buffer,"DistanceHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"DistanceHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
 
         switch(DistanceHistogramDefinitions[CurrentSystem][i][0][0])
@@ -4868,7 +4879,7 @@ void SampleBendAngleHistogram(int Switch)
   VECTOR posA,posB,posC;
   REAL theta,norm;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -4907,7 +4918,7 @@ void SampleBendAngleHistogram(int Switch)
       if((!ComputeBendAngleHistograms[CurrentSystem])||(CurrentCycle%WriteBendAngleHistogramsEvery[CurrentSystem]!=0)) return;
 
       mkdir("BendAngleHistograms",S_IRWXU);
-      sprintf(buffer,"BendAngleHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"BendAngleHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfBendAngleHistogramDefinitions[CurrentSystem];i++)
@@ -4917,7 +4928,7 @@ void SampleBendAngleHistogram(int Switch)
           norm+=BendAngleHistograms[CurrentSystem][i][k];
         norm*=(REAL)MaxRangeBendAngleHistogram/(REAL)NumberOfElementsBendAngleHistogram;
 
-        sprintf(buffer,"BendAngleHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"BendAngleHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
 
         switch(BendAngleHistogramDefinitions[CurrentSystem][i][0][0])
@@ -4998,7 +5009,7 @@ void SampleDihedralAngleHistogram(int Switch)
   VECTOR posA,posB,posC,posD;
   REAL phi,norm;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -5039,7 +5050,7 @@ void SampleDihedralAngleHistogram(int Switch)
       if((!ComputeDihedralAngleHistograms[CurrentSystem])||(CurrentCycle%WriteDihedralAngleHistogramsEvery[CurrentSystem]!=0)) return;
 
       mkdir("DihedralAngleHistograms",S_IRWXU);
-      sprintf(buffer,"DihedralAngleHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"DihedralAngleHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfDihedralAngleHistogramDefinitions[CurrentSystem];i++)
@@ -5049,7 +5060,7 @@ void SampleDihedralAngleHistogram(int Switch)
           norm+=DihedralAngleHistograms[CurrentSystem][i][k];
         norm*=(REAL)MaxRangeDihedralAngleHistogram/(REAL)NumberOfElementsDihedralAngleHistogram;
 
-        sprintf(buffer,"DihedralAngleHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"DihedralAngleHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
 
         switch(DihedralAngleHistogramDefinitions[CurrentSystem][i][0][0])
@@ -5149,7 +5160,7 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
   REAL theta,norm,length,CosTheta;
   VECTOR cross_product1,cross_product2;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -5259,7 +5270,7 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
       if((!ComputeAngleBetweenPlanesHistograms[CurrentSystem])||(CurrentCycle%WriteAngleBetweenPlanesHistogramsEvery[CurrentSystem]!=0)) return;
 
       mkdir("AngleBetweenPlanesHistograms",S_IRWXU);
-      sprintf(buffer,"AngleBetweenPlanesHistograms/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"AngleBetweenPlanesHistograms/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfAngleBetweenPlanesHistogramDefinitions[CurrentSystem];i++)
@@ -5269,7 +5280,7 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
           norm+=AngleBetweenPlanesHistograms[CurrentSystem][i][k];
         norm*=(REAL)MaxRangeAngleBetweenPlanesHistogram/(REAL)NumberOfElementsAngleBetweenPlanesHistogram;
 
-        sprintf(buffer,"AngleBetweenPlanesHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"AngleBetweenPlanesHistograms/System_%d/Histogram_%d%s.dat",CurrentSystem,i,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
 
         switch(AngleBetweenPlanesHistogramDefinitions[CurrentSystem][i][0][0])
@@ -5392,7 +5403,7 @@ void SampleMoleculePropertyHistogram(int Switch)
   int NumberOfBonds,NumberOfUreyBradleys,NumberOfBends,NumberOfTorsions,Type;
   REAL r,theta,phi,norm;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -5657,7 +5668,7 @@ void SampleMoleculePropertyHistogram(int Switch)
     case PRINT:
       if((!ComputeMoleculeProperties[CurrentSystem])||(CurrentCycle%WriteMoleculePropertiesEvery[CurrentSystem]!=0)) return;
       mkdir("MoleculeProperties",S_IRWXU);
-      sprintf(buffer,"MoleculeProperties/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
       if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       {
@@ -5668,7 +5679,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=FrameworkBondLengthHistogram[CurrentSystem][j][k];
           norm*=BondLengthRange[CurrentSystem]/BondLengthHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_Framework_BondLength_%d_%d_%d%s.dat",CurrentSystem,j,
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_Framework_BondLength_%d_%d_%d%s.dat",CurrentSystem,j,
               Framework[CurrentSystem].Bonds[0][j].A,
               Framework[CurrentSystem].Bonds[0][j].B,
               SamplerFileNameAppend(CurrentSystem));
@@ -5691,7 +5702,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=FrameworkBendAngleHistogram[CurrentSystem][j][k];
           norm*=BendAngleRange[CurrentSystem]/BendAngleHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_Framework_BendAngle_%d_%d_%d_%d%s.dat",CurrentSystem,j,
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_Framework_BendAngle_%d_%d_%d_%d%s.dat",CurrentSystem,j,
              Framework[CurrentSystem].Bends[0][j].A,
              Framework[CurrentSystem].Bends[0][j].B,
              Framework[CurrentSystem].Bends[0][j].C,
@@ -5715,7 +5726,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=FrameworkTorsionAngleHistogram[CurrentSystem][j][k];
           norm*=DihedralRange[CurrentSystem]/DihedralHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_Framework_TorsionAngle_%d_%d_%d_%d_%d%s.dat",CurrentSystem,j,
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_Framework_TorsionAngle_%d_%d_%d_%d_%d%s.dat",CurrentSystem,j,
              Framework[CurrentSystem].Torsions[0][j].A,
              Framework[CurrentSystem].Torsions[0][j].B,
              Framework[CurrentSystem].Torsions[0][j].C,
@@ -5745,7 +5756,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=BondLengthHistogram[CurrentSystem][i][j][k];
           norm*=BondLengthRange[CurrentSystem]/BondLengthHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_%s_%d_BondLength%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_%s_%d_BondLength%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
           FilePtr=fopen(buffer,"w");
           for(k=0;k<BondLengthHistogramSize[CurrentSystem];k++)
           {
@@ -5764,7 +5775,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=UreyBradleyLengthHistogram[CurrentSystem][i][j][k];
           norm*=BondLengthRange[CurrentSystem]/BondLengthHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_%s_%d_UreyBradley%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_%s_%d_UreyBradley%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
           FilePtr=fopen(buffer,"w");
           for(k=0;k<BondLengthHistogramSize[CurrentSystem];k++)
           {
@@ -5783,7 +5794,7 @@ void SampleMoleculePropertyHistogram(int Switch)
             norm+=BendAngleHistogram[CurrentSystem][i][j][k];
           norm*=BendAngleRange[CurrentSystem]/BendAngleHistogramSize[CurrentSystem];
 
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_%s_%d_BendAngle%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_%s_%d_BendAngle%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
           FilePtr=fopen(buffer,"w");
           for(k=0;k<BendAngleHistogramSize[CurrentSystem];k++)
           {
@@ -5797,7 +5808,7 @@ void SampleMoleculePropertyHistogram(int Switch)
         NumberOfTorsions=Components[i].NumberOfTorsions;
         for(j=0;j<NumberOfTorsions;j++)
         {
-          sprintf(buffer,"MoleculeProperties/System_%d/Histogram_%s_%d_TorsionAngle%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
+          snprintf(buffer,sizeof(buffer),"MoleculeProperties/System_%d/Histogram_%s_%d_TorsionAngle%d%s.dat",CurrentSystem,Components[i].Name,i,j,SamplerFileNameAppend(CurrentSystem));
           FilePtr=fopen(buffer,"w");
 
           norm=TorsionConformationHistogram[CurrentSystem][i][j][SYNPERIPLANAR]+
@@ -5981,7 +5992,7 @@ void SampleInfraRedSpectra(int Switch)
   REAL window_power,normalization;
   VECTOR vel,drift_system;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   static REAL (*SpectrumBuffer)[2];
   REAL conversion_factor;
   VECTOR corrvacf_all,corrvacf_framework,corrvacf_adsorbates,corrvacf_cations;
@@ -6078,6 +6089,26 @@ void SampleInfraRedSpectra(int Switch)
       {
         if(ComputeInfraRedSpectra[j])
         {
+          // pseudo-atoms that were not present at ALLOCATE (molecules inserted afterwards, e.g. in the initialization
+          // cycles) get their spectra now, at the start of the production run
+          for(n=0;n<NumberOfPseudoAtoms;n++)
+          {
+            if((NumberOfPseudoAtomsType[j][n]>0)&&(!SpectrumPseudoAtoms[j][0][n]))
+            {
+              for(i=0;i<6;i++)
+              {
+                SpectrumPseudoAtoms[j][i][n]=(REAL **)malloc(5*sizeof(REAL*));
+                for(l=0;l<5;l++)
+                  SpectrumPseudoAtoms[j][i][n][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
+              }
+              for(i=0;i<2;i++)
+              {
+                SpectrumPseudoAtomsAverage[j][i][n]=(REAL **)malloc(5*sizeof(REAL*));
+                for(l=0;l<5;l++)
+                  SpectrumPseudoAtomsAverage[j][i][n][l]=(REAL *)calloc(4*(2048<<l)+1,sizeof(REAL));
+              }
+            }
+          }
 
           m=2048;
           for(k=0;k<5;k++)
@@ -6339,15 +6370,15 @@ void SampleInfraRedSpectra(int Switch)
       if((!ComputeInfraRedSpectra[CurrentSystem])||(CurrentCycle%WriteInfraRedSpectraEvery[CurrentSystem]!=0)) return;
 
       mkdir("MD_Spectra",S_IRWXU);
-      sprintf(buffer,"MD_Spectra/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
-      sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT",CurrentSystem);
       mkdir(buffer,S_IRWXU);
-      sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT",CurrentSystem);
       mkdir(buffer,S_IRWXU);
-      sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT_PseudoAtoms",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT_PseudoAtoms",CurrentSystem);
       mkdir(buffer,S_IRWXU);
-      sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT_PseudoAtoms",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT_PseudoAtoms",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       m=2048;
@@ -6376,7 +6407,7 @@ void SampleInfraRedSpectra(int Switch)
         // FFT of the velocity autocorrelation function (unweighted)
         //================================================================
 
-        sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_all%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_all%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6386,7 +6417,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][0][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6396,7 +6427,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][1][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6406,7 +6437,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,UnweightedSpectrumAverage[CurrentSystem][2][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6421,7 +6452,7 @@ void SampleInfraRedSpectra(int Switch)
         // charge weighted FFT of the velocity autocorrelation function
         //================================================================
 
-        sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_all%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_all%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6431,7 +6462,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][0][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_framework%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6441,7 +6472,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][1][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_adsorbates%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6451,7 +6482,7 @@ void SampleInfraRedSpectra(int Switch)
             fprintf(FilePtr,"%g %g\n",i*conversion_factor,SpectrumAverage[CurrentSystem][2][k][i]*normalization);
         fclose(FilePtr);
 
-        sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT/Spectrum_%d_cations%s.dat",CurrentSystem,m,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
         fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6465,7 +6496,7 @@ void SampleInfraRedSpectra(int Switch)
         {
           if(SpectrumPseudoAtoms[CurrentSystem][0][n])
           {
-            sprintf(buffer,"MD_Spectra/System_%d/ChargeWeightedVACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
+            snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/ChargeWeightedVACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
             FilePtr=fopen(buffer,"w");
             fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
             fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6481,7 +6512,7 @@ void SampleInfraRedSpectra(int Switch)
         {
           if(SpectrumPseudoAtoms[CurrentSystem][0][n])
           {
-            sprintf(buffer,"MD_Spectra/System_%d/VACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
+            snprintf(buffer,sizeof(buffer),"MD_Spectra/System_%d/VACF_FFT_PseudoAtoms/Spectrum_%s_%d%s.dat",CurrentSystem,PseudoAtoms[n].Name,m,FileNameAppend);
             FilePtr=fopen(buffer,"w");
             fprintf(FilePtr,"# %lld samples (half overlapping)\n",(long long)SpectrumCount[CurrentSystem][k]);
             fprintf(FilePtr,"# column 1: frequencies in cm^-1\n");
@@ -6705,7 +6736,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
   int site_type;
   static VECTOR *value_onsager;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   REAL fac,dt,value_dir_avg,count;
 
   switch(Switch)
@@ -7054,13 +7085,13 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
 
       mkdir("MSDOrderN",S_IRWXU);
 
-      sprintf(buffer,"MSDOrderN/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       // Self diffusion
       // ========================================================================================================================
 
-      sprintf(buffer,"MSDOrderN/System_%d/msd_self_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/msd_self_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -7109,7 +7140,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
       // print out msd per component
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"MSDOrderN/System_%d/msd_self_%s_%d%s.dat",
+        snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/msd_self_%s_%d%s.dat",
                 CurrentSystem,Components[i].Name,i,FileNameAppend);
 
         FilePtr=fopen(buffer,"w");
@@ -7148,13 +7179,13 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
 
       if(ComputeIndividualMSDOrderN)
       {
-        sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_adsorbate",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_adsorbate",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out msd per adsorbate
         for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
         {
-          sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_adsorbate/msd_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_adsorbate/msd_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -7189,7 +7220,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
           fclose(FilePtr);
         }
 
-        sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_cation",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_cation",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out msd per cation
@@ -7197,7 +7228,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
         for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
         {
           index=i+shift;
-          sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_cation/msd_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_cation/msd_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -7236,13 +7267,13 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
 
       if(ComputeSiteTypeMSDOrderN)
       {
-        sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_site",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_site",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out msd per adsorbate
         for(i=0;i<NumberOfSitesMSDOrderN[CurrentSystem];i++)
         {
-          sprintf(buffer,"MSDOrderN/System_%d/MSDOrderN_per_site/msd_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/MSDOrderN_per_site/msd_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -7282,7 +7313,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
       // ========================================================================================================================
 
       // write msd results for the fluid to file
-      sprintf(buffer,"MSDOrderN/System_%d/msd_onsager_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/msd_onsager_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -7318,7 +7349,7 @@ void SampleMeanSquaredDisplacementOrderN(int Switch)
       {
         for(k=0;k<NumberOfComponents;k++)
         {
-          sprintf(buffer,"MSDOrderN/System_%d/msd_onsager_%s_%d_%s_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"MSDOrderN/System_%d/msd_onsager_%s_%d_%s_%d%s.dat",
                   CurrentSystem,Components[j].Name,j,Components[k].Name,k,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -7589,7 +7620,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
   VECTOR value,drift;
   static VECTOR *value_onsager;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   REAL fac,Integral,D,dt,count,value_dir_avg;
 
   switch(Switch)
@@ -7851,13 +7882,13 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
 
       mkdir("VACFOrderN",S_IRWXU);
 
-      sprintf(buffer,"VACFOrderN/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       // Self diffusion
       // ========================================================================================================================
 
-      sprintf(buffer,"VACFOrderN/System_%d/vacf_self_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/vacf_self_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -7906,7 +7937,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
       // print out vacf per component
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"VACFOrderN/System_%d/vacf_self_%s_%d%s.dat",
+        snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/vacf_self_%s_%d%s.dat",
                 CurrentSystem,Components[i].Name,i,FileNameAppend);
 
         FilePtr=fopen(buffer,"w");
@@ -7960,13 +7991,13 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
 
       if(ComputeIndividualVACFOrderN)
       {
-        sprintf(buffer,"VACFOrderN/System_%d/VACFOrderN_per_adsorbate",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/VACFOrderN_per_adsorbate",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out vacf per adsorbate
         for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
         {
-          sprintf(buffer,"VACFOrderN/System_%d/VACFOrderN_per_adsorbate/vacf_self_%d_%s.dat",
+          snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/VACFOrderN_per_adsorbate/vacf_self_%d_%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -8015,7 +8046,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
           fclose(FilePtr);
         }
 
-        sprintf(buffer,"VACFOrderN/System_%d/VACFOrderN_per_cation",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/VACFOrderN_per_cation",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out vacf per cation
@@ -8023,7 +8054,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
         for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
         {
           index=i+shift;
-          sprintf(buffer,"VACFOrderN/System_%d/VACFOrderN_per_cation/vacf_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/VACFOrderN_per_cation/vacf_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -8078,7 +8109,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
       // ========================================================================================================================
 
       // write vacf results for the fluid to file
-      sprintf(buffer,"VACFOrderN/System_%d/vacf_onsager_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/vacf_onsager_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -8115,7 +8146,7 @@ void SampleVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         for(k=0;k<NumberOfComponents;k++)
         {
-          sprintf(buffer,"VACFOrderN/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"VACFOrderN/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
                   CurrentSystem,Components[j].Name,j,Components[k].Name,k,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -8336,7 +8367,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
   VECTOR value,drift;
   static VECTOR *value_onsager;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   REAL fac,Integral,D,dt,count,value_dir_avg;
 
   switch(Switch)
@@ -8608,13 +8639,13 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
 
       mkdir("RVACFOrderN",S_IRWXU);
 
-      sprintf(buffer,"RVACFOrderN/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       // Self diffusion
       // ========================================================================================================================
 
-      sprintf(buffer,"RVACFOrderN/System_%d/vacf_self_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/vacf_self_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -8663,7 +8694,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
       // print out vacf per component
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"RVACFOrderN/System_%d/vacf_self_%s_%d%s.dat",
+        snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/vacf_self_%s_%d%s.dat",
                 CurrentSystem,Components[i].Name,i,FileNameAppend);
 
         FilePtr=fopen(buffer,"w");
@@ -8718,13 +8749,13 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
 
       if(ComputeIndividualRVACFOrderN)
       {
-        sprintf(buffer,"RVACFOrderN/System_%d/RVACFOrderN_per_adsorbate",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/RVACFOrderN_per_adsorbate",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out vacf per adsorbate
         for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
         {
-          sprintf(buffer,"RVACFOrderN/System_%d/RVACFOrderN_per_adsorbate/vacf_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/RVACFOrderN_per_adsorbate/vacf_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -8773,7 +8804,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
           fclose(FilePtr);
         }
 
-        sprintf(buffer,"RVACFOrderN/System_%d/RVACFOrderN_per_cation",CurrentSystem);
+        snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/RVACFOrderN_per_cation",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
         // print out vacf per cation
@@ -8781,7 +8812,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
         for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
         {
           index=i+shift;
-          sprintf(buffer,"RVACFOrderN/System_%d/RVACFOrderN_per_cation/vacf_self_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/RVACFOrderN_per_cation/vacf_self_%d%s.dat",
                   CurrentSystem,i,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -8836,7 +8867,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
       // ========================================================================================================================
 
       // write vacf results for the fluid to file
-      sprintf(buffer,"RVACFOrderN/System_%d/vacf_onsager_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/vacf_onsager_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -8873,7 +8904,7 @@ void SampleRotationalVelocityAutoCorrelationFunctionOrderN(int Switch)
       {
         for(k=0;k<NumberOfComponents;k++)
         {
-          sprintf(buffer,"RVACFOrderN/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"RVACFOrderN/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
                   CurrentSystem,Components[j].Name,j,Components[k].Name,k,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -9151,7 +9182,7 @@ void SampleMolecularOrientationAutoCorrelationFunctionOrderN(int Switch)
   int CurrentBlocklength,type,shift;
   VECTOR value,temp;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   REAL fac,dt,count,value_dir_avg;
 
   switch(Switch)
@@ -9271,13 +9302,13 @@ void SampleMolecularOrientationAutoCorrelationFunctionOrderN(int Switch)
 
       mkdir("MolecularOrientationOrderN",S_IRWXU);
 
-      sprintf(buffer,"MolecularOrientationOrderN/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MolecularOrientationOrderN/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       // Self diffusion
       // ========================================================================================================================
 
-      sprintf(buffer,"MolecularOrientationOrderN/System_%d/molecular_orientation_self_total%s.dat",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"MolecularOrientationOrderN/System_%d/molecular_orientation_self_total%s.dat",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# column 1: time [ps]\n");
@@ -9375,7 +9406,7 @@ void SampleBondOrientationAutoCorrelationFunctionOrderN(int Switch)
   int CurrentBlocklength;
   VECTOR value,norm;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
   REAL fac,dt,count,value_dir_avg;
   int f1,index;
   int NumberOfTypes;
@@ -9546,12 +9577,12 @@ void SampleBondOrientationAutoCorrelationFunctionOrderN(int Switch)
 
       mkdir("BondOrientationOrderN",S_IRWXU);
 
-      sprintf(buffer,"BondOrientationOrderN/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"BondOrientationOrderN/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       {
-        sprintf(buffer,"BondOrientationOrderN/System_%d/Framework_%d",CurrentSystem,f1);
+        snprintf(buffer,sizeof(buffer),"BondOrientationOrderN/System_%d/Framework_%d",CurrentSystem,f1);
         mkdir(buffer,S_IRWXU);
 
         for(i=0;i<NumberOfOrientationFrameworkBonds[CurrentSystem][f1];i++)
@@ -9571,7 +9602,7 @@ void SampleBondOrientationAutoCorrelationFunctionOrderN(int Switch)
           if(norm.y<=0.0) norm.y=1.0;
           if(norm.z<=0.0) norm.z=1.0;
 
-          sprintf(buffer,"BondOrientationOrderN/System_%d/Framework_%d/Orientation_histogram%d%s.dat",CurrentSystem,f1,i,FileNameAppend);
+          snprintf(buffer,sizeof(buffer),"BondOrientationOrderN/System_%d/Framework_%d/Orientation_histogram%d%s.dat",CurrentSystem,f1,i,FileNameAppend);
           FilePtr=fopen(buffer,"w");
           fprintf(FilePtr,"# column 1: angle [degrees]\n");
           fprintf(FilePtr,"# column 2: histogram of the angle of the vector with the y-axis in the z-y plane\n");
@@ -9587,7 +9618,7 @@ void SampleBondOrientationAutoCorrelationFunctionOrderN(int Switch)
           }
           fclose(FilePtr);
 
-          sprintf(buffer,"BondOrientationOrderN/System_%d/Framework_%d/Orientation_correlation_type%d%s.dat",CurrentSystem,f1,i,FileNameAppend);
+          snprintf(buffer,sizeof(buffer),"BondOrientationOrderN/System_%d/Framework_%d/Orientation_correlation_type%d%s.dat",CurrentSystem,f1,i,FileNameAppend);
           FilePtr=fopen(buffer,"w");
           fprintf(FilePtr,"# column 1: time [ps]\n");
           fprintf(FilePtr,"# column 2: autocorrelation of the bond averaged over x,y, and z\n");
@@ -9666,7 +9697,7 @@ void SampleMeanSquaredDisplacement(int Switch)
   static VECTOR *sum_pos;
   REAL fac;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -9907,7 +9938,7 @@ void SampleMeanSquaredDisplacement(int Switch)
 
       mkdir("MSD",S_IRWXU);
 
-      sprintf(buffer,"MSD/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"MSD/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(k=0;k<NumberOfComponents;k++)
@@ -9915,7 +9946,7 @@ void SampleMeanSquaredDisplacement(int Switch)
         fac=1.0/(Components[k].NumberOfMolecules[CurrentSystem]*CountAccumulatedMSD[CurrentSystem]);
         if((Components[k].NumberOfMolecules[CurrentSystem]==0)||(CountAccumulatedMSD[CurrentSystem]==0)) fac=0.0; // nothing accumulated yet: print zeros, not nan
 
-        sprintf(buffer,"MSD/System_%d/msd_self_%s_%d%s.dat",
+        snprintf(buffer,sizeof(buffer),"MSD/System_%d/msd_self_%s_%d%s.dat",
                 CurrentSystem,
                 Components[k].Name,
                 k,
@@ -9943,7 +9974,7 @@ void SampleMeanSquaredDisplacement(int Switch)
         if((Components[k].NumberOfMolecules[CurrentSystem]==0)||(CountAccumulatedMSD[CurrentSystem]==0)) fac=0.0; // nothing accumulated yet: print zeros, not nan
         for(l=0;l<NumberOfComponents;l++)
         {
-          sprintf(buffer,"MSD/System_%d/msd_onsager_%s_%d_%s_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"MSD/System_%d/msd_onsager_%s_%d_%s_%d%s.dat",
                   CurrentSystem,Components[k].Name,k,Components[l].Name,l,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -10006,7 +10037,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
   static VECTOR *sum_vel;
   REAL fac,D;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -10233,7 +10264,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
 
       mkdir("VACF",S_IRWXU);
 
-      sprintf(buffer,"VACF/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"VACF/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(k=0;k<NumberOfComponents;k++)
@@ -10241,7 +10272,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
         fac=1.0/(Components[k].NumberOfMolecules[CurrentSystem]*CountAccumulatedVACF[CurrentSystem]);
         if((Components[k].NumberOfMolecules[CurrentSystem]==0)||(CountAccumulatedVACF[CurrentSystem]==0)) fac=0.0; // nothing accumulated yet: print zeros, not nan
 
-        sprintf(buffer,"VACF/System_%d/vacf_self_%s_%d%s.dat",
+        snprintf(buffer,sizeof(buffer),"VACF/System_%d/vacf_self_%s_%d%s.dat",
                 CurrentSystem,
                 Components[k].Name,
                 k,
@@ -10281,7 +10312,7 @@ void SampleVelocityAutoCorrelationFunction(int Switch)
         if((Components[k].NumberOfMolecules[CurrentSystem]==0)||(CountAccumulatedVACF[CurrentSystem]==0)) fac=0.0; // nothing accumulated yet: print zeros, not nan
         for(l=0;l<NumberOfComponents;l++)
         {
-          sprintf(buffer,"VACF/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
+          snprintf(buffer,sizeof(buffer),"VACF/System_%d/vacf_onsager_%s_%d_%s_%d%s.dat",
                   CurrentSystem,Components[k].Name,k,Components[l].Name,l,FileNameAppend);
 
           FilePtr=fopen(buffer,"w");
@@ -10334,7 +10365,7 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
   int x,y,z,Type;
   int k1,k2,k3;
   VECTOR pos;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
   REAL max_value,min_value;
   VECTOR s,t;
@@ -10542,12 +10573,12 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
       mkdir("VTK",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"VTK/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"VTK/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"VTK/System_%d/COMDensityProfile_%s%s.vtk",CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"VTK/System_%d/COMDensityProfile_%s%s.vtk",CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
         fprintf(FilePtr,"CELL_PARAMETERS %lf %lf %lf %lf %lf %lf\n",
@@ -10625,7 +10656,7 @@ void SampleDensityProfile3DVTKGrid(int Switch)
   int x,y,z,Type;
   int k1,k2,k3;
   VECTOR pos;
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
   REAL max_value,min_value;
   VECTOR s,t;
@@ -10850,12 +10881,12 @@ void SampleDensityProfile3DVTKGrid(int Switch)
       mkdir("VTK",S_IRWXU);
 
       // make the system directory in the output directory
-      sprintf(buffer,"VTK/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"VTK/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
       for(i=0;i<NumberOfComponents;i++)
       {
-        sprintf(buffer,"VTK/System_%d/DensityProfile_%s%s.vtk",CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
+        snprintf(buffer,sizeof(buffer),"VTK/System_%d/DensityProfile_%s%s.vtk",CurrentSystem,Components[i].Name,SamplerFileNameAppend(CurrentSystem));
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
         fprintf(FilePtr,"CELL_PARAMETERS %lf %lf %lf %lf %lf %lf\n",
@@ -10937,7 +10968,7 @@ void SampleCationAndAdsorptionSites(int Switch)
   REAL count,count2,total_count;
   REAL AverageDistance;
   FILE *FilePtr;
-  char buffer[1024];
+  char buffer[2048];
 
   switch(Switch)
   {
@@ -11027,10 +11058,10 @@ void SampleCationAndAdsorptionSites(int Switch)
     case PRINT:
       if((!ComputeCationAndAdsorptionSites[CurrentSystem])||(CurrentCycle%WriteCationAndAdsorptionSitesEvery[CurrentSystem]!=0)) return;
       mkdir("CationAndAdsorptionSites",S_IRWXU);
-      sprintf(buffer,"CationAndAdsorptionSites/System_%d",CurrentSystem);
+      snprintf(buffer,sizeof(buffer),"CationAndAdsorptionSites/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
-      sprintf(buffer,"CationAndAdsorptionSites/System_%d/crystalographic%s.data",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
+      snprintf(buffer,sizeof(buffer),"CationAndAdsorptionSites/System_%d/crystalographic%s.data",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
       FilePtr=fopen(buffer,"w");
 
       // nothing sampled yet (e.g. printing at cycle zero), or no cations: print zeros instead of nan
@@ -11140,7 +11171,7 @@ void SampleDcTSTConfigurationFiles(int Choice)
 {
   int i,j,k;
   FILE *FilePtr;
-  char buffer[1024];
+  char buffer[2048];
 
   switch(Choice)
   {
@@ -11152,9 +11183,9 @@ void SampleDcTSTConfigurationFiles(int Choice)
         if(WritedcTSTSnapShotsToFile[k])
         {
           mkdir("dcTST_starting_configurations",S_IRWXU);
-          sprintf(buffer,"dcTST_starting_configurations/System_%d",k);
+          snprintf(buffer,sizeof(buffer),"dcTST_starting_configurations/System_%d",k);
           mkdir(buffer,S_IRWXU);
-          sprintf(buffer,"dcTST_starting_configurations/System_%d/configurations%s.data",k,SamplerFileNameAppend(k));
+          snprintf(buffer,sizeof(buffer),"dcTST_starting_configurations/System_%d/configurations%s.data",k,SamplerFileNameAppend(k));
           FilePtr=fopen(buffer,"w");
           fclose(FilePtr);
         }
@@ -11165,7 +11196,7 @@ void SampleDcTSTConfigurationFiles(int Choice)
     case PRINT:
       if(!(WritedcTSTSnapShotsToFile[CurrentSystem]&&(CurrentCycle%WritedcTSTSnapShotsEvery[CurrentSystem]==0))) return;
 
-      sprintf(buffer,"dcTST_starting_configurations/System_%d/configurations%s.data",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
+      snprintf(buffer,sizeof(buffer),"dcTST_starting_configurations/System_%d/configurations%s.data",CurrentSystem,SamplerFileNameAppend(CurrentSystem));
 
       FilePtr=fopen(buffer,"a");
 

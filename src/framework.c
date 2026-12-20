@@ -2145,7 +2145,7 @@ void WriteFrameworkDefinitionShell(char * string)
     for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
     {
 
-      sprintf(buffer,"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.cell",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.cell",
               CurrentSystem,CurrentFramework,string,
               NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z,
               FileNameAppend);
@@ -2184,7 +2184,7 @@ void WriteFrameworkDefinitionShell(char * string)
       fclose(FilePtr);
 
 
-      sprintf(buffer,"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.txt",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.txt",
               CurrentSystem,CurrentFramework,string,
               NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z,
               FileNameAppend);
@@ -2274,7 +2274,7 @@ void WriteFrameworkDefinitionCIF(char * string)
       sprintf(buffer,"Movies/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
-      sprintf(buffer,"Movies/System_%d/Framework_%d_%s_%d_%d_%d_VASP%s.cif",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s_%d_%d_%d_VASP%s.cif",
               CurrentSystem,CurrentFramework,string,
               NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z,
               FileNameAppend);
@@ -2501,7 +2501,7 @@ void WriteFrameworkDefinitionCIF(char * string)
       fprintf(FilePtr,"\n\n");
       fclose(FilePtr);
 
-      sprintf(buffer,"Movies/System_%d/Framework_%d_%s_%d_%d_%d_P1%s.cif",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s_%d_%d_%d_P1%s.cif",
               CurrentSystem,CurrentFramework,string,
               NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z,
               FileNameAppend);
@@ -2720,7 +2720,7 @@ void WriteFrameworkDefinitionCIF(char * string)
 
       if(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework]>1)
       {
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.cif",
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s_%d_%d_%d%s.cif",
                 CurrentSystem,CurrentFramework,string,1,1,1,FileNameAppend);
 
         FilePtr=fopen(buffer,"w");
@@ -3212,7 +3212,7 @@ void WriteFrameworkDefinitionMOL(char *string)
         mkdir(buffer,S_IRWXU);
 
         // write mol-format
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.mol",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.mol",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr," Molecule_name: %s\n",Framework[CurrentSystem].Name[CurrentFramework]);
         fprintf(FilePtr,"\n");
@@ -3612,7 +3612,7 @@ void WriteFrameworkDefinitionCSSR(char *string)
         sprintf(buffer,"Movies/System_%d",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.cssr",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.cssr",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
 
         A=(REAL)NumberOfUnitCells[CurrentSystem].x*UnitCellSize[CurrentSystem].x;
@@ -3745,14 +3745,14 @@ void WriteFrameworkDefinitionPDB(char *string)
       sprintf(buffer,"Movies/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
 
-      sprintf(buffer,"Movies/System_%d/Framework_%s%s.pdb",CurrentSystem,string,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%s%s.pdb",CurrentSystem,string,FileNameAppend);
       FilePtrAll=fopen(buffer,"w");
       SerialNumberAll=1;
 
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
       {
         // write pdb-format
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.pdb",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.pdb",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         SerialNumber=1;
         fprintf(FilePtrAll,"REMARK   Raspa-1.0 PDB file\n");
@@ -3827,7 +3827,7 @@ void WriteFrameworkDefinitionGulp(char *string)
         sprintf(buffer,"Movies/System_%d",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.gulp",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.gulp",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"opti prop conp full nosymmetry phonon\n");
         fprintf(FilePtr,"gmax % g\n",MaxGradientTolerance);
@@ -3963,7 +3963,7 @@ void WriteFrameworkDefinitionVASP(char *string)
         sprintf(buffer,"Movies/System_%d",CurrentSystem);
         mkdir(buffer,S_IRWXU);
 
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.vasp",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.vasp",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
 
         fprintf(FilePtr,"# %s\n",Framework[CurrentSystem].Name[0]);
@@ -4070,7 +4070,7 @@ void WriteFrameworkDefinitionTinker(char *string)
         // write tinker xyz-format
         for(j=0;j<NumberOfPseudoAtoms;j++)
           AtomId[j]=0;
-        sprintf(buffer,"Movies/System_%d/Framework_%d_%s%s.txyz",CurrentSystem,CurrentFramework,string,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.txyz",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"%8d %s\n",Framework[CurrentSystem].NumberOfAtoms[CurrentFramework],Framework[CurrentSystem].Name[CurrentFramework]);
         SerialNumber=1;
@@ -4966,7 +4966,7 @@ void GenerateFramework(void)
 
 
   char buffer[1024];
-  sprintf(buffer,"framework_generated_%d_%d_%d_%d_%ld%s.cssr",(int)SelectionProbability[0],(int)SelectionProbability[1],(int)SelectionProbability[2],(int)SelectionProbability[3],seed,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"framework_generated_%d_%d_%d_%d_%ld%s.cssr",(int)SelectionProbability[0],(int)SelectionProbability[1],(int)SelectionProbability[2],(int)SelectionProbability[3],seed,FileNameAppend);
 
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"%38c%7.4lf %7.4lf% 7.4lf\n",' ',
@@ -12016,7 +12016,7 @@ void MakeExcludedInteractionLists(int system)
     Framework[system].NumberOfIntraChargeBondDipoles[f1]=0;
     for(i=0;i<Framework[system].NumberOfAtoms[f1];i++)
     {
-      for(j=i+1;j<Framework[system].NumberOfBondDipoles[f1];j++)
+      for(j=0;j<Framework[system].NumberOfBondDipoles[f1];j++)
       {
         if(!BITVAL(Framework[system].ExclusionMatrix[f1][i][j],2))
           Framework[system].NumberOfIntraChargeBondDipoles[f1]++;
@@ -12598,7 +12598,7 @@ void WriteAsymmetricUnitCell(int sp)
   C=(REAL)UnitCellSize[CurrentSystem].z;
 
 
-  sprintf(buffer,"framework_asymmetric_%d%s.cssr",sp,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"framework_asymmetric_%d%s.cssr",sp,FileNameAppend);
 
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"%38c%8.3lf%8.3lf%8.3lf\n",' ',

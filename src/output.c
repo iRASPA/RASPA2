@@ -186,7 +186,7 @@ void OpenOutputFile(void)
     }
     for(i=0;i<NumberOfSystems;i++)
     {
-      sprintf(buffer,"Output/System_%d/output_%s_%d.%d.%d_%lf_%lg%s",
+      snprintf(buffer,sizeof(buffer),"Output/System_%d/output_%s_%d.%d.%d_%lf_%lg%s",
               i,
               Framework[i].Name[0],
               NumberOfUnitCells[i].x,
@@ -2837,12 +2837,12 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               PotentialParms[i][j][2]);
             break;
           case MORSE3:
-            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_2-2^(1/6))])^2-1}
+            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_1-2^(1/6))])^2-1}
             // =================================================================================
             // p_0/k_B [K]       force constant
             // p_1     [A]       reference distance
             // p_2/k_B [K]       (non-zero for a shifted potential)
-            fprintf(FilePtr,"%7s - %7s [MORSE3] p_0/k_B: %9.5lf [K], p_2: %8.5lf [A], "
+            fprintf(FilePtr,"%7s - %7s [MORSE3] p_0/k_B: %9.5lf [K], p_1: %8.5lf [A], "
                             "shift/k_B: %12.8lf [K], tailcorrection: %s\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
@@ -2852,22 +2852,22 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               TailCorrection[i][j]?"yes":"no");
             break;
           case MORSE3_SMOOTHED3:
-            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_2-2^(1/6))])^2-1}*S(r)
+            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_1-2^(1/6))])^2-1}*S(r)
             // =================================================================================
             // p_0/k_B [K]       force constant
             // p_1     [A]       reference distance
-            fprintf(FilePtr,"%7s - %7s [MORSE3_SMOOTHED3] p_0/k_B: %9.5lf [K], p_2: %8.5lf [A]\n",
+            fprintf(FilePtr,"%7s - %7s [MORSE3_SMOOTHED3] p_0/k_B: %9.5lf [K], p_1: %8.5lf [A]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
               PotentialParms[i][j][1]);
             break;
           case MORSE3_SMOOTHED5:
-            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_2-2^(1/6))])^2-1}*S(r)
+            // p_0*{(1-exp[(-ln(2)/(2^(1/6)-1))*(r/p_1-2^(1/6))])^2-1}*S(r)
             // =================================================================================
             // p_0/k_B [K]       force constant
             // p_1     [A]       reference distance
-            fprintf(FilePtr,"%7s - %7s [MORSE3_SMOOTHED5] p_0/k_B: %9.5lf [K], p_2: %8.5lf [A]\n",
+            fprintf(FilePtr,"%7s - %7s [MORSE3_SMOOTHED5] p_0/k_B: %9.5lf [K], p_1: %8.5lf [A]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3503,7 +3503,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             // ======================================================================================
             // p_0/k_B [K A^12]
             // p_1/k_B [K A^10]
-            fprintf(FilePtr,"%7s - %7s [HYDROGEN_SMOOTHED3] p_0/k_B: %8.5lf [K], p_1/k_B: 8.5 %lf [K]\n",
+            fprintf(FilePtr,"%7s - %7s [HYDROGEN_SMOOTHED3] p_0/k_B: %8.5lf [K A^12], p_1/k_B: %8.5lf [K A^10]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3514,7 +3514,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             // ======================================================================================
             // p_0/k_B [K A^12]
             // p_1/k_B [K A^10]
-            fprintf(FilePtr,"%7s - %7s [HYDROGEN_SMOOTHED5] p_0/k_B: %8.5lf [K], p_1/k_B: 8.5 %lf [K]\n",
+            fprintf(FilePtr,"%7s - %7s [HYDROGEN_SMOOTHED5] p_0/k_B: %8.5lf [K A^12], p_1/k_B: %8.5lf [K A^10]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3825,7 +3825,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"\tNumber of inversion bends              : %d\n",Components[i].NumberOfInversionBends);
       fprintf(FilePtr,"\tNumber of torsions                     : %d\n",Components[i].NumberOfTorsions);
       fprintf(FilePtr,"\tNumber of improper torsions            : %d\n",Components[i].NumberOfImproperTorsions);
-      fprintf(FilePtr,"\tNumber of improper torsions            : %d\n",Components[i].NumberOfOutOfPlanes);
+      fprintf(FilePtr,"\tNumber of out-of-planes                : %d\n",Components[i].NumberOfOutOfPlanes);
       fprintf(FilePtr,"\n");
 
       fprintf(FilePtr,"\tNumber of bond/bond cross terms        : %d\n",Components[i].NumberOfBondBonds);
@@ -4630,7 +4630,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                 // ===============================================
                 // p_0/k_B [K/rad^2]
                 // p_1     [degrees]
-                fprintf(FilePtr,"\t\tHARMONIC_DIHEDRAL: p_0/k_B=%-10.6f [K/rad^2], p_2=%-10.6f [degrees]\n",
+                fprintf(FilePtr,"\t\tHARMONIC_DIHEDRAL: p_0/k_B=%-10.6f [K/rad^2], p_1=%-10.6f [degrees]\n",
                   (double)(Components[i].TorsionArguments[j][0]*ENERGY_TO_KELVIN),
                   (double)(Components[i].TorsionArguments[j][1]*RAD2DEG));
                 break;
@@ -4858,7 +4858,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                 // ===============================================
                 // p_0/k_B [K/rad^2]
                 // p_1     [degrees]
-                fprintf(FilePtr,"\t\tHARMONIC_IMPROPER_DIHEDRAL: p_0/k_B=%-10.6f [K/rad^2], p_2=%-10.6f [degrees]\n",
+                fprintf(FilePtr,"\t\tHARMONIC_IMPROPER_DIHEDRAL: p_0/k_B=%-10.6f [K/rad^2], p_1=%-10.6f [degrees]\n",
                   (double)(Components[i].ImproperTorsionArguments[j][0]*ENERGY_TO_KELVIN),
                   (double)(Components[i].ImproperTorsionArguments[j][1]*RAD2DEG));
                 break;
@@ -5345,10 +5345,10 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               case SMOOTHED_DIHEDRAL:
                 // S(Theta1)*[p_0(1+cos(p_1*Phi-p_2))]*S(Theta2)
                 // ======================================================================================
-                // p_0/k_B [K/rad^2]
+                // p_0/k_B [K]
                 // p_1     [-]
                 // p_2     [degrees]
-                fprintf(FilePtr,"\t\tSMOOTHED_DIHEDRAL: p_0/k_B=%-10.6f [K/rad^2], p_1=%-10.6f [-], p_2/k_B=%-10.6f [degrees]\n",
+                fprintf(FilePtr,"\t\tSMOOTHED_DIHEDRAL: p_0/k_B=%-10.6f [K], p_1=%-10.6f [-], p_2=%-10.6f [degrees]\n",
                   (double)(Components[i].BendTorsionArguments[j][0]*ENERGY_TO_KELVIN),
                   (double)(Components[i].BendTorsionArguments[j][1]),
                   (double)(Components[i].BendTorsionArguments[j][2]*RAD2DEG));
@@ -7340,7 +7340,7 @@ void PrintRestartFile(void)
   sprintf(buffer,"Restart/System_%d",CurrentSystem);
   mkdir(buffer,S_IRWXU);
 
-  sprintf(buffer,"Restart/System_%d/restart_%s_%d.%d.%d_%lf_%lg%s",
+  snprintf(buffer,sizeof(buffer),"Restart/System_%d/restart_%s_%d.%d.%d_%lf_%lg%s",
           CurrentSystem,
           Framework[CurrentSystem].Name[0],
           NumberOfUnitCells[CurrentSystem].x,
@@ -7726,7 +7726,7 @@ void PrintRestartFile(void)
 
   if(UseReplicas[CurrentSystem])
   {
-    sprintf(buffer,"Restart/System_%d/restart_replicas_%s_%d.%d.%d_%lf_%lg%s",
+    snprintf(buffer,sizeof(buffer),"Restart/System_%d/restart_replicas_%s_%d.%d.%d_%lf_%lg%s",
             CurrentSystem,
             Framework[CurrentSystem].Name[0],1,1,1,
             (double)therm_baro_stats.ExternalTemperature[CurrentSystem],
@@ -7946,7 +7946,7 @@ void WriteBinaryRestartFiles(void)
 
   mkdir("CrashRestart",S_IRWXU);
 
-  sprintf(buffer,"CrashRestart/binary_restart%s.dat",FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"CrashRestart/binary_restart%s.dat",FileNameAppend);
 
   FilePtr=OpenOutputFileForWriting(buffer);
 
@@ -8004,7 +8004,7 @@ void ReadRestartOutput(FILE* FilePtr)
 
 
     // construct outputfilename
-    sprintf(buffer,"Output/System_%d/output_%s_%d.%d.%d_%lf_%lg%s",
+    snprintf(buffer,sizeof(buffer),"Output/System_%d/output_%s_%d.%d.%d_%lf_%lg%s",
             i,
             Framework[i].Name[0],
             NumberOfUnitCells[i].x,

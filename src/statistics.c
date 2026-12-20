@@ -5209,7 +5209,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   }
 }
 
-static int versionNumber=2;  // version 2: added the per-block enthalpy accumulators
+static int versionNumber=3;  // version 2: added the per-block enthalpy accumulators; version 3: added MeasureLambdaBelow
 
 void WriteRestartStatistics(FILE *FilePtr)
 {
@@ -5420,6 +5420,9 @@ void WriteRestartStatistics(FILE *FilePtr)
         fwrite(NumberOfMoleculesPerComponentSquaredAccumulated[i][j][k],sizeof(REAL),NumberOfBlocks,FilePtr);
     }
   }
+
+  // (set only in the input-file, which is not read when continuing after a crash)
+  fwrite(&MeasureLambdaBelow,sizeof(REAL),1,FilePtr);
 
   Check=123456789.0;
   fwrite(&Check,1,sizeof(REAL),FilePtr);
@@ -5862,7 +5865,8 @@ void ReadRestartStatistics(FILE *FilePtr)
     fprintf(stderr,"Upgrade to last version of RASPA to read binary restart-file");
     exit(-1);
   }
-  if(readversionNumber < versionNumber)
+  // (version 2 lacks only 'MeasureLambdaBelow' at the end: it is read and keeps the default value)
+  if(readversionNumber < 2)
   {
     fprintf(stderr,"The binary restart-file (crash-file) was written by an older version of RASPA and can not be read:\n"
                    "restart the simulation from the (text) restart-file instead\n");
@@ -6068,6 +6072,9 @@ void ReadRestartStatistics(FILE *FilePtr)
         fread(NumberOfMoleculesPerComponentSquaredAccumulated[i][j][k],sizeof(REAL),NumberOfBlocks,FilePtr);
     }
   }
+
+  if(readversionNumber>=3)
+    fread(&MeasureLambdaBelow,sizeof(REAL),1,FilePtr);
 
   fread(&Check,1,sizeof(REAL),FilePtr);
   if(fabs(Check-123456789.0)>1e-10)

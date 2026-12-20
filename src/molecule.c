@@ -699,10 +699,15 @@ int SelectRandomMoleculeOfTypeExcludingReactionMolecules(int reaction,int **Lamb
   int numberOfSelectableMolecules;
   int numberOfSelectedMolecules;
   int numberOfExcludedMolecules;
-  int listOfExcludedMolecules[256];
+  int *listOfExcludedMolecules;
   int CurrentMolecule;
 
-  // get a list of all molecules involved in reactions (they can not be selected)
+  // get a list of all molecules involved in reactions (they can not be selected), with room for the molecules selected below
+  // (the stoichiometries are not limited: a fixed-size list can overflow)
+  numberOfExcludedMolecules=0;
+  for(i=0;i<NumberOfComponents;i++)
+    numberOfExcludedMolecules+=numberOfReactionMoleculesForComponent(i)+ReactantsStoichiometry[reaction][i];
+  listOfExcludedMolecules=(int*)calloc(numberOfExcludedMolecules+1,sizeof(int));
   getListOfAllMoleculeIdentifiersForReactantsAndProduct(&numberOfExcludedMolecules,listOfExcludedMolecules);
 
   numberOfSelectedMolecules=0;
@@ -713,7 +718,11 @@ int SelectRandomMoleculeOfTypeExcludingReactionMolecules(int reaction,int **Lamb
                                 -numberOfReactionMoleculesForComponent(i);
     for(j=0;j<ReactantsStoichiometry[reaction][i];j++)
     {
-      if(numberOfSelectableMolecules<=0) return -1;
+      if(numberOfSelectableMolecules<=0)
+      {
+        free(listOfExcludedMolecules);
+        return -1;
+      }
 
       // choose a random molecule of this component
       d=(int)(RandomNumber()*numberOfSelectableMolecules);
@@ -738,6 +747,7 @@ int SelectRandomMoleculeOfTypeExcludingReactionMolecules(int reaction,int **Lamb
     }
   }
 
+  free(listOfExcludedMolecules);
   return numberOfSelectedMolecules;
 }
 
@@ -748,10 +758,15 @@ int SelectRandomMoleculeOfTypeExcludingProductMolecules(int reaction,int **Lambd
   int numberOfSelectableMolecules;
   int numberOfSelectedMolecules;
   int numberOfExcludedMolecules;
-  int listOfExcludedMolecules[256];
+  int *listOfExcludedMolecules;
   int CurrentMolecule;
 
-  // get a list of all molecules involved in reactions (they can not be selected)
+  // get a list of all molecules involved in reactions (they can not be selected), with room for the molecules selected below
+  // (the stoichiometries are not limited: a fixed-size list can overflow)
+  numberOfExcludedMolecules=0;
+  for(i=0;i<NumberOfComponents;i++)
+    numberOfExcludedMolecules+=numberOfReactionMoleculesForComponent(i)+ProductsStoichiometry[reaction][i];
+  listOfExcludedMolecules=(int*)calloc(numberOfExcludedMolecules+1,sizeof(int));
   getListOfAllMoleculeIdentifiersForReactantsAndProduct(&numberOfExcludedMolecules,listOfExcludedMolecules);
 
   numberOfSelectedMolecules=0;
@@ -762,7 +777,11 @@ int SelectRandomMoleculeOfTypeExcludingProductMolecules(int reaction,int **Lambd
                                 -numberOfReactionMoleculesForComponent(i);
     for(j=0;j<ProductsStoichiometry[reaction][i];j++)
     {
-      if(numberOfSelectableMolecules<=0) return -1;
+      if(numberOfSelectableMolecules<=0)
+      {
+        free(listOfExcludedMolecules);
+        return -1;
+      }
 
       // choose a random molecule of this component
       d=(int)(RandomNumber()*numberOfSelectableMolecules);
@@ -787,6 +806,7 @@ int SelectRandomMoleculeOfTypeExcludingProductMolecules(int reaction,int **Lambd
     }
   }
 
+  free(listOfExcludedMolecules);
   return numberOfSelectedMolecules;
 }
 

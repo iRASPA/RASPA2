@@ -28609,7 +28609,7 @@ int AsymmetricUnit(int SpaceGroup,VECTOR p,REAL eps)
          RANGE2LR(p.y,0.0,2.0/3.0,eps)&&
          RANGE2LR(p.z,0.0,1.0/4.0,eps)&&
          (p.x<=(1.0+p.y)/2.0+eps)&&
-         (p.y<=MIN2(1.0-p.x,(1.0+p.x)/2.0))) asymmetric=TRUE;
+         (p.y<=MIN2(1.0-p.x,(1.0+p.x)/2.0)+eps)) asymmetric=TRUE;
       break;
 
     case 471: // [177] P 6 2 2 (P 6 2)

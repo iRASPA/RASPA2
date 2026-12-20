@@ -1236,7 +1236,7 @@ void WriteIR(void)
   REAL Charge;
   VECTOR vel,cor;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[1024];
 
   if (STREAM)
   {
@@ -1247,7 +1247,7 @@ void WriteIR(void)
   mkdir("InfraRedSpectra",S_IRWXU);
   for(k=0;k<NumberOfSystems;k++)
   {
-    sprintf(buffer,"InfraRedSpectra/System_%d",k);
+    snprintf(buffer,sizeof(buffer),"InfraRedSpectra/System_%d",k);
     mkdir(buffer,S_IRWXU);
 
     cor.x=0.0;
@@ -1287,7 +1287,7 @@ void WriteIR(void)
       }
     }
 
-    sprintf(buffer,"InfraRedSpectra/System_%d/IR%s.dat",k,FileNameAppend);
+    snprintf(buffer,sizeof(buffer),"InfraRedSpectra/System_%d/IR%s.dat",k,FileNameAppend);
     FilePtr=fopen(buffer,"a");
     // the three components of the total charge-weighted velocity: the spectrum is the sum of the power spectra of
     // the components (not the power spectrum of the average (x+y+z)/3 of the components)
@@ -1314,7 +1314,7 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
   char SegID[5]="    ";                 // Segment Identifier, left-justified
   char Element[3]="  ";                 // Element symbol, right-justified
   char Charge[3]="  ";                  // Charge on the Atom
-  char buffer[256];
+  char buffer[1024];
   VECTOR pos;
   REAL_MATRIX3x3 StoredBox,StoredInverseBox;
   REAL *displacement;
@@ -1352,7 +1352,7 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
       // compute amplitude in Angstrom
       amplitude=sqrt(2.0*K_B*temperature/fabs(frequency));
 
-      sprintf(buffer,"VibrationalData/Modes/mode_%d%s.pdb",mode,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"VibrationalData/Modes/mode_%d%s.pdb",mode,FileNameAppend);
       FilePtr=fopen(buffer,"w");
 
       MaximumVolumeChange=0;
@@ -1637,7 +1637,7 @@ void CalculatePowderDiffractionPattern(void)
   int i,j,n;
   int cur_peak,old_peak;
   REAL two_theta,theta,tantheta,dr,bf,fwhm;
-  char buffer[256];
+  char buffer[1024];
   FILE *FilePtr;
 
   if (STREAM)
@@ -1699,10 +1699,10 @@ void CalculatePowderDiffractionPattern(void)
   }
 
   mkdir("PowderDiffraction",S_IRWXU);
-  sprintf(buffer,"PowderDiffraction/System_%d",CurrentSystem);
+  snprintf(buffer,sizeof(buffer),"PowderDiffraction/System_%d",CurrentSystem);
   mkdir(buffer,S_IRWXU);
 
-  sprintf(buffer,"PowderDiffraction/System_%d/Spectrum_%s_%d.%d.%d_%lf_%lf%s.dat",CurrentSystem,
+  snprintf(buffer,sizeof(buffer),"PowderDiffraction/System_%d/Spectrum_%s_%d.%d.%d_%lf_%lf%s.dat",CurrentSystem,
                 Framework[CurrentSystem].Name[0],
                 NumberOfUnitCells[CurrentSystem].x,
                 NumberOfUnitCells[CurrentSystem].y,
@@ -1717,7 +1717,7 @@ void CalculatePowderDiffractionPattern(void)
     fprintf(FilePtr,"%g %g\n",Diffraction.two_theta_step*j+Diffraction.two_theta_min,Diffraction.spectrum[j]);
   fclose(FilePtr);
 
-  sprintf(buffer,"PowderDiffraction/System_%d/PeakInformation_%s_%d.%d.%d_%lf_%lf%s.dat",CurrentSystem,
+  snprintf(buffer,sizeof(buffer),"PowderDiffraction/System_%d/PeakInformation_%s_%d.%d.%d_%lf_%lf%s.dat",CurrentSystem,
                 Framework[CurrentSystem].Name[0],
                 NumberOfUnitCells[CurrentSystem].x,
                 NumberOfUnitCells[CurrentSystem].y,

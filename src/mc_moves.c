@@ -8950,7 +8950,7 @@ void PrintAlchemicalChangeStatistics(FILE *FilePtr)
             (double)((REAL)RelaxationStepsAlchemicalTransformationMove*(AlchReacLambda+1)*DeltaT*AlchemicalChangeAttempts[CurrentSystem][CurrentAlchemicalReaction]));
 
 		  fprintf(FilePtr,"\tAverage drift in the energy:               % 18.10lf\n\n",
-            (double)(HybridNVEAlchDrift[CurrentSystem]/HybridNVEAlchDriftCount[CurrentSystem]));
+            (double)(HybridNVEAlchDriftCount[CurrentSystem]>0.0?HybridNVEAlchDrift[CurrentSystem]/HybridNVEAlchDriftCount[CurrentSystem]:0.0));
 
 		  if(HybridNVEAlchStartTemperatureCount[CurrentSystem]>0)
 			fprintf(FilePtr,"\tAverage begin temperature:               % 18.10lf\n",
@@ -9048,7 +9048,7 @@ void PrintwidomOsmostatStatistics(FILE *FilePtr)
             (double)((REAL)RelaxationStepsAlchemicalTransformationMove*(AlchReacLambda+1)*DeltaT*WidomOsmostat[CurrentSystem][CurrentAlchReaction]));
 
 		  fprintf(FilePtr,"\tAverage drift in the energy:               % 18.10lf\n\n",
-            (double)(HybridNVEAlchDrift[CurrentSystem]/HybridNVEAlchDriftCount[CurrentSystem]));
+            (double)(HybridNVEAlchDriftCount[CurrentSystem]>0.0?HybridNVEAlchDrift[CurrentSystem]/HybridNVEAlchDriftCount[CurrentSystem]:0.0));
 
 		  if(HybridNVEAlchStartTemperatureCount[CurrentSystem]>0)
 			fprintf(FilePtr,"\tAverage begin temperature:               % 18.10lf\n",
@@ -18192,7 +18192,8 @@ void PrintHybridNVEStatistics(FILE *FilePtr)
     fprintf(FilePtr,"total amount of MD-time simulated: %18.10lf [ps]\n\n",
         (double)((REAL)NumberOfHybridNVESteps*DeltaT*HybridNVEAccepted[CurrentSystem]));
 
-    if(HybridNVEAttempts[CurrentSystem]>0.0)
+    // the drift and the end temperatures are only registered for accepted moves (as in the hybrid NPH moves)
+    if(HybridNVEAccepted[CurrentSystem]>0.0)
     {
       fprintf(FilePtr,"\tAverage drift in the energy:               % 18.10lf\n\n",
                   (double)(HybridNVEDrift[CurrentSystem]/HybridNVEDriftCount[CurrentSystem]));

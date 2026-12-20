@@ -479,7 +479,7 @@ void WriteVTK(int system)
 
   max=MAX2(Size.x,MAX2(Size.y,Size.z));
 
-  sprintf(buffer,"VTK/System_%d/Frame%s.vtk",system,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"VTK/System_%d/Frame%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Frame\n");
@@ -644,7 +644,7 @@ void WriteVTK(int system)
   }
 
 
-  sprintf(buffer,"VTK/System_%d/FrameworkAtoms%s.vtk",system,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"VTK/System_%d/FrameworkAtoms%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Cube\n");
@@ -776,7 +776,7 @@ void WriteVTK(int system)
   }
 
 
-  sprintf(buffer,"VTK/System_%d/FrameworkBonds%s.vtk",system,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"VTK/System_%d/FrameworkBonds%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Cube\n");
@@ -856,7 +856,7 @@ void WriteVTK(int system)
     }
   }
 
-  sprintf(buffer,"VTK/System_%d/AdsorbateAtoms%s.vtk",system,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"VTK/System_%d/AdsorbateAtoms%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Cube\n");
@@ -1058,7 +1058,7 @@ void WriteVTK(int system)
     }
   }
 
-  sprintf(buffer,"VTK/System_%d/CationsAtoms%s.vtk",system,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"VTK/System_%d/CationsAtoms%s.vtk",system,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Cube\n");
@@ -1241,7 +1241,7 @@ void WriteVTK(int system)
     {
       for(l=0;l<NumberOfGrids;l++)
       {
-        sprintf(buffer,"VTK/System_%d/Grid_%d%s.vtk",system,l,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"VTK/System_%d/Grid_%d%s.vtk",system,l,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
         fprintf(FilePtr,"energy zeolite\n");
@@ -1276,7 +1276,7 @@ void WriteVTK(int system)
 
       for(l=0;l<NumberOfGrids;l++)
       {
-        sprintf(buffer,"VTK/System_%d/Grid_%d%s.vtk",system,l,FileNameAppend);
+        snprintf(buffer,sizeof(buffer),"VTK/System_%d/Grid_%d%s.vtk",system,l,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
         fprintf(FilePtr,"energy zeolite\n");
@@ -1365,7 +1365,7 @@ void WriteMolecule(int mol)
   shift.y-=com.y;
   shift.z-=com.z;
 
-  sprintf(buffer,"molecule_%d%s.vtk",count,FileNameAppend);
+  snprintf(buffer,sizeof(buffer),"molecule_%d%s.vtk",count,FileNameAppend);
   FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
   fprintf(FilePtr,"Cube\n");
@@ -1419,6 +1419,8 @@ int SamplePDBMovies(int Choice,int Subdir)
   switch(Choice)
   {
     case ALLOCATE:
+      free(nr_frame);
+      free(SerialNumber);
       nr_frame=(int*)calloc(NumberOfSystems,sizeof(int));
       SerialNumber=(int*)calloc(NumberOfComponents,sizeof(int));
       break;
@@ -1429,6 +1431,12 @@ int SamplePDBMovies(int Choice,int Subdir)
         nr_frame[i]=1;
         if(Movies[i])
         {
+          // INITIALIZE is called again for every pressure of an isotherm: close the files of the previous pressure
+          if(PDBFilePtrAll[i]) {fclose(PDBFilePtrAll[i]); PDBFilePtrAll[i]=NULL;}
+          if(PDBFilePtrwork[i]) {fclose(PDBFilePtrwork[i]); PDBFilePtrwork[i]=NULL;}
+          for(j=0;j<NumberOfComponents;j++)
+            if(PDBFilePtr[i][j]) {fclose(PDBFilePtr[i][j]); PDBFilePtr[i][j]=NULL;}
+
           if(Subdir<0)
           {
             sprintf(buffer,"Movies/System_%d",i);
@@ -1436,7 +1444,7 @@ int SamplePDBMovies(int Choice,int Subdir)
 
             for(j=0;j<NumberOfComponents;j++)
             {
-              sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
+              snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
                     i,
                     Framework[i].Name[0],
                     NumberOfUnitCells[i].x,
@@ -1450,7 +1458,7 @@ int SamplePDBMovies(int Choice,int Subdir)
               PDBFilePtr[i][j]=fopen(buffer,"w");
             }
 
-            sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
+            snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
                     i,
                     Framework[i].Name[0],
                     NumberOfUnitCells[i].x,
@@ -1461,7 +1469,7 @@ int SamplePDBMovies(int Choice,int Subdir)
                     FileNameAppend);
             PDBFilePtrAll[i]=fopen(buffer,"w");
 
-            sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
+            snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
                     i,
                     Framework[i].Name[0],
                     NumberOfUnitCells[i].x,
@@ -1482,7 +1490,7 @@ int SamplePDBMovies(int Choice,int Subdir)
 
             for(j=0;j<NumberOfComponents;j++)
             {
-              sprintf(buffer,"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
+              snprintf(buffer,sizeof(buffer),"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
                     i,
                     Subdir,
                     Framework[i].Name[0],
@@ -1497,7 +1505,7 @@ int SamplePDBMovies(int Choice,int Subdir)
               PDBFilePtr[i][j]=fopen(buffer,"w");
             }
 
-            sprintf(buffer,"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
+            snprintf(buffer,sizeof(buffer),"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
                     i,
                     Subdir,
                     Framework[i].Name[0],
@@ -1509,7 +1517,7 @@ int SamplePDBMovies(int Choice,int Subdir)
                     FileNameAppend);
             PDBFilePtrAll[i]=fopen(buffer,"w");
 
-            sprintf(buffer,"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
+            snprintf(buffer,sizeof(buffer),"Movies/System_%d/Run_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
                     i,
                     Subdir,
                     Framework[i].Name[0],
@@ -1703,10 +1711,10 @@ int SamplePDBMovies(int Choice,int Subdir)
       {
         if(Movies[i])
         {
-          fclose(PDBFilePtrAll[i]);
-          fclose(PDBFilePtrwork[i]);
+          if(PDBFilePtrAll[i]) {fclose(PDBFilePtrAll[i]); PDBFilePtrAll[i]=NULL;}
+          if(PDBFilePtrwork[i]) {fclose(PDBFilePtrwork[i]); PDBFilePtrwork[i]=NULL;}
           for(j=0;j<NumberOfComponents;j++)
-           fclose(PDBFilePtr[i][j]);
+            if(PDBFilePtr[i][j]) {fclose(PDBFilePtr[i][j]); PDBFilePtr[i][j]=NULL;}
         }
       }
       break;
@@ -2001,7 +2009,7 @@ void FreeEnergyProfile3D(void)
       mkdir("VTK",S_IRWXU);
       sprintf(buffer,"VTK/System_%d",CurrentSystem);
       mkdir(buffer,S_IRWXU);
-      sprintf(buffer,"VTK/System_%d/FrameworkSurface%s.vtk",CurrentSystem,FileNameAppend);
+      snprintf(buffer,sizeof(buffer),"VTK/System_%d/FrameworkSurface%s.vtk",CurrentSystem,FileNameAppend);
 
       FilePtr=fopen(buffer,"w");
       fprintf(FilePtr,"# vtk DataFile Version 1.0\n");
@@ -2097,6 +2105,7 @@ void WriteRestartMovies(FILE *FilePtr)
 
       for(j=0;j<NumberOfComponents;j++)
       {
+        memset(&pos,0,sizeof(fpos_t)); // a file that is not open is written as offset zero
         if(PDBFilePtr[i][j])
         {
           fflush(PDBFilePtr[i][j]);
@@ -2104,6 +2113,7 @@ void WriteRestartMovies(FILE *FilePtr)
         }
         fwrite(&pos,1,sizeof(fpos_t),FilePtr);
       }
+      memset(&pos,0,sizeof(fpos_t));
       if(PDBFilePtrAll[i])
       {
         fflush(PDBFilePtrAll[i]);
@@ -2111,6 +2121,7 @@ void WriteRestartMovies(FILE *FilePtr)
       }
       fwrite(&pos,1,sizeof(fpos_t),FilePtr);
 
+      memset(&pos,0,sizeof(fpos_t));
       if(PDBFilePtrwork[i])
       {
         fflush(PDBFilePtrwork[i]);
@@ -2177,7 +2188,7 @@ void ReadRestartMovies(FILE *FilePtr)
       for(j=0;j<NumberOfComponents;j++)
       {
         fread(&pos,1,sizeof(fpos_t),FilePtr);
-        sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
+        snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_component_%s_%d%s.pdb",
                 i,
                 Framework[i].Name[0],
                 NumberOfUnitCells[i].x,
@@ -2200,7 +2211,7 @@ void ReadRestartMovies(FILE *FilePtr)
           PDBFilePtr[i][j]=fopen(buffer,"a"); // create new file
       }
 
-      sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_allcomponents%s.pdb",
                 i,
                 Framework[i].Name[0],
                 NumberOfUnitCells[i].x,
@@ -2219,7 +2230,7 @@ void ReadRestartMovies(FILE *FilePtr)
       else
         PDBFilePtrAll[i]=fopen(buffer,"a");
 
-      sprintf(buffer,"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
+      snprintf(buffer,sizeof(buffer),"Movies/System_%d/Movie_%s_%d.%d.%d_%lf_%lf_frameworks%s.pdb",
                 i,
                 Framework[i].Name[0],
                 NumberOfUnitCells[i].x,
@@ -2279,7 +2290,7 @@ void WriteSnapshotTinker(char *string)
     // write tinker xyz-format
     for(j=0;j<NumberOfPseudoAtoms;j++)
       AtomId[j]=0;
-    sprintf(buffer,"Tinker/System_%d/Snapshot_%s%s.txyz",CurrentSystem,string,FileNameAppend);
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d/Snapshot_%s%s.txyz",CurrentSystem,string,FileNameAppend);
     FilePtr=fopen(buffer,"w");
 
     // all atoms are written: the connectivity refers to the atom indices
@@ -2337,7 +2348,7 @@ void WriteSnapshotTinker(char *string)
 
     fclose(FilePtr);
 
-    sprintf(buffer,"Tinker/System_%d/RASPA%s.key",CurrentSystem,FileNameAppend);
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d/RASPA%s.key",CurrentSystem,FileNameAppend);
     FilePtr=fopen(buffer,"w");
     // the Tinker energy parameters are in kcal/mol ('electric 332.06'), not in Kelvin
     fprintf(FilePtr,"bondunit                %18.12lf\n",1.0);

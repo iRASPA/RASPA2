@@ -921,10 +921,13 @@ REAL PrintTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *parms,RE
       // potential defined in terms of 'phi' and therefore contains a singularity
       // the sign of the angle-phi is positive if (Rab x Rbc) x (Rbc x Rcd) is in the
       // same direction as Rbc, and negative otherwise
-      Phi-=parms[1];
-      Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
-      U=0.5*parms[0]*SQR(Phi);
-      fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_DIHEDRAL %s, p_0/k_B=%8.5f [K/rad^2],  p_1=%8.5f [A], "
+      // (the deviation from p_1 in a local variable: 'Phi' itself is printed)
+      {
+        REAL dPhi=Phi-parms[1];
+        dPhi-=NINT(dPhi/(2.0*M_PI))*2.0*M_PI;
+        U=0.5*parms[0]*SQR(dPhi);
+      }
+      fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_DIHEDRAL %s, p_0/k_B=%8.5f [K/rad^2],  p_1=%8.5f [degrees], "
                                            "Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
                 string,
@@ -1256,10 +1259,13 @@ REAL PrintImproperTorsionEnergyStatus(int nr,char *string,int TorsionType,REAL *
       // potential defined in terms of 'phi' and therefore contains a singularity
       // the sign of the angle-phi is positive if (Rab x Rbc) x (Rbc x Rcd) is in the
       // same direction as Rbc, and negative otherwise
-      Phi-=parms[1];
-      Phi-=NINT(Phi/(2.0*M_PI))*2.0*M_PI;
-      U=0.5*parms[0]*SQR(Phi);
-      fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_IMPROPER_DIHEDRAL %s, p_0/k_B=%8.5f [K/rad^2],  p_1=%8.5f [A], "
+      // (the deviation from p_1 in a local variable: 'Phi' itself is printed)
+      {
+        REAL dPhi=Phi-parms[1];
+        dPhi-=NINT(dPhi/(2.0*M_PI))*2.0*M_PI;
+        U=0.5*parms[0]*SQR(dPhi);
+      }
+      fprintf(OutputFilePtr[CurrentSystem],"%4d HARMONIC_IMPROPER_DIHEDRAL %s, p_0/k_B=%8.5f [K/rad^2],  p_1=%8.5f [degrees], "
                                            "Phi: %8.5f [degrees], Energy: %8.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
                 nr,
                 string,
@@ -9013,6 +9019,9 @@ void Status(void)
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
+    if(UseReplicas[CurrentSystem])
+      fprintf(OutputFilePtr[CurrentSystem],"WARNING: the listings of the non-bonded pairs below use the minimum image only:\n"
+                                           "         the contributions of the replica cells ('UseReplicas') are not included\n\n");
     if(PrintFrameworkBondStatus)
       PrintFrameworkBondEnergyStatus();
     if(PrintFrameworkUreyBradleyStatus)

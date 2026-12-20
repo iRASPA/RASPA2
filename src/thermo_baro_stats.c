@@ -290,9 +290,10 @@ REAL GetCoreShellTemperature(void)
 {
   int f1;
   int A,B,total_nr_core_shells,dof;
-  REAL MassA,MassB;
+  REAL MassA,MassB,rmu;
   REAL CoreShellKineticEnergy,ccc,sss,ppp;
   VECTOR VelA,VelB;
+  INT_VECTOR3 FixedA,FixedB;
   int nr_core_shells,nr_atoms;
 
   CoreShellKineticEnergy=0;
@@ -316,12 +317,23 @@ REAL GetCoreShellTemperature(void)
         {
           MassA=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][A].Type].Mass;
           MassB=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][B].Type].Mass;
+          rmu=(MassA*MassB)/(MassA+MassB);
+          FixedA=Framework[CurrentSystem].Atoms[f1][A].Fixed;
+          FixedB=Framework[CurrentSystem].Atoms[f1][B].Fixed;
+          // the fixed directions do not move
           VelA=Framework[CurrentSystem].Atoms[f1][A].Velocity;
           VelB=Framework[CurrentSystem].Atoms[f1][B].Velocity;
+          if(FixedA.x) VelA.x=0.0; if(FixedA.y) VelA.y=0.0; if(FixedA.z) VelA.z=0.0;
+          if(FixedB.x) VelB.x=0.0; if(FixedB.y) VelB.y=0.0; if(FixedB.z) VelB.z=0.0;
           ppp=(SQR(MassA*VelA.x+MassB*VelB.x)+SQR(MassA*VelA.y+MassB*VelB.y)+SQR(MassA*VelA.z+MassB*VelB.z))/(MassA+MassB);
           ccc=MassA*(SQR(VelA.x)+SQR(VelA.y)+SQR(VelA.z));
           sss=MassB*(SQR(VelB.x)+SQR(VelB.y)+SQR(VelB.z));
           CoreShellKineticEnergy+=0.5*(ccc+sss-ppp);
+          // a direction in which only one of the two is fixed: the motion of the free atom is all relative motion, with
+          // kinetic energy 0.5*m_free*v^2 (the expression above gives 0.5*rmu*v^2 for that direction)
+          if(FixedA.x!=FixedB.x) CoreShellKineticEnergy+=0.5*(FixedA.x?(MassB-rmu)*SQR(VelB.x):(MassA-rmu)*SQR(VelA.x));
+          if(FixedA.y!=FixedB.y) CoreShellKineticEnergy+=0.5*(FixedA.y?(MassB-rmu)*SQR(VelB.y):(MassA-rmu)*SQR(VelA.y));
+          if(FixedA.z!=FixedB.z) CoreShellKineticEnergy+=0.5*(FixedA.z?(MassB-rmu)*SQR(VelB.z):(MassA-rmu)*SQR(VelA.z));
           // a direction in which both the core and the shell are fixed has no relative motion
           dof+=((Framework[CurrentSystem].Atoms[f1][A].Fixed.x&&Framework[CurrentSystem].Atoms[f1][B].Fixed.x)?0:1)+
                ((Framework[CurrentSystem].Atoms[f1][A].Fixed.y&&Framework[CurrentSystem].Atoms[f1][B].Fixed.y)?0:1)+
@@ -342,8 +354,9 @@ void AdjustCoreShellVelocities(void)
 {
   int f1;
   int A,B;
-  REAL MassA,MassB,pke,scale,rmu;
+  REAL MassA,MassB,pke,scale,rmu,DeltaVFixedCore;
   VECTOR VelA,VelB,DeltaV,comv;
+  INT_VECTOR3 FixedA;
   int nr_core_shells,nr_atoms;
 
   pke=K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*1.0e-5;
@@ -366,8 +379,11 @@ void AdjustCoreShellVelocities(void)
           MassA=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][A].Type].Mass;
           MassB=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][B].Type].Mass;
           rmu=(MassA*MassB)/(MassA+MassB);
+          FixedA=Framework[CurrentSystem].Atoms[f1][A].Fixed;
           VelA=Framework[CurrentSystem].Atoms[f1][A].Velocity;
           VelB=Framework[CurrentSystem].Atoms[f1][B].Velocity;
+          // the fixed directions of the core do not move
+          if(FixedA.x) VelA.x=0.0; if(FixedA.y) VelA.y=0.0; if(FixedA.z) VelA.z=0.0;
           DeltaV.x=VelB.x-VelA.x;
           DeltaV.y=VelB.y-VelA.y;
           DeltaV.z=VelB.z-VelA.z;
@@ -377,7 +393,9 @@ void AdjustCoreShellVelocities(void)
           // (scaling it would freeze the free directions of the core)
           if(Framework[CurrentSystem].Atoms[f1][B].Fixed.x||Framework[CurrentSystem].Atoms[f1][B].Fixed.y||
              Framework[CurrentSystem].Atoms[f1][B].Fixed.z) continue;
-          scale=sqrt(pke/(rmu*(SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))));
+          // a direction in which the core is fixed: the motion of the shell is all relative motion, with mass MassB
+          DeltaVFixedCore=(FixedA.x?SQR(DeltaV.x):0.0)+(FixedA.y?SQR(DeltaV.y):0.0)+(FixedA.z?SQR(DeltaV.z):0.0);
+          scale=sqrt(pke/(rmu*(SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))+(MassB-rmu)*DeltaVFixedCore));
 
           comv.x=(MassA*VelA.x+MassB*VelB.x)/(MassA+MassB);
           comv.y=(MassA*VelA.y+MassB*VelB.y)/(MassA+MassB);
@@ -394,6 +412,10 @@ void AdjustCoreShellVelocities(void)
           VelB.x=comv.x+scale*rmu*DeltaV.x/MassB;
           VelB.y=comv.y+scale*rmu*DeltaV.y/MassB;
           VelB.z=comv.z+scale*rmu*DeltaV.z/MassB;
+          // a direction in which the core is fixed: the shell velocity (the relative velocity) is scaled
+          if(FixedA.x) VelB.x=scale*DeltaV.x;
+          if(FixedA.y) VelB.y=scale*DeltaV.y;
+          if(FixedA.z) VelB.z=scale*DeltaV.z;
           // (the fixed directions do not move)
           if(!Framework[CurrentSystem].Atoms[f1][B].Fixed.x) Framework[CurrentSystem].Atoms[f1][B].Velocity.x=VelB.x;
           if(!Framework[CurrentSystem].Atoms[f1][B].Fixed.y) Framework[CurrentSystem].Atoms[f1][B].Velocity.y=VelB.y;

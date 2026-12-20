@@ -6988,6 +6988,90 @@ REAL_MATRIX3x3 ComputeRotationMatrix(VECTOR p)
   return RotationMatrix;
 }
 
+// the derivatives of the rotation matrix R(p)=I+a(s)[p]x+b(s)[p]x^2 (s=|p|^2, a=sin(theta)/theta, b=(1-cos(theta))/theta^2)
+// for small rotation angles: the closed-form expressions below lose precision (relative errors of eps/theta for the first and
+// eps/theta^2 for the second derivatives, O(1) at theta=1e-8), the series of a(s), b(s) and their s-derivatives do not
+#define ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD 1e-1
+
+static void RotationMatrixSeriesCoefficients(REAL s,REAL c[6])
+{
+  // a, b, da/ds, db/ds, d2a/ds2, d2b/ds2 (Taylor series in s, accurate to machine precision for s<1e-2)
+  c[0]=1.0+s*(-1.0/6.0+s*(1.0/120.0+s*(-1.0/5040.0+s*(1.0/362880.0+s*(-1.0/39916800.0)))));
+  c[1]=0.5+s*(-1.0/24.0+s*(1.0/720.0+s*(-1.0/40320.0+s*(1.0/3628800.0+s*(-1.0/479001600.0)))));
+  c[2]=-1.0/6.0+s*(2.0/120.0+s*(-3.0/5040.0+s*(4.0/362880.0+s*(-5.0/39916800.0))));
+  c[3]=-1.0/24.0+s*(2.0/720.0+s*(-3.0/40320.0+s*(4.0/3628800.0+s*(-5.0/479001600.0))));
+  c[4]=2.0/120.0+s*(-6.0/5040.0+s*(12.0/362880.0+s*(-20.0/39916800.0)));
+  c[5]=2.0/720.0+s*(-6.0/40320.0+s*(12.0/3628800.0+s*(-20.0/479001600.0)));
+}
+
+static void RotationMatrixSkew(REAL v[3],REAL S[3][3])
+{
+  S[0][0]=0.0;   S[0][1]=-v[2]; S[0][2]=v[1];
+  S[1][0]=v[2];  S[1][1]=0.0;   S[1][2]=-v[0];
+  S[2][0]=-v[1]; S[2][1]=v[0];  S[2][2]=0.0;
+}
+
+static void RotationMatrixProduct(REAL A[3][3],REAL B[3][3],REAL C[3][3])
+{
+  int i,j,k;
+
+  for(i=0;i<3;i++)
+    for(j=0;j<3;j++)
+    {
+      C[i][j]=0.0;
+      for(k=0;k<3;k++) C[i][j]+=A[i][k]*B[k][j];
+    }
+}
+
+// first (j<0) or second derivative of R(p) with respect to p_i (and p_j), M[row][column]
+static REAL_MATRIX3x3 RotationMatrixDerivativeSeries(VECTOR p,int i,int j)
+{
+  int k,l,n;
+  REAL c[6],pv[3],e[2][3],P[3][3],P2[3][3],E[2][3][3],EP[2][3][3],PE[2][3][3],EE[2][3][3],M[3][3];
+  REAL_MATRIX3x3 R;
+
+  pv[0]=p.x; pv[1]=p.y; pv[2]=p.z;
+  RotationMatrixSeriesCoefficients(SQR(p.x)+SQR(p.y)+SQR(p.z),c);
+  RotationMatrixSkew(pv,P);
+  RotationMatrixProduct(P,P,P2);
+  for(n=0;n<2;n++)
+  {
+    for(k=0;k<3;k++) e[n][k]=0.0;
+    e[n][(n==0)?i:((j<0)?i:j)]=1.0;
+    RotationMatrixSkew(e[n],E[n]);
+    RotationMatrixProduct(E[n],P,EP[n]);
+    RotationMatrixProduct(P,E[n],PE[n]);
+  }
+
+  if(j<0)
+  {
+    // dR/dp_i=a[e_i]+b([e_i][p]+[p][e_i])+2p_i(a'[p]+b'[p]^2)
+    for(k=0;k<3;k++)
+      for(l=0;l<3;l++)
+        M[k][l]=c[0]*E[0][k][l]+c[1]*(EP[0][k][l]+PE[0][k][l])+2.0*pv[i]*(c[2]*P[k][l]+c[3]*P2[k][l]);
+  }
+  else
+  {
+    // d2R/dp_idp_j=b([e_i][e_j]+[e_j][e_i])+2p_j(a'[e_i]+b'([e_i][p]+[p][e_i]))+2p_i(a'[e_j]+b'([e_j][p]+[p][e_j]))
+    //              +2delta_ij(a'[p]+b'[p]^2)+4p_ip_j(a''[p]+b''[p]^2)
+    RotationMatrixProduct(E[0],E[1],EE[0]);
+    RotationMatrixProduct(E[1],E[0],EE[1]);
+    for(k=0;k<3;k++)
+      for(l=0;l<3;l++)
+        M[k][l]=c[1]*(EE[0][k][l]+EE[1][k][l])
+               +2.0*pv[j]*(c[2]*E[0][k][l]+c[3]*(EP[0][k][l]+PE[0][k][l]))
+               +2.0*pv[i]*(c[2]*E[1][k][l]+c[3]*(EP[1][k][l]+PE[1][k][l]))
+               +((i==j)?2.0*(c[2]*P[k][l]+c[3]*P2[k][l]):0.0)
+               +4.0*pv[i]*pv[j]*(c[4]*P[k][l]+c[5]*P2[k][l]);
+  }
+
+  // the first letter is the column, the second the row (e.g. 'ay' is row y, column x)
+  R.ax=M[0][0]; R.ay=M[1][0]; R.az=M[2][0];
+  R.bx=M[0][1]; R.by=M[1][1]; R.bz=M[2][1];
+  R.cx=M[0][2]; R.cy=M[1][2]; R.cz=M[2][2];
+  return R;
+}
+
 REAL_MATRIX3x3 ComputeRotationMatrixDerivativeX(VECTOR p)
 {
   REAL EulerAngle;
@@ -6998,12 +7082,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixDerivativeX(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DRotationMatrix.ax=0.0; DRotationMatrix.bx=0.0; DRotationMatrix.cx=0.0;
-    DRotationMatrix.ay=0.0; DRotationMatrix.by=0.0; DRotationMatrix.cy=-1.0;
-    DRotationMatrix.az=0.0; DRotationMatrix.bz=1.0; DRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DRotationMatrix=RotationMatrixDerivativeSeries(p,0,-1);
   else
   {
     fac=1.0/(SQR(EulerAngle)*SQR(EulerAngle));
@@ -7036,12 +7116,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixDerivativeY(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DRotationMatrix.ax=0.0;  DRotationMatrix.bx=0.0; DRotationMatrix.cx=1.0;
-    DRotationMatrix.ay=0.0;  DRotationMatrix.by=0.0; DRotationMatrix.cy=0.0;
-    DRotationMatrix.az=-1.0; DRotationMatrix.bz=0.0; DRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DRotationMatrix=RotationMatrixDerivativeSeries(p,1,-1);
   else
   {
     fac=1.0/(SQR(EulerAngle)*SQR(EulerAngle));
@@ -7070,12 +7146,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixDerivativeZ(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DRotationMatrix.ax=0.0; DRotationMatrix.bx=-1.0; DRotationMatrix.cx=0.0;
-    DRotationMatrix.ay=1.0; DRotationMatrix.by=0.0;  DRotationMatrix.cy=0.0;
-    DRotationMatrix.az=0.0; DRotationMatrix.bz=0.0;  DRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DRotationMatrix=RotationMatrixDerivativeSeries(p,2,-1);
   else
   {
     fac=1.0/(SQR(EulerAngle)*SQR(EulerAngle));
@@ -7104,12 +7176,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeAX(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=0.0; DDRotationMatrix.bx=0.0;  DDRotationMatrix.cx=0.0;
-    DDRotationMatrix.ay=0.0; DDRotationMatrix.by=-1.0; DDRotationMatrix.cy=0.0;
-    DDRotationMatrix.az=0.0; DDRotationMatrix.bz=0.0;  DDRotationMatrix.cz=-1.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,0,0);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);
@@ -7149,12 +7217,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeBY(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=-1.0; DDRotationMatrix.bx=0.0; DDRotationMatrix.cx=0.0;
-    DDRotationMatrix.ay=0.0;  DDRotationMatrix.by=0.0; DDRotationMatrix.cy=0.0;
-    DDRotationMatrix.az=0.0;  DDRotationMatrix.bz=0.0; DDRotationMatrix.cz=-1.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,1,1);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);
@@ -7194,12 +7258,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeCZ(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=-1.0; DDRotationMatrix.bx=0.0;  DDRotationMatrix.cx=0.0;
-    DDRotationMatrix.ay=0.0;  DDRotationMatrix.by=-1.0; DDRotationMatrix.cy=0.0;
-    DDRotationMatrix.az=0.0;  DDRotationMatrix.bz=0.0;  DDRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,2,2);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);
@@ -7239,12 +7299,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeAY(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=0.0; DDRotationMatrix.bx=0.5; DDRotationMatrix.cx=0.0;
-    DDRotationMatrix.ay=0.5; DDRotationMatrix.by=0.0; DDRotationMatrix.cy=0.0;
-    DDRotationMatrix.az=0.0; DDRotationMatrix.bz=0.0; DDRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,0,1);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);
@@ -7285,12 +7341,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeAZ(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=0.0; DDRotationMatrix.bx=0.0; DDRotationMatrix.cx=0.5;
-    DDRotationMatrix.ay=0.0; DDRotationMatrix.by=0.0; DDRotationMatrix.cy=0.0;
-    DDRotationMatrix.az=0.5; DDRotationMatrix.bz=0.0; DDRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,0,2);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);
@@ -7331,12 +7383,8 @@ REAL_MATRIX3x3 ComputeRotationMatrixSecondDerivativeBZ(VECTOR p)
   CosTheta=cos(EulerAngle);
   SinTheta=sin(EulerAngle);
 
-  if(EulerAngle<1e-8)
-  {
-    DDRotationMatrix.ax=0.0; DDRotationMatrix.bx=0.0; DDRotationMatrix.cx=0.0;
-    DDRotationMatrix.ay=0.0; DDRotationMatrix.by=0.0; DDRotationMatrix.cy=0.5;
-    DDRotationMatrix.az=0.0; DDRotationMatrix.bz=0.5; DDRotationMatrix.cz=0.0;
-  }
+  if(EulerAngle<ROTATION_MATRIX_DERIVATIVE_SERIES_THRESHOLD)
+    DDRotationMatrix=RotationMatrixDerivativeSeries(p,1,2);
   else
   {
     fac=1.0/pow(EulerAngle,6.0);

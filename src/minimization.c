@@ -1029,6 +1029,8 @@ int OrderNumberOfMinimiationVariables(void)
   {
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
+      // the atoms of a rigid sub-framework are never variables (as in the MD integration), whatever their 'Fixed' flags
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         AtomType=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -1556,6 +1558,7 @@ int OrderNumberOfMinimiationVariables(void)
   {
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         AtomType=Framework[CurrentSystem].Atoms[f1][i].Type;
@@ -2506,8 +2509,9 @@ static int FrameworkHasMissingMinimizationTerms(void)
 
   if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return FALSE;
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
-    if((Framework[CurrentSystem].NumberOfBondBonds[f1]>0)||(Framework[CurrentSystem].NumberOfBondBends[f1]>0)||
-       (Framework[CurrentSystem].NumberOfBendBends[f1]>0)||(Framework[CurrentSystem].NumberOfBondTorsions[f1]>0)) return TRUE;
+    if((Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)&&
+       ((Framework[CurrentSystem].NumberOfBondBonds[f1]>0)||(Framework[CurrentSystem].NumberOfBondBends[f1]>0)||
+       (Framework[CurrentSystem].NumberOfBendBends[f1]>0)||(Framework[CurrentSystem].NumberOfBondTorsions[f1]>0))) return TRUE;
   return FALSE;
 }
 
@@ -4396,15 +4400,18 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   lambdan=0.0;
   if(NumberOfValidModes>=2)
   {
-    REAL lower,upper,f_lower;
+    REAL lower,upper,f_lower,delta;
 
     upper=MIN2((REAL)0.0,EigenValues[1]);
+    // offset below the upper bound: at least a few ulp of 'upper' (an absolute 1e-10 is lost in round-off for |upper|>~1e6,
+    // and then the pole term of mode 1 was skipped and mode 1 dropped from the step)
+    delta=MAX2((REAL)1e-10,1e-15*fabs(upper));
     // f below the upper bound: if f<0 there (no pole, GX[1]=0), the shift is (just below) the upper bound
     sum1=0.0;
     for(i=1;i<NumberOfValidModes;i++)
-      if(fabs(upper-1e-10-EigenValues[i])>0.0) sum1+=SQR(GX[i])/(upper-1e-10-EigenValues[i]);
-    if((upper-1e-10)-sum1<=0.0)
-      lambdan=upper-1e-10;
+      if(fabs(upper-delta-EigenValues[i])>0.0) sum1+=SQR(GX[i])/(upper-delta-EigenValues[i]);
+    if((upper-delta)-sum1<=0.0)
+      lambdan=upper-delta;
     else
     {
       // find a lower bound with f(lower)<0
@@ -4669,7 +4676,7 @@ static REAL BakerMinimizationShift(int NumberOfValidModes,REAL *GX,REAL *EigenVa
 
   if(NumberOfValidModes<1) return 0.0;
 
-  upper=(EigenValues[0]<0.0)?EigenValues[0]-MINIMUM_EIGEN_VALUE:0.0;
+  upper=(EigenValues[0]<0.0)?EigenValues[0]-MAX2((REAL)MINIMUM_EIGEN_VALUE,1e-15*fabs(EigenValues[0])):0.0;
 
   // f at the upper bound (no pole there, or GX[0]=0): if f<=0 the shift is the upper bound
   sum1=0.0;
@@ -4768,7 +4775,7 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
           {
             trm=SQR(GX[j]);
             diff=Lambda-EigenValues[j];
-            if (fabs(diff)<1e-8) diff=SIGN(1e-8,diff);
+            if (fabs(diff)<1e-8) diff=(diff>0.0)?1e-8:-1e-8; // diff=0 counts as negative (the shift lies below the eigenvalues)
             rtrm=1.0/diff;
             trm=trm*rtrm;
             fn=fn-trm;
@@ -4806,7 +4813,7 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
     for(i=0;i<NumberOfValidModes;i++)
     {
       diff=Lambda-EigenValues[i];
-      if (fabs(diff)<1e-8) diff=SIGN(1e-8,diff);
+      if (fabs(diff)<1e-8) diff=(diff>0.0)?1e-8:-1e-8; // diff=0 counts as negative (the shift lies below the eigenvalues)
         sum1+=SQR(GX[i])/diff;
     }
 
@@ -4832,7 +4839,7 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
     for(j=0;j<NumberOfValidModes;j++)
     {
       diff=Lambda-EigenValues[j];
-      if (fabs(diff)<1e-8) diff=SIGN(1e-8,diff);
+      if (fabs(diff)<1e-8) diff=(diff>0.0)?1e-8:-1e-8; // diff=0 counts as negative (the shift lies below the eigenvalues)
       scale=GX[j]/diff;
       for(i=0;i<NumberOfVariables;i++)
         dx[i]+=scale*HessianMatrix.element[j][i];

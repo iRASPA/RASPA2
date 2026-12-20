@@ -8192,14 +8192,19 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
       // p_2/k_B [K A^6]
       // p_3     [A]
       // p_4/k_B [K]  (non-zero for a shifted potential)
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero force
+        U=1e10;
+        fcVal=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=exp_term-rri3-arg5;
@@ -8212,13 +8217,18 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
       // p_1     [A^-1]
       // p_2/k_B [K A^6]
       // p_3     [A]
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero force
+        U=1e10;
+        fcVal=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=exp_term-rri3;
@@ -8240,13 +8250,18 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
       // p_1     [A^-1]
       // p_2/k_B [K A^6]
       // p_3     [A]
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero force
+        U=1e10;
+        fcVal=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=exp_term-rri3;
@@ -10075,14 +10090,20 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       // p_2/k_B [K A^6]
       // p_3     [A]
       // p_4/k_B [K]  (non-zero for a shifted potential)
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero derivatives
+        U=1e10;
+        fcVal1=0.0;
+        fcVal2=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=-rri3+exp_term-arg5;
@@ -10096,13 +10117,19 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       // p_1     [A^-1]
       // p_2/k_B [K A^6]
       // p_3     [A]
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero derivatives
+        U=1e10;
+        fcVal1=0.0;
+        fcVal2=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=-rri3+exp_term;
@@ -10128,13 +10155,19 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       // p_1     [A^-1]
       // p_2/k_B [K A^6]
       // p_3     [A]
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core: same energy as 'PotentialValue', zero derivatives
+        U=1e10;
+        fcVal1=0.0;
+        fcVal2=0.0;
+        break;
+      }
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
       U=-rri3+exp_term;
@@ -11476,7 +11509,17 @@ REAL PotentialCorrection(int typeA,int typeB,REAL r)
     case BUCKINGHAM2_SMOOTHED5:
       break;
     case DZUBAK2012:
-      break;
+      // p_0*exp(-p_1*r)-p_2/r^5-p_3/r^6 (the hard core p_4 lies inside the cutoff)
+      // ======================================================================================
+      // p_0/k_B [K]
+      // p_1     [A^-1]
+      // p_2/k_B [K A^5]
+      // p_3/k_B [K A^6]
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=PotentialParms[typeA][typeB][3];
+      return arg1*exp(-arg2*r)*(2.0+arg2*r*(2.0+arg2*r))/CUBE(arg2)-arg3/(2.0*SQR(r))-arg4/(3.0*CUBE(r));
     case MM3_VDW:
     case MM3_HYDROGEN_VDW:
       // sqrt(p_0^i*p_0^j)*[1.84e5*exp(-12/P)-2.25*P^6]  if P>=3.02
@@ -11809,7 +11852,17 @@ REAL PotentialCorrectionPressure(int typeA,int typeB,REAL r)
     case BUCKINGHAM2_SMOOTHED5:
       break;
     case DZUBAK2012:
-      return 0;
+      // p_0*exp(-p_1*r)-p_2/r^5-p_3/r^6 (the hard core p_4 lies inside the cutoff)
+      // ======================================================================================
+      // p_0/k_B [K]
+      // p_1     [A^-1]
+      // p_2/k_B [K A^5]
+      // p_3/k_B [K A^6]
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=PotentialParms[typeA][typeB][3];
+      return (5.0*arg3)/(2.0*SQR(r))+(2.0*arg4)/pow(r,3)-(arg1*(6.0+arg2*r*(6.0+arg2*r*(3.0+arg2*r))))/(pow(arg2,3)*exp(arg2*r));
     case MM3_VDW:
     case MM3_HYDROGEN_VDW:
       // sqrt(p_0^i*p_0^j)*[1.84e5*exp(-12/P)-2.25*P^6]  if P>=3.02

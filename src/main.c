@@ -75,7 +75,7 @@ int main(int argc, char **argv)
     switch(c)
     {
       case 'a':
-        strcpy(FileNameAppend,optarg);
+        snprintf(FileNameAppend,sizeof(FileNameAppend),"%s",optarg);
         break;
       case 'h':
         printf("usage: simulate [-hv] [-ifile] [-ddir] [-s [-idata] [-cdata]]\n");

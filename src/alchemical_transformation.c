@@ -1421,7 +1421,20 @@ void InitializeVDWTransientMoities(int NumberOldComponent)
 			  PotentialParms[j][i][1]=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]); // p_1^ji=sqrt(p_1^j*p_1^i)
 			}
 		  }
-	  }	  
+	  }
+
+	  // The shift of the potential at the cutoff depends on these parameters too (as in
+	  // 'UpdateMixingRuleVDWInterpolationAlchemicalTransformation'; 'MakeInitialTransient' uses them).
+	  for(i=0;i<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;i++)
+		for(j=MAX2(i,InitialPseudoAtoms);j<InitialPseudoAtoms+2*TransientMoleculeNbAtoms;j++)
+		{
+			if(PotentialType[i][j]==LENNARD_JONES)
+			{
+				PotentialParms[i][j][2]=PotentialParms[j][i][2]=0.0;
+				if(ShiftPotential[i][j])
+					PotentialParms[i][j][2]=PotentialParms[j][i][2]=PotentialValue(i,j,CutOffVDWSquared,1.0);
+			}
+		}
 }
 
 /*********************************************************************************************************
@@ -1597,6 +1610,8 @@ void DeleteChosenMoities(void)
   {
 		// The index of the chosen adsorbate molecule.
 		CurrentAdsorbateMolecule = ChosenMoleculeAlchemicalTransformation[CurrentAlchemicalReaction][i];
+		// no cation is excluded from the interactions of the retraced molecule
+		CurrentCationMolecule=-1;
 		
 		// The index of the chosen component.
 		CurrentComponent=Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Type;
@@ -2695,11 +2710,14 @@ void AllocateTransientComponentMemory(void)
 				  
 				Components[comp].Groups[j].Atoms[k] = Components[SolventIndex].Groups[j].Atoms[k];
 				// !!!! TRES IMPORTANT: TYPE D'ATOME
-				index_type = (InitialPseudoAtoms) + index_salt*(Components[SolventIndex].NumberOfAtoms) + k;
-				Components[comp].Type[k]= index_type;
+				// index by the atom number in the molecule (not the group-local index 'k'), matching the
+				// pseudo-atom numbering of the transient atoms ('Index'+atom number)
+				nr=Components[SolventIndex].Groups[j].Atoms[k];
+				index_type = (InitialPseudoAtoms) + index_salt*(Components[SolventIndex].NumberOfAtoms) + nr;
+				Components[comp].Type[nr]= index_type;
 				// ----------------------
 				//Components[comp].Positions[k]=Components[SolventIndex].Positions[k];
-				Components[comp].group[k]=Components[SolventIndex].group[k];
+				Components[comp].group[nr]=Components[SolventIndex].group[nr];
 			  }
 		  }
 		 
@@ -2727,12 +2745,8 @@ void AllocateTransientComponentMemory(void)
 				Components[comp].Groups[j].PolarizabilityPositions[k].x=Components[SolventIndex].Groups[j].PolarizabilityPositions[k].x;
 				Components[comp].Groups[j].PolarizabilityPositions[k].y=Components[SolventIndex].Groups[j].PolarizabilityPositions[k].y;
 				Components[comp].Groups[j].PolarizabilityPositions[k].z=Components[SolventIndex].Groups[j].PolarizabilityPositions[k].z;
-				Components[comp].Groups[j].Polarizabilites[k].ax=Components[SolventIndex].Groups[j].Polarizabilites[k].ax;
-				Components[comp].Groups[j].Polarizabilites[k].ay=Components[SolventIndex].Groups[j].Polarizabilites[k].ay;
-				Components[comp].Groups[j].Polarizabilites[k].az=Components[SolventIndex].Groups[j].Polarizabilites[k].az;
-				Components[comp].Groups[j].Polarizabilites[k].by=Components[SolventIndex].Groups[j].Polarizabilites[k].by;
-				Components[comp].Groups[j].Polarizabilites[k].bz=Components[SolventIndex].Groups[j].Polarizabilites[k].bz;
-				Components[comp].Groups[j].Polarizabilites[k].cz=Components[SolventIndex].Groups[j].Polarizabilites[k].cz;
+				// copy the full (symmetric) tensor, including the lower triangle (bx,cx,cy)
+				Components[comp].Groups[j].Polarizabilites[k]=Components[SolventIndex].Groups[j].Polarizabilites[k];
 		    }
 		  }
 	  }

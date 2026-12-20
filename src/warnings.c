@@ -83,8 +83,10 @@ static int CellCanChange(int sys)
   if((SimulationType==MONTE_CARLO)||
      (((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION))&&(NumberOfInitializationCycles>0)))
   {
-    if((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityGibbsVolumeChangeMove>0.0)||
-       (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+    if((ProbabilityGibbsVolumeChangeMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+    // the volume and box-shape moves skip a system with a rigid framework (same test as in 'VolumeMove' and 'BoxShapeChangeMove')
+    if(((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0))&&
+       (!((Framework[sys].FrameworkModel!=NONE)&&(Framework[sys].FrameworkModel!=FLEXIBLE)))) return TRUE;
   }
 
   // minimization and the numerical derivatives use the cell as variable according to 'Ensemble' (not 'InitEnsemble'/'RunEnsemble')
@@ -818,9 +820,12 @@ void CheckForErrors(void)
 
   // RATTLE constraints (molecular dynamics) on atoms fixed in only some directions, or on atoms of a rigid framework
   // (every use of the MD integrator: MD, barrier recrossing, and the hybrid MC/MD and alchemical (NCMC) moves of MC)
+  // (minimization runs the hybrid moves in its Monte Carlo initialization cycles, without the alchemical and osmostat moves)
   if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)||
      ((SimulationType==MONTE_CARLO)&&((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)||
-                                       (ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))))
+                                       (ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))||
+     ((SimulationType==MINIMIZATION)&&(NumberOfInitializationCycles>0)&&
+      ((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0))))
   {
     int m,k,bad;
 
@@ -876,7 +881,9 @@ void CheckForErrors(void)
 
   // the same for the hybrid NPH moves of Monte Carlo (MD with a barostat), and for the cell variables of a minimization or a
   // numerical-derivative check (the volume and box-shape moves skip a system with a rigid framework)
-  if(((SimulationType==MONTE_CARLO)&&((ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
+  // (molecular dynamics runs the hybrid moves in its Monte Carlo initialization cycles)
+  if((((SimulationType==MONTE_CARLO)||((SimulationType==MOLECULAR_DYNAMICS)&&(NumberOfInitializationCycles>0)))&&
+      ((ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
      (((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL))))
   {
     int f1,HasRigid;
@@ -929,6 +936,24 @@ void CheckForErrors(void)
         fprintf(stderr,"ERROR: system %d: the 'ExternalStress' tensor must be symmetric.\n",j);
         exit(1);
       }
+    }
+  }
+
+  // the Gibbs moves exchange volume or molecules between box 0 and box 1: they need (at least) two systems
+  if(NumberOfSystems<2)
+  {
+    int gibbs=(ProbabilityGibbsVolumeChangeMove>0.0);
+    for(i=0;i<NumberOfComponents;i++)
+      if((Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+         (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+         (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+         (Components[i].FractionOfCFGibbsLambdaChangeMove>0.0)||(Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0))
+        gibbs=TRUE;
+    if(gibbs)
+    {
+      fprintf(stderr,"ERROR: Gibbs moves (Gibbs volume-change, Gibbs swap/identity-change, and the CFCMC/CB-CFCMC Gibbs moves)\n"
+                     "       exchange volume or molecules between two systems, but only one system is defined.\n");
+      exit(1);
     }
   }
 
@@ -988,6 +1013,23 @@ void CheckForErrors(void)
 				exit(0);					
 		}	
 	} 
+  }
+
+  // the transient molecules of the alchemical move are built as a rigid copy of the solvent (the solvent
+  // is placed as one rigid unit, without bonded energies): the solvent has to be a single rigid group
+  if((NumberAlchemicalReactions>0)&&(ProbabilityAlchemicalTransformationMove>0.0))
+  {
+    if((SolventIndex<0)||(SolventIndex>(NumberOfComponents-1)))
+    {
+      fprintf(stderr,"ERROR: alchemical solvent index %d is not present in the components.\n",SolventIndex);
+      exit(1);
+    }
+    if((Components[SolventIndex].NumberOfGroups!=1)||(!Components[SolventIndex].Groups[0].Rigid))
+    {
+      fprintf(stderr,"ERROR: the alchemical transformation move requires the solvent component '%s' to consist of a single\n"
+                     "       rigid group.\n",Components[SolventIndex].Name);
+      exit(1);
+    }
   }
 
   //-------------------------------------------------------------------

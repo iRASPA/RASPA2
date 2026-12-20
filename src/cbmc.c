@@ -1668,6 +1668,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
   REAL_MATRIX3x3 rot;
   int sel,atom_nr;
   REAL bondlength;
+  int UseCenterOfPreviousGroup;
 
   // intialize the trial-energies
   for(iu=0;iu<NumberOfTrialPositions;iu++)
@@ -1709,7 +1710,10 @@ int GenerateTrialOrientationsMCScheme(int Old)
   com.x=0.0;
   com.y=0.0;
   com.z=0.0;
-  if(NumberOfPreviousBeads>1)
+  // with several previous beads the direction to the center of the previous group is used, unless the current bead
+  // coincides with that center (the direction is then undefined): use the direction to the previous bead instead
+  UseCenterOfPreviousGroup=(NumberOfPreviousBeads>1);
+  if(UseCenterOfPreviousGroup)
   {
     for(j=0;j<Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;j++)
     {
@@ -1721,6 +1725,31 @@ int GenerateTrialOrientationsMCScheme(int Old)
     com.x/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
     com.y/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
     com.z/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
+    if(SQR(com.x-TrialPositions[0][CurrentBead].x)+SQR(com.y-TrialPositions[0][CurrentBead].y)+
+       SQR(com.z-TrialPositions[0][CurrentBead].z)<1e-16)
+      UseCenterOfPreviousGroup=FALSE;
+
+    // the stored configuration is matched using the same convention
+    if(UseCenterOfPreviousGroup&&(!Old)&&Components[CurrentComponent].LMCMOL)
+    {
+      com2.x=com2.y=com2.z=0.0;
+      for(j=0;j<Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;j++)
+      {
+        atom_nr=Components[CurrentComponent].Groups[PreviousGroup].Atoms[j];
+        com2.x+=Components[CurrentComponent].RMCMOL[atom_nr].x;
+        com2.y+=Components[CurrentComponent].RMCMOL[atom_nr].y;
+        com2.z+=Components[CurrentComponent].RMCMOL[atom_nr].z;
+      }
+      com2.x/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
+      com2.y/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
+      com2.z/=Components[CurrentComponent].Groups[PreviousGroup].NumberOfGroupAtoms;
+      if(SQR(com2.x-Components[CurrentComponent].RMCMOL[CurrentBead].x)+SQR(com2.y-Components[CurrentComponent].RMCMOL[CurrentBead].y)+
+         SQR(com2.z-Components[CurrentComponent].RMCMOL[CurrentBead].z)<1e-16)
+        UseCenterOfPreviousGroup=FALSE;
+    }
+  }
+  if(UseCenterOfPreviousGroup)
+  {
     prev_vec.x=(com.x-TrialPositions[0][CurrentBead].x);
     prev_vec.y=(com.y-TrialPositions[0][CurrentBead].y);
     prev_vec.z=(com.z-TrialPositions[0][CurrentBead].z);
@@ -1801,7 +1830,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
     else     // calculate initial positions from a previously stored configuration
     {
       // calculate rotation matrix for "matching" the positions using rotation around the prev_vec
-      if(NumberOfPreviousBeads>1)
+      if(UseCenterOfPreviousGroup)
       {
         com.x=0.0;
         com.y=0.0;
@@ -1842,7 +1871,7 @@ int GenerateTrialOrientationsMCScheme(int Old)
 
       for(i=0;i<NumberOfBeadsToBePlaced;i++)
       {
-        if(NumberOfPreviousBeads>1)
+        if(UseCenterOfPreviousGroup)
         {
           va.x=Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].x-com.x;
           va.y=Components[CurrentComponent].RMCMOL[BeadsToBePlaced[i]].y-com.y;

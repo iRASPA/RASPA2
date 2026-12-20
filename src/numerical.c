@@ -1984,12 +1984,15 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   int StoredBoundaryCondition;
   const REAL delta=1e-7;
   int ncell,k1,k2,k3;
+  int StoredComputeBornTerm;
 
   // store the box, boundary-condition
   StoredBox=Box[CurrentSystem];
   StoredReplicaBox=ReplicaBox[CurrentSystem];
   StoredBoundaryCondition=BoundaryCondition[CurrentSystem];
 
+  // only energies are needed: the Born term is switched off here and the caller's setting restored on exit
+  StoredComputeBornTerm=ComputeBornTerm;
   ComputeBornTerm=FALSE;
 
   // switch to boundary conditions
@@ -3085,6 +3088,8 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
   StrainDerivative.az=StrainDerivative.cx=temp;
   temp=0.5*(StrainDerivative.bz+StrainDerivative.cy);
   StrainDerivative.bz=StrainDerivative.cy=temp;
+
+  ComputeBornTerm=StoredComputeBornTerm;
 
   return StrainDerivative;
 }
