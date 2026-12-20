@@ -4604,6 +4604,9 @@ void ComputeFrameworkTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hess
           DDF=-2.0*parms[1]+12.0*parms[2]*CosPhi+parms[3]*(48.0*CosPhi2-8.0)+parms[4]*CosPhi*(160.0*CosPhi2-60.0)
               +parms[5]*(18.0-288.0*CosPhi2+480.0*SQR(CosPhi2));
           break;
+        case FIXED_DIHEDRAL:
+          U=DF=DDF=0.0;
+          break;
         default:
           fprintf(stderr, "Undefined Torsion potential in 'framework_hessian.c'\n");
           U=DF=DDF=0.0;

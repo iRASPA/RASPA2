@@ -308,6 +308,25 @@ void MolecularDynamicsSimulation(void)
     // velocities (with up-to-date quaternions), otherwise 'CreateCartesianVelocities' replaces the restarted atomic velocities.
     for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
     {
+      // the fixed directions of the flexible atoms do not move (the restart-file can contain velocities of atoms
+      // that are fixed in this run; their velocity is used in the velocity-constraints of RATTLE)
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+        for(k=0;k<Adsorbates[CurrentSystem][i].NumberOfAtoms;k++)
+          if(!Components[Adsorbates[CurrentSystem][i].Type].Groups[Components[Adsorbates[CurrentSystem][i].Type].group[k]].Rigid)
+          {
+            if(Adsorbates[CurrentSystem][i].Atoms[k].Fixed.x) Adsorbates[CurrentSystem][i].Atoms[k].Velocity.x=0.0;
+            if(Adsorbates[CurrentSystem][i].Atoms[k].Fixed.y) Adsorbates[CurrentSystem][i].Atoms[k].Velocity.y=0.0;
+            if(Adsorbates[CurrentSystem][i].Atoms[k].Fixed.z) Adsorbates[CurrentSystem][i].Atoms[k].Velocity.z=0.0;
+          }
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        for(k=0;k<Cations[CurrentSystem][i].NumberOfAtoms;k++)
+          if(!Components[Cations[CurrentSystem][i].Type].Groups[Components[Cations[CurrentSystem][i].Type].group[k]].Rigid)
+          {
+            if(Cations[CurrentSystem][i].Atoms[k].Fixed.x) Cations[CurrentSystem][i].Atoms[k].Velocity.x=0.0;
+            if(Cations[CurrentSystem][i].Atoms[k].Fixed.y) Cations[CurrentSystem][i].Atoms[k].Velocity.y=0.0;
+            if(Cations[CurrentSystem][i].Atoms[k].Fixed.z) Cations[CurrentSystem][i].Atoms[k].Velocity.z=0.0;
+          }
+
       for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
         ComputeQuaternionAdsorbate(i);
       for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)

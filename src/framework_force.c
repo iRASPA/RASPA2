@@ -6245,7 +6245,7 @@ int CalculateFrameworkAdsorbateElectricFieldFromInducedDipole(void)
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -6299,7 +6299,7 @@ int CalculateFrameworkCationElectricFieldFromInducedDipole(void)
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -6355,7 +6355,7 @@ int CalculateFrameworkMoleculeElectricFieldFromInducedDipoleMC(int New,int excl_
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -6390,7 +6390,7 @@ int CalculateFrameworkMoleculeElectricFieldFromInducedDipoleMC(int New,int excl_
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -6432,7 +6432,7 @@ int CalculateFrameworkMoleculeElectricFieldFromInducedDipoleMC(int New,int excl_
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -6590,7 +6590,7 @@ int CalculateFrameworkAdsorbateInducedDipoleInducedDipoleForce(void)
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialGradientInducedDipoleInducedDipole(dipoleA,dipoleB,dr,rr,&energy,&term);
 

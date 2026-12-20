@@ -2404,7 +2404,7 @@ int CalculateInterElectricFieldFromInducedDipoles(void)
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
             r=sqrt(rr);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2436,7 +2436,7 @@ int CalculateInterElectricFieldFromInducedDipoles(void)
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
           r=sqrt(rr);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2478,7 +2478,7 @@ int CalculateInterElectricFieldFromInducedDipoles(void)
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
             r=sqrt(rr);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2540,7 +2540,7 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
                 dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-                if(rr<CutOffChargeChargeSquared[CurrentSystem])
+                if(rr<CutOffBondDipoleBondDipoleSquared)
                 {
                   PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2576,7 +2576,7 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
                   dr=ApplyBoundaryCondition(dr);
                   rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-                  if(rr<CutOffChargeChargeSquared[CurrentSystem])
+                  if(rr<CutOffBondDipoleBondDipoleSquared)
                   {
                     PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2625,7 +2625,7 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
                 dr=ApplyBoundaryCondition(dr);
                 rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-                if(rr<CutOffChargeChargeSquared[CurrentSystem])
+                if(rr<CutOffBondDipoleBondDipoleSquared)
                 {
                   PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2671,7 +2671,7 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
               dr=ApplyBoundaryCondition(dr);
               rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffChargeChargeSquared[CurrentSystem])
+              if(rr<CutOffBondDipoleBondDipoleSquared)
               {
                 PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2707,7 +2707,7 @@ int CalculateInterElectricFieldFromInducedDipoleMC(int New,int excl_ads,int excl
               dr=ApplyBoundaryCondition(dr);
               rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-              if(rr<CutOffChargeChargeSquared[CurrentSystem])
+              if(rr<CutOffBondDipoleBondDipoleSquared)
               {
                 PotentialElectricFieldBondDipoleBondDipole(dipoleA,dipoleB,dr,rr,&termA,&termB);
 
@@ -2942,7 +2942,7 @@ int CalculateInterInducedDipoleInducedDipoleForce(void)
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialGradientInducedDipoleInducedDipole(dipoleA,dipoleB,dr,rr,&energy,&term);
 
@@ -2972,7 +2972,7 @@ int CalculateInterInducedDipoleInducedDipoleForce(void)
           dr=ApplyBoundaryCondition(dr);
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-          if(rr<CutOffChargeChargeSquared[CurrentSystem])
+          if(rr<CutOffBondDipoleBondDipoleSquared)
           {
             PotentialGradientInducedDipoleInducedDipole(dipoleA,dipoleB,dr,rr,&energy,&term);
 
@@ -3011,7 +3011,7 @@ int CalculateInterInducedDipoleInducedDipoleForce(void)
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
+            if(rr<CutOffBondDipoleBondDipoleSquared)
             {
               PotentialGradientInducedDipoleInducedDipole(dipoleA,dipoleB,dr,rr,&energy,&term);
 

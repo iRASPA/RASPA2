@@ -39,6 +39,10 @@
 #include "vector.h"
 
 enum {UNINITIALIZED_BOUNDARY_CONDITION,FINITE,CUBIC,RECTANGULAR,TRICLINIC};
+
+// warning code (warnings.c, 'PrintWarningStatus') for a 'ReplicaUnitCells' input that was changed by 'InitializeReplicaBox';
+// outside the range of the warning enum of warnings.h
+#define REPLICA_UNIT_CELLS_CHANGED 1000
 enum {NO_CHARGE,EWALD,SMOOTHED_COULOMB,WOLF_TEST,WOLFS_METHOD,WOLFS_METHOD2,WOLFS_METHOD_DAMPED,WOLFS_METHOD_DAMPED2,
       WOLFS_METHOD_DAMPED_FG,SHIFTED_COULOMB,TRUNCATED_COULOMB,SPME};
 enum {NONE,FULL,RIGID,FLEXIBLE,GRID,FORCE_GRID};

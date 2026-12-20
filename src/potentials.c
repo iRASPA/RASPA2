@@ -5873,6 +5873,111 @@ void ComputeDampingCoefficientsSecondDerivatives(REAL r, REAL b,REAL *f6,REAL *f
  * Note       | The square is passed to avoid a sqrt when possible (e.g. Lennard-Jones)    *
  *******************************************************************************************/
 
+/*********************************************************************************************************
+ * Name       | ExpDispersionCollapse                                                                    *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | Detects the 'Buckingham catastrophe' of the exp-6 type potentials                        *
+ *            | U(r)=rep(r)-sum_n c_n/r^n with rep(r)=A*exp(-b*r) (A,b,c_n>0): at short distance the      *
+ *            | dispersion wins, U(r) turns over at a maximum and goes to minus infinity.               *
+ *            | A distance inside that maximum is an overlap: the energy routines return                *
+ *            | 2*EnergyOverlapCriteria with zero derivatives (as for the other hard cores), so that   *
+ *            | all overlap checks fire and the energy grids get the same values.                        *
+ * Note       | The ratio F_rep/F_att of the repulsive and attractive forces is log-concave (F_rep is    *
+ *            | log-linear, F_att a sum of log-convex r^-(n+1)), so it has a single maximum at r*.       *
+ *            | The region inside the maximum of U is: r<r* (d ln(F_rep/F_att)/dr>0) and F_rep<F_att.    *
+ *            | Potentials with a negative c_n (e.g. a repulsive r^-12 term) or A<=0 or b<=0 are not     *
+ *            | treated. Outside this region the result of the energy routines is unchanged.            *
+ *            | BUCKINGHAM2 and DZUBAK2012 keep their own hard core (1e10) for r<hard-core distance.    *
+ *            | MM3 is not affected: it switches to a repulsive form before its exp-6 maximum.          *
+ *********************************************************************************************************/
+
+static int RepulsionDispersionCollapse(REAL rep,REAL b,REAL r,int m,const int *n,const REAL *c)
+{
+  int k,l;
+  REAL ri,t,Fatt,G;
+
+  if(!(rep>0.0)) return FALSE;
+  ri=1.0/r;
+  Fatt=G=0.0;
+  for(k=0;k<m;k++)
+  {
+    if(c[k]<0.0) return FALSE;
+    if(c[k]==0.0) continue;
+    t=n[k]*c[k]*ri;              // n*c_n/r^(n+1): the attractive force of the term
+    for(l=0;l<n[k];l++) t*=ri;
+    Fatt+=t;
+    G+=t*((n[k]+1)*ri-b);        // -(d/dr) of that force minus b times the force
+  }
+  return (G>0.0)&&(b*rep<Fatt);
+}
+
+static int ExpDispersionCollapse(int typeA,int typeB,REAL rr)
+{
+  REAL *p,r,c[4];
+  int n[4];
+
+  switch(PotentialType[typeA][typeB])
+  {
+    case BUCKINGHAM:
+    case BUCKINGHAM_SMOOTHED3:
+    case BUCKINGHAM_SMOOTHED5:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(7.0)))) return FALSE;
+      r=sqrt(rr);
+      n[0]=6; c[0]=p[2];
+      return RepulsionDispersionCollapse(p[0]*exp(-p[1]*r),p[1],r,1,n,c);
+    case BUCKINGHAM2:
+    case BUCKINGHAM2_SMOOTHED3:
+    case BUCKINGHAM2_SMOOTHED5:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(7.0)))) return FALSE;
+      r=sqrt(rr);
+      if(r<p[3]) return FALSE;   // inside the own hard core
+      n[0]=6; c[0]=p[2];
+      return RepulsionDispersionCollapse(p[0]*exp(-p[1]*r),p[1],r,1,n,c);
+    case DZUBAK2012:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(7.0)))) return FALSE;
+      r=sqrt(rr);
+      if(r<p[4]) return FALSE;   // inside the own hard core
+      n[0]=5; c[0]=p[2];
+      n[1]=6; c[1]=p[3];
+      return RepulsionDispersionCollapse(p[0]*exp(-p[1]*r),p[1],r,2,n,c);
+    case GENERIC:
+    case GENERIC_SMOOTHED3:
+    case GENERIC_SMOOTHED5:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(11.0)))) return FALSE;
+      r=sqrt(rr);
+      n[0]=4; c[0]=p[2];
+      n[1]=6; c[1]=p[3];
+      n[2]=8; c[2]=p[4];
+      n[3]=10; c[3]=p[5];
+      return RepulsionDispersionCollapse(p[0]*exp(-p[1]*r),p[1],r,4,n,c);
+    case HYDRATED_ION_WATER:
+    case HYDRATED_ION_WATER_SMOOTHED3:
+    case HYDRATED_ION_WATER_SMOOTHED5:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(13.0)))) return FALSE;
+      r=sqrt(rr);
+      n[0]=4; c[0]=p[2];
+      n[1]=6; c[1]=p[3];
+      n[2]=12; c[2]=p[4];
+      return RepulsionDispersionCollapse(p[0]*exp(-p[1]*r),p[1],r,3,n,c);
+    case BORN_HUGGINS_MEYER:
+    case BORN_HUGGINS_MEYER_SMOOTHED3:
+    case BORN_HUGGINS_MEYER_SMOOTHED5:
+      p=PotentialParms[typeA][typeB];
+      if(!((p[0]>0.0)&&(p[1]>0.0)&&(SQR(p[1])*rr<SQR(9.0)))) return FALSE;
+      r=sqrt(rr);
+      n[0]=6; c[0]=p[3];
+      n[1]=8; c[1]=p[4];
+      return RepulsionDispersionCollapse(p[0]*exp(p[1]*(p[2]-r)),p[1],r,2,n,c);
+    default:
+      return FALSE;
+  }
+}
+
 REAL PotentialValue(int typeA,int typeB,REAL rr,REAL scaling)
 {
   REAL r,rri3,rri3_2,rri5;
@@ -5883,6 +5988,9 @@ REAL PotentialValue(int typeA,int typeB,REAL rr,REAL scaling)
   REAL rri2,rri4,rri6,rri8,rri10,rri12,rri14,rri16;
   REAL term1,term2;
   REAL energy,SwitchingValue;
+
+  // inside the maximum of an exp-6 type potential ('Buckingham catastrophe'): overlap
+  if(ExpDispersionCollapse(typeA,typeB,rr)) return 2.0*EnergyOverlapCriteria;
 
   switch(PotentialType[typeA][typeB])
   {
@@ -7274,6 +7382,14 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
   REAL rri2,rri4,rri5,rri6,rri8,rri10,rri12,rri14,rri16;
   REAL term1,term2;
   REAL SwitchingValue,SwitchingValueDerivative;
+
+  // inside the maximum of an exp-6 type potential ('Buckingham catastrophe'): overlap, zero force
+  if(ExpDispersionCollapse(typeA,typeB,rr))
+  {
+    *energy=2.0*EnergyOverlapCriteria;
+    *force_factor=0.0;
+    return;
+  }
 
   U=0.0;
   fcVal=0.0;
@@ -8999,6 +9115,15 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
   REAL rri2,rri4,rri6,rri8,rri10,rri12,rri14,rri16;
   REAL term1,term2;
   REAL SwitchingValue,SwitchingValueDerivative,SwitchingValueDerivative2;
+
+  // inside the maximum of an exp-6 type potential ('Buckingham catastrophe'): overlap, zero derivatives
+  if(ExpDispersionCollapse(typeA,typeB,rr))
+  {
+    *energy=2.0*EnergyOverlapCriteria;
+    *factor1=0.0;
+    *factor2=0.0;
+    return;
+  }
 
   U=0.0;
   fcVal1=0.0;
@@ -11026,6 +11151,16 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
   REAL fcVal1,fcVal2,fcVal3,U,rri3;
   REAL arg1,arg2,arg3,arg4,arg5;
   REAL r,r6,exp_term;
+
+  // inside the maximum of an exp-6 type potential ('Buckingham catastrophe'): overlap, zero derivatives
+  if(ExpDispersionCollapse(typeA,typeB,rr))
+  {
+    *energy=2.0*EnergyOverlapCriteria;
+    *factor1=0.0;
+    *factor2=0.0;
+    *factor3=0.0;
+    return;
+  }
 
   switch(PotentialType[typeA][typeB])
   {

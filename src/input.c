@@ -106,12 +106,12 @@ void CheckConstraintInputFramework(FRAMEWORK_COMPONENT* framework,int framework_
     fprintf(stderr, "Error: framework constraint definition, framework does not exist.\n");
     exit(0);
   }
-  if(framework_nr>=Framework[CurrentSystem].NumberOfFrameworks)
+  if((framework_nr<0)||(framework_nr>=Framework[CurrentSystem].NumberOfFrameworks))
   {
     fprintf(stderr, "Error: framework constraint definition, framework id %d does not exist.\n",framework_nr);
     exit(0);
   }
-  if(atom_nr>=Framework[CurrentSystem].NumberOfAtoms[framework_nr])
+  if((atom_nr<0)||(atom_nr>=Framework[CurrentSystem].NumberOfAtoms[framework_nr]))
   {
     fprintf(stderr, "Error: framework constraint definition, framework-atom %d of framework %d does not exist.\n",atom_nr,framework_nr);
     exit(0);
@@ -125,12 +125,12 @@ void CheckConstraintInputAdsorbate(ADSORBATE_MOLECULE** adsorbates,int molecule_
     fprintf(stderr, "Error: adsorbate constraint definition, adsorbate-list does not exist.\n");
     exit(0);
   }
-  if(molecule_nr>=NumberOfAdsorbateMolecules[CurrentSystem])
+  if((molecule_nr<0)||(molecule_nr>=NumberOfAdsorbateMolecules[CurrentSystem]))
   {
     fprintf(stderr, "Error: adsorbate constraint definition, adsorbate-molecule id %d does not exist.\n",molecule_nr);
     exit(0);
   }
-  if(atom_nr>=adsorbates[CurrentSystem][molecule_nr].NumberOfAtoms)
+  if((atom_nr<0)||(atom_nr>=adsorbates[CurrentSystem][molecule_nr].NumberOfAtoms))
   {
     fprintf(stderr, "Error: adsorbate constraint definition, adsorbate-atom %d of molecule %d does not exist.\n",atom_nr,molecule_nr);
     exit(0);
@@ -144,15 +144,71 @@ void CheckConstraintInputCation(CATION_MOLECULE** cations,int molecule_nr,int at
     fprintf(stderr, "Error: cation constraint definition, cation-list does not exist.\n");
     exit(0);
   }
-  if(molecule_nr>=NumberOfCationMolecules[CurrentSystem])
+  if((molecule_nr<0)||(molecule_nr>=NumberOfCationMolecules[CurrentSystem]))
   {
     fprintf(stderr, "Error: cation constraint definition, cation-molecule id %d does not exist.\n",molecule_nr);
     exit(0);
   }
-  if(atom_nr>=Cations[CurrentSystem][molecule_nr].NumberOfAtoms)
+  if((atom_nr<0)||(atom_nr>=Cations[CurrentSystem][molecule_nr].NumberOfAtoms))
   {
     fprintf(stderr, "Error: cations constraint definition, cation-atom %d of molecule %d does not exist.\n",atom_nr,molecule_nr);
     exit(0);
+  }
+}
+
+// removes the first 'n' characters of 'arguments' (replaces the overlapping 'sscanf(arguments,"...%[^\n]",...,arguments)',
+// which is undefined behavior)
+static void ShiftArguments(char *arguments,int n)
+{
+  // as the '%[^\n]' conversion: 'arguments' is left unchanged when nothing follows
+  if((n>0)&&(arguments[n]!='\0'))
+    memmove(arguments,arguments+n,strlen(arguments+n)+1);
+}
+
+// replacements of 'sscanf(arguments,"%s %[^\n]",word,arguments)' (and %d, %lf) with the same return value:
+// 2 when a value and a remainder were read ('arguments' becomes the remainder), 1 when only the value was read
+static int ScanWordShift(char *arguments,char *word)
+{
+  int n=0,r;
+
+  r=sscanf(arguments,"%s %n",word,&n);
+  if(r<1) return r;
+  if(arguments[n]=='\0') return 1;
+  memmove(arguments,arguments+n,strlen(arguments+n)+1);
+  return 2;
+}
+
+static int ScanIntShift(char *arguments,int *value)
+{
+  int n=0,r;
+
+  r=sscanf(arguments,"%d %n",value,&n);
+  if(r<1) return r;
+  if(arguments[n]=='\0') return 1;
+  memmove(arguments,arguments+n,strlen(arguments+n)+1);
+  return 2;
+}
+
+static int ScanRealShift(char *arguments,REAL *value)
+{
+  int n=0,r;
+  double temp;
+
+  r=sscanf(arguments,"%lf %n",&temp,&n);
+  if(r<1) return r;
+  *value=(REAL)temp;
+  if(arguments[n]=='\0') return 1;
+  memmove(arguments,arguments+n,strlen(arguments+n)+1);
+  return 2;
+}
+
+// checks of the indices read from a restart-file (a restart-file of a different input would otherwise index out of bounds)
+static void CheckRestartIndex(int index,int size,const char *what,const char *keyword)
+{
+  if((index<0)||(index>=size))
+  {
+    fprintf(stderr,"ERROR: restart-file of system %d, keyword '%s': %s %d does not exist (range 0-%d)\n",CurrentSystem,keyword,what,index,size-1);
+    exit(-1);
   }
 }
 
@@ -682,6 +738,17 @@ int ReadInput(char *input)
   NumberAlchemicalReactions=0;
   //-------------------------------------------------------------------
   
+  // 'FileNameAppend' is part of the name of the binary restart-file: get it first, it can be given after 'ContinueAfterCrash'
+  tmp = strdup(input);
+  for (line=strtok_r(tmp, "\n", &tokptr); line; line=strtok_r(NULL, "\n", &tokptr))
+  {
+    strcpy(keyword,"keyword");
+    sscanf(line,"%s%[^\n]",keyword,arguments);
+    if(strcasecmp("FileNameAppend",keyword)==0)
+      sscanf(arguments,"%255s",FileNameAppend);
+  }
+  free(tmp);
+
   // This loops through the string line-by-line, using the reentrant form of
   // `strtok` to be less ambiguous about the state of things
   tmp = strdup(input);
@@ -781,10 +848,6 @@ int ReadInput(char *input)
     //-------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
-    // needed for the name of the binary restart-file (when given before 'ContinueAfterCrash')
-    if(strcasecmp("FileNameAppend",keyword)==0)
-      sscanf(arguments,"%s",FileNameAppend);
-
     // if restarted from a binary restart file we  can skip everything, and read
     // the full system status from that binary restart-file
     if(strcasecmp("ContinueAfterCrash",keyword)==0)
@@ -805,7 +868,10 @@ int ReadInput(char *input)
    //------------------------------------------------------------------- 
    if(strcasecmp("AlchemicalTransformation",keyword)==0) NumberAlchemicalReactions++;
    
-   // store the index of salt ions.
+   //-------------------------------------------------------------------
+  }
+
+  // store the index of salt ions (allocated once, after the number of alchemical reactions is known)
    if(NumberAlchemicalReactions>0)
    {
 		SaltIndex								 =(int**)calloc(NumberAlchemicalReactions,sizeof(int*));
@@ -819,8 +885,6 @@ int ReadInput(char *input)
 			MultiplicitySalt[i]=(int*)calloc(2,sizeof(int));
 		}
    }   
-   //-------------------------------------------------------------------
-  }
 
   
   // set units, either reduced or real units
@@ -898,6 +962,9 @@ int ReadInput(char *input)
     NumberOfUnitCells[i].x=1;
     NumberOfUnitCells[i].y=1;
     NumberOfUnitCells[i].z=1;
+    NumberOfReplicaCells[i].x=1;
+    NumberOfReplicaCells[i].y=1;
+    NumberOfReplicaCells[i].z=1;
     AlphaAngle[i]=90.0*M_PI/180.0;
     BetaAngle[i]=90.0*M_PI/180.0;
     GammaAngle[i]=90.0*M_PI/180.0;
@@ -1737,7 +1804,7 @@ int ReadInput(char *input)
       if(strcasecmp("file",firstargument)==0) Output=OUTPUT_TO_FILE;
     }
     if(strcasecmp("FileNameAppend",keyword)==0)
-      sscanf(arguments,"%s",FileNameAppend);
+      sscanf(arguments,"%255s",FileNameAppend);
     if(strcasecmp("PrintForcefieldToOutput",keyword)==0)
     {
       if(strcasecmp("yes",firstargument)==0) WriteForcefieldToOutput=TRUE;
@@ -2373,7 +2440,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("NVE",keyword)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NVE;
@@ -2408,7 +2475,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("NVE",keyword)==0) InitEnsemble[index]=NVE;
           if(strcasecmp("NVT",keyword)==0) InitEnsemble[index]=NVT;
@@ -2433,7 +2500,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("NVE",keyword)==0) RunEnsemble[index]=NVE;
           if(strcasecmp("NVT",keyword)==0) RunEnsemble[index]=NVT;
@@ -2458,7 +2525,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("Regular",keyword)==0) NPTPRCellType[index]=REGULAR;
           if(strcasecmp("Monoclinic",keyword)==0) NPTPRCellType[index]=MONOCLINIC;
@@ -2476,7 +2543,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("Alpha",keyword)==0) MonoclinicAngleType[index]=MONOCLINIC_ALPHA_ANGLE;
           if(strcasecmp("Beta",keyword)==0) MonoclinicAngleType[index]=MONOCLINIC_BETA_ANGLE;
@@ -2701,7 +2768,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("yes",keyword)==0) Components[CurrentComponent].BlockPockets[index]=TRUE;
           if(strcasecmp("no",keyword)==0) Components[CurrentComponent].BlockPockets[index]=FALSE;
@@ -2719,7 +2786,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           strcpy(Components[CurrentComponent].BlockPocketsFilename[index],keyword);
           index++;
@@ -2731,7 +2798,7 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(sscanf(arguments,"%s %[^\n]",keyword,arguments)>0)
+        if(ScanWordShift(arguments,keyword)>0)
         {
           if(strcasecmp("yes",keyword)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=ComputeFreeEnergyProfile[index]=TRUE;
           if(strcasecmp("no",keyword)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=FALSE;
@@ -2749,7 +2816,7 @@ int ReadInput(char *input)
           fprintf(stderr, "Reading mol fraction for more systems than the maximum allowed: %d\n",NumberOfSystems);
           exit(0);
         }
-      }while(sscanf(arguments,"%lf %[^\n]",&Components[CurrentComponent].MolFraction[index++],arguments)>1);
+      }while(ScanRealShift(arguments,&Components[CurrentComponent].MolFraction[index++])>1);
     }
     if(strcasecmp("FrameworkChangeMoveProbability",keyword)==0) sscanf(arguments,"%lf",&ProbabilityFrameworkChangeMove);
     if(strcasecmp("FrameworkShiftMoveProbability",keyword)==0) sscanf(arguments,"%lf",&ProbabilityFrameworkShiftMove);
@@ -2931,11 +2998,11 @@ int ReadInput(char *input)
     if(strcasecmp("NumberOfIdentityChanges",keyword)==0) sscanf(arguments,"%d",&Components[CurrentComponent].NumberOfIdentityChanges);
     if(strcasecmp("IdentityChangesList",keyword)==0)
       for(j=0;j<Components[CurrentComponent].NumberOfIdentityChanges;j++)
-        sscanf(arguments,"%d %[^\n]",&Components[CurrentComponent].IdentityChanges[j],arguments);
+        {int nc=0; sscanf(arguments,"%d %n",&Components[CurrentComponent].IdentityChanges[j],&nc); ShiftArguments(arguments,nc);}
     if(strcasecmp("NumberOfGibbsIdentityChanges",keyword)==0) sscanf(arguments,"%d",&Components[CurrentComponent].NumberOfGibbsIdentityChanges);
     if(strcasecmp("GibbsIdentityChangesList",keyword)==0)
       for(j=0;j<Components[CurrentComponent].NumberOfGibbsIdentityChanges;j++)
-        sscanf(arguments,"%d %[^\n]",&Components[CurrentComponent].GibbsIdentityChanges[j],arguments);
+        {int nc=0; sscanf(arguments,"%d %n",&Components[CurrentComponent].GibbsIdentityChanges[j],&nc); ShiftArguments(arguments,nc);}
     if(strcasecmp("SwapProbability",keyword)==0)
       if(sscanf(arguments,"%lf",&Components[CurrentComponent].ProbabilitySwapMove))
         if(Components[CurrentComponent].ProbabilitySwapMove>0.0)
@@ -3049,8 +3116,8 @@ int ReadInput(char *input)
     }
     if(strcasecmp("EnantiofaceAtoms",keyword)==0)
     {
-      sscanf(arguments," %c%d%d %c%d%d %c%d%d %c%d%d %c%d%d %[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-            &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&charinput5,&intinput9,&intinput10,arguments);
+      sscanf(arguments," %c%d%d %c%d%d %c%d%d %c%d%d %c%d%d",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+            &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&charinput5,&intinput9,&intinput10);
 
       if((charinput1=='F')||(charinput1=='f'))
         Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]=FRAMEWORK;
@@ -3113,7 +3180,7 @@ int ReadInput(char *input)
           fprintf(stderr, "Creating molecules for more systems than the maximum allowed: %d\n",NumberOfSystems);
           exit(0);
         }
-      }while(sscanf(arguments,"%d %[^\n]",&Components[CurrentComponent].CreateNumberOfMolecules[index++],arguments)>1);
+      }while(ScanIntShift(arguments,&Components[CurrentComponent].CreateNumberOfMolecules[index++])>1);
     }
     if(strcasecmp("BinaryEOSInteractionParameter",keyword)==0)
     {
@@ -3125,7 +3192,7 @@ int ReadInput(char *input)
           fprintf(stderr, "Reading BinaryEOSInteractionParamter for more components than the maximum allowed: %d\n",NumberOfComponents);
           exit(0);
         }
-      }while(sscanf(arguments,"%lf %[^\n]",&BinaryInteractionParameter[CurrentComponent][index++],arguments)>1);
+      }while(ScanRealShift(arguments,&BinaryInteractionParameter[CurrentComponent][index++])>1);
     }
     if(strcasecmp("FugacityCoefficient",keyword)==0)
     {
@@ -3137,7 +3204,7 @@ int ReadInput(char *input)
           fprintf(stderr, "Reading fugacity coefficients (%d) for more systems than the maximum allowed: %d\n",index,NumberOfSystems);
           exit(0);
         }
-      }while(sscanf(arguments,"%lf %[^\n]",&Components[CurrentComponent].FugacityCoefficient[index++],arguments)>1);
+      }while(ScanRealShift(arguments,&Components[CurrentComponent].FugacityCoefficient[index++])>1);
       for(i=0;i<index;i++)
         if(Components[CurrentComponent].FugacityCoefficient[i]>=0.0) ComputeFugacityCoefficient[i][CurrentComponent]=FALSE;
     }
@@ -3151,7 +3218,7 @@ int ReadInput(char *input)
           fprintf(stderr, "Reading ideal Rosenbluth weights for more systems than the maximum allowed: %d\n",NumberOfSystems);
           exit(0);
         }
-      }while(sscanf(arguments,"%lf %[^\n]",&Components[CurrentComponent].IdealGasRosenbluthWeight[index++],arguments)>1);
+      }while(ScanRealShift(arguments,&Components[CurrentComponent].IdealGasRosenbluthWeight[index++])>1);
     }
     if(strcasecmp("RestrictMovesToBox",keyword)==0)
     {
@@ -3860,7 +3927,7 @@ int ReadInput(char *input)
     if(strcasecmp("GridTypes",keyword)==0)
     {
       for(j=0;j<NumberOfGrids;j++)
-        sscanf(arguments,"%s %[^\n]",GridTypeListName[j],arguments);
+        {int nc=0; sscanf(arguments,"%s %n",GridTypeListName[j],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("BlockEnergyGrids",keyword)==0)
     {
@@ -3939,10 +4006,21 @@ int ReadInput(char *input)
     {
       if(strcasecmp("CUBIC_C44",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_CUBIC_C44;
       if(strcasecmp("CUBIC_CS",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_CUBIC_CS;
-      if(strcasecmp("CUBIC_C66",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_CUBIC_C66;
+      if(strcasecmp("CUBIC_C66",firstargument)==0)
+      {
+        // the strain matrix of CUBIC_C66 is a copy of the one of CUBIC_CS (for cubic symmetry C66=C44: use CUBIC_C44)
+        fprintf(stderr,"ERROR: 'ElasticConstantEnergyVolume CUBIC_C66' is not supported (its strain is identical to CUBIC_CS;\n"
+                       "       for cubic symmetry C66=C44: use CUBIC_C44)\n");
+        exit(1);
+      }
       if(strcasecmp("HEXAGONAL_C44",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_HEXAGONAL_C44;
       if(strcasecmp("BULK_MODULUS",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_BULK_MODULUS;
-      if(strcasecmp("ORTHO_C11",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_ORTHO_C11;
+      if(strcasecmp("ORTHO_C11",firstargument)==0)
+      {
+        // the strain matrix of ORTHO_C11 is a copy of the one of CUBIC_C44 (a shear, not a strain along x)
+        fprintf(stderr,"ERROR: 'ElasticConstantEnergyVolume ORTHO_C11' is not supported (its strain is identical to CUBIC_C44)\n");
+        exit(1);
+      }
       if(strcasecmp("ORTHO_C12",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_ORTHO_C12;
       if(strcasecmp("ORTHO_C13",firstargument)==0) ElasticConstantEnergyVolume=ELASTIC_CONSTANT_ORTHO_C13;
     }
@@ -3965,6 +4043,15 @@ int ReadInput(char *input)
     {
       if(strcasecmp("yes",firstargument)==0) RemoveRotationFromHessian=TRUE;
       if(strcasecmp("no",firstargument)==0) RemoveRotationFromHessian=FALSE;
+    }
+    if((strncasecmp("ActiveFrameworkAtom",keyword,19)==0)||(strncasecmp("FixedFrameworkAtom",keyword,18)==0)||
+       (strcasecmp("FrameworkFixedInitialization",keyword)==0))
+    {
+      if((CurrentFramework<0)||(CurrentFramework>=Framework[CurrentSystem].NumberOfFrameworks))
+      {
+        fprintf(stderr,"ERROR: '%s' given without a framework (it has to follow 'Framework' and 'FrameworkName')\n",keyword);
+        exit(-1);
+      }
     }
     if(strcasecmp("FrameworkFixedInitialization",keyword)==0)
     {
@@ -4031,7 +4118,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("ActiveFrameworkAtoms",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       ActiveFrameworkAtoms[CurrentSystem][CurrentFramework]=(int*)realloc(ActiveFrameworkAtoms[CurrentSystem][CurrentFramework],
                            (NumberOfActiveFrameworkAtoms[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!ActiveFrameworkAtoms[CurrentSystem][CurrentFramework])
@@ -4040,11 +4127,11 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&ActiveFrameworkAtoms[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtoms[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&ActiveFrameworkAtoms[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtoms[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("ActiveFrameworkAtomsX",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       ActiveFrameworkAtomsX[CurrentSystem][CurrentFramework]=(int*)realloc(ActiveFrameworkAtomsX[CurrentSystem][CurrentFramework],
                            (NumberOfActiveFrameworkAtomsX[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!ActiveFrameworkAtomsX[CurrentSystem][CurrentFramework])
@@ -4053,11 +4140,11 @@ int ReadInput(char *input)
         exit(-1);
       } 
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&ActiveFrameworkAtomsX[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsX[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&ActiveFrameworkAtomsX[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsX[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("ActiveFrameworkAtomsY",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       ActiveFrameworkAtomsY[CurrentSystem][CurrentFramework]=(int*)realloc(ActiveFrameworkAtomsY[CurrentSystem][CurrentFramework],
                            (NumberOfActiveFrameworkAtomsY[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!ActiveFrameworkAtomsY[CurrentSystem][CurrentFramework])
@@ -4066,11 +4153,11 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&ActiveFrameworkAtomsY[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsY[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&ActiveFrameworkAtomsY[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsY[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("ActiveFrameworkAtomsZ",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       ActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework]=(int*)realloc(ActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework],
                            (NumberOfActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!ActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework])
@@ -4079,7 +4166,7 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&ActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&ActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework][NumberOfActiveFrameworkAtomsZ[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("FixedFrameworkAtom",keyword)==0)
     {
@@ -4131,7 +4218,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("FixedFrameworkAtoms",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       FixedFrameworkAtoms[CurrentSystem][CurrentFramework]=(int*)realloc(FixedFrameworkAtoms[CurrentSystem][CurrentFramework],
                           (NumberOfFixedFrameworkAtoms[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!FixedFrameworkAtoms[CurrentSystem][CurrentFramework])
@@ -4140,11 +4227,11 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&FixedFrameworkAtoms[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtoms[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&FixedFrameworkAtoms[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtoms[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("FixedFrameworkAtomsX",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       FixedFrameworkAtomsX[CurrentSystem][CurrentFramework]=(int*)realloc(FixedFrameworkAtomsX[CurrentSystem][CurrentFramework],
                           (NumberOfFixedFrameworkAtomsX[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!FixedFrameworkAtomsX[CurrentSystem][CurrentFramework])
@@ -4153,11 +4240,11 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&FixedFrameworkAtomsX[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsX[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&FixedFrameworkAtomsX[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsX[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("FixedFrameworkAtomsY",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       FixedFrameworkAtomsY[CurrentSystem][CurrentFramework]=(int*)realloc(FixedFrameworkAtomsY[CurrentSystem][CurrentFramework],
                           (NumberOfFixedFrameworkAtomsY[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!FixedFrameworkAtomsY[CurrentSystem][CurrentFramework])
@@ -4166,11 +4253,11 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&FixedFrameworkAtomsY[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsY[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&FixedFrameworkAtomsY[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsY[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("FixedFrameworkAtomsZ",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       FixedFrameworkAtomsZ[CurrentSystem][CurrentFramework]=(int*)realloc(FixedFrameworkAtomsZ[CurrentSystem][CurrentFramework],
                           (NumberOfFixedFrameworkAtomsZ[CurrentSystem][CurrentFramework]+temp_int)*sizeof(int));
       if(!FixedFrameworkAtomsZ[CurrentSystem][CurrentFramework])
@@ -4179,7 +4266,7 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%d%[^\n]",&FixedFrameworkAtomsZ[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsZ[CurrentSystem][CurrentFramework]++],arguments);
+        {int nc=0; sscanf(arguments,"%d%n",&FixedFrameworkAtomsZ[CurrentSystem][CurrentFramework][NumberOfFixedFrameworkAtomsZ[CurrentSystem][CurrentFramework]++],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("ActiveAdsorbateMolecule",keyword)==0)
     {
@@ -4660,7 +4747,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("ActiveAtomTypes",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       ActiveAtomTypes=(char(*)[256])realloc(ActiveAtomTypes,(NumberOfActiveAtomTypes+temp_int)*sizeof(char[256]));
       if(!ActiveAtomTypes)
       {
@@ -4668,7 +4755,7 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%s%[^\n]",ActiveAtomTypes[NumberOfActiveAtomTypes++],arguments);
+        {int nc=0; sscanf(arguments,"%s%n",ActiveAtomTypes[NumberOfActiveAtomTypes++],&nc); ShiftArguments(arguments,nc);}
     }
 
     if(strcasecmp("FixedAtomType",keyword)==0)
@@ -4684,7 +4771,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("FixedAtomTypes",keyword)==0)
     {
-      sscanf(arguments,"%d%[^\n]",&temp_int,arguments);
+      {int nc=0; sscanf(arguments,"%d%n",&temp_int,&nc); ShiftArguments(arguments,nc);}
       FixedAtomTypes=(char(*)[256])realloc(FixedAtomTypes,(NumberOfFixedAtomTypes+temp_int)*sizeof(char[256]));
       if(!FixedAtomTypes)
       {
@@ -4692,13 +4779,13 @@ int ReadInput(char *input)
         exit(-1);
       }
       for(i=0;i<temp_int;i++)
-        sscanf(arguments,"%s%[^\n]",FixedAtomTypes[NumberOfFixedAtomTypes++],arguments);
+        {int nc=0; sscanf(arguments,"%s%n",FixedAtomTypes[NumberOfFixedAtomTypes++],&nc); ShiftArguments(arguments,nc);}
     }
 
     // read the input for the distance histograms between pairs of atoms
     if(strcasecmp("DistanceHistogramDefinition",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,&nc); ShiftArguments(arguments,nc);}
       DistanceHistogramDefinitions[CurrentSystem]=(int(*)[2][3])realloc(DistanceHistogramDefinitions[CurrentSystem],(NumberOfDistanceHistogramDefinitions[CurrentSystem]+1)*sizeof(int[2][3]));
       if(!DistanceHistogramDefinitions[CurrentSystem])
       {
@@ -4892,7 +4979,7 @@ int ReadInput(char *input)
 
     if(strcasecmp("DistanceConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       DistanceDefinitions[CurrentSystem]=(int(*)[2][3])realloc(DistanceDefinitions[CurrentSystem],(NumberOfDistanceConstraints[CurrentSystem]+1)*sizeof(int[2][3]));
       if(!DistanceDefinitions[CurrentSystem])
@@ -4934,8 +5021,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("AngleConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       AngleDefinitions[CurrentSystem]=(int(*)[3][3])realloc(AngleDefinitions[CurrentSystem],
                                       (NumberOfAngleConstraints[CurrentSystem]+1)*sizeof(int[3][3]));
@@ -4988,8 +5075,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("DihedralConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       DihedralDefinitions[CurrentSystem]=(int(*)[4][3])realloc(DihedralDefinitions[CurrentSystem],
                                          (NumberOfDihedralConstraints[CurrentSystem]+1)*sizeof(int[4][3]));
@@ -5051,8 +5138,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("ImproperDihedralConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       ImproperDihedralDefinitions[CurrentSystem]=(int(*)[4][3])realloc(ImproperDihedralDefinitions[CurrentSystem],
                                          (NumberOfImproperDihedralConstraints[CurrentSystem]+1)*sizeof(int[4][3]));
@@ -5114,8 +5201,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("InversionBendConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       InversionBendDefinitions[CurrentSystem]=(int(*)[4][3])realloc(InversionBendDefinitions[CurrentSystem],
                                          (NumberOfInversionBendConstraints[CurrentSystem]+1)*sizeof(int[4][3]));
@@ -5177,8 +5264,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("OutOfPlaneConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       OutOfPlaneDistanceDefinitions[CurrentSystem]=(int(*)[4][3])realloc(OutOfPlaneDistanceDefinitions[CurrentSystem],
                                          (NumberOfOutOfPlaneDistanceConstraints[CurrentSystem]+1)*sizeof(int[4][3]));
@@ -5240,7 +5327,7 @@ int ReadInput(char *input)
 
     if(strcasecmp("HarmonicDistanceConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,&nc); ShiftArguments(arguments,nc);}
 
       HarmonicDistanceDefinitions[CurrentSystem]=(int(*)[2][3])realloc(HarmonicDistanceDefinitions[CurrentSystem],
                                                  (NumberOfHarmonicDistanceConstraints[CurrentSystem]+1)*sizeof(int[2][3]));
@@ -5290,8 +5377,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("HarmonicAngleConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&nc); ShiftArguments(arguments,nc);}
       HarmonicAngleDefinitions[CurrentSystem]=(int(*)[3][3])realloc(HarmonicAngleDefinitions[CurrentSystem],
                                               (NumberOfHarmonicAngleConstraints[CurrentSystem]+1)*sizeof(int[3][3]));
       if(!HarmonicAngleDefinitions[CurrentSystem])
@@ -5350,8 +5437,8 @@ int ReadInput(char *input)
 
     if(strcasecmp("HarmonicDihedralConstraint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
-                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,arguments);
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+                                                           &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,&nc); ShiftArguments(arguments,nc);}
       HarmonicDihedralDefinitions[CurrentSystem]=(int(*)[4][3])realloc(HarmonicDihedralDefinitions[CurrentSystem],
                                       (NumberOfHarmonicDihedralConstraints[CurrentSystem]+1)*sizeof(int[4][3]));
       if(!HarmonicDihedralDefinitions[CurrentSystem])
@@ -5458,9 +5545,9 @@ int ReadInput(char *input)
 
     if(strcasecmp("MeasureDihedralWithMidpoint",keyword)==0)
     {
-      sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d %c %d %d %c %d %d%[^\n]",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
+      {int nc=0; sscanf(arguments," %c %d %d %c %d %d %c %d %d %c %d %d %c %d %d %c %d %d%n",&charinput1,&intinput1,&intinput2,&charinput2,&intinput3,&intinput4,
                                                            &charinput3,&intinput5,&intinput6,&charinput4,&intinput7,&intinput8,
-                                                           &charinput5,&intinput9,&intinput10,&charinput6,&intinput11,&intinput12,arguments);
+                                                           &charinput5,&intinput9,&intinput10,&charinput6,&intinput11,&intinput12,&nc); ShiftArguments(arguments,nc);}
       sscanf(arguments,"%lf",&realinput1);
       TwoPointDihedralDefinitions[CurrentSystem]=(int(*)[6][3])realloc(TwoPointDihedralDefinitions[CurrentSystem],
                                          (NumberOfTwoPointDihedralDefinitions[CurrentSystem]+1)*sizeof(int[6][3]));
@@ -6708,15 +6795,10 @@ int ReadInput(char *input)
   else
   {
     // make sure these are off for a grand-canonical system
+    // (the msd/vacf/rvacf samplers are not switched off: their arrays are resized to the number of molecules at the start
+    // of the production run, and 'CheckForErrors' refuses them for MD production in the MuVT, MuPT and MuPTPR ensembles)
     for(i=0;i<NumberOfSystems;i++)
-    {
       ComputeInfraRedSpectra[i]=FALSE;
-      ComputeMSDOrderN[i]=FALSE;
-      ComputeVACFOrderN[i]=FALSE;
-      ComputeRVACFOrderN[i]=FALSE;
-      ComputeMSD[i]=FALSE;
-      ComputeVACF[i]=FALSE;
-    }
 
     // default: start with 512 atoms in addition to a possible framework
     MaxNumberOfCoulombicSites=LargestNumberOfCoulombicSites+MAX2(MaxNumberOfBeads,512);
@@ -7296,18 +7378,44 @@ int ReadInput(char *input)
     // overwrite individual settings for the framework
     for(j=0;j<Framework[i].NumberOfFrameworks;j++)
     {
+      // a given 'FrameworkFixedInitialization' overwrites the fixed-flags of the restart-file (as for the adsorbates and cations)
+      if(Framework[i].FrameworkModel==FLEXIBLE)
+      {
+        if((FrameworkFixedInitialization[i][j]==FIXED)||(FrameworkFixedInitialization[i][j]==FREE))
+        {
+          for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
+          {
+            Framework[i].Atoms[j][k].Fixed.x=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+            Framework[i].Atoms[j][k].Fixed.y=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+            Framework[i].Atoms[j][k].Fixed.z=(FrameworkFixedInitialization[i][j]==FIXED)?TRUE:FALSE;
+          }
+        }
+      }
+
       for(k=0;k<NumberOfActiveFrameworkAtoms[i][j];k++)
       {
-        Framework[i].Atoms[j][ActiveFrameworkAtoms[i][j][k]].Fixed.x=FALSE;
-        Framework[i].Atoms[j][ActiveFrameworkAtoms[i][j][k]].Fixed.y=FALSE;
-        Framework[i].Atoms[j][ActiveFrameworkAtoms[i][j][k]].Fixed.z=FALSE;
+        A1=ActiveFrameworkAtoms[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.x=FALSE;
+        Framework[i].Atoms[j][A1].Fixed.y=FALSE;
+        Framework[i].Atoms[j][A1].Fixed.z=FALSE;
       }
 
       for(k=0;k<NumberOfFixedFrameworkAtoms[i][j];k++)
       {
-        Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.x=TRUE;
-        Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.y=TRUE;
-        Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.z=TRUE;
+        A1=FixedFrameworkAtoms[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.x=TRUE;
+        Framework[i].Atoms[j][A1].Fixed.y=TRUE;
+        Framework[i].Atoms[j][A1].Fixed.z=TRUE;
       }
 
       // the fixed/active settings of individual directions (as for the adsorbate and cation atoms)
@@ -8650,6 +8758,7 @@ int ReadInput(char *input)
   // distance pairs for histograms
   for(i=0;i<NumberOfSystems;i++)
   {
+    CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfDistanceHistogramDefinitions[i]>0)
     {
       DistanceHistogramPairs[i]=(ATOM*(*)[2])calloc(NumberOfDistanceHistogramDefinitions[i],sizeof(ATOM*[2]));
@@ -8696,6 +8805,7 @@ int ReadInput(char *input)
   // bend-angle trimers for histograms
   for(i=0;i<NumberOfSystems;i++)
   {
+    CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfBendAngleHistogramDefinitions[i]>0)
     {
       BendAngleHistogramPairs[i]=(ATOM*(*)[3])calloc(NumberOfBendAngleHistogramDefinitions[i],sizeof(ATOM*[3]));
@@ -8761,6 +8871,7 @@ int ReadInput(char *input)
   // Dihedral-angle quads for histograms
   for(i=0;i<NumberOfSystems;i++)
   {
+    CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfDihedralAngleHistogramDefinitions[i]>0)
     {
       DihedralAngleHistogramPairs[i]=(ATOM*(*)[4])calloc(NumberOfDihedralAngleHistogramDefinitions[i],sizeof(ATOM*[4]));
@@ -8844,6 +8955,7 @@ int ReadInput(char *input)
   // Dihedral-angle quads for histograms
   for(i=0;i<NumberOfSystems;i++)
   {
+    CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfAngleBetweenPlanesHistogramDefinitions[i]>0)
     {
       AngleBetweenPlanesHistogramPairs[i]=(ATOM*(*)[6])calloc(NumberOfAngleBetweenPlanesHistogramDefinitions[i],sizeof(ATOM*[6]));
@@ -8962,6 +9074,7 @@ int ReadInput(char *input)
 
   for(i=0;i<NumberOfSystems;i++)
   {
+    CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfDistanceConstraints[i]>0)
     {
       DistanceConstraints[i]=(ATOM*(*)[2])calloc(NumberOfDistanceConstraints[i],sizeof(ATOM*[2]));
@@ -9715,101 +9828,37 @@ int ReadInput(char *input)
               HarmonicDihedralConstraints[i][j][3]->Position);
   }
 
+  // the enantioface atoms are found from their definitions in the current system when used ('GetEnantiofaceAtom' in molecule.c):
+  // check here that the definitions refer to existing atoms in every system (the component can be used in any system)
   for(i=0;i<NumberOfComponents;i++)
   {
+    for(k=0;k<5;k++)
+      Components[i].EnantiofaceAtoms[k]=NULL;
     if(Components[i].RestrictEnantionface)
     {
-      intinput1=Components[i].EnantiofaceAtomDefinitions[0][1];
-      intinput2=Components[i].EnantiofaceAtomDefinitions[0][2];
-      switch(Components[i].EnantiofaceAtomDefinitions[0][0])
+      for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
       {
-        case FRAMEWORK:
-          CheckConstraintInputFramework(Framework,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[0]=&Framework[i].Atoms[intinput1][intinput2];
-          break;
-        case ADSORBATE:
-          CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[0]=&Adsorbates[i][intinput1].Atoms[intinput2];
-          break;
-        case CATION:
-          CheckConstraintInputCation(Cations,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[0]=&Cations[i][intinput1].Atoms[intinput2];
-          break;
-      }
-
-      intinput1=Components[i].EnantiofaceAtomDefinitions[1][1];
-      intinput2=Components[i].EnantiofaceAtomDefinitions[1][2];
-      switch(Components[i].EnantiofaceAtomDefinitions[1][0])
-      {
-        case FRAMEWORK:
-          CheckConstraintInputFramework(Framework,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[1]=&Framework[i].Atoms[intinput1][intinput2];
-          break;
-        case ADSORBATE:
-          CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[1]=&Adsorbates[i][intinput1].Atoms[intinput2];
-          break;
-        case CATION:
-          CheckConstraintInputCation(Cations,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[1]=&Cations[i][intinput1].Atoms[intinput2];
-          break;
-      }
-
-      intinput1=Components[i].EnantiofaceAtomDefinitions[2][1];
-      intinput2=Components[i].EnantiofaceAtomDefinitions[2][2];
-      switch(Components[i].EnantiofaceAtomDefinitions[2][0])
-      {
-        case FRAMEWORK:
-          CheckConstraintInputFramework(Framework,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[2]=&Framework[i].Atoms[intinput1][intinput2];
-          break;
-        case ADSORBATE:
-          CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[2]=&Adsorbates[i][intinput1].Atoms[intinput2];
-          break;
-        case CATION:
-          CheckConstraintInputCation(Cations,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[2]=&Cations[i][intinput1].Atoms[intinput2];
-          break;
-      }
-
-      intinput1=Components[i].EnantiofaceAtomDefinitions[3][1];
-      intinput2=Components[i].EnantiofaceAtomDefinitions[3][2];
-      switch(Components[i].EnantiofaceAtomDefinitions[3][0])
-      {
-        case FRAMEWORK:
-          CheckConstraintInputFramework(Framework,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[3]=&Framework[i].Atoms[intinput1][intinput2];
-          break;
-        case ADSORBATE:
-          CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[3]=&Adsorbates[i][intinput1].Atoms[intinput2];
-          break;
-        case CATION:
-          CheckConstraintInputCation(Cations,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[3]=&Cations[i][intinput1].Atoms[intinput2];
-          break;
-      }
-
-      intinput1=Components[i].EnantiofaceAtomDefinitions[4][1];
-      intinput2=Components[i].EnantiofaceAtomDefinitions[4][2];
-      switch(Components[i].EnantiofaceAtomDefinitions[4][0])
-      {
-        case FRAMEWORK:
-          CheckConstraintInputFramework(Framework,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[4]=&Framework[i].Atoms[intinput1][intinput2];
-          break;
-        case ADSORBATE:
-          CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[4]=&Adsorbates[i][intinput1].Atoms[intinput2];
-          break;
-        case CATION:
-          CheckConstraintInputCation(Cations,intinput1,intinput2);
-          Components[i].EnantiofaceAtoms[4]=&Cations[i][intinput1].Atoms[intinput2];
-          break;
+        for(k=0;k<5;k++)
+        {
+          intinput1=Components[i].EnantiofaceAtomDefinitions[k][1];
+          intinput2=Components[i].EnantiofaceAtomDefinitions[k][2];
+          switch(Components[i].EnantiofaceAtomDefinitions[k][0])
+          {
+            case FRAMEWORK:
+              CheckConstraintInputFramework(Framework,intinput1,intinput2);
+              break;
+            case ADSORBATE:
+              CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
+              break;
+            case CATION:
+              CheckConstraintInputCation(Cations,intinput1,intinput2);
+              break;
+          }
+        }
       }
     }
   }
+  CurrentSystem=0;
 
   for(i=0;i<NumberOfSystems;i++)
   {
@@ -10016,6 +10065,7 @@ void ReadRestartFile(void)
            ExtraFrameworkMoleculeRead,
            &NumberOfMoleculesRead,
            ComponentNameRead);
+        CheckRestartIndex(CurrentComponentRead,NumberOfComponents,"component",keyword);
         CurrentComponent=CurrentComponentRead;
       }
 
@@ -10024,6 +10074,7 @@ void ReadRestartFile(void)
       {
         temp1=temp2=temp3=0.0;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,totalNumberOfAdsorbateMolecules,"adsorbate molecule",keyword);
         typeArrayAdsorbates[int_temp1]=CurrentComponent;
       }
 
@@ -10032,6 +10083,7 @@ void ReadRestartFile(void)
       {
         temp1=temp2=temp3=0.0;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,totalNumberOfCationMolecules,"cation molecule",keyword);
         typeArrayCations[int_temp1]=CurrentComponent;
       }
     }
@@ -10105,6 +10157,7 @@ void ReadRestartFile(void)
            ExtraFrameworkMoleculeRead,
            &NumberOfMoleculesRead,
            ComponentNameRead);
+        CheckRestartIndex(CurrentComponentRead,NumberOfComponents,"component",keyword);
         CurrentComponent=CurrentComponentRead;
       }
 
@@ -10181,6 +10234,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"component %d: %d",&int_temp1,&int_temp2)==2)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           FractionalMolecules[int_temp1]=int_temp2;
           Components[int_temp1].FractionalMolecule[CurrentSystem]=int_temp2;
         }
@@ -10210,12 +10264,13 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"component %d: %n",&int_temp1,&n)==1)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           arg_pointer=arguments;
          
           for(i=0;i<Components[int_temp1].CFLambdaHistogramSize;i++)
           {
             arg_pointer+=n;
-            sscanf(arg_pointer,"%lf%n",&Components[int_temp1].CFBiasingFactors[CurrentSystem][i],&n);
+            if(sscanf(arg_pointer,"%lf%n",&Components[int_temp1].CFBiasingFactors[CurrentSystem][i],&n)!=1) n=0;
           }
         }
       }
@@ -10226,6 +10281,7 @@ void ReadRestartFile(void)
         temp1=temp2=temp3=0.0;
         if(sscanf(arguments,"component %d: %lf%*[ ,]%lf%*[ ,]%lf",&int_temp1,&temp1,&temp2,&temp3)==4)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           MaximumTranslation[CurrentSystem][int_temp1].x=temp1;
           MaximumTranslation[CurrentSystem][int_temp1].y=temp2;
           MaximumTranslation[CurrentSystem][int_temp1].z=temp3;
@@ -10238,6 +10294,7 @@ void ReadRestartFile(void)
         temp1=temp2=temp3=0.0;
         if(sscanf(arguments,"component %d: %lf",&int_temp1,&temp1)==2)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           MaximumCFLambdaChange[CurrentSystem][int_temp1]=temp1;
         }
       }
@@ -10248,6 +10305,7 @@ void ReadRestartFile(void)
         temp1=temp2=temp3=0.0;
         if(sscanf(arguments,"component %d: %lf",&int_temp1,&temp1)==2)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           MaximumCBCFLambdaChange[CurrentSystem][int_temp1]=temp1;
         }
       }
@@ -10258,6 +10316,7 @@ void ReadRestartFile(void)
         temp1=temp2=temp3=0.0;
         if(sscanf(arguments,"component %d: %lf%*[ ,]%lf%*[ ,]%lf",&int_temp1,&temp1,&temp2,&temp3)==4)
         {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
           MaximumTranslationInPlane[CurrentSystem][int_temp1].x=temp1;
           MaximumTranslationInPlane[CurrentSystem][int_temp1].y=temp2;
           MaximumTranslationInPlane[CurrentSystem][int_temp1].z=temp3;
@@ -10290,6 +10349,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"reaction %d: %lf",&int_temp1,&temp1)==2)
         {
+          CheckRestartIndex(int_temp1,NumberOfReactions,"reaction",keyword);
           CFCRXMCLambda[CurrentSystem][int_temp1]=temp1;
         }
       }
@@ -10298,6 +10358,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"reaction %d: %lf",&int_temp1,&temp1)==2)
         {
+          CheckRestartIndex(int_temp1,NumberOfReactions,"reaction",keyword);
           MaximumReactionLambdaChange[CurrentSystem][int_temp1]=temp1;
         }
       }
@@ -10306,6 +10367,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"reaction %d: %n",&int_temp1,&n)==1)
         {
+          CheckRestartIndex(int_temp1,NumberOfReactions,"reaction",keyword);
           arg_pointer=arguments;
 
           for(j=0;j<NumberOfComponents;j++)
@@ -10315,7 +10377,7 @@ void ReadRestartFile(void)
               for(k=0;k<ProductsStoichiometry[int_temp1][j];k++)
               {
                 arg_pointer+=n;
-                sscanf(arg_pointer,"%d%n",&Components[j].ProductFractionalMolecules[CurrentSystem][int_temp1][k],&n);
+                if(sscanf(arg_pointer,"%d%n",&Components[j].ProductFractionalMolecules[CurrentSystem][int_temp1][k],&n)!=1) n=0;
               }
             }
           }
@@ -10326,6 +10388,7 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"reaction %d: %n",&int_temp1,&n)==1)
         {
+          CheckRestartIndex(int_temp1,NumberOfReactions,"reaction",keyword);
           arg_pointer=arguments;
 
           for(j=0;j<NumberOfComponents;j++)
@@ -10335,7 +10398,7 @@ void ReadRestartFile(void)
               for(k=0;k<ReactantsStoichiometry[int_temp1][j];k++)
               {
                 arg_pointer+=n;
-                sscanf(arg_pointer,"%d%n",&Components[j].ReactantFractionalMolecules[CurrentSystem][int_temp1][k],&n);
+                if(sscanf(arg_pointer,"%d%n",&Components[j].ReactantFractionalMolecules[CurrentSystem][int_temp1][k],&n)!=1) n=0;
               }
             }
           }
@@ -10346,12 +10409,13 @@ void ReadRestartFile(void)
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"reaction %d: %n",&int_temp1,&n)==1)
         {
+          CheckRestartIndex(int_temp1,NumberOfReactions,"reaction",keyword);
           arg_pointer=arguments;
 
           for(k=0;k<RXMCLambdaHistogramSize;k++)
           {
             arg_pointer+=n;
-            sscanf(arg_pointer,"%lf%n",&RXMCBiasingFactors[CurrentSystem][int_temp1][k],&n);
+            if(sscanf(arg_pointer,"%lf%n",&RXMCBiasingFactors[CurrentSystem][int_temp1][k],&n)!=1) n=0;
           }
         }
       }
@@ -10361,7 +10425,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Framework-atom-position:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+        CheckRestartIndex(int_temp2,Framework[CurrentSystem].NumberOfAtoms[int_temp1],"framework atom",keyword);
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Position.x=temp1;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Position.y=temp2;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Position.z=temp3;
@@ -10369,7 +10436,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Framework-atom-velocity:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+        CheckRestartIndex(int_temp2,Framework[CurrentSystem].NumberOfAtoms[int_temp1],"framework atom",keyword);
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Velocity.x=temp1;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Velocity.y=temp2;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Velocity.z=temp3;
@@ -10377,7 +10447,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Framework-atom-force:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+        CheckRestartIndex(int_temp2,Framework[CurrentSystem].NumberOfAtoms[int_temp1],"framework atom",keyword);
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Force.x=temp1;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Force.y=temp2;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Force.z=temp3;
@@ -10385,13 +10458,19 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Framework-atom-charge:")==0)
       {
         temp1=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
+        CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+        CheckRestartIndex(int_temp2,Framework[CurrentSystem].NumberOfAtoms[int_temp1],"framework atom",keyword);
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Charge=temp1;
       }
       if(strcasecmp(keyword,"Framework-atom-fixed:")==0)
       {
         int_temp3=int_temp4=int_temp5=FALSE;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %d %d %d\n",&int_temp1,&int_temp2,&int_temp3,&int_temp4,&int_temp5);
+        CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+        CheckRestartIndex(int_temp2,Framework[CurrentSystem].NumberOfAtoms[int_temp1],"framework atom",keyword);
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Fixed.x=int_temp3;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Fixed.y=int_temp4;
         Framework[CurrentSystem].Atoms[int_temp1][int_temp2].Fixed.z=int_temp5;
@@ -10402,7 +10481,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Adsorbate-atom-position:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Position.x=temp1;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Position.y=temp2;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Position.z=temp3;
@@ -10411,7 +10493,10 @@ void ReadRestartFile(void)
       {
         VelocitiesReadFromRestartFile_local=TRUE;
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.x=temp1;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.y=temp2;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.z=temp3;
@@ -10419,7 +10504,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Adsorbate-atom-force:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Force.x=temp1;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Force.y=temp2;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Force.z=temp3;
@@ -10427,13 +10515,19 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Adsorbate-atom-charge:")==0)
       {
         temp1=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Charge=temp1;
       }
       if(strcasecmp(keyword,"Adsorbate-atom-scaling:")==0)
       {
         temp1=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         if(ComponentHasFractionalMolecules(CurrentComponent))
         {
           Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
@@ -10443,7 +10537,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Adsorbate-atom-fixed:")==0)
       {
         int_temp3=int_temp4=int_temp5=FALSE;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %d %d %d\n",&int_temp1,&int_temp2,&int_temp3,&int_temp4,&int_temp5);
+        CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
+        CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.x=int_temp3;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.y=int_temp4;
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.z=int_temp5;
@@ -10453,7 +10550,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Cation-atom-position:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Position.x=temp1;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Position.y=temp2;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Position.z=temp3;
@@ -10462,7 +10562,10 @@ void ReadRestartFile(void)
       {
         VelocitiesReadFromRestartFile_local=TRUE;
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.x=temp1;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.y=temp2;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.z=temp3;
@@ -10470,7 +10573,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Cation-atom-force:")==0)
       {
         temp1=temp2=temp3=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Force.x=temp1;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Force.y=temp2;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Force.z=temp3;
@@ -10478,13 +10584,19 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Cation-atom-charge:")==0)
       {
         temp1=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Charge=temp1;
       }
       if(strcasecmp(keyword,"Cation-atom-scaling:")==0)
       {
         temp1=0.0;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         if(ComponentHasFractionalMolecules(CurrentComponent))
         {
           Cations[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
@@ -10494,7 +10606,10 @@ void ReadRestartFile(void)
       if(strcasecmp(keyword,"Cation-atom-fixed:")==0)
       {
         int_temp3=int_temp4=int_temp5=FALSE;
+        int_temp1=int_temp2=-1;
         sscanf(arguments,"%d %d %d %d %d\n",&int_temp1,&int_temp2,&int_temp3,&int_temp4,&int_temp5);
+        CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
+        CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.x=int_temp3;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.y=int_temp4;
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Fixed.z=int_temp5;
@@ -10732,21 +10847,20 @@ void ReadRestartFileOld(void)
       if(strcasecmp(keyword,"Framework")==0)
       {
         FrameworkAtomNumberRead=-1;
-        sscanf(arguments,"Atom: %d %d %[^\n]",
+        {int nc=0; sscanf(arguments,"Atom: %d %d %n",
            &FrameworkAtomNumberRead,
-           &CurrentFramework,
-           arguments);
-        sscanf(arguments,"Position: %lf %lf %lf %[^\n]",&temp1,&temp2,&temp3,arguments);
+           &CurrentFramework,&nc); ShiftArguments(arguments,nc);}
+        {int nc=0; sscanf(arguments,"Position: %lf %lf %lf %n",&temp1,&temp2,&temp3,&nc); ShiftArguments(arguments,nc);}
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Position.x=(REAL)temp1;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Position.y=(REAL)temp2;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Position.z=(REAL)temp3;
 
-        sscanf(arguments,"Velocity: %lf %lf %lf %[^\n]",&temp1,&temp2,&temp3,arguments);
+        {int nc=0; sscanf(arguments,"Velocity: %lf %lf %lf %n",&temp1,&temp2,&temp3,&nc); ShiftArguments(arguments,nc);}
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Velocity.x=(REAL)temp1;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Velocity.y=(REAL)temp2;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Velocity.z=(REAL)temp3;
 
-        sscanf(arguments,"Force: %lf %lf %lf %[^\n]",&temp1,&temp2,&temp3,arguments);
+        {int nc=0; sscanf(arguments,"Force: %lf %lf %lf %n",&temp1,&temp2,&temp3,&nc); ShiftArguments(arguments,nc);}
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Force.x=(REAL)temp1;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Force.y=(REAL)temp2;
         Framework[CurrentSystem].Atoms[CurrentFramework][FrameworkAtomNumberRead].Force.z=(REAL)temp3;
@@ -10764,21 +10878,19 @@ void ReadRestartFileOld(void)
         }
 
         MoleculeNumberRead=-1;
-        sscanf(arguments,"%d %[^\n]",
-           &MoleculeNumberRead,
-           arguments);
+        {int nc=0; sscanf(arguments,"%d %n",
+           &MoleculeNumberRead,&nc); ShiftArguments(arguments,nc);}
 
         AtomNumberRead=-1;
-        sscanf(arguments,"Atom: %d %[^\n]",
-           &AtomNumberRead,
-           arguments);
+        {int nc=0; sscanf(arguments,"Atom: %d %n",
+           &AtomNumberRead,&nc); ShiftArguments(arguments,nc);}
 
-        sscanf(arguments,"Position: %lf %lf %lf %[^\n]",&temp1,&temp2,&temp3,arguments);
+        {int nc=0; sscanf(arguments,"Position: %lf %lf %lf %n",&temp1,&temp2,&temp3,&nc); ShiftArguments(arguments,nc);}
         NewPosition[CurrentSystem][AtomNumberRead].x=(REAL)temp1;
         NewPosition[CurrentSystem][AtomNumberRead].y=(REAL)temp2;
         NewPosition[CurrentSystem][AtomNumberRead].z=(REAL)temp3;
 
-        sscanf(arguments,"Velocity: %lf %lf %lf %[^\n]",&temp1,&temp2,&temp3,arguments);
+        {int nc=0; sscanf(arguments,"Velocity: %lf %lf %lf %n",&temp1,&temp2,&temp3,&nc); ShiftArguments(arguments,nc);}
         NewVelocity[CurrentSystem][AtomNumberRead].x=(REAL)temp1;
         NewVelocity[CurrentSystem][AtomNumberRead].y=(REAL)temp2;
         NewVelocity[CurrentSystem][AtomNumberRead].z=(REAL)temp3;

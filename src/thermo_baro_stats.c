@@ -289,7 +289,7 @@ REAL_MATRIX3x3 GetKineticStressTensor(void)
 REAL GetCoreShellTemperature(void)
 {
   int f1;
-  int A,B,total_nr_core_shells;
+  int A,B,total_nr_core_shells,dof;
   REAL MassA,MassB;
   REAL CoreShellKineticEnergy,ccc,sss,ppp;
   VECTOR VelA,VelB;
@@ -297,6 +297,7 @@ REAL GetCoreShellTemperature(void)
 
   CoreShellKineticEnergy=0;
   total_nr_core_shells=0;
+  dof=0;
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
     // only the atoms of flexible frameworks move
@@ -321,16 +322,20 @@ REAL GetCoreShellTemperature(void)
           ccc=MassA*(SQR(VelA.x)+SQR(VelA.y)+SQR(VelA.z));
           sss=MassB*(SQR(VelB.x)+SQR(VelB.y)+SQR(VelB.z));
           CoreShellKineticEnergy+=0.5*(ccc+sss-ppp);
+          // a direction in which both the core and the shell are fixed has no relative motion
+          dof+=((Framework[CurrentSystem].Atoms[f1][A].Fixed.x&&Framework[CurrentSystem].Atoms[f1][B].Fixed.x)?0:1)+
+               ((Framework[CurrentSystem].Atoms[f1][A].Fixed.y&&Framework[CurrentSystem].Atoms[f1][B].Fixed.y)?0:1)+
+               ((Framework[CurrentSystem].Atoms[f1][A].Fixed.z&&Framework[CurrentSystem].Atoms[f1][B].Fixed.z)?0:1);
 
         }
       }
     }
   }
-  // no core-shells: avoid a division by zero
-  if(total_nr_core_shells==0) return 0.0;
+  // no core-shells (or no free directions): avoid a division by zero
+  if((total_nr_core_shells==0)||(dof==0)) return 0.0;
 
-  // temperature of the relative core-shell motion (3 degrees of freedom per core-shell pair)
-  return 2.0*CoreShellKineticEnergy/(3.0*K_B*total_nr_core_shells);
+  // temperature of the relative core-shell motion (3 degrees of freedom per core-shell pair, minus the directions in which both are fixed)
+  return 2.0*CoreShellKineticEnergy/(K_B*(REAL)dof);
 }
 
 void AdjustCoreShellVelocities(void)
@@ -368,6 +373,10 @@ void AdjustCoreShellVelocities(void)
           DeltaV.z=VelB.z-VelA.z;
           // no relative velocity: nothing to scale (avoids a division by zero)
           if((SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))<=0.0) continue;
+          // a (partially) fixed shell can not follow its core: the relative motion is then the motion of the core itself
+          // (scaling it would freeze the free directions of the core)
+          if(Framework[CurrentSystem].Atoms[f1][B].Fixed.x||Framework[CurrentSystem].Atoms[f1][B].Fixed.y||
+             Framework[CurrentSystem].Atoms[f1][B].Fixed.z) continue;
           scale=sqrt(pke/(rmu*(SQR(DeltaV.x)+SQR(DeltaV.y)+SQR(DeltaV.z))));
 
           comv.x=(MassA*VelA.x+MassB*VelB.x)/(MassA+MassB);
@@ -1300,6 +1309,14 @@ void UpdateVelocities(void)
 }
 
 
+// the largest cutoff of the minimum-image interactions (as 'LargestCutOffForBoxCheck' in mc_moves.c for the volume moves)
+static REAL LargestCutOffForBoxCheck(void)
+{
+  if((ChargeMethod!=NONE)&&(CutOffChargeCharge[CurrentSystem]>CutOffVDW))
+    return CutOffChargeCharge[CurrentSystem];
+  return CutOffVDW;
+}
+
 void UpdatePositions(void)
 {
   int i,k,l,A,Type,f1;
@@ -1430,10 +1447,10 @@ void UpdatePositions(void)
     UpdateReplicaBox();
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
-    if(SmallestPerpendicularWidth()<2.0*CutOffVDW)
+    if(SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck())
     {
        fprintf(stderr, "ERROR: (System (%d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
-       fprintf(stderr, "       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
+       fprintf(stderr, "       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)LargestCutOffForBoxCheck(),
                (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
        exit(1);
     }
@@ -2215,7 +2232,7 @@ static VECTOR PropagateVelocityCell(VECTOR vel,INT_VECTOR3 Fixed,REAL_MATRIX3x3 
       delta2=SQR(0.5*(a-d))+b*c;
       delta=sqrt(fabs(delta2));
       x=delta*t;
-      if(x<1e-6) { ch=1.0+0.5*delta2*t*t; sh=t*(1.0+delta2*t*t/6.0); }
+      if(fabs(x)<1e-6) { ch=1.0+0.5*delta2*t*t; sh=t*(1.0+delta2*t*t/6.0); }
       else if(delta2>0.0) { ch=cosh(x); sh=sinh(x)/delta; }
       else { ch=cos(x); sh=sin(x)/delta; }
       tempv.x=exp(-m*t)*((ch-sh*(a-m))*v1-sh*b*v2);
@@ -2505,6 +2522,7 @@ void NoseHooverNPTPR(void)
                     +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
               vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
               vel.z=vel.z*vexpdt.z;
+              if(Framework[CurrentSystem].Atoms[f1][k].Fixed.x||Framework[CurrentSystem].Atoms[f1][k].Fixed.y||Framework[CurrentSystem].Atoms[f1][k].Fixed.z) vel=PropagateVelocityCell(Framework[CurrentSystem].Atoms[f1][k].Velocity,Framework[CurrentSystem].Atoms[f1][k].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
@@ -2524,6 +2542,7 @@ void NoseHooverNPTPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
+                if(Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x||Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y||Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) vel=PropagateVelocityCell(Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity,Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
@@ -2540,6 +2559,7 @@ void NoseHooverNPTPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
+                    if(Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x||Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y||Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) vel=PropagateVelocityCell(Adsorbates[CurrentSystem][k].Atoms[A].Velocity,Adsorbates[CurrentSystem][k].Atoms[A].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
@@ -2561,6 +2581,7 @@ void NoseHooverNPTPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
+                if(Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x||Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y||Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) vel=PropagateVelocityCell(Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity,Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
@@ -2577,6 +2598,7 @@ void NoseHooverNPTPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
+                    if(Cations[CurrentSystem][k].Atoms[A].Fixed.x||Cations[CurrentSystem][k].Atoms[A].Fixed.y||Cations[CurrentSystem][k].Atoms[A].Fixed.z) vel=PropagateVelocityCell(Cations[CurrentSystem][k].Atoms[A].Velocity,Cations[CurrentSystem][k].Atoms[A].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
@@ -3326,10 +3348,10 @@ void UpdatePositionsVelocitiesNPTPR(void)
   GammaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bz);
 
   // (as for the isotropic barostats in 'UpdatePositionsVelocitiesNPT')
-  if(SmallestPerpendicularWidth()<2.0*CutOffVDW)
+  if(SmallestPerpendicularWidth()<2.0*LargestCutOffForBoxCheck())
   {
      fprintf(stderr, "ERROR: (System (%d) Cutoff smaller than half of one of the perpendicular boxlengths !!!\n",CurrentSystem);
-     fprintf(stderr, "       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)CutOffVDW,
+     fprintf(stderr, "       Cutoff: %lf perpendicular boxlengths: %lf %lf %lf\n",(double)LargestCutOffForBoxCheck(),
              (double)BoxProperties[CurrentSystem].cx,(double)BoxProperties[CurrentSystem].cy,(double)BoxProperties[CurrentSystem].cz);
      exit(1);
   }
@@ -3447,6 +3469,7 @@ void NoseHooverNPHPR(void)
                     +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
               vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
               vel.z=vel.z*vexpdt.z;
+              if(Framework[CurrentSystem].Atoms[f1][k].Fixed.x||Framework[CurrentSystem].Atoms[f1][k].Fixed.y||Framework[CurrentSystem].Atoms[f1][k].Fixed.z) vel=PropagateVelocityCell(Framework[CurrentSystem].Atoms[f1][k].Velocity,Framework[CurrentSystem].Atoms[f1][k].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.x) Framework[CurrentSystem].Atoms[f1][k].Velocity.x=vel.x;
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.y) Framework[CurrentSystem].Atoms[f1][k].Velocity.y=vel.y;
               if(!Framework[CurrentSystem].Atoms[f1][k].Fixed.z) Framework[CurrentSystem].Atoms[f1][k].Velocity.z=vel.z;
@@ -3466,6 +3489,7 @@ void NoseHooverNPHPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
+                if(Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x||Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y||Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) vel=PropagateVelocityCell(Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity,Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
                 if(!Adsorbates[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
@@ -3482,6 +3506,7 @@ void NoseHooverNPHPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
+                    if(Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x||Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y||Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) vel=PropagateVelocityCell(Adsorbates[CurrentSystem][k].Atoms[A].Velocity,Adsorbates[CurrentSystem][k].Atoms[A].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.x) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.y) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
                     if(!Adsorbates[CurrentSystem][k].Atoms[A].Fixed.z) Adsorbates[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;
@@ -3503,6 +3528,7 @@ void NoseHooverNPHPR(void)
                       +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                 vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                 vel.z=vel.z*vexpdt.z;
+                if(Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x||Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y||Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) vel=PropagateVelocityCell(Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity,Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.x=vel.x;
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.y=vel.y;
                 if(!Cations[CurrentSystem][k].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][k].Groups[l].CenterOfMassVelocity.z=vel.z;
@@ -3519,6 +3545,7 @@ void NoseHooverNPHPR(void)
                           +CellVelocity[CurrentSystem].cy*vel.z*CellVelocity[CurrentSystem].bx*(0.5*(vexpdt.x+vexpdt.z)+vexpdt.y)*SQR(w[j]*DeltaT/(4.0*nc));
                     vel.y=vel.y*vexpdt.y-CellVelocity[CurrentSystem].cy*vel.z*(vexpdt.z+vexpdt.y)*w[j]*DeltaT/(4.0*nc);
                     vel.z=vel.z*vexpdt.z;
+                    if(Cations[CurrentSystem][k].Atoms[A].Fixed.x||Cations[CurrentSystem][k].Atoms[A].Fixed.y||Cations[CurrentSystem][k].Atoms[A].Fixed.z) vel=PropagateVelocityCell(Cations[CurrentSystem][k].Atoms[A].Velocity,Cations[CurrentSystem][k].Atoms[A].Fixed,vtemps,vtemps,vexpdt,w[j]*DeltaT/(2.0*nc));
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.x) Cations[CurrentSystem][k].Atoms[A].Velocity.x=vel.x;
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.y) Cations[CurrentSystem][k].Atoms[A].Velocity.y=vel.y;
                     if(!Cations[CurrentSystem][k].Atoms[A].Fixed.z) Cations[CurrentSystem][k].Atoms[A].Velocity.z=vel.z;

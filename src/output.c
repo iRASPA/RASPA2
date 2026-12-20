@@ -1251,16 +1251,16 @@ void PrintPreSimulationStatusCurrentSystem(int system)
   fprintf(FilePtr,"VTK\n");
   fprintf(FilePtr,"===========================================================================\n");
   fprintf(FilePtr,"VTK fractional-range position framework atoms: [%lf,%lf] [%lf,%lf] [%lf,%lf]\n",(double)VTKFractionalFrameworkAtomsMin.x,
-          (double)VTKFractionalFrameworkAtomsMax.x,(double)VTKFractionalFrameworkAtomsMin.x,(double)VTKFractionalFrameworkAtomsMax.y,
+          (double)VTKFractionalFrameworkAtomsMax.x,(double)VTKFractionalFrameworkAtomsMin.y,(double)VTKFractionalFrameworkAtomsMax.y,
           (double)VTKFractionalFrameworkAtomsMin.z,(double)VTKFractionalFrameworkAtomsMax.z);
   fprintf(FilePtr,"VTK fractional-range position framework bonds: [%lf,%lf] [%lf,%lf] [%lf,%lf]\n",(double)VTKFractionalFrameworkBondsMin.x,
-          (double)VTKFractionalFrameworkBondsMax.x,(double)VTKFractionalFrameworkBondsMin.x,(double)VTKFractionalFrameworkBondsMax.y,
+          (double)VTKFractionalFrameworkBondsMax.x,(double)VTKFractionalFrameworkBondsMin.y,(double)VTKFractionalFrameworkBondsMax.y,
           (double)VTKFractionalFrameworkBondsMin.z,(double)VTKFractionalFrameworkBondsMax.z);
   fprintf(FilePtr,"VTK fractional-range com-position adsorbate molecules: [%lf,%lf] [%lf,%lf] [%lf,%lf]\n",(double)VTKFractionalAdsorbateComMin.x,
-          (double)VTKFractionalAdsorbateComMax.x,(double)VTKFractionalAdsorbateComMin.x,(double)VTKFractionalAdsorbateComMax.y,
+          (double)VTKFractionalAdsorbateComMax.x,(double)VTKFractionalAdsorbateComMin.y,(double)VTKFractionalAdsorbateComMax.y,
           (double)VTKFractionalAdsorbateComMin.z,(double)VTKFractionalAdsorbateComMax.z);
   fprintf(FilePtr,"VTK fractional-range com-position cation molecules: [%lf,%lf] [%lf,%lf] [%lf,%lf]\n",(double)VTKFractionalCationComMin.x,
-          (double)VTKFractionalCationComMax.x,(double)VTKFractionalCationComMin.x,(double)VTKFractionalCationComMax.y,
+          (double)VTKFractionalCationComMax.x,(double)VTKFractionalCationComMin.y,(double)VTKFractionalCationComMax.y,
           (double)VTKFractionalCationComMin.z,(double)VTKFractionalCationComMax.z);
   if(FreeEnergyAveragingTypeVTK==VTK_UNIT_CELL) fprintf(FilePtr,"\t3D free energy grid output as a single unit cell\n");
   else fprintf(FilePtr,"\t3D free energy grid made for the full simulation-cell\n");
@@ -1384,7 +1384,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
   fprintf(FilePtr,"Dihedral angle constraint type: %s\n",DihedralConstraintType==PHI?"phi-phi_0":
                    (DihedralConstraintType==COS_PHI?"cos(phi)-cos(phi_0)":"cos^2(phi)-cos^2(phi_0)"));
   fprintf(FilePtr,"Inversion-bend angle constraint type: %s\n",InversionBendConstraintType==CHI?"chi-chi_0":
-                   (InversionBendConstraintType==SIN_CHI?"cos(phi)-cos(phi_0)":"cos^2(chi)-cos^2(chi_0)"));
+                   (InversionBendConstraintType==SIN_CHI?"sin(chi)-sin(chi_0)":"sin^2(chi)-sin^2(chi_0)"));
   fprintf(FilePtr,"Out-of-plane distance constraint type: %s\n",OutOfPlaneConstraintType==DISTANCE_R?"r-r_0":"r^2-r^2_0");
   fprintf(FilePtr,"\n\n");
 
@@ -1869,7 +1869,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
           break;
       }
 
-      fprintf(FilePtr,"\tconstraint %d (%s,%s,%s)  bend-constant: %g [K] constraint angle: %g [A]\n",i,buffer1,buffer2,buffer3,
+      fprintf(FilePtr,"\tconstraint %d (%s,%s,%s)  bend-constant: %g [K] constraint angle: %g [degrees]\n",i,buffer1,buffer2,buffer3,
                HarmonicAngleConstraintParameters[system][i][0]*ENERGY_TO_KELVIN,HarmonicAngleConstraintParameters[system][i][1]*RAD2DEG);
     }
   }
@@ -1935,7 +1935,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
         default:
           break;
       }
-      fprintf(FilePtr,"\tconstraint %d (%s,%s,%s,%s)  dihedral-constant: %g [K] constraint angle: %g [A]\n",i,buffer1,buffer2,buffer3,buffer4,
+      fprintf(FilePtr,"\tconstraint %d (%s,%s,%s,%s)  dihedral-constant: %g [K] constraint angle: %g [degrees]\n",i,buffer1,buffer2,buffer3,buffer4,
                HarmonicDihedralConstraintParameters[system][i][0]*ENERGY_TO_KELVIN,HarmonicDihedralConstraintParameters[system][i][1]*RAD2DEG);
     }
   }
@@ -2563,7 +2563,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
               (double)PotentialParms[i][j][1],
               (double)PotentialParms[i][j][2],
-              (double)(FH_CONVERSION_FACTOR/PotentialParms[i][j][2]),
+              (double)(FH_CONVERSION_FACTOR/(PotentialParms[i][j][2]*therm_baro_stats.ExternalTemperature[system])),
               (double)PotentialParms[i][j][3]*ENERGY_TO_KELVIN,
               TailCorrection[i][j]?"yes":"no");
             break;
@@ -3324,14 +3324,14 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][4]*ENERGY_TO_KELVIN);
             break;
           case MIE:
-            // p_0*[p_1/r^p_2-p_1/r^p_3]
+            // p_0/r^p_1-p_2/r^p_3
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
             // p_4/k_B [K]  (non-zero for a shifted potential)
-            fprintf(FilePtr,"%7s - %7s [MIE] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], p_2: %8.5lf [-], "
+            fprintf(FilePtr,"%7s - %7s [MIE] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], p_2/k_B: %8.5lf [K A^p_3], "
                             "p_3: %8.5lf [-], shift/k_B: %8.5lf [K]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
@@ -3342,14 +3342,14 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][4]*ENERGY_TO_KELVIN);
             break;
           case MIE_SMOOTHED3:
-            // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+            // {p_0/r^p_1-p_2/r^p_3}*S(r)
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
-            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED3] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], "
-                            "p_2: %8.5lf [-], p_3: %8.5lf [-]\n",
+            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED3] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], "
+                            "p_2/k_B: %8.5lf [K A^p_3], p_3: %8.5lf [-]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3358,14 +3358,14 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][3]);
             break;
           case MIE_SMOOTHED5:
-            // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r)
+            // {p_0/r^p_1-p_2/r^p_3}*S(r)
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
-            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED5] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], "
-                            "p_2: %8.5lf [-], p_3: %8.5lf [-]\n",
+            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED5] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], "
+                            "p_2/k_B: %8.5lf [K A^p_3], p_3: %8.5lf [-]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3374,15 +3374,15 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][3]);
             break;
           case MIE_CUTOFF:
-            // p_0*[p_1/r^p_2-p_1/r^p_3] if r < p_4, otherwise 0
+            // p_0/r^p_1-p_2/r^p_3 if r < p_4, otherwise 0
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
             // p_4     [A]
             // p_5/k_B [K]  (non-zero for a shifted potential)
-            fprintf(FilePtr,"%7s - %7s [MIE_CUTOFF] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], p_2: %8.5lf [-], "
+            fprintf(FilePtr,"%7s - %7s [MIE_CUTOFF] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], p_2/k_B: %8.5lf [K A^p_3], "
                             "p_3: %8.5lf [-], p_4: %8.5lf [A], shift/k_B: %8.5lf [K]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
@@ -3394,15 +3394,15 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][5]*ENERGY_TO_KELVIN);
             break;
           case MIE_SMOOTHED3_CUTOFF:
-            // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r) if r < p_4, otherwise 0
+            // {p_0/r^p_1-p_2/r^p_3}*S(r) if r < p_4, otherwise 0
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
             // p_4     [A]
-            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED3_CUTOFF] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], "
-                            "p_2: %8.5lf [-], p_3: %8.5lf [-], p_4: %8.5lf [A]\n",
+            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED3_CUTOFF] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], "
+                            "p_2/k_B: %8.5lf [K A^p_3], p_3: %8.5lf [-], p_4: %8.5lf [A]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3412,15 +3412,15 @@ void PrintPreSimulationStatusCurrentSystem(int system)
               (double)PotentialParms[i][j][4]);
             break;
           case MIE_SMOOTHED5_CUTOFF:
-            // {p_0*[p_1/r^p_2-p_1/r^p_3]}*S(r) if r < p_4, otherwise 0
+            // {p_0/r^p_1-p_2/r^p_3}*S(r) if r < p_4, otherwise 0
             // ======================================================================================
-            // p_0/k_B [K]
-            // p_1/k_B [K A^p_2]
-            // p_2     [-]
+            // p_0/k_B [K A^p_1]
+            // p_1     [-]
+            // p_2/k_B [K A^p_3]
             // p_3     [-]
             // p_4     [A]
-            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED5_CUTOFF] p_0/k_B: %8.5lf [K], p_1/k_B: %8.5lf [K A^p_2], "
-                            "p_2: %8.5lf [-], p_3: %8.5lf [-], p_4: %8.5lf [A]\n",
+            fprintf(FilePtr,"%7s - %7s [MIE_SMOOTHED5_CUTOFF] p_0/k_B: %8.5lf [K A^p_1], p_1: %8.5lf [-], "
+                            "p_2/k_B: %8.5lf [K A^p_3], p_3: %8.5lf [-], p_4: %8.5lf [A]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3491,7 +3491,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             // p_0/k_B [K A^12]
             // p_1/k_B [K A^10]
             // p_2/k_B [K]  (non-zero for a shifted potential)
-            fprintf(FilePtr,"%7s - %7s [HYDROGEN]  p_0/k_B: %8.5lf [K], p_1/k_B: 8.5 %lf [K], shift/k_B: %8.5lf [K]\n",
+            fprintf(FilePtr,"%7s - %7s [HYDROGEN]  p_0/k_B: %8.5lf [K A^12], p_1/k_B: %8.5lf [K A^10], shift/k_B: %8.5lf [K]\n",
               PseudoAtoms[i].Name,
               PseudoAtoms[j].Name,
               (double)PotentialParms[i][j][0]*ENERGY_TO_KELVIN,
@@ -3701,7 +3701,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
             break;
         }
         fprintf(FilePtr,"\t\tMass: %lf [a.u.]\n",(double)Components[i].Groups[j].Mass);
-        fprintf(FilePtr,"\t\tMass: %lf [kg/m^3]\n\n",(double)(Components[i].Groups[j].Mass/(Volume[0]*6.02214e-4)));
+        fprintf(FilePtr,"\t\tMass: %lf [kg/m^3]\n\n",(double)(Components[i].Groups[j].Mass/(Volume[system]*6.02214e-4)));
         fprintf(FilePtr,"\t\tRotational Degrees of freedom: %d\n",
                 Components[i].Groups[j].RotationalDegreesOfFreedom);
         fprintf(FilePtr,"\t\tDiagonalized inertia vector: %18.10lf\n",(double)Components[i].Groups[j].InertiaVector.x);
@@ -3816,7 +3816,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"\tNumber of constraint inversion bends   : %d\n",Components[i].NumberOfConstraintInversionBends);
       fprintf(FilePtr,"\tNumber of constraint torsions          : %d\n",Components[i].NumberOfConstraintTorsions);
       fprintf(FilePtr,"\tNumber of constraint improper torsions : %d\n",Components[i].NumberOfConstraintImproperTorsions);
-      fprintf(FilePtr,"\tNumber of constraint improper torsions : %d\n",Components[i].NumberOfConstraintOutOfPlanes);
+      fprintf(FilePtr,"\tNumber of constraint out-of-planes      : %d\n",Components[i].NumberOfConstraintOutOfPlanes);
       fprintf(FilePtr,"\n");
 
       fprintf(FilePtr,"\tNumber of bonds                        : %d\n",Components[i].NumberOfBonds);
@@ -4454,8 +4454,8 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  fprintf(FilePtr,"\t\tQUARTIC_BEND:  p_0/k_B=%-10.6f [K/rad^2], p_1=%-10.6f [degrees], p_2/k_B=%-10.6f [K/rad^3], p_3/k_B=%-10.6f [K/rad^4]\n",
                    (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN),
                    (double)(Components[i].BendArguments[j][1]*RAD2DEG),
-                   (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN),
-                   (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN));
+                   (double)(Components[i].BendArguments[j][2]*ENERGY_TO_KELVIN),
+                   (double)(Components[i].BendArguments[j][3]*ENERGY_TO_KELVIN));
                  break;
                case CFF_QUARTIC_BEND:
                  // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -4467,8 +4467,8 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  fprintf(FilePtr,"\t\tCFF_QUARTIC_BEND: p_0/k_B=%-10.6f [K/rad^2], p_1=%-10.6f [degrees], p_2/k_B=%-10.6f [K/rad^3], p_3/k_B=%-10.6f [K/rad^4]\n",
                    (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN),
                    (double)(Components[i].BendArguments[j][1]*RAD2DEG),
-                   (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN),
-                   (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN));
+                   (double)(Components[i].BendArguments[j][2]*ENERGY_TO_KELVIN),
+                   (double)(Components[i].BendArguments[j][3]*ENERGY_TO_KELVIN));
                  break;
                case HARMONIC_COSINE_BEND:
                  // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -5196,7 +5196,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  // p_3     [A]
                 fprintf(FilePtr,"\t\tTRUNCATED_VESSAL: p_0/k_B=%-10.6f [K/rad^(4+p_2)], p_1=%-10.6f [degrees], p_2=%-10.6f [-], p_3=%-10.6f [A]\n",
                   (double)(Components[i].BondBendArguments[j][0]*ENERGY_TO_KELVIN),
-                  (double)(Components[i].BondBendArguments[j][1]),
+                  (double)(Components[i].BondBendArguments[j][1]*RAD2DEG),
                   (double)(Components[i].BondBendArguments[j][2]),
                   (double)(Components[i].BondBendArguments[j][3]));
                  break;
@@ -6878,7 +6878,8 @@ void PrintEnergyStatusToStdOut()
   printf("Total energy: %18.12lf\n",(double)UTotal[CurrentSystem]*ENERGY_TO_KELVIN);
   printf("\tTotal Van der Waals: %lf\n",(double)
      (UHostHostVDW[CurrentSystem]+UHostAdsorbateVDW[CurrentSystem]+UHostCationVDW[CurrentSystem]+
-      UAdsorbateAdsorbateVDW[CurrentSystem]+UCationCationVDW[CurrentSystem]+UAdsorbateCationVDW[CurrentSystem])*ENERGY_TO_KELVIN);
+      UAdsorbateAdsorbateVDW[CurrentSystem]+UCationCationVDW[CurrentSystem]+UAdsorbateCationVDW[CurrentSystem]+
+      UAdsorbateIntraVDW[CurrentSystem]+UCationIntraVDW[CurrentSystem])*ENERGY_TO_KELVIN);
   printf("\tTotal Coulomb: %lf\n\n",(double)
      (UHostHostCoulomb[CurrentSystem]+UHostCationCoulomb[CurrentSystem]+UHostAdsorbateCoulomb[CurrentSystem]+
       UAdsorbateAdsorbateCoulomb[CurrentSystem]+UCationCationCoulomb[CurrentSystem]+UAdsorbateCationCoulomb[CurrentSystem]+
@@ -7041,7 +7042,8 @@ void PrintEnergyStatus(FILE *FilePtr,char *string)
   fprintf(FilePtr,"Total energy: %18.12lf\n",(double)UTotal[CurrentSystem]*ENERGY_TO_KELVIN);
   fprintf(FilePtr,"\tTotal Van der Waals: %lf\n",(double)
       (UHostHostVDW[CurrentSystem]+UHostAdsorbateVDW[CurrentSystem]+UHostCationVDW[CurrentSystem]+
-       UAdsorbateAdsorbateVDW[CurrentSystem]+UCationCationVDW[CurrentSystem]+UAdsorbateCationVDW[CurrentSystem])*ENERGY_TO_KELVIN);
+       UAdsorbateAdsorbateVDW[CurrentSystem]+UCationCationVDW[CurrentSystem]+UAdsorbateCationVDW[CurrentSystem]+
+      UAdsorbateIntraVDW[CurrentSystem]+UCationIntraVDW[CurrentSystem])*ENERGY_TO_KELVIN);
   fprintf(FilePtr,"\tTotal Coulomb: %lf\n\n",(double)
       (UHostHostCoulomb[CurrentSystem]+UHostCationCoulomb[CurrentSystem]+UHostAdsorbateCoulomb[CurrentSystem]+
        UAdsorbateAdsorbateCoulomb[CurrentSystem]+UCationCationCoulomb[CurrentSystem]+UAdsorbateCationCoulomb[CurrentSystem]+

@@ -2084,12 +2084,24 @@ int GenerateTrialOrientationsMCScheme(int Old)
                 enimpropertorsion[j]=CalculateImproperTorsionEnergy(ImproperTorsions[j],0);
                 newimpropertorsion+=enimpropertorsion[j]-eoimpropertorsion[j];
               }
+              // the MM3 in-plane bend depends on the distance of the central atom to the plane of its three neighbors,
+              // and therefore also changes with a bond length (the other bend types depend on the angle only)
+              for(j=0;j<NumberOfBends;j++)
+              {
+                if(Components[CurrentComponent].BendType[Bends[j]]==MM3_IN_PLANE_BEND)
+                {
+                  enbend[j]=CalculateBendEnergy(Bends[j],0);
+                  newbend+=enbend[j]-eobend[j];
+                }
+              }
 
 
-              if((BondLengthNew>0.0)&&(RandomNumber()<SQR(BondLengthNew/BondLengthOld)*exp(-Beta[CurrentSystem]*(newbond+newureybradley+newinversionbend+newimpropertorsion))))
+              if((BondLengthNew>0.0)&&(RandomNumber()<SQR(BondLengthNew/BondLengthOld)*exp(-Beta[CurrentSystem]*(newbond+newureybradley+newinversionbend+newimpropertorsion+newbend))))
               {
                 Components[CurrentComponent].CBMCChangeBondLengthAccepted[CurrentSystem][jjopen]+=1.0;
                 eobond[jj]=enbond[jj];
+                for(j=0;j<NumberOfBends;j++)
+                  eobend[j]=enbend[j];
                 for(j=0;j<NumberOfUreyBradleys;j++)
                   eoureybradley[j]=enureybradley[j];
                 for(j=0;j<NumberOfInversionBends;j++)
@@ -2158,15 +2170,19 @@ int GenerateTrialOrientationsMCScheme(int Old)
               dr.z=com.z-TrialPositions[0][CurrentBead].z;
               perpen[jj]=SafePerpendicular(dr,prev_vec);
 
-              SinusOld=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
-
               // the axis of the rigid unit (from the current bead to the center of the unit)
               tmp=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
               if(tmp>1e-8)
               {
+                SinusOld=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
                 dr.x/=tmp; dr.y/=tmp; dr.z/=tmp;
               }
-              else SpinRigidBranch=FALSE;
+              else
+              {
+                // the center of the unit is at the current bead: there is no angle with 'prev_vec' (and no Jacobian)
+                SinusOld=1.0;
+                SpinRigidBranch=FALSE;
+              }
             }
 
             if(SpinRigidBranch)
@@ -2194,7 +2210,21 @@ int GenerateTrialOrientationsMCScheme(int Old)
               SinusNew=sin(CalculateAngle(PreviousBead,CurrentBead,BranchAtoms[jj][0],0));
             else
             {
-              SinusNew=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
+              com.x=com.y=com.z=0.0;
+              for(i=0;i<Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;i++)
+              {
+                atom_nr=Components[CurrentComponent].Groups[CurrentGroup].Atoms[i];
+                com.x+=TrialPositions[0][atom_nr].x;
+                com.y+=TrialPositions[0][atom_nr].y;
+                com.z+=TrialPositions[0][atom_nr].z;
+              }
+              com.x/=Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;
+              com.y/=Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;
+              com.z/=Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;
+              if(sqrt(SQR(com.x-TrialPositions[0][CurrentBead].x)+SQR(com.y-TrialPositions[0][CurrentBead].y)+SQR(com.z-TrialPositions[0][CurrentBead].z))>1e-8)
+                SinusNew=sin(CalculateAngle2(PreviousBead,CurrentBead,CurrentGroup,0));
+              else
+                SinusNew=1.0;
             }
             // The rotation is around an axis perpendicular to 'prev_vec', so the Jacobian is the sine of the angle with
             // 'prev_vec'. With more than one previous bead (growing from a rigid unit) 'prev_vec' points to the center
@@ -2224,7 +2254,9 @@ int GenerateTrialOrientationsMCScheme(int Old)
               SinusOld=sqrt(MAX2(0.0,1.0-SQR(cos_old)));
               SinusNew=sqrt(MAX2(0.0,1.0-SQR(cos_new)));
             }
-            if(SpinRigidBranch) SinusNew=SinusOld;
+            // a rotation around the own axis does not change the angle with 'prev_vec': the Jacobian ratio is one
+            // (also when the axis is parallel to 'prev_vec', where both sines are zero)
+            if(SpinRigidBranch) SinusNew=SinusOld=1.0;
 
             for(j=0;j<NumberOfBends;j++)
             {
@@ -4280,8 +4312,16 @@ void AllocateCBMCMemory(void)
   angle=(REAL*)calloc(MaxTrial,sizeof(REAL));
   perpen=(VECTOR*)calloc(MaxNumberOfBeads,sizeof(VECTOR));
 
-  beadn=(int*)calloc(MaxNumberOfBeads,sizeof(int));
-  PossibleCurrentBeads=(int*)calloc(MaxNumberOfBeads,sizeof(int));
+  // 'beadn' and 'PossibleCurrentBeads' hold one entry per bond between a placed and a not yet placed atom:
+  // for molecules with rings or cages the number of bonds can exceed the number of atoms
+  {
+    int comp,MaxNumberOfBondsOrBeads=MaxNumberOfBeads;
+
+    for(comp=0;comp<NumberOfComponents;comp++)
+      MaxNumberOfBondsOrBeads=MAX2(MaxNumberOfBondsOrBeads,Components[comp].NumberOfBonds);
+    beadn=(int*)calloc(MaxNumberOfBondsOrBeads,sizeof(int));
+    PossibleCurrentBeads=(int*)calloc(MaxNumberOfBondsOrBeads,sizeof(int));
+  }
   MoleculeTodoConnectivity=(int**)calloc(MaxNumberOfBeads,sizeof(int*));
   MoleculeConnectivity=(int**)calloc(MaxNumberOfBeads,sizeof(int*));
   for(i=0;i<MaxNumberOfBeads;i++)

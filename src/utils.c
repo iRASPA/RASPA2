@@ -1463,7 +1463,7 @@ int cubic(REAL A[4], REAL X[3], int* L)
   else if (A[1] != 0.0)
   {
     //linear equation
-    X[0] =A[0]/A[1];
+    X[0] =-A[0]/A[1];  // A[0]+A[1]*x=0
     *L=1;
   }
   else

@@ -214,6 +214,13 @@ static REAL *UChargeChargeFrameworkRigid;              // the charge-charge ener
 static REAL *UChargeBondDipoleFrameworkRigid;          // the charge-bonddipole energy of the fixed framework atoms
 static REAL *UBondDipoleBondDipoleFrameworkRigid;      // the bonddipole-bonddipole energy of the fixed framework atoms
 
+// the strain derivative of these (constant) Fourier energies of the rigid frameworks, in the convention of the 'stress' of
+// 'EwaldFourierForce' (see 'ComputeStressFrameworkRigid'); computed once per system, not stored in the binary restart-file
+static REAL_MATRIX3x3 *StressFrameworkRigid;
+static int *StressFrameworkRigidComputed;
+static void ComputeStressFrameworkRigid(void);
+static void SubtractStressFrameworkRigid(REAL_MATRIX3x3 *StrainDerivative);
+
 
 /*********************************************************************************************************
  * Name       | InitializeEwald                                                                          *
@@ -306,6 +313,8 @@ int AllocateEwaldMemory(void)
   UChargeChargeFrameworkRigid=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
   UChargeBondDipoleFrameworkRigid=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
   UBondDipoleBondDipoleFrameworkRigid=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  StressFrameworkRigid=(REAL_MATRIX3x3*)calloc(NumberOfSystems,sizeof(REAL_MATRIX3x3));
+  StressFrameworkRigidComputed=(int*)calloc(NumberOfSystems,sizeof(int));
 
   UHostHostChargeChargeFourierDelta=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
   UAdsorbateAdsorbateChargeChargeFourierDelta=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
@@ -1401,7 +1410,278 @@ int PrecomputeFixedEwaldContributions(void)
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) UChargeChargeFrameworkRigid[CurrentSystem]+=UIon[CurrentSystem]*SQR(NetChargeFrameworks[f1]);
 
+  // the strain derivative of these rigid-framework energies
+  ComputeStressFrameworkRigid();
+
   return 0;
+}
+
+/*********************************************************************************************************
+ * Name       | ComputeStressFrameworkRigid                                                              *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | Computes the strain derivative of the constant Fourier energies of the rigid frameworks  *
+ *            | ('UChargeChargeFrameworkRigid', 'UChargeBondDipoleFrameworkRigid',                       *
+ *            | 'UBondDipoleBondDipoleFrameworkRigid') of a system with flexible and rigid frameworks.   *
+ * Parameters | -                                                                                        *
+ * Note       | The energy of such a system subtracts the k-space self-interaction of every rigid        *
+ *            | framework (and its net-charge term UIon*Q_f^2), but the per-wavevector stress of the      *
+ *            | total structure factor still contains it. The tensor computed here (same sites as in      *
+ *            | 'PrecomputeFixedEwaldContributions', same formulas and convention as the 'stress' of     *
+ *            | 'EwaldFourierForce') is subtracted in the stress routines, so that the stress is the     *
+ *            | strain derivative of the energy. The excluded pairs and self terms of rigid frameworks    *
+ *            | are omitted in both energy and stress already. The cell does not change in the modes      *
+ *            | that allow mixed frameworks, so the tensor is computed once per system (at the start, or  *
+ *            | when first needed after a binary restart).                                               *
+ *********************************************************************************************************/
+
+static int HasRigidAndFlexibleFrameworks(void)
+{
+  int f1;
+
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return FALSE;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) return TRUE;
+  return FALSE;
+}
+
+static void ComputeStressFrameworkRigid(void)
+{
+  int i,m,f1,ii,jj,kk,nvec,nq,nbd,type;
+  int kmax_x,kmax_y,kmax_z;
+  REAL *kfactor,ksqr,recip_cutoff,alpha,temp,charge,phase,net_charge,current_energy;
+  REAL fac,fac1,fac2,fac3,fac4,fac5,fac6,dot_product,length,magnitude;
+  VECTOR *kvecs,rk,pos,posA,posB,dipole,fa1,fa2;
+  VECTOR *q_pos,*bd_pos,*bd_dipole;
+  REAL *q,*bd_length,*bd_magnitude;
+  COMPLEX S,Sd,*eikr_bd;
+  REAL_MATRIX3x3 stress;
+  ATOM *atom_pointer;
+  PAIR pair;
+
+  stress.ax=stress.bx=stress.cx=0.0;
+  stress.ay=stress.by=stress.cy=0.0;
+  stress.az=stress.bz=stress.cz=0.0;
+
+  StressFrameworkRigidComputed[CurrentSystem]=TRUE;
+  StressFrameworkRigid[CurrentSystem]=stress;
+
+  if(ChargeMethod!=EWALD) return;
+  if(OmitEwaldFourier) return;
+  if(!HasRigidAndFlexibleFrameworks()) return;
+
+  alpha=Alpha[CurrentSystem];
+  kmax_x=kvec[CurrentSystem].x;
+  kmax_y=kvec[CurrentSystem].y;
+  kmax_z=kvec[CurrentSystem].z;
+  kvecs=KVectors[CurrentSystem];
+  kfactor=KFactor[CurrentSystem];
+  recip_cutoff=ReciprocalCutOffSquared[CurrentSystem];
+
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE) continue;
+
+    atom_pointer=Framework[CurrentSystem].Atoms[f1];
+
+    // the fixed charged sites of this rigid framework (as in 'PrecomputeFixedEwaldContributions')
+    q=(REAL*)calloc(Framework[CurrentSystem].NumberOfAtoms[f1]+1,sizeof(REAL));
+    q_pos=(VECTOR*)calloc(Framework[CurrentSystem].NumberOfAtoms[f1]+1,sizeof(VECTOR));
+    nq=0;
+    net_charge=0.0;
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+    {
+      type=atom_pointer[i].Type;
+      charge=atom_pointer[i].Charge;
+      if(((fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable))&&EWALD_ATOM_FIXED(atom_pointer[i]))
+      {
+        q[nq]=charge;
+        net_charge+=charge;
+        q_pos[nq]=ConvertFromXYZtoABC(atom_pointer[i].Position);
+        q_pos[nq].x*=TWO_PI; q_pos[nq].y*=TWO_PI; q_pos[nq].z*=TWO_PI;
+        nq++;
+      }
+    }
+
+    // the fixed bond-dipoles of this rigid framework
+    nbd=Framework[CurrentSystem].NumberOfBondDipoles[f1];
+    bd_pos=(VECTOR*)calloc(nbd+1,sizeof(VECTOR));
+    bd_dipole=(VECTOR*)calloc(nbd+1,sizeof(VECTOR));
+    bd_length=(REAL*)calloc(nbd+1,sizeof(REAL));
+    bd_magnitude=(REAL*)calloc(nbd+1,sizeof(REAL));
+    eikr_bd=(COMPLEX*)calloc(nbd+1,sizeof(COMPLEX));
+    nbd=0;
+    for(i=0;i<Framework[CurrentSystem].NumberOfBondDipoles[f1];i++)
+    {
+      pair=Framework[CurrentSystem].BondDipoles[f1][i];
+      if(EWALD_ATOM_FIXED(atom_pointer[pair.A])&&EWALD_ATOM_FIXED(atom_pointer[pair.B]))
+      {
+        posA=atom_pointer[pair.A].Position;
+        posB=atom_pointer[pair.B].Position;
+        dipole.x=posB.x-posA.x;
+        dipole.y=posB.y-posA.y;
+        dipole.z=posB.z-posA.z;
+        dipole=ApplyBoundaryCondition(dipole);
+        pos.x=posA.x+0.5*dipole.x;
+        pos.y=posA.y+0.5*dipole.y;
+        pos.z=posA.z+0.5*dipole.z;
+        length=sqrt(SQR(dipole.x)+SQR(dipole.y)+SQR(dipole.z));
+        temp=Framework[CurrentSystem].BondDipoleMagnitude[f1][i]/length;
+        bd_dipole[nbd].x=temp*dipole.x;
+        bd_dipole[nbd].y=temp*dipole.y;
+        bd_dipole[nbd].z=temp*dipole.z;
+        bd_length[nbd]=length;
+        bd_magnitude[nbd]=Framework[CurrentSystem].BondDipoleMagnitude[f1][i];
+        bd_pos[nbd]=ConvertFromXYZtoABC(pos);
+        bd_pos[nbd].x*=TWO_PI; bd_pos[nbd].y*=TWO_PI; bd_pos[nbd].z*=TWO_PI;
+        nbd++;
+      }
+    }
+
+    // same wavevectors (and order) as in the other Fourier routines
+    nvec=0;
+    for(ii=0;ii<=kmax_x;ii++)
+    {
+      for(jj=-kmax_y;jj<=kmax_y;jj++)
+      {
+        for(kk=-kmax_z;kk<=kmax_z;kk++)
+        {
+          ksqr=SQR(ii)+SQR(jj)+SQR(kk);
+          if((ksqr!=0)&&(ksqr<recip_cutoff)) // explicitly exclude |k|=0
+          {
+            rk=kvecs[nvec];
+            temp=kfactor[nvec];
+
+            // the structure factors of this framework
+            S.re=S.im=0.0;
+            for(i=0;i<nq;i++)
+            {
+              phase=ii*q_pos[i].x+jj*q_pos[i].y+kk*q_pos[i].z;
+              S.re+=q[i]*cos(phase);
+              S.im+=q[i]*sin(phase);
+            }
+            Sd.re=Sd.im=0.0;
+            for(m=0;m<nbd;m++)
+            {
+              phase=ii*bd_pos[m].x+jj*bd_pos[m].y+kk*bd_pos[m].z;
+              eikr_bd[m].re=cos(phase);
+              eikr_bd[m].im=sin(phase);
+              dot_product=bd_dipole[m].x*rk.x+bd_dipole[m].y*rk.y+bd_dipole[m].z*rk.z;
+              Sd.re+=dot_product*eikr_bd[m].re;
+              Sd.im+=dot_product*eikr_bd[m].im;
+            }
+
+            // the self-interaction energy of this wavevector, and the k-space term of the net-charge correction
+            current_energy=temp*(SQR(S.re)+SQR(S.im)+2.0*(S.im*Sd.re-S.re*Sd.im)+SQR(Sd.re)+SQR(Sd.im));
+            current_energy-=SQR(net_charge)*temp;
+
+            fac=2.0*(1.0/(SQR(rk.x)+SQR(rk.y)+SQR(rk.z))+(0.25/SQR(alpha)))*current_energy;
+            stress.ax+=current_energy-fac*rk.x*rk.x;
+            stress.ay+=-fac*rk.x*rk.y;
+            stress.az+=-fac*rk.x*rk.z;
+
+            stress.bx+=-fac*rk.y*rk.x;
+            stress.by+=current_energy-fac*rk.y*rk.y;
+            stress.bz+=-fac*rk.y*rk.z;
+
+            stress.cx+=-fac*rk.z*rk.x;
+            stress.cy+=-fac*rk.z*rk.y;
+            stress.cz+=current_energy-fac*rk.z*rk.z;
+
+            // the bond-dipole terms of 'EwaldFourierForce' with the structure factors of this framework only
+            for(m=0;m<nbd;m++)
+            {
+              dipole=bd_dipole[m];
+              magnitude=bd_magnitude[m];
+              length=bd_length[m];
+              dot_product=(dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z);
+
+              // charge-bonddipole contribution
+              fac1=temp*S.re*dot_product*eikr_bd[m].re;
+              fac2=2.0*temp*S.re*eikr_bd[m].im*magnitude/length;
+              fac3=2.0*temp*S.re*eikr_bd[m].im*dot_product/(length*EWALD_NONZERO(magnitude));
+
+              fac4=temp*S.im*dot_product*eikr_bd[m].im;
+              fac5=2.0*temp*S.im*eikr_bd[m].re*magnitude/length;
+              fac6=2.0*temp*S.im*eikr_bd[m].re*dot_product/(length*EWALD_NONZERO(magnitude));
+
+              fa1.x=(fac1-fac2)*rk.x+fac3*dipole.x+(fac4+fac5)*rk.x-fac6*dipole.x;
+              fa1.y=(fac1-fac2)*rk.y+fac3*dipole.y+(fac4+fac5)*rk.y-fac6*dipole.y;
+              fa1.z=(fac1-fac2)*rk.z+fac3*dipole.z+(fac4+fac5)*rk.z-fac6*dipole.z;
+
+              fa2.x=(fac1+fac2)*rk.x-fac3*dipole.x+(fac4-fac5)*rk.x+fac6*dipole.x;
+              fa2.y=(fac1+fac2)*rk.y-fac3*dipole.y+(fac4-fac5)*rk.y+fac6*dipole.y;
+              fa2.z=(fac1+fac2)*rk.z-fac3*dipole.z+(fac4-fac5)*rk.z+fac6*dipole.z;
+
+              // bonddipole-bonddipole contribution
+              fac1=temp*dot_product*(Sd.re*eikr_bd[m].im-Sd.im*eikr_bd[m].re);
+              fac2=2.0*temp*(Sd.re*eikr_bd[m].re+Sd.im*eikr_bd[m].im)*magnitude/length;
+              fac3=2.0*temp*(Sd.re*eikr_bd[m].re+Sd.im*eikr_bd[m].im)*dot_product/(length*EWALD_NONZERO(magnitude));
+
+              fa1.x+=(fac1+fac2)*rk.x-fac3*dipole.x;
+              fa1.y+=(fac1+fac2)*rk.y-fac3*dipole.y;
+              fa1.z+=(fac1+fac2)*rk.z-fac3*dipole.z;
+
+              fa2.x+=(fac1-fac2)*rk.x+fac3*dipole.x;
+              fa2.y+=(fac1-fac2)*rk.y+fac3*dipole.y;
+              fa2.z+=(fac1-fac2)*rk.z+fac3*dipole.z;
+
+              // explicit dependence on the wave vector at fixed dipole
+              fac=temp*(S.im*eikr_bd[m].re-S.re*eikr_bd[m].im+Sd.im*eikr_bd[m].im+Sd.re*eikr_bd[m].re);
+              stress.ax+=2.0*fac*dipole.x*rk.x;
+              stress.ay+=2.0*fac*dipole.y*rk.x;
+              stress.az+=2.0*fac*dipole.z*rk.x;
+              stress.bx+=2.0*fac*dipole.x*rk.y;
+              stress.by+=2.0*fac*dipole.y*rk.y;
+              stress.bz+=2.0*fac*dipole.z*rk.y;
+              stress.cx+=2.0*fac*dipole.x*rk.z;
+              stress.cy+=2.0*fac*dipole.y*rk.z;
+              stress.cz+=2.0*fac*dipole.z*rk.z;
+
+              // the dependence of the dipole on the atom positions ('molecular stress')
+              fac=0.5*(length/EWALD_NONZERO(magnitude));
+              stress.ax+=fac*(fa2.x-fa1.x)*dipole.x;
+              stress.bx+=fac*(fa2.y-fa1.y)*dipole.x;
+              stress.cx+=fac*(fa2.z-fa1.z)*dipole.x;
+              stress.ay+=fac*(fa2.x-fa1.x)*dipole.y;
+              stress.by+=fac*(fa2.y-fa1.y)*dipole.y;
+              stress.cy+=fac*(fa2.z-fa1.z)*dipole.y;
+              stress.az+=fac*(fa2.x-fa1.x)*dipole.z;
+              stress.bz+=fac*(fa2.y-fa1.y)*dipole.z;
+              stress.cz+=fac*(fa2.z-fa1.z)*dipole.z;
+            }
+
+            // next wavevector
+            nvec++;
+          }
+        }
+      }
+    }
+
+    free(q);
+    free(q_pos);
+    free(bd_pos);
+    free(bd_dipole);
+    free(bd_length);
+    free(bd_magnitude);
+    free(eikr_bd);
+  }
+
+  StressFrameworkRigid[CurrentSystem]=stress;
+}
+
+// removes the strain derivative of the rigid-framework energies from a strain derivative computed with the full structure
+// factors (the stress routines add minus the 'stress' to the strain derivative, hence the plus sign)
+static void SubtractStressFrameworkRigid(REAL_MATRIX3x3 *StrainDerivative)
+{
+  REAL_MATRIX3x3 s;
+
+  if(!HasRigidAndFlexibleFrameworks()) return;
+  if(!StressFrameworkRigidComputed[CurrentSystem]) ComputeStressFrameworkRigid();
+
+  s=StressFrameworkRigid[CurrentSystem];
+  StrainDerivative->ax+=s.ax; StrainDerivative->ay+=s.ay; StrainDerivative->az+=s.az;
+  StrainDerivative->bx+=s.bx; StrainDerivative->by+=s.by; StrainDerivative->bz+=s.bz;
+  StrainDerivative->cx+=s.cx; StrainDerivative->cy+=s.cy; StrainDerivative->cz+=s.cz;
 }
 
 /*********************************************************************************************************
@@ -2646,7 +2926,10 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      energy_adsorbate_excluded+=erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
+      if(r>1e-4)
+        energy_adsorbate_excluded+=erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
+      else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
+        energy_adsorbate_excluded+=chargeA*chargeB*Alpha[CurrentSystem]*(2.0/sqrt(M_PI));
     }
   }
   energy_adsorbate_excluded*=COULOMBIC_CONVERSION_FACTOR;
@@ -2779,7 +3062,10 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      energy_cation_excluded+=erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
+      if(r>1e-4)
+        energy_cation_excluded+=erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
+      else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
+        energy_cation_excluded+=chargeA*chargeB*Alpha[CurrentSystem]*(2.0/sqrt(M_PI));
     }
   }
   energy_cation_excluded*=COULOMBIC_CONVERSION_FACTOR;
@@ -3986,40 +4272,44 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        // note: the factors are only evaluated for r>1e-4 (they diverge for r->0, the limiting values are used below)
+        // note: the factors diverge for r->0: for r<=1e-4 the limiting values are used (a shell overlapping with its core
+        // in core-shell models)
         if(r>1e-4)
         {
           temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
           Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
           Bt1=temp+Bt0/rr;
-
-          energy_framework_excluded-=chargeA*chargeB*Bt0;
-
-          temp=chargeA*chargeB*Bt1;
-
-          atom_pointer[pair.A].Force.x+=temp*dr.x;
-          atom_pointer[pair.A].Force.y+=temp*dr.y;
-          atom_pointer[pair.A].Force.z+=temp*dr.z;
-
-          atom_pointer[pair.B].Force.x-=temp*dr.x;
-          atom_pointer[pair.B].Force.y-=temp*dr.y;
-          atom_pointer[pair.B].Force.z-=temp*dr.z;
-
-          stress.ax+=temp*dr.x*dr.x;
-          stress.bx+=temp*dr.y*dr.x;
-          stress.cx+=temp*dr.z*dr.x;
-
-          stress.ay+=temp*dr.x*dr.y;
-          stress.by+=temp*dr.y*dr.y;
-          stress.cy+=temp*dr.z*dr.y;
-
-          stress.az+=temp*dr.x*dr.z;
-          stress.bz+=temp*dr.y*dr.z;
-          stress.cz+=temp*dr.z*dr.z;
-
         }
-        else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
-          energy_framework_excluded+=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*alpha*(2.0/sqrt(M_PI));
+        else
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
+
+        energy_framework_excluded-=chargeA*chargeB*Bt0;
+
+        temp=chargeA*chargeB*Bt1;
+
+        atom_pointer[pair.A].Force.x+=temp*dr.x;
+        atom_pointer[pair.A].Force.y+=temp*dr.y;
+        atom_pointer[pair.A].Force.z+=temp*dr.z;
+
+        atom_pointer[pair.B].Force.x-=temp*dr.x;
+        atom_pointer[pair.B].Force.y-=temp*dr.y;
+        atom_pointer[pair.B].Force.z-=temp*dr.z;
+
+        stress.ax+=temp*dr.x*dr.x;
+        stress.bx+=temp*dr.y*dr.x;
+        stress.cx+=temp*dr.z*dr.x;
+
+        stress.ay+=temp*dr.x*dr.y;
+        stress.by+=temp*dr.y*dr.y;
+        stress.cy+=temp*dr.z*dr.y;
+
+        stress.az+=temp*dr.x*dr.z;
+        stress.bz+=temp*dr.y*dr.z;
+        stress.cz+=temp*dr.z*dr.z;
+
       }
     }
   }
@@ -4314,6 +4604,12 @@ int EwaldFourierForce(void)
         temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
         Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
         Bt1=temp+Bt0/rr;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
 
         energy_adsorbate_excluded-=chargeA*chargeB*Bt0;
 
@@ -4611,6 +4907,12 @@ int EwaldFourierForce(void)
         temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
         Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
         Bt1=temp+Bt0/rr;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
 
         energy_cation_excluded-=chargeA*chargeB*Bt0;
 
@@ -4890,6 +5192,10 @@ int EwaldFourierForce(void)
   StrainDerivativeTensor[CurrentSystem].cx-=stress.cx;
   StrainDerivativeTensor[CurrentSystem].cy-=stress.cy;
   StrainDerivativeTensor[CurrentSystem].cz-=stress.cz;
+
+  // flexible and rigid frameworks: the energy omits the (constant) Fourier self-interaction of the rigid frameworks,
+  // remove its strain derivative as well
+  SubtractStressFrameworkRigid(&StrainDerivativeTensor[CurrentSystem]);
 
 
   // compute energies for host-host, host-adsorbate, host-cation, adsorbate-adsorbate, cation-cation, and adsorbate-cation
@@ -6866,7 +7172,8 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        // note: the factors are only evaluated for r>1e-4 (they diverge for r->0, the limiting values are used below)
+        // note: the factors diverge for r->0: for r<=1e-4 the limiting values are used (a shell overlapping with its core
+        // in core-shell models)
         if(r>1e-4)
         {
           temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
@@ -6874,44 +7181,43 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
           Bt1=temp+Bt0/rr;
           temp*=2.0*SQR(alpha);
           Bt2=temp+(3.0/rr)*Bt1;
-
-          energy_framework_excluded-=chargeA*chargeB*Bt0;
-
-          DF=-chargeA*chargeB*Bt1;
-          DDF=chargeA*chargeB*Bt2;
-
-          temp=chargeA*chargeB*Bt1;
-
-          atom_pointer[pair.A].Force.x+=temp*dr.x;
-          atom_pointer[pair.A].Force.y+=temp*dr.y;
-          atom_pointer[pair.A].Force.z+=temp*dr.z;
-
-          atom_pointer[pair.B].Force.x-=temp*dr.x;
-          atom_pointer[pair.B].Force.y-=temp*dr.y;
-          atom_pointer[pair.B].Force.z-=temp*dr.z;
-
-          stress.ax+=temp*dr.x*dr.x;
-          stress.bx+=temp*dr.y*dr.x;
-          stress.cx+=temp*dr.z*dr.x;
-
-          stress.ay+=temp*dr.x*dr.y;
-          stress.by+=temp*dr.y*dr.y;
-          stress.cy+=temp*dr.z*dr.y;
-
-          stress.az+=temp*dr.x*dr.z;
-          stress.bz+=temp*dr.y*dr.z;
-          stress.cz+=temp*dr.z*dr.z;
-
-          // add contribution to the born term
-          AddContributionToBornTerm(DDF,DF,dr);
         }
-        else // if r->0 compute limiting value to avoid divergence when shell overlaps with core in core-shell models
+        else
         {
-          energy_framework_excluded+=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*alpha*(2.0/sqrt(M_PI));
-          DF=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*4.0*CUBE(Alpha[CurrentSystem])/(3.0*sqrt(M_PI));
-          DDF=-COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*8.0*CUBE(Alpha[CurrentSystem])*SQR(Alpha[CurrentSystem])/(5.0*sqrt(M_PI));
-          AddContributionToBornTerm(DDF,DF,dr);
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+          Bt2=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*0.8*alpha*SQR(SQR(alpha))*(1.0-(5.0/7.0)*SQR(alpha)*rr);
         }
+
+        energy_framework_excluded-=chargeA*chargeB*Bt0;
+
+        DF=-chargeA*chargeB*Bt1;
+        DDF=chargeA*chargeB*Bt2;
+
+        temp=chargeA*chargeB*Bt1;
+
+        atom_pointer[pair.A].Force.x+=temp*dr.x;
+        atom_pointer[pair.A].Force.y+=temp*dr.y;
+        atom_pointer[pair.A].Force.z+=temp*dr.z;
+
+        atom_pointer[pair.B].Force.x-=temp*dr.x;
+        atom_pointer[pair.B].Force.y-=temp*dr.y;
+        atom_pointer[pair.B].Force.z-=temp*dr.z;
+
+        stress.ax+=temp*dr.x*dr.x;
+        stress.bx+=temp*dr.y*dr.x;
+        stress.cx+=temp*dr.z*dr.x;
+
+        stress.ay+=temp*dr.x*dr.y;
+        stress.by+=temp*dr.y*dr.y;
+        stress.cy+=temp*dr.z*dr.y;
+
+        stress.az+=temp*dr.x*dr.z;
+        stress.bz+=temp*dr.y*dr.z;
+        stress.cz+=temp*dr.z*dr.z;
+
+        // add contribution to the born term
+        AddContributionToBornTerm(DDF,DF,dr);
       }
     }
   }
@@ -7206,6 +7512,13 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         Bt1=temp+Bt0/rr;
         temp*=2.0*SQR(alpha);
         Bt2=temp+(3.0/rr)*Bt1;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+          Bt2=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*0.8*alpha*SQR(SQR(alpha))*(1.0-(5.0/7.0)*SQR(alpha)*rr);
+        }
 
         energy_adsorbate_excluded-=chargeA*chargeB*Bt0;
 
@@ -7515,6 +7828,13 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         Bt1=temp+Bt0/rr;
         temp*=2.0*SQR(alpha);
         Bt2=temp+(3.0/rr)*Bt1;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+          Bt2=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*0.8*alpha*SQR(SQR(alpha))*(1.0-(5.0/7.0)*SQR(alpha)*rr);
+        }
 
         energy_cation_excluded-=chargeA*chargeB*Bt0;
 
@@ -7807,6 +8127,10 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
   StrainDerivativeTensor[CurrentSystem].cx-=stress.cx;
   StrainDerivativeTensor[CurrentSystem].cy-=stress.cy;
   StrainDerivativeTensor[CurrentSystem].cz-=stress.cz;
+
+  // flexible and rigid frameworks: the energy omits the (constant) Fourier self-interaction of the rigid frameworks,
+  // remove its strain derivative as well
+  SubtractStressFrameworkRigid(&StrainDerivativeTensor[CurrentSystem]);
 
   // compute energies for host-host, host-adsorbate, host-cation, adsorbate-adsorbate, cation-cation, and adsorbate-cation
   // =====================================================================================================================
@@ -8362,7 +8686,8 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -8476,7 +8801,8 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -9196,7 +9522,8 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -9312,7 +9639,8 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -9426,7 +9754,8 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
 
       chargeA=scalingA_old*Components[TypeMolA].Charge[A];
@@ -10033,7 +10362,8 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -10148,7 +10478,8 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -10259,7 +10590,8 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
   }
@@ -10791,7 +11123,8 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
   }
@@ -10817,7 +11150,8 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
   }
@@ -11435,7 +11769,8 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -11549,7 +11884,8 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -12145,7 +12481,8 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -12259,7 +12596,8 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -12854,7 +13192,8 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_new-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -12968,7 +13307,8 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.z=posA.z-posB.z;
       r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
-      Bt0=-erf(alpha*r)/r;
+      // if r->0 use the limiting value to avoid divergence when a shell overlaps with its core (core-shell models)
+      Bt0=(r>1e-4)?-erf(alpha*r)/r:-(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       energy_excluded_old-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*Bt0;
     }
 
@@ -13227,6 +13567,7 @@ void SwapEwaldSystem(int A,int B)
   INT_VECTOR3 int_vector_temp;
   COMPLEX *complex_pointer;
   REAL *real_pointer,real_temp;
+  REAL_MATRIX3x3 matrix_temp;
   int int_temp;
 
   if (A==B) return;
@@ -13248,6 +13589,8 @@ void SwapEwaldSystem(int A,int B)
   SWAP(UChargeChargeFrameworkRigid[A],UChargeChargeFrameworkRigid[B],real_temp);
   SWAP(UChargeBondDipoleFrameworkRigid[A],UChargeBondDipoleFrameworkRigid[B],real_temp);
   SWAP(UBondDipoleBondDipoleFrameworkRigid[A],UBondDipoleBondDipoleFrameworkRigid[B],real_temp);
+  SWAP(StressFrameworkRigid[A],StressFrameworkRigid[B],matrix_temp);
+  SWAP(StressFrameworkRigidComputed[A],StressFrameworkRigidComputed[B],int_temp);
 
   SWAP(StoreRigidChargeFramework[A],StoreRigidChargeFramework[B],complex_pointer);
   SWAP(StoreRigidChargeCations[A],StoreRigidChargeCations[B],complex_pointer);
@@ -13299,6 +13642,8 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
   int nr_of_bonddipole_sites,nr_of_bonddipole_sites_new,nr_of_bonddipole_sites_old;
   VECTOR rk,dipole;
   int considered_charged;
+  int *fixed_site,*fixed_bonddipole;
+  COMPLEX sum_fixed_new,sum_fixed_old,sum_bonddipole_fixed_new,sum_bonddipole_fixed_old;
 
   alpha=Alpha[CurrentSystem];
   kmax_x=kvec[CurrentSystem].x;
@@ -13347,6 +13692,11 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
   nvec=0;
   NetChargeNew=NetChargeOld=0.0;
 
+  // a flexible framework can contain fixed atoms: these are part of the stored structure factors of the fixed sites
+  // ('StoreRigidChargeFramework', 'StoreRigidBondDipolesFramework') which must be shifted as well
+  fixed_site=(int*)calloc(nr_atoms+1,sizeof(int));
+  fixed_bonddipole=(int*)calloc(Framework[CurrentSystem].NumberOfBondDipoles[CurrentFramework]+1,sizeof(int));
+
   nr_of_coulombic_sites=0;
   for(i=0;i<nr_atoms;i++)
   {
@@ -13355,6 +13705,7 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
     considered_charged=(fabs(charge)>1e-10)||(PseudoAtoms[type].IsPolarizable);
     if(considered_charged)
     {
+      fixed_site[nr_of_coulombic_sites]=EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[CurrentFramework][i]);
       Charge[nr_of_coulombic_sites]=charge;
       Positions[nr_of_coulombic_sites]=ConvertFromXYZtoABC(Framework[CurrentSystem].Atoms[CurrentFramework][i].Position);
       Positions[nr_of_coulombic_sites].x*=TWO_PI; Positions[nr_of_coulombic_sites].y*=TWO_PI; Positions[nr_of_coulombic_sites].z*=TWO_PI;
@@ -13384,6 +13735,8 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
     A1=Framework[CurrentSystem].BondDipoles[CurrentFramework][i].A;
     A2=Framework[CurrentSystem].BondDipoles[CurrentFramework][i].B;
 
+    fixed_bonddipole[nr_of_bonddipole_sites]=EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[CurrentFramework][A1])&&
+                                             EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[CurrentFramework][A2]);
     posA1=Framework[CurrentSystem].Atoms[CurrentFramework][A1].Position;
     posA2=Framework[CurrentSystem].Atoms[CurrentFramework][A2].Position;
     dipole.x=posA2.x-posA1.x;
@@ -13576,6 +13929,10 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
         {
           sum_new.re=0.0;
           sum_new.im=0.0;
+          sum_fixed_new.re=sum_fixed_new.im=0.0;
+          sum_fixed_old.re=sum_fixed_old.im=0.0;
+          sum_bonddipole_fixed_new.re=sum_bonddipole_fixed_new.im=0.0;
+          sum_bonddipole_fixed_old.re=sum_bonddipole_fixed_old.im=0.0;
           for(i=0;i<nr_of_coulombic_sites_new;i++)
           {
             // exp(-ik.r)=exp(-ik.kx)*exp(-ik.ky)*exp(-ik.kz)
@@ -13587,6 +13944,11 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
             temp=Charge[i];
             sum_new.re+=temp*Eikr[i].re;
             sum_new.im+=temp*Eikr[i].im;
+            if(fixed_site[i])
+            {
+              sum_fixed_new.re+=temp*Eikr[i].re;
+              sum_fixed_new.im+=temp*Eikr[i].im;
+            }
           }
 
           sum_old.re=0.0;
@@ -13602,6 +13964,11 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
             temp=Charge[i];
             sum_old.re+=temp*Eikr[i].re;
             sum_old.im+=temp*Eikr[i].im;
+            if(fixed_site[i-nr_of_coulombic_sites_new])
+            {
+              sum_fixed_old.re+=temp*Eikr[i].re;
+              sum_fixed_old.im+=temp*Eikr[i].im;
+            }
           }
 
           sum_bonddipole_new.re=0.0;
@@ -13618,6 +13985,11 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
             temp=dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z;
             sum_bonddipole_new.re+=temp*Eikr_bd[i].re;
             sum_bonddipole_new.im+=temp*Eikr_bd[i].im;
+            if(fixed_bonddipole[i])
+            {
+              sum_bonddipole_fixed_new.re+=temp*Eikr_bd[i].re;
+              sum_bonddipole_fixed_new.im+=temp*Eikr_bd[i].im;
+            }
           }
 
           sum_bonddipole_old.re=0.0;
@@ -13633,6 +14005,11 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
             temp=dipole.x*rk.x+dipole.y*rk.y+dipole.z*rk.z;
             sum_bonddipole_old.re+=temp*Eikr_bd[i].re;
             sum_bonddipole_old.im+=temp*Eikr_bd[i].im;
+            if(fixed_bonddipole[i-nr_of_bonddipole_sites_new])
+            {
+              sum_bonddipole_fixed_old.re+=temp*Eikr_bd[i].re;
+              sum_bonddipole_fixed_old.im+=temp*Eikr_bd[i].im;
+            }
           }
 
           sum.re=StoreTotalChargeFramework[CurrentSystem][nvec].re+(sum_new.re-sum_old.re);
@@ -13705,6 +14082,17 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
             NewTotalChargeFramework[1][nvec]=sum;
             NewTotalBondDipolesFramework[1][nvec]=sum_bonddipole;
           }
+          else
+          {
+            // flexible framework: only its fixed atoms are part of the stored structure factors of the fixed sites
+            NewTotalChargeFramework[1][nvec].re=StoreRigidChargeFramework[CurrentSystem][nvec].re+(sum_fixed_new.re-sum_fixed_old.re);
+            NewTotalChargeFramework[1][nvec].im=StoreRigidChargeFramework[CurrentSystem][nvec].im+(sum_fixed_new.im-sum_fixed_old.im);
+
+            NewTotalBondDipolesFramework[1][nvec].re=StoreRigidBondDipolesFramework[CurrentSystem][nvec].re+
+                                                     (sum_bonddipole_fixed_new.re-sum_bonddipole_fixed_old.re);
+            NewTotalBondDipolesFramework[1][nvec].im=StoreRigidBondDipolesFramework[CurrentSystem][nvec].im+
+                                                     (sum_bonddipole_fixed_new.im-sum_bonddipole_fixed_old.im);
+          }
 
           // next wavevector
           nvec++;
@@ -13725,6 +14113,9 @@ int CalculateEwaldFourierFrameworkDisplacement(void)
   UHostCationChargeBondDipoleFourierDelta[CurrentSystem]=2.0*energy_charge_bonddipole_framework_cations;
   UHostCationBondDipoleBondDipoleFourierDelta[CurrentSystem]=2.0*energy_bonddipole_framework_cations;
 
+  free(fixed_site);
+  free(fixed_bonddipole);
+
   return 0;
 }
 
@@ -13742,6 +14133,14 @@ void AcceptEwaldFrameworkDiplacementMove(void)
 
   SWAP(StoreTotalChargeFramework[CurrentSystem],NewTotalChargeFramework[0],complex_pointer);
   SWAP(StoreTotalBondDipolesFramework[CurrentSystem],NewTotalBondDipolesFramework[0],complex_pointer);
+
+  // a flexible framework can contain fixed atoms that are part of the stored structure factors of the fixed sites
+  // (for a rigid framework these are updated in 'AcceptEwaldFrameworkDiplacementMoveRigid')
+  if(Framework[CurrentSystem].FrameworkModels[CurrentFramework]==FLEXIBLE)
+  {
+    SWAP(StoreRigidChargeFramework[CurrentSystem],NewTotalChargeFramework[1],complex_pointer);
+    SWAP(StoreRigidBondDipolesFramework[CurrentSystem],NewTotalBondDipolesFramework[1],complex_pointer);
+  }
 }
 
 void AcceptEwaldFrameworkDiplacementMoveRigid(void)
@@ -14580,9 +14979,9 @@ REAL EwaldFourierElectrostaticPotentialAdsorbate(int m,int l)
         r=sqrt(rr);
 
         if(pair.A==l)
-          UElectrostaticPotential-=COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeB/r;
+          UElectrostaticPotential-=(r>1e-4)?COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeB/r:COULOMBIC_CONVERSION_FACTOR*chargeB*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
         else if(pair.B==l)
-          UElectrostaticPotential-=COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeA/r;
+          UElectrostaticPotential-=(r>1e-4)?COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeA/r:COULOMBIC_CONVERSION_FACTOR*chargeA*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       }
     }
   }
@@ -14748,9 +15147,9 @@ REAL EwaldFourierElectrostaticPotentialCation(int m,int l)
         r=sqrt(rr);
 
         if(pair.A==l)
-          UElectrostaticPotential-=COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeB/r;
+          UElectrostaticPotential-=(r>1e-4)?COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeB/r:COULOMBIC_CONVERSION_FACTOR*chargeB*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
         else if(pair.B==l)
-          UElectrostaticPotential-=COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeA/r;
+          UElectrostaticPotential-=(r>1e-4)?COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)*chargeA/r:COULOMBIC_CONVERSION_FACTOR*chargeA*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha*r)/3.0);
       }
     }
   }
@@ -15425,6 +15824,12 @@ int EwaldFourierStaticElectricField(void)
         temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
         Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
         Bt1=temp+Bt0/rr;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
 
         temp=chargeB*Bt1;
         atom_pointer[pair.A].ElectricField.x+=temp*dr.x;
@@ -15466,6 +15871,12 @@ int EwaldFourierStaticElectricField(void)
         temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
         Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
         Bt1=temp+Bt0/rr;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
 
         temp=chargeB*Bt1;
         atom_pointer[pair.A].ElectricField.x+=temp*dr.x;
@@ -16337,6 +16748,12 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
           Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
           Bt1=temp+Bt0/rr;
+          // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+          if(r<=1e-4)
+          {
+            Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+            Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+          }
 
           temp=chargeB*Bt1;
           atom_pointer[pair.A].ElectricField.x+=temp*dr.x;
@@ -16381,6 +16798,12 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
           Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
           Bt1=temp+Bt0/rr;
+          // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+          if(r<=1e-4)
+          {
+            Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+            Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+          }
 
           temp=chargeB*Bt1;
           atom_pointer[pair.A].ElectricField.x+=temp*dr.x;
@@ -16422,6 +16845,12 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
         temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
         Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
         Bt1=temp+Bt0/rr;
+        // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+        if(r<=1e-4)
+        {
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
+          Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
+        }
 
         temp=chargeB*Bt1;
         ElectricFieldAtTrialPosition[CurrentSystem][pair.A].x+=temp*dr.x;
@@ -22543,8 +22972,9 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
             r=sqrt(rr);
 
             // add contribution to the energy
-            (*Energy)-=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-                               ChargeA*ChargeB/r;
+            if(r>1e-4)
+              (*Energy)-=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
+                                 ChargeA*ChargeB/r;
 
             DF=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
                (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
@@ -22554,6 +22984,14 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                  (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
                  (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
                  (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
+
+            // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+            if(r<=1e-4)
+            {
+              (*Energy)-=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*2.0*Alpha[CurrentSystem]/sqrt(M_PI);
+              DF=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*4.0*CUBE(Alpha[CurrentSystem])/(3.0*sqrt(M_PI));
+              DDF=-COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*8.0*CUBE(Alpha[CurrentSystem])*SQR(Alpha[CurrentSystem])/(5.0*sqrt(M_PI));
+            }
 
             //if((index_i<0)&&(index_j<0)) continue;
 
@@ -22729,8 +23167,9 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
             r=sqrt(rr);
 
             // add contribution to the energy
-            (*Energy)-=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
-                               ChargeA*ChargeB/r;
+            if(r>1e-4)
+              (*Energy)-=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*
+                                 ChargeA*ChargeB/r;
 
             DF=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*
                (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
@@ -22740,6 +23179,14 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                  (((-3.0*erf(Alpha[CurrentSystem]*r)/(r*rr))+
                  (4.0*CUBE(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))+
                  (6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem])*rr)/(sqrt(M_PI)*rr)))/(rr));
+
+            // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
+            if(r<=1e-4)
+            {
+              (*Energy)-=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*2.0*Alpha[CurrentSystem]/sqrt(M_PI);
+              DF=COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*4.0*CUBE(Alpha[CurrentSystem])/(3.0*sqrt(M_PI));
+              DDF=-COULOMBIC_CONVERSION_FACTOR*ChargeA*ChargeB*8.0*CUBE(Alpha[CurrentSystem])*SQR(Alpha[CurrentSystem])/(5.0*sqrt(M_PI));
+            }
 
             //if((index_i<0)&&(index_j<0)) continue;
 
@@ -22875,6 +23322,10 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   // (including their net-charge term), the real-space part of these is not computed either
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     *Energy-=UChargeChargeFrameworkRigid[CurrentSystem];
+
+  // and its strain derivative (the cell is not a minimization variable for mixed rigid and flexible frameworks, so the
+  // strain part of the gradient is not affected)
+  SubtractStressFrameworkRigid(StrainFirstDerivative);
 
   return 0;
 }

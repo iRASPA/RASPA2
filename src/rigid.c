@@ -1857,6 +1857,48 @@ void NoSquishEvolvedt2Todt(void)
   }
 }
 
+// an atom of a molecule can move when it is not fixed in all directions (an atom of a rigid unit: when the unit is not fixed
+// in all directions of its center of mass and its orientation)
+static int ConstraintAtomCanMove(ATOM *Atoms,GROUP *Groups,int Type,int A)
+{
+  int l;
+
+  l=Components[Type].group[A];
+  if(Components[Type].Groups[l].Rigid)
+    return !(Groups[l].FixedCenterOfMass.x&&Groups[l].FixedCenterOfMass.y&&Groups[l].FixedCenterOfMass.z&&
+             Groups[l].FixedOrientation.x&&Groups[l].FixedOrientation.y&&Groups[l].FixedOrientation.z);
+  return !(Atoms[A].Fixed.x&&Atoms[A].Fixed.y&&Atoms[A].Fixed.z);
+}
+
+// the number of intra-molecular constraints (fixed bonds, bends, inversion bends, dihedrals and improper dihedrals) that remove
+// a degree of freedom: a constraint between atoms that can not move removes nothing (as for the global constraints)
+static int NumberOfMovableIntraMolecularConstraints(ATOM *Atoms,GROUP *Groups,int Type)
+{
+  int k,n;
+
+  n=0;
+  for(k=0;k<Components[Type].NumberOfBonds;k++)
+    if((Components[Type].BondType[k]==FIXED_BOND)&&
+       (ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Bonds[k].A)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Bonds[k].B))) n++;
+  for(k=0;k<Components[Type].NumberOfBends;k++)
+    if((Components[Type].BendType[k]==FIXED_BEND)&&
+       (ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Bends[k].A)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Bends[k].B)||
+        ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Bends[k].C))) n++;
+  for(k=0;k<Components[Type].NumberOfInversionBends;k++)
+    if((Components[Type].InversionBendType[k]==FIXED_INVERSION_BEND)&&
+       (ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].InversionBends[k].A)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].InversionBends[k].B)||
+        ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].InversionBends[k].C)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].InversionBends[k].D))) n++;
+  for(k=0;k<Components[Type].NumberOfTorsions;k++)
+    if((Components[Type].TorsionType[k]==FIXED_DIHEDRAL)&&
+       (ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Torsions[k].A)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Torsions[k].B)||
+        ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Torsions[k].C)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].Torsions[k].D))) n++;
+  for(k=0;k<Components[Type].NumberOfImproperTorsions;k++)
+    if((Components[Type].ImproperTorsionType[k]==FIXED_IMPROPER_DIHEDRAL)&&
+       (ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].ImproperTorsions[k].A)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].ImproperTorsions[k].B)||
+        ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].ImproperTorsions[k].C)||ConstraintAtomCanMove(Atoms,Groups,Type,Components[Type].ImproperTorsions[k].D))) n++;
+  return n;
+}
+
 void ComputeDegreesOfFreedom(void)
 {
   int i,j,k,l,f1;
@@ -1917,29 +1959,11 @@ void ComputeDegreesOfFreedom(void)
         }
       }
 
-      // a molecule that can not move (all its atoms and units fixed) has no constraint degrees of freedom to remove
-      if(mol_free>0)
-      {
-        DegreesOfFreedomAdsorbates[j]-=Components[Type].NumberOfConstraintBonds;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintBonds;
-        DegreesOfFreedomTranslationalAdsorbates[j]-=Components[Type].NumberOfConstraintBonds;
-
-        DegreesOfFreedomAdsorbates[j]-=Components[Type].NumberOfConstraintBends;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintBends;
-        DegreesOfFreedomTranslationalAdsorbates[j]-=Components[Type].NumberOfConstraintBends;
-
-        DegreesOfFreedomAdsorbates[j]-=Components[Type].NumberOfConstraintInversionBends;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintInversionBends;
-        DegreesOfFreedomTranslationalAdsorbates[j]-=Components[Type].NumberOfConstraintInversionBends;
-
-        DegreesOfFreedomAdsorbates[j]-=Components[Type].NumberOfConstraintTorsions;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintTorsions;
-        DegreesOfFreedomTranslationalAdsorbates[j]-=Components[Type].NumberOfConstraintTorsions;
-
-        DegreesOfFreedomAdsorbates[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-        DegreesOfFreedomTranslationalAdsorbates[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-      }
+      // a constraint between atoms that can not move (e.g. a molecule with all its atoms and units fixed) removes no degree of freedom
+      nr_free=NumberOfMovableIntraMolecularConstraints(Adsorbates[j][i].Atoms,Adsorbates[j][i].Groups,Type);
+      DegreesOfFreedomAdsorbates[j]-=nr_free;
+      DegreesOfFreedomTranslation[j]-=nr_free;
+      DegreesOfFreedomTranslationalAdsorbates[j]-=nr_free;
     }
 
     DegreesOfFreedomCations[j]=0;
@@ -1982,29 +2006,11 @@ void ComputeDegreesOfFreedom(void)
           DegreesOfFreedomTranslationalCations[j]+=nr_free;
         }
       }
-      // a molecule that can not move (all its atoms and units fixed) has no constraint degrees of freedom to remove
-      if(mol_free>0)
-      {
-        DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintBonds;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintBonds;
-        DegreesOfFreedomTranslationalCations[j]-=Components[Type].NumberOfConstraintBonds;
-
-        DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintBends;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintBends;
-        DegreesOfFreedomTranslationalCations[j]-=Components[Type].NumberOfConstraintBends;
-
-        DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintInversionBends;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintInversionBends;
-        DegreesOfFreedomTranslationalCations[j]-=Components[Type].NumberOfConstraintInversionBends;
-
-        DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintTorsions;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintTorsions;
-        DegreesOfFreedomTranslationalCations[j]-=Components[Type].NumberOfConstraintTorsions;
-
-        DegreesOfFreedomCations[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-        DegreesOfFreedomTranslation[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-        DegreesOfFreedomTranslationalCations[j]-=Components[Type].NumberOfConstraintImproperTorsions;
-      }
+      // a constraint between atoms that can not move (e.g. a molecule with all its atoms and units fixed) removes no degree of freedom
+      nr_free=NumberOfMovableIntraMolecularConstraints(Cations[j][i].Atoms,Cations[j][i].Groups,Type);
+      DegreesOfFreedomCations[j]-=nr_free;
+      DegreesOfFreedomTranslation[j]-=nr_free;
+      DegreesOfFreedomTranslationalCations[j]-=nr_free;
 
     }
 
@@ -3289,6 +3295,19 @@ static REAL RattleMaskedDot(VECTOR w,VECTOR a,VECTOR b)
   if((w.x==w.y)&&(w.y==w.z))
     return a.x*b.x+a.y*b.y+a.z*b.z;
   return (w.x>0.0?a.x*b.x:0.0)+(w.y>0.0?a.y*b.y:0.0)+(w.z>0.0?a.z*b.z:0.0);
+}
+
+// the velocity of an atom used in the velocity-constraints of RATTLE: a fixed direction does not move
+// (zero velocity, also when a velocity was assigned to a fixed direction, e.g. read from a restart-file)
+static VECTOR RattleFreeVelocity(ATOM *atom)
+{
+  VECTOR vel;
+
+  vel=atom->Velocity;
+  if(atom->Fixed.x) vel.x=0.0;
+  if(atom->Fixed.y) vel.y=0.0;
+  if(atom->Fixed.z) vel.z=0.0;
+  return vel;
 }
 
 void ShakeInMinimization(void)
@@ -6130,8 +6149,8 @@ void RattleStageTwo(void)
           InverseMassA=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[A]);
           InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
 
-          velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
+          velA=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[B]);
 
           posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -6172,9 +6191,9 @@ void RattleStageTwo(void)
           InverseMassB=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[B]);
           InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
 
-          velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Adsorbates[CurrentSystem][m].Atoms[C].Velocity;
+          velA=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[C]);
 
           posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -6224,10 +6243,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
-          velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Adsorbates[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Adsorbates[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -6285,10 +6304,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
-          velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Adsorbates[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Adsorbates[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -6347,10 +6366,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
-          velA=Adsorbates[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Adsorbates[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Adsorbates[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Adsorbates[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Adsorbates[CurrentSystem][m].Atoms[D]);
 
           posA=Adsorbates[CurrentSystem][m].Atoms[A].Position;
           posB=Adsorbates[CurrentSystem][m].Atoms[B].Position;
@@ -6410,8 +6429,8 @@ void RattleStageTwo(void)
           InverseMassA=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[A]);
           InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
 
-          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
+          velA=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[B]);
 
           posA=Cations[CurrentSystem][m].Atoms[A].Position;
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -6452,9 +6471,9 @@ void RattleStageTwo(void)
           InverseMassB=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[B]);
           InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
 
-          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
+          velA=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[C]);
 
           posA=Cations[CurrentSystem][m].Atoms[A].Position;
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -6504,10 +6523,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
-          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[D]);
 
           posA=Cations[CurrentSystem][m].Atoms[A].Position;
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -6565,10 +6584,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
-          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[D]);
 
           posA=Cations[CurrentSystem][m].Atoms[A].Position;
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -6627,10 +6646,10 @@ void RattleStageTwo(void)
           InverseMassC=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[C]);
           InverseMassD=RattleInverseMass(&Cations[CurrentSystem][m].Atoms[D]);
 
-          velA=Cations[CurrentSystem][m].Atoms[A].Velocity;
-          velB=Cations[CurrentSystem][m].Atoms[B].Velocity;
-          velC=Cations[CurrentSystem][m].Atoms[C].Velocity;
-          velD=Cations[CurrentSystem][m].Atoms[D].Velocity;
+          velA=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[A]);
+          velB=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[B]);
+          velC=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[C]);
+          velD=RattleFreeVelocity(&Cations[CurrentSystem][m].Atoms[D]);
 
           posA=Cations[CurrentSystem][m].Atoms[A].Position;
           posB=Cations[CurrentSystem][m].Atoms[B].Position;
@@ -6681,8 +6700,8 @@ void RattleStageTwo(void)
       InverseMassA=RattleInverseMass(DistanceConstraints[CurrentSystem][m][0]);
       InverseMassB=RattleInverseMass(DistanceConstraints[CurrentSystem][m][1]);
 
-      velA=DistanceConstraints[CurrentSystem][m][0]->Velocity;
-      velB=DistanceConstraints[CurrentSystem][m][1]->Velocity;
+      velA=RattleFreeVelocity(DistanceConstraints[CurrentSystem][m][0]);
+      velB=RattleFreeVelocity(DistanceConstraints[CurrentSystem][m][1]);
 
       posA=DistanceConstraints[CurrentSystem][m][0]->Position;
       posB=DistanceConstraints[CurrentSystem][m][1]->Position;
@@ -6716,9 +6735,9 @@ void RattleStageTwo(void)
       InverseMassB=RattleInverseMass(AngleConstraints[CurrentSystem][m][1]);
       InverseMassC=RattleInverseMass(AngleConstraints[CurrentSystem][m][2]);
 
-      velA=AngleConstraints[CurrentSystem][m][0]->Velocity;
-      velB=AngleConstraints[CurrentSystem][m][1]->Velocity;
-      velC=AngleConstraints[CurrentSystem][m][2]->Velocity;
+      velA=RattleFreeVelocity(AngleConstraints[CurrentSystem][m][0]);
+      velB=RattleFreeVelocity(AngleConstraints[CurrentSystem][m][1]);
+      velC=RattleFreeVelocity(AngleConstraints[CurrentSystem][m][2]);
 
       posA=AngleConstraints[CurrentSystem][m][0]->Position;
       posB=AngleConstraints[CurrentSystem][m][1]->Position;
@@ -6761,10 +6780,10 @@ void RattleStageTwo(void)
       InverseMassC=RattleInverseMass(DihedralConstraints[CurrentSystem][m][2]);
       InverseMassD=RattleInverseMass(DihedralConstraints[CurrentSystem][m][3]);
 
-      velA=DihedralConstraints[CurrentSystem][m][0]->Velocity;
-      velB=DihedralConstraints[CurrentSystem][m][1]->Velocity;
-      velC=DihedralConstraints[CurrentSystem][m][2]->Velocity;
-      velD=DihedralConstraints[CurrentSystem][m][3]->Velocity;
+      velA=RattleFreeVelocity(DihedralConstraints[CurrentSystem][m][0]);
+      velB=RattleFreeVelocity(DihedralConstraints[CurrentSystem][m][1]);
+      velC=RattleFreeVelocity(DihedralConstraints[CurrentSystem][m][2]);
+      velD=RattleFreeVelocity(DihedralConstraints[CurrentSystem][m][3]);
 
       posA=DihedralConstraints[CurrentSystem][m][0]->Position;
       posB=DihedralConstraints[CurrentSystem][m][1]->Position;
@@ -6815,10 +6834,10 @@ void RattleStageTwo(void)
       InverseMassC=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][2]);
       InverseMassD=RattleInverseMass(ImproperDihedralConstraints[CurrentSystem][m][3]);
 
-      velA=ImproperDihedralConstraints[CurrentSystem][m][0]->Velocity;
-      velB=ImproperDihedralConstraints[CurrentSystem][m][1]->Velocity;
-      velC=ImproperDihedralConstraints[CurrentSystem][m][2]->Velocity;
-      velD=ImproperDihedralConstraints[CurrentSystem][m][3]->Velocity;
+      velA=RattleFreeVelocity(ImproperDihedralConstraints[CurrentSystem][m][0]);
+      velB=RattleFreeVelocity(ImproperDihedralConstraints[CurrentSystem][m][1]);
+      velC=RattleFreeVelocity(ImproperDihedralConstraints[CurrentSystem][m][2]);
+      velD=RattleFreeVelocity(ImproperDihedralConstraints[CurrentSystem][m][3]);
 
       posA=ImproperDihedralConstraints[CurrentSystem][m][0]->Position;
       posB=ImproperDihedralConstraints[CurrentSystem][m][1]->Position;
@@ -6869,10 +6888,10 @@ void RattleStageTwo(void)
       InverseMassC=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][2]);
       InverseMassD=RattleInverseMass(InversionBendConstraints[CurrentSystem][m][3]);
 
-      velA=InversionBendConstraints[CurrentSystem][m][0]->Velocity;
-      velB=InversionBendConstraints[CurrentSystem][m][1]->Velocity;
-      velC=InversionBendConstraints[CurrentSystem][m][2]->Velocity;
-      velD=InversionBendConstraints[CurrentSystem][m][3]->Velocity;
+      velA=RattleFreeVelocity(InversionBendConstraints[CurrentSystem][m][0]);
+      velB=RattleFreeVelocity(InversionBendConstraints[CurrentSystem][m][1]);
+      velC=RattleFreeVelocity(InversionBendConstraints[CurrentSystem][m][2]);
+      velD=RattleFreeVelocity(InversionBendConstraints[CurrentSystem][m][3]);
 
       posA=InversionBendConstraints[CurrentSystem][m][0]->Position;
       posB=InversionBendConstraints[CurrentSystem][m][1]->Position;
@@ -6946,9 +6965,10 @@ REAL_MATRIX3x3 ComputeRotationMatrix(VECTOR p)
 
   if(EulerAngle<1e-8)
   {
-    RotationMatrix.ax=1.0; RotationMatrix.bx=0.0; RotationMatrix.cx=0.0;
-    RotationMatrix.ay=0.0; RotationMatrix.by=1.0; RotationMatrix.cy=0.0;
-    RotationMatrix.az=0.0; RotationMatrix.bz=0.0; RotationMatrix.cz=1.0;
+    // second-order series I+[p]x+[p]x^2/2 (as in 'CreatePositionsFromGeneralizedCoordinates' in minimization.c)
+    RotationMatrix.ax=1.0-0.5*(SQR(p.y)+SQR(p.z)); RotationMatrix.bx=-p.z+0.5*p.x*p.y; RotationMatrix.cx=p.y+0.5*p.x*p.z;
+    RotationMatrix.ay=p.z+0.5*p.x*p.y; RotationMatrix.by=1.0-0.5*(SQR(p.x)+SQR(p.z)); RotationMatrix.cy=-p.x+0.5*p.y*p.z;
+    RotationMatrix.az=-p.y+0.5*p.x*p.z; RotationMatrix.bz=p.x+0.5*p.y*p.z; RotationMatrix.cz=1.0-0.5*(SQR(p.x)+SQR(p.y));
   }
   else
   {

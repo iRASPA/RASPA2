@@ -2892,27 +2892,27 @@ int RotationMoveAdsorbate(void)
 
   if(Components[CurrentComponent].RestrictEnantionface)
   {
-    posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
+    posA=GetEnantiofaceAtom(CurrentComponent,0)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentAdsorbateMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
-    posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
+    posB=GetEnantiofaceAtom(CurrentComponent,1)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentAdsorbateMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
-    posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
+    posC=GetEnantiofaceAtom(CurrentComponent,2)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentAdsorbateMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
-    posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
+    posD=GetEnantiofaceAtom(CurrentComponent,3)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentAdsorbateMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
-    posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
+    posE=GetEnantiofaceAtom(CurrentComponent,4)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentAdsorbateMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
@@ -3168,27 +3168,27 @@ int RotationMoveCation(void)
 
   if(Components[CurrentComponent].RestrictEnantionface)
   {
-    posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
+    posA=GetEnantiofaceAtom(CurrentComponent,0)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentCationMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
-    posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
+    posB=GetEnantiofaceAtom(CurrentComponent,1)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentCationMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
-    posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
+    posC=GetEnantiofaceAtom(CurrentComponent,2)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentCationMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
-    posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
+    posD=GetEnantiofaceAtom(CurrentComponent,3)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentCationMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
-    posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
+    posE=GetEnantiofaceAtom(CurrentComponent,4)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentCationMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
@@ -3546,27 +3546,27 @@ int RandomRotationMoveAdsorbate(void)
 
   if(Components[CurrentComponent].RestrictEnantionface)
   {
-    posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
+    posA=GetEnantiofaceAtom(CurrentComponent,0)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentAdsorbateMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
-    posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
+    posB=GetEnantiofaceAtom(CurrentComponent,1)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentAdsorbateMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
-    posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
+    posC=GetEnantiofaceAtom(CurrentComponent,2)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentAdsorbateMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
-    posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
+    posD=GetEnantiofaceAtom(CurrentComponent,3)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentAdsorbateMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
-    posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
+    posE=GetEnantiofaceAtom(CurrentComponent,4)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==ADSORBATE)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentAdsorbateMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
@@ -3797,27 +3797,27 @@ int RandomRotationMoveCation(void)
 
   if(Components[CurrentComponent].RestrictEnantionface)
   {
-    posA=Components[CurrentComponent].EnantiofaceAtoms[0]->Position;
+    posA=GetEnantiofaceAtom(CurrentComponent,0)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[0][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[0][1]==CurrentCationMolecule))
        posA=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[0][2]];
 
-    posB=Components[CurrentComponent].EnantiofaceAtoms[1]->Position;
+    posB=GetEnantiofaceAtom(CurrentComponent,1)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[1][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[1][1]==CurrentCationMolecule))
        posB=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[1][2]];
 
-    posC=Components[CurrentComponent].EnantiofaceAtoms[2]->Position;
+    posC=GetEnantiofaceAtom(CurrentComponent,2)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[2][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[2][1]==CurrentCationMolecule))
        posC=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[2][2]];
 
-    posD=Components[CurrentComponent].EnantiofaceAtoms[3]->Position;
+    posD=GetEnantiofaceAtom(CurrentComponent,3)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[3][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[3][1]==CurrentCationMolecule))
        posD=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[3][2]];
 
-    posE=Components[CurrentComponent].EnantiofaceAtoms[4]->Position;
+    posE=GetEnantiofaceAtom(CurrentComponent,4)->Position;
     if((Components[CurrentComponent].EnantiofaceAtomDefinitions[4][0]==CATION)&&
        (Components[CurrentComponent].EnantiofaceAtomDefinitions[4][1]==CurrentCationMolecule))
        posE=TrialPosition[CurrentSystem][Components[CurrentComponent].EnantiofaceAtomDefinitions[4][2]];
@@ -16244,6 +16244,7 @@ int GibbsIdentityChangeAdsorbateMove(void)
       -Components[ComponentB].NumberOfRXMCMoleculesPresent[BoxII]<=0)) return 0;
 
   // choose a random molecule of the 'Old'-component in box I
+  CurrentCationMolecule=-1;
   CurrentSystem = BoxI;
   AdsorbateMoleculeA=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(ComponentA);
 
@@ -32774,6 +32775,11 @@ void ClearLambdaHistogram()
         CFLambdaHistogram[i][j][k]=0.0;
       }
     }
+
+    // the RXMC lambda histogram (also printed as production average)
+    for(j=0;j<NumberOfReactions;j++)
+      for(k=0;k<RXMCLambdaHistogramSize;k++)
+        RXMCLambdaHistogram[i][j][k]=0.0;
   }
 }
 

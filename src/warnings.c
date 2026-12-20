@@ -78,11 +78,28 @@ static int CellCanChange(int sys)
 {
   int e;
 
-  if((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityGibbsVolumeChangeMove>0.0)||
-     (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+  // the cell-changing Monte Carlo moves are only used in Monte Carlo, and in the Monte Carlo initialization cycles of
+  // molecular dynamics and minimization
+  if((SimulationType==MONTE_CARLO)||
+     (((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION))&&(NumberOfInitializationCycles>0)))
+  {
+    if((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityGibbsVolumeChangeMove>0.0)||
+       (ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+  }
 
-  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||
-     (SimulationType==NUMERICAL)||(SimulationType==BARRIER_RECROSSING))
+  // minimization and the numerical derivatives use the cell as variable according to 'Ensemble' (not 'InitEnsemble'/'RunEnsemble')
+  if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL))
+  {
+    switch(Ensemble[sys])
+    {
+      case NPT: case NPH: case NPTPR: case NPHPR:
+        return TRUE;
+      default:
+        return FALSE;
+    }
+  }
+
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING))
   {
     for(e=0;e<2;e++)
     {
@@ -251,6 +268,17 @@ void CheckForErrors(void)
       fprintf(stderr, "       that insert, delete, or exchange molecules (molecular dynamics in the MuVT, MuPT, or MuPTPR ensemble).\n");
       exit(1);
     }
+    // the msd/vacf/rvacf/orientation samplers follow individual molecules: the production run needs a fixed number of molecules
+    if((SimulationType==MOLECULAR_DYNAMICS)&&
+       ((RunEnsemble[j]==MuVT)||(RunEnsemble[j]==MuPT)||(RunEnsemble[j]==MuPTPR))&&
+       (ComputeMSD[j]||ComputeMSDOrderN[j]||ComputeVACF[j]||ComputeVACFOrderN[j]||ComputeRVACFOrderN[j]||
+        ComputeMolecularOrientationOrderN[j]))
+    {
+      fprintf(stderr, "ERROR: mean-squared displacements and (rotational) velocity/orientation autocorrelation functions follow\n");
+      fprintf(stderr, "       individual molecules and need a fixed number of molecules in the production run (system %d is\n",j);
+      fprintf(stderr, "       in the MuVT, MuPT or MuPTPR ensemble).\n");
+      exit(1);
+    }
   }
 
   // switch off properties that are not sampled in this type of simulation
@@ -404,10 +432,10 @@ void CheckForErrors(void)
     // (hybrid MC/MD-moves remain valid, because these are accepted based on the energy)
     if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||
        (SimulationType==SPECTRA)||(SimulationType==PHONON_DISPERSION)||(SimulationType==BARRIER_RECROSSING)||
-       (SimulationType==BARRIER_RUIZ_MONTERO))
+       (SimulationType==BARRIER_RUIZ_MONTERO)||(SimulationType==NUMERICAL))
     {
       fprintf(stderr, "ERROR: polarization is only implemented for Monte Carlo simulations: the polarization forces, needed for\n");
-      fprintf(stderr, "       molecular dynamics, minimization, spectra, and barrier recrossing, are incomplete.\n");
+      fprintf(stderr, "       molecular dynamics, minimization, numerical derivatives, spectra, and barrier recrossing, are incomplete.\n");
       fprintf(stderr, "       Use 'SimulationType MonteCarlo' or switch off 'ComputePolarization'.\n");
       exit(1);
     }
@@ -465,8 +493,9 @@ void CheckForErrors(void)
     }
   }
 
-  // polarization with Ewald and bond dipoles: the static Fourier-space field has no intra-molecular charge-bond-dipole exclusion
-  if(ComputePolarization&&(ChargeMethod==EWALD))
+  // polarization and bond dipoles: the static electric field of the bond dipoles is not computed (for any charge method), and the
+  // static Fourier-space field has no intra-molecular charge-bond-dipole exclusion
+  if(ComputePolarization&&(ChargeMethod!=NONE))
   {
     int f1,sys,HasBondDipoles=FALSE;
 
@@ -477,8 +506,27 @@ void CheckForErrors(void)
       if(Components[i].NumberOfBondDipoles>0) HasBondDipoles=TRUE;
     if(HasBondDipoles)
     {
-      fprintf(stderr, "ERROR: polarization with the Ewald summation is not supported for systems with bond dipoles: the static\n");
-      fprintf(stderr, "       electric field in Fourier space lacks the intra-molecular charge-bond-dipole exclusions.\n");
+      fprintf(stderr, "ERROR: polarization is not supported for systems with bond dipoles: the static electric field of the bond\n");
+      fprintf(stderr, "       dipoles is not computed (and the Ewald Fourier field lacks the intra-molecular charge-bond-dipole exclusions).\n");
+      exit(1);
+    }
+  }
+
+  // the bond-dipole and induced-dipole potentials (potentials.c) only implement the truncated/shifted/smoothed Coulomb methods
+  // and the Ewald summation: the Wolf methods (and WOLF_TEST, SPME) end there in exit(0)
+  if((ChargeMethod!=NONE)&&(ChargeMethod!=EWALD)&&(ChargeMethod!=TRUNCATED_COULOMB)&&(ChargeMethod!=SHIFTED_COULOMB)&&(ChargeMethod!=SMOOTHED_COULOMB))
+  {
+    int f1,sys,HasBondDipoles=FALSE;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        if(Framework[sys].NumberOfBondDipoles[f1]>0) HasBondDipoles=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+      if(Components[i].NumberOfBondDipoles>0) HasBondDipoles=TRUE;
+    if(HasBondDipoles||ComputePolarization)
+    {
+      fprintf(stderr, "ERROR: the Wolf methods are not supported for bond dipoles or polarization: the bond-dipole and induced-dipole\n");
+      fprintf(stderr, "       interactions are only implemented for 'ChargeMethod Ewald' and the truncated/shifted/smoothed Coulomb methods.\n");
       exit(1);
     }
   }
@@ -526,6 +574,22 @@ void CheckForErrors(void)
       fprintf(stderr, "ERROR: anisotropic pseudo atoms are not supported for elastic constants: the Born term does not\n");
       fprintf(stderr, "       contain the anisotropic sites.\n");
       exit(1);
+    }
+  }
+  // the constraint forces (RATTLE and harmonic constraints) have no contribution to the Born term
+  if(ComputeBornTerm&&((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==NUMERICAL)))
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if((NumberOfDistanceConstraints[j]>0)||(NumberOfAngleConstraints[j]>0)||(NumberOfDihedralConstraints[j]>0)||
+         (NumberOfImproperDihedralConstraints[j]>0)||(NumberOfInversionBendConstraints[j]>0)||
+         (NumberOfHarmonicDistanceConstraints[j]>0)||(NumberOfHarmonicAngleConstraints[j]>0)||
+         (NumberOfHarmonicDihedralConstraints[j]>0)||(NumberOfOutOfPlaneDistanceConstraints[j]>0))
+      {
+        fprintf(stderr, "ERROR: system %d: elastic constants (Born term) are not supported with distance/angle/dihedral constraints\n",j);
+        fprintf(stderr, "       (RATTLE or harmonic): the constraint contributions to the Born term are not computed.\n");
+        exit(1);
+      }
     }
   }
 
@@ -601,6 +665,15 @@ void CheckForErrors(void)
 
   // the minimizer (and the numerical derivatives and vibrational spectra) is only implemented in 3D: the bonded, Ewald and
   // strain routines of the Hessian have no 2D version
+  // the Ewald summation is only implemented in 3D: in 2D the Fourier part uses the 3D kernel 4 pi/(V k^2) and the 3D lattice of
+  // wave vectors (the 2D Ewald sum of a slab needs the kernel 2 pi erfc(k/(2 alpha))/(A k) and a k_z=0 term)
+  if((ChargeMethod==EWALD)&&(Dimension!=3))
+  {
+    fprintf(stderr, "ERROR: the Ewald summation is only implemented for 'Dimension 3'. Use a (truncated/shifted/smoothed) Coulomb\n");
+    fprintf(stderr, "       method for 'Dimension %d'.\n",Dimension);
+    exit(1);
+  }
+
   if(((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||(SimulationType==SPECTRA))&&(Dimension!=3))
   {
     fprintf(stderr, "ERROR: minimization, numerical derivatives and vibrational spectra are only implemented for 'Dimension 3'.\n");
@@ -835,6 +908,25 @@ void CheckForErrors(void)
       {
         fprintf(stderr,"ERROR: system %d: 'ExternalStress' in a minimization is only supported for the NPTPR/NPHPR ensembles with\n"
                        "       'NPTPRCellType' REGULAR or REGULAR_UPPER_TRIANGLE (otherwise the isotropic 'ExternalPressure' is used).\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // the external stress tensor must be symmetric: the stress enthalpy of the cell variables (and its derivatives in the
+  // minimization and the numerical checks) is only defined for a symmetric stress tensor
+  if(therm_baro_stats.UseExternalStress)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      REAL_MATRIX3x3 st=therm_baro_stats.ExternalStress[j];
+      REAL scale=MAX2(MAX2(MAX2(fabs(st.ax),fabs(st.by)),MAX2(fabs(st.cz),fabs(st.bx))),
+                      MAX2(MAX2(fabs(st.ay),fabs(st.cx)),MAX2(MAX2(fabs(st.az),fabs(st.cy)),fabs(st.bz))));
+      REAL tol=1e-8*scale;
+
+      if((fabs(st.bx-st.ay)>tol)||((Dimension==3)&&((fabs(st.cx-st.az)>tol)||(fabs(st.cy-st.bz)>tol))))
+      {
+        fprintf(stderr,"ERROR: system %d: the 'ExternalStress' tensor must be symmetric.\n",j);
         exit(1);
       }
     }
@@ -1112,6 +1204,12 @@ void PrintWarningStatus(void)
         break;
       case ENERGY_DRIFT:
         fprintf(FilePtr,"WARNING: ENERGY DRIFT (INTERNAL CONSISTENCY ERROR IN THE CODE), THE SIMULATION RESULTS ARE WRONG!!\n");
+        break;
+      case REPLICA_UNIT_CELLS_CHANGED:
+        if(NumberOfWarningValues[CurrentSystem][i]==6)
+          fprintf(FilePtr,"WARNING: REPLICAUNITCELLS %s %s %s CHANGED TO %s %s %s (THE NUMBER OF COPIES OF THE SIMULATION BOX IS AT LEAST 1)\n",
+            WarningValues[CurrentSystem][i][0],WarningValues[CurrentSystem][i][1],WarningValues[CurrentSystem][i][2],
+            WarningValues[CurrentSystem][i][3],WarningValues[CurrentSystem][i][4],WarningValues[CurrentSystem][i][5]);
         break;
     }
   }

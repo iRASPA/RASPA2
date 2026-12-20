@@ -826,6 +826,7 @@ REAL CFBiasingLambda(int system, int comp);
 
 int IsFractionalAdsorbateMolecule(int m);
 int IsFractionalCationMolecule(int m);
+ATOM *GetEnantiofaceAtom(int comp,int k);
 
 int IsFractionalCFMCAdsorbateMolecule(int m);
 int IsFractionalCFMCCationMolecule(int m);

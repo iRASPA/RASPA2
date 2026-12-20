@@ -2953,7 +2953,7 @@ void ReadFrameworkDefinitionMOL(void)
 {
   int i,j,k,l,m,temp,index;
   FILE* FilePtr;
-  char buffer[256],AtomType[10];
+  char buffer[256],AtomType[256];
   REAL tempd,det;
   REAL tempx,tempy,tempz;
   REAL charge;
@@ -3016,7 +3016,7 @@ void ReadFrameworkDefinitionMOL(void)
 
   for(i=0;i<Framework[CurrentSystem].NumberOfUnitCellAtoms[CurrentFramework];i++)
   {
-    fscanf(FilePtr,"%d %lf %lf %lf %s %lf %lf %lf\n",&index,&tempx,&tempy,&tempz,(char*)AtomType,&charge,&B,&C);
+    fscanf(FilePtr,"%d %lf %lf %lf %255s %lf %lf %lf\n",&index,&tempx,&tempy,&tempz,(char*)AtomType,&charge,&B,&C);
 
     // set type of the atom
     Type=-1;
@@ -3284,7 +3284,7 @@ void ReadFrameworkDefinitionDLPOLY(void)
 {
   int i;
   FILE* FilePtr;
-  char buffer[256],AtomType[10];
+  char buffer[256],AtomType[256],AtomTypeTmp[256];
   REAL det;
   int Type=0;
   int int_temp1,int_temp2,int_temp3,int_temp4;
@@ -3370,10 +3370,10 @@ void ReadFrameworkDefinitionDLPOLY(void)
 
   for(i=0;i<int_temp3;i++)
   {
-    fscanf(FilePtr,"%s%*[^\n]\n",AtomType);
+    fscanf(FilePtr,"%255s%*[^\n]\n",AtomType);
 
     if(Framework[CurrentSystem].RemoveAtomNumberCodeFromLabel[CurrentFramework])
-      sscanf(AtomType,"%[a-zA-Z]",AtomType);
+      if(sscanf(AtomType,"%255[a-zA-Z]",AtomTypeTmp)==1) strcpy(AtomType,AtomTypeTmp);
 
     // set type of the atom
     Type=ReturnPseudoAtomNumber(AtomType);
@@ -3412,13 +3412,13 @@ void ReadFrameworkDefinitionCSSR(void)
 {
   int i,temp,index;
   FILE* FilePtr;
-  char buffer[256],AtomType[10];
+  char buffer[256],AtomType[256],AtomTypeTmp[256];
   REAL tempd,det;
   REAL A,B,C;
   int Type=0;
   VECTOR pos;
   char SpaceGroupName[32];
-  int SpaceGroup;
+  int SpaceGroup=1;
   int Option;
 
   // first try to open the framework-file in the current directory,
@@ -3452,7 +3452,8 @@ void ReadFrameworkDefinitionCSSR(void)
   strcpy(SpaceGroupName,"");
   if(sscanf(buffer,"SPGR =%3d %11[a-zA-Z0-9-/ ] OPT =%2d",&SpaceGroup,SpaceGroupName,&Option)<1)
   {
-    fprintf(stderr, "Error reading cssr file \n");
+    fprintf(stderr, "Error reading cssr file (no space group found, P1 is used)\n");
+    SpaceGroup=1;
   }
   fprintf(stderr, "%d %s %d\n",SpaceGroup,SpaceGroupName,Option);
 
@@ -3542,7 +3543,7 @@ void ReadFrameworkDefinitionCSSR(void)
   for(i=0;i<Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework];i++)
   {
     pos.x=pos.y=pos.z=0.0;
-    fscanf(FilePtr,"%d %s %lf %lf %lf %[^\n]",&temp,AtomType,&pos.x,&pos.y,&pos.z,buffer);
+    fscanf(FilePtr,"%d %255s %lf %lf %lf %255[^\n]",&temp,AtomType,&pos.x,&pos.y,&pos.z,buffer);
 
     if(Framework[CurrentSystem].RestrictFrameworkAtomsToBox)
     {
@@ -3555,7 +3556,7 @@ void ReadFrameworkDefinitionCSSR(void)
     }
 
     if(Framework[CurrentSystem].RemoveAtomNumberCodeFromLabel[CurrentFramework])
-      sscanf(AtomType,"%[a-zA-Z]",AtomType);
+      if(sscanf(AtomType,"%255[a-zA-Z]",AtomTypeTmp)==1) strcpy(AtomType,AtomTypeTmp);
 
     // set type of the atom
     Type=ReturnPseudoAtomNumber(AtomType);
@@ -6246,8 +6247,10 @@ void ReadBlockingPockets(void)
                 "block");
         if(!(FilePtr=fopen(buffer,"r")))
         {
+          // continue with the next component (the blocking of this component is switched off)
           fprintf(stderr, "'Blocking-pocket' file not found and therefore not used\n");
-          return;
+          Components[CurrentComponent].BlockPockets[CurrentSystem]=FALSE;
+          continue;
         }
       }
 
@@ -6264,18 +6267,16 @@ void ReadBlockingPockets(void)
       {
         fscanf(FilePtr,"%lf %lf %lf %lf\n",
               &tempr.x,&tempr.y,&tempr.z,&temp);
-        tempr.x+=Framework[CurrentSystem].ShiftUnitCell[0].x;
-        tempr.y+=Framework[CurrentSystem].ShiftUnitCell[0].y;
-        tempr.z+=Framework[CurrentSystem].ShiftUnitCell[0].z;
         for(j=0;j<NumberOfUnitCells[CurrentSystem].x;j++)
           for(k=0;k<NumberOfUnitCells[CurrentSystem].y;k++)
             for(l=0;l<NumberOfUnitCells[CurrentSystem].z;l++)
             {
               // convert to xyz (zeolite atoms are stored in xyz)
 
-              vec.x=(tempr.x+j)/NumberOfUnitCells[CurrentSystem].x;
-              vec.y=(tempr.y+k)/NumberOfUnitCells[CurrentSystem].y;
-              vec.z=(tempr.z+l)/NumberOfUnitCells[CurrentSystem].z;
+              // the shift of the framework atoms ('ShiftUnitCells') is in fractions of the simulation cell
+              vec.x=(tempr.x+j)/NumberOfUnitCells[CurrentSystem].x+Framework[CurrentSystem].ShiftUnitCell[0].x;
+              vec.y=(tempr.y+k)/NumberOfUnitCells[CurrentSystem].y+Framework[CurrentSystem].ShiftUnitCell[0].y;
+              vec.z=(tempr.z+l)/NumberOfUnitCells[CurrentSystem].z+Framework[CurrentSystem].ShiftUnitCell[0].z;
 
               Components[CurrentComponent].BlockCenters[CurrentSystem][index]=ConvertFromABCtoXYZ(vec);
               Components[CurrentComponent].BlockDistance[CurrentSystem][index]=temp;
@@ -6585,27 +6586,37 @@ void InitializeFrameworkVelocities(void)
 VECTOR MeasureFrameworkVelocityDrift(void)
 {
   int i,f1;
-  REAL Mass,TotalMass;
-  VECTOR com;
+  REAL Mass;
+  VECTOR com,TotalMass;
 
-  TotalMass=0.0;
+  // per axis: only atoms free along that axis contribute (atoms can be fixed per axis)
+  TotalMass.x=TotalMass.y=TotalMass.z=0.0;
   com.x=com.y=com.z=0.0;
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
   {
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
+      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
       if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.x)
       {
-        TotalMass+=(Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass);
+        TotalMass.x+=Mass;
         com.x=com.x+Mass*Framework[CurrentSystem].Atoms[f1][i].Velocity.x;
+      }
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.y)
+      {
+        TotalMass.y+=Mass;
         com.y=com.y+Mass*Framework[CurrentSystem].Atoms[f1][i].Velocity.y;
+      }
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.z)
+      {
+        TotalMass.z+=Mass;
         com.z=com.z+Mass*Framework[CurrentSystem].Atoms[f1][i].Velocity.z;
       }
     }
   }
-  com.x=com.x/TotalMass;
-  com.y=com.y/TotalMass;
-  com.z=com.z/TotalMass;
+  com.x=(TotalMass.x>0.0)?com.x/TotalMass.x:0.0;
+  com.y=(TotalMass.y>0.0)?com.y/TotalMass.y:0.0;
+  com.z=(TotalMass.z>0.0)?com.z/TotalMass.z:0.0;
   return com;
 }
 
@@ -6620,11 +6631,11 @@ void RemoveFrameworkVelocityDrift(void)
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
       if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.x)
-      {
         Framework[CurrentSystem].Atoms[f1][i].Velocity.x-=com.x;
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.y)
         Framework[CurrentSystem].Atoms[f1][i].Velocity.y-=com.y;
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.z)
         Framework[CurrentSystem].Atoms[f1][i].Velocity.z-=com.z;
-      }
     }
   }
   //DegreesOfFreedomFramework[0]-=3;
@@ -6643,13 +6654,13 @@ REAL GetFrameworkKineticEnergy(void)
   {
     for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
     {
+      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
       if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.x)
-      {
-        Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
-        Ukin+=0.5*Mass*(SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.x)+
-                        SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.y)+
-                        SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.z));
-      }
+        Ukin+=0.5*Mass*SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.x);
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.y)
+        Ukin+=0.5*Mass*SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.y);
+      if(!Framework[CurrentSystem].Atoms[f1][i].Fixed.z)
+        Ukin+=0.5*Mass*SQR(Framework[CurrentSystem].Atoms[f1][i].Velocity.z);
     }
   }
   return Ukin;
@@ -11578,7 +11589,7 @@ void MakeExclusionMatrix(int system)
           {
 			    
             D=GetReplicaNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
 			  // we now have 4 connected atoms: A, B, C, D
 			  // Le if n'est jamais vérifié car: RemoveTorsionNeighboursFromLongRangeInteraction no
@@ -11639,7 +11650,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetReplicaNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {			
 			  // we now have 4 connected atoms: A, B, C, D
               if(Remove14NeighboursFromChargeChargeInteraction||(RemoveTorsionNeighboursFromLongRangeInteraction&&IsDefinedTorsion(system,f1,A,B,C,D)))
@@ -11694,7 +11705,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
               // we now have 4 connected atoms: A, B, C, D
               if(Remove14NeighboursFromChargeChargeInteraction||(RemoveTorsionNeighboursFromLongRangeInteraction&&IsDefinedTorsion(system,f1,A,B,C,D)))
@@ -11751,7 +11762,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetReplicaNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
               // we now have 4 connected atoms: A, B, C, D
               index1=ReturnDipoleIndex(f1,A,B);
@@ -11809,7 +11820,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
               // we now have 4 connected atoms: A, B, C, D
               index1=ReturnDipoleIndex(f1,A,B);
@@ -11858,7 +11869,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetReplicaNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
               // we now have 4 connected atoms: A, B, C, D
               index1=ReturnDipoleIndex(f1,A,B);
@@ -11904,7 +11915,7 @@ void MakeExclusionMatrix(int system)
           for(m=0;m<Framework[system].Connectivity[f1][C];m++)
           {
             D=GetNeighbour(system,f1,C,m);
-            if((D!=B)&&(D!=A))
+            if((A!=C)&&(D!=B)&&(D!=A)) // A!=C: walking back B->A gives no 1-4 pair (D would be a 1-2 neighbour of A)
             {
               // we now have 4 connected atoms: A, B, C, D
               index1=ReturnDipoleIndex(f1,A,B);

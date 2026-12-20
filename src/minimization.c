@@ -427,6 +427,15 @@ void Minimization(int run)
       }
   }
 
+  // nothing to minimize (e.g. all atoms, including the shells, are fixed and the cell is fixed)
+  if(NumberOfMinimizationVariables==0)
+  {
+    fprintf(stderr,"ERROR: system %d: the minimization has no variables (all atoms are fixed and the cell is fixed)\n",CurrentSystem);
+    fprintf(OutputFilePtr[CurrentSystem],"ERROR: the minimization has no variables (all atoms are fixed and the cell is fixed)\n");
+    fflush(OutputFilePtr[CurrentSystem]);
+    exit(1);
+  }
+
   if(TransformUnitCell)
   {
     BoundaryCondition[CurrentSystem]=TRICLINIC;
@@ -1550,26 +1559,30 @@ int OrderNumberOfMinimiationVariables(void)
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
         AtomType=Framework[CurrentSystem].Atoms[f1][i].Type;
+        // the shells respect the 'Fixed' flags (and a rigid framework) in the same way as the cores and the MD integration
         if(PseudoAtoms[AtomType].CoreShell==SHELL)
         {
-          switch(Dimension)
+          if((Dimension>=1)&&(!Framework[CurrentSystem].Atoms[f1][i].Fixed.x))
           {
-            case 3:
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.x=index++;
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.y=index++;
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.z=index++;
-              break;
-            case 2:
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.x=index++;
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.y=index++;
-              break;
-            case 1:
-              Framework[CurrentSystem].Atoms[f1][i].HessianIndex.x=index++;
-              break;
+            Framework[CurrentSystem].Atoms[f1][i].HessianIndex.x=index++;
+            NumberOfMinimizationVariables++;
+            NumberOfPositionalMinimizationVariables++;
+            NumberOfCoordinatesMinimizationVariables++;
           }
-          NumberOfMinimizationVariables+=Dimension;
-          NumberOfPositionalMinimizationVariables+=Dimension;
-          NumberOfCoordinatesMinimizationVariables+=Dimension;
+          if((Dimension>=2)&&(!Framework[CurrentSystem].Atoms[f1][i].Fixed.y))
+          {
+            Framework[CurrentSystem].Atoms[f1][i].HessianIndex.y=index++;
+            NumberOfMinimizationVariables++;
+            NumberOfPositionalMinimizationVariables++;
+            NumberOfCoordinatesMinimizationVariables++;
+          }
+          if((Dimension>=3)&&(!Framework[CurrentSystem].Atoms[f1][i].Fixed.z))
+          {
+            Framework[CurrentSystem].Atoms[f1][i].HessianIndex.z=index++;
+            NumberOfMinimizationVariables++;
+            NumberOfPositionalMinimizationVariables++;
+            NumberOfCoordinatesMinimizationVariables++;
+          }
         }
       }
     }
@@ -2255,9 +2268,10 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
 
         if(EulerAngle<1e-8)
         {
-          RotationMatrix.ax=1.0; RotationMatrix.bx=0.0; RotationMatrix.cx=0.0;
-          RotationMatrix.ay=0.0; RotationMatrix.by=1.0; RotationMatrix.cy=0.0;
-          RotationMatrix.az=0.0; RotationMatrix.bz=0.0; RotationMatrix.cz=1.0;
+          // second-order expansion R=I+[p]x+[p]x^2/2 (exact to machine precision here; the identity would be off by O(EulerAngle))
+          RotationMatrix.ax=1.0-0.5*(SQR(p.y)+SQR(p.z)); RotationMatrix.bx=-p.z+0.5*p.x*p.y; RotationMatrix.cx=p.y+0.5*p.x*p.z;
+          RotationMatrix.ay=p.z+0.5*p.x*p.y; RotationMatrix.by=1.0-0.5*(SQR(p.x)+SQR(p.z)); RotationMatrix.cy=-p.x+0.5*p.y*p.z;
+          RotationMatrix.az=-p.y+0.5*p.x*p.z; RotationMatrix.bz=p.x+0.5*p.y*p.z; RotationMatrix.cz=1.0-0.5*(SQR(p.x)+SQR(p.y));
         }
         else
         {
@@ -2381,9 +2395,10 @@ void CreatePositionsFromGeneralizedCoordinates(int np,int nb,REAL *x)
 
         if(EulerAngle<1e-8)
         {
-          RotationMatrix.ax=1.0; RotationMatrix.bx=0.0; RotationMatrix.cx=0.0;
-          RotationMatrix.ay=0.0; RotationMatrix.by=1.0; RotationMatrix.cy=0.0;
-          RotationMatrix.az=0.0; RotationMatrix.bz=0.0; RotationMatrix.cz=1.0;
+          // second-order expansion R=I+[p]x+[p]x^2/2 (exact to machine precision here; the identity would be off by O(EulerAngle))
+          RotationMatrix.ax=1.0-0.5*(SQR(p.y)+SQR(p.z)); RotationMatrix.bx=-p.z+0.5*p.x*p.y; RotationMatrix.cx=p.y+0.5*p.x*p.z;
+          RotationMatrix.ay=p.z+0.5*p.x*p.y; RotationMatrix.by=1.0-0.5*(SQR(p.x)+SQR(p.z)); RotationMatrix.cy=-p.x+0.5*p.y*p.z;
+          RotationMatrix.az=-p.y+0.5*p.x*p.z; RotationMatrix.bz=p.x+0.5*p.y*p.z; RotationMatrix.cz=1.0-0.5*(SQR(p.x)+SQR(p.y));
         }
         else
         {
@@ -4719,6 +4734,9 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
   for(i=0;i<NumberOfVariables;i++)
     dx[i]=0.0;
 
+  // no valid (non-zero eigenvalue) modes: no step
+  if(NumberOfValidModes<1) return 0.0;
+
   // Do a N-R step if the number of negative eigenvalues is OK and QNEWTON is on.
   //if(QNR&&(NumberOfNegativeEigenValues==0)||(1==1))
   if(QNR&&(NumberOfNegativeEigenValues==0))
@@ -4808,15 +4826,16 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
     }
 
     // Calculate the step for the minimization.
+    // all valid modes contribute (the zero-eigenvalue modes have already been removed): for a negative lowest
+    // eigenvalue the shift can be capped at EigenValues[0]-MINIMUM_EIGEN_VALUE (near a saddle or inflection point),
+    // and a test 'fabs(diff)>MINIMUM_EIGEN_VALUE' then dropped the escape mode 0 depending on round-off
     for(j=0;j<NumberOfValidModes;j++)
     {
       diff=Lambda-EigenValues[j];
-      if (fabs(diff)>MINIMUM_EIGEN_VALUE)
-      {
-        scale=GX[j]/diff;
-        for(i=0;i<NumberOfVariables;i++)
-          dx[i]+=scale*HessianMatrix.element[j][i];
-      }
+      if (fabs(diff)<1e-8) diff=SIGN(1e-8,diff);
+      scale=GX[j]/diff;
+      for(i=0;i<NumberOfVariables;i++)
+        dx[i]+=scale*HessianMatrix.element[j][i];
     }
   }
 
@@ -4851,6 +4870,7 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
   NumberOfVariables=np+nb;
 
   QNR=FALSE;
+  NEGREQ=0;   // a minimum: no negative eigenvalues required
 
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
@@ -5053,11 +5073,11 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
     {
       if(Components[i].RestrictEnantionface)
       {
-        posA=Components[i].EnantiofaceAtoms[0]->Position;
-        posB=Components[i].EnantiofaceAtoms[1]->Position;
-        posC=Components[i].EnantiofaceAtoms[2]->Position;
-        posD=Components[i].EnantiofaceAtoms[3]->Position;
-        posE=Components[i].EnantiofaceAtoms[4]->Position;
+        posA=GetEnantiofaceAtom(i,0)->Position;
+        posB=GetEnantiofaceAtom(i,1)->Position;
+        posC=GetEnantiofaceAtom(i,2)->Position;
+        posD=GetEnantiofaceAtom(i,3)->Position;
+        posE=GetEnantiofaceAtom(i,4)->Position;
         if(k%PrintEvery==0)
           fprintf(OutputFilePtr[CurrentSystem],"Component: %d, enantionface should be: %s, current enantioface: %s\n",i,
             Components[i].Enantioface==ENANTIOFACE_RE?"Re":"Si",
@@ -5277,6 +5297,7 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
   NumberOfVariables=np+nb;
 
   QNR=FALSE;
+  NEGREQ=0;   // a minimum: no negative eigenvalues required
 
   SamplePDBMovies(ALLOCATE,run);
   SamplePDBMovies(INITIALIZE,run);
@@ -5478,11 +5499,11 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
     {
       if(Components[i].RestrictEnantionface)
       {
-        posA=Components[i].EnantiofaceAtoms[0]->Position;
-        posB=Components[i].EnantiofaceAtoms[1]->Position;
-        posC=Components[i].EnantiofaceAtoms[2]->Position;
-        posD=Components[i].EnantiofaceAtoms[3]->Position;
-        posE=Components[i].EnantiofaceAtoms[4]->Position;
+        posA=GetEnantiofaceAtom(i,0)->Position;
+        posB=GetEnantiofaceAtom(i,1)->Position;
+        posC=GetEnantiofaceAtom(i,2)->Position;
+        posD=GetEnantiofaceAtom(i,3)->Position;
+        posE=GetEnantiofaceAtom(i,4)->Position;
         fprintf(OutputFilePtr[CurrentSystem],"Component: %d, enantionface should be: %s, current enantioface: %s\n",i,
          Components[i].Enantioface==ENANTIOFACE_RE?"Re":"Si",
          CheckEnantioFace(posA,posB,posC,posD,posE)==ENANTIOFACE_RE?"Re":"Si");
@@ -6167,13 +6188,13 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
           fprintf(OutputFilePtr[CurrentSystem],"Young's modulus x: %18.10f %s\n",1.0/Compliances2D.ax,UseReducedUnits?"[-]":"[GPa]");
           fprintf(OutputFilePtr[CurrentSystem],"Young's modulus y: %18.10f %s\n\n",1.0/Compliances2D.by,UseReducedUnits?"[-]":"[GPa]");
 
-          fprintf(OutputFilePtr[CurrentSystem],"Poison's ratios %s\n",UseReducedUnits?"[-]":"[GPa]");
+          fprintf(OutputFilePtr[CurrentSystem],"Poison's ratios %s\n","[-]");
           fprintf(OutputFilePtr[CurrentSystem],"---------------------\n");
 
           fprintf(OutputFilePtr[CurrentSystem],"%18.10f %18.10f %s\n",
-                  -Compliances2D.ax/Compliances2D.ax,-Compliances2D.bx/Compliances2D.by,UseReducedUnits?"[-]":"[GPa]");
+                  -Compliances2D.ax/Compliances2D.ax,-Compliances2D.bx/Compliances2D.by,"[-]");
           fprintf(OutputFilePtr[CurrentSystem],"%18.10f %18.10f %s\n\n",
-                  -Compliances2D.ay/Compliances2D.ax,-Compliances2D.by/Compliances2D.by,UseReducedUnits?"[-]":"[GPa]");
+                  -Compliances2D.ay/Compliances2D.ax,-Compliances2D.by/Compliances2D.by,"[-]");
 
           VoigtMatrix2D=ConvertToVoigt2D(ElasticConstants);
           EigenSystemVoigt3x3(VoigtMatrix2D,StabilityEigenValues);
@@ -6193,14 +6214,14 @@ void ComputeElasticConstantsAfterMinimization(int np,int nb,REAL *x)
           fprintf(OutputFilePtr[CurrentSystem],"Young's modulus y: %18.10f %s\n",1.0/Compliances3D.C22,UseReducedUnits?"[-]":"[GPa]");
           fprintf(OutputFilePtr[CurrentSystem],"Young's modulus z: %18.10f %s\n\n",1.0/Compliances3D.C33,UseReducedUnits?"[-]":"[GPa]");
 
-          fprintf(OutputFilePtr[CurrentSystem],"Poison's ratios %s\n",UseReducedUnits?"[-]":"[GPa]");
+          fprintf(OutputFilePtr[CurrentSystem],"Poison's ratios %s\n","[-]");
           fprintf(OutputFilePtr[CurrentSystem],"---------------------\n");
           fprintf(OutputFilePtr[CurrentSystem],"%18.10f %18.10f %18.10f %s\n",
-                  -Compliances3D.C11/Compliances3D.C11,-Compliances3D.C12/Compliances3D.C22,-Compliances3D.C13/Compliances3D.C33,UseReducedUnits?"[-]":"[GPa]");
+                  -Compliances3D.C11/Compliances3D.C11,-Compliances3D.C12/Compliances3D.C22,-Compliances3D.C13/Compliances3D.C33,"[-]");
           fprintf(OutputFilePtr[CurrentSystem],"%18.10f %18.10f %18.10f %s\n",
-                  -Compliances3D.C21/Compliances3D.C11,-Compliances3D.C22/Compliances3D.C22,-Compliances3D.C23/Compliances3D.C33,UseReducedUnits?"[-]":"[GPa]");
+                  -Compliances3D.C21/Compliances3D.C11,-Compliances3D.C22/Compliances3D.C22,-Compliances3D.C23/Compliances3D.C33,"[-]");
           fprintf(OutputFilePtr[CurrentSystem],"%18.10f %18.10f %18.10f %s\n\n",
-                  -Compliances3D.C31/Compliances3D.C11,-Compliances3D.C32/Compliances3D.C22,-Compliances3D.C33/Compliances3D.C33,UseReducedUnits?"[-]":"[GPa]");
+                  -Compliances3D.C31/Compliances3D.C11,-Compliances3D.C32/Compliances3D.C22,-Compliances3D.C33/Compliances3D.C33,"[-]");
 
 
           KVoigt=(VoigtMatrix3D.C11+VoigtMatrix3D.C22+VoigtMatrix3D.C33+2.0*(VoigtMatrix3D.C12+VoigtMatrix3D.C13+VoigtMatrix3D.C23))/9.0;
@@ -6416,6 +6437,10 @@ void SnymanMinimization(int np,int nb,REAL *x,int run)
       v[i]=v_new[i];
       if(accepted) a[i]=a_new[i];
     }
+
+    // the gradient is with respect to the current box: redefine the cell-variables (and the positions) with respect to
+    // the current box, so that the steps are taken in the same frame as the gradient ('a' and 'v' are left unchanged)
+    RebaseCellVariablesToCurrentBox(np,nb,x);
   }
   DeltaT=StoredDeltaT;
 

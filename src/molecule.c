@@ -345,6 +345,26 @@ int IsFractionalCationMolecule(int m)
   return ((IsFractionalCFMCCationMolecule(m))||(IsFractionalReactionCationMolecule(m)));
 }
 
+// the atom 'k' (0-4) of the enantioface-check of component 'comp' in the current system, from its definition
+// (the definition is stored in binary restart-files, an atom-pointer is not valid in another run)
+ATOM *GetEnantiofaceAtom(int comp,int k)
+{
+  int m,a;
+
+  m=Components[comp].EnantiofaceAtomDefinitions[k][1];
+  a=Components[comp].EnantiofaceAtomDefinitions[k][2];
+  switch(Components[comp].EnantiofaceAtomDefinitions[k][0])
+  {
+    case FRAMEWORK:
+      return &Framework[CurrentSystem].Atoms[m][a];
+    case CATION:
+      return &Cations[CurrentSystem][m].Atoms[a];
+    case ADSORBATE:
+    default:
+      return &Adsorbates[CurrentSystem][m].Atoms[a];
+  }
+}
+
 int IsFractionalCFMCAdsorbateMolecule(int m)
 {
   int i;
@@ -1838,8 +1858,9 @@ void ReadComponentDefinition(int comp)
 
   // allocate excluded pairs
   Components[comp].ExcludedIntraChargeCharge=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
-  Components[comp].ExcludedIntraChargeBondDipole=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
-  Components[comp].ExcludedIntraBondDipoleBondDipole=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
+  // (all charge/bond-dipole pairs and all bond-dipole pairs are excluded: the number of bond dipoles can exceed the number of atoms)
+  Components[comp].ExcludedIntraChargeBondDipole=(PAIR*)calloc(MAX2(1,Components[comp].NumberOfAtoms*Components[comp].NumberOfBondDipoles),sizeof(PAIR));
+  Components[comp].ExcludedIntraBondDipoleBondDipole=(PAIR*)calloc(MAX2(1,SQR(Components[comp].NumberOfBondDipoles)),sizeof(PAIR));
 
   // reading Chirality centers
   if(Components[comp].NumberOfChiralityCenters>0)
@@ -5082,7 +5103,9 @@ void InitializeVelocityAdsorbate(int m)
   VECTOR I,posA,posB,dr,velA,velB;
   REAL length,wwA,wwB,max_error;
   REAL MassA,MassB,vel;
-  int FixedA,FixedB;
+  int FixedA,FixedB,PartialA,PartialB;
+  VECTOR wA,wB;
+  REAL denom,lambda;
   const int max_iter=5000;
 
   Type=Adsorbates[CurrentSystem][m].Type;
@@ -5179,6 +5202,31 @@ void InitializeVelocityAdsorbate(int m)
         if(FixedA) { wwA=0.0; wwB=vel; }
         if(FixedB) { wwA=vel; wwB=0.0; }
 
+        // a partially fixed atom does not move in its fixed directions: project with the per-direction inverse masses (as in RATTLE)
+        PartialA=(Adsorbates[CurrentSystem][m].Atoms[A].Fixed.x||Adsorbates[CurrentSystem][m].Atoms[A].Fixed.y||Adsorbates[CurrentSystem][m].Atoms[A].Fixed.z)&&(!FixedA);
+        PartialB=(Adsorbates[CurrentSystem][m].Atoms[B].Fixed.x||Adsorbates[CurrentSystem][m].Atoms[B].Fixed.y||Adsorbates[CurrentSystem][m].Atoms[B].Fixed.z)&&(!FixedB);
+        if(PartialA||PartialB)
+        {
+          wA.x=Adsorbates[CurrentSystem][m].Atoms[A].Fixed.x?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wA.y=Adsorbates[CurrentSystem][m].Atoms[A].Fixed.y?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wA.z=Adsorbates[CurrentSystem][m].Atoms[A].Fixed.z?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wB.x=Adsorbates[CurrentSystem][m].Atoms[B].Fixed.x?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          wB.y=Adsorbates[CurrentSystem][m].Atoms[B].Fixed.y?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          wB.z=Adsorbates[CurrentSystem][m].Atoms[B].Fixed.z?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          denom=(wA.x+wB.x)*SQR(dr.x)+(wA.y+wB.y)*SQR(dr.y)+(wA.z+wB.z)*SQR(dr.z);
+          if(denom>0.0)
+          {
+            lambda=vel/denom;
+            Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=lambda*wA.x*dr.x;
+            Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=lambda*wA.y*dr.y;
+            Adsorbates[CurrentSystem][m].Atoms[A].Velocity.z-=lambda*wA.z*dr.z;
+            Adsorbates[CurrentSystem][m].Atoms[B].Velocity.x+=lambda*wB.x*dr.x;
+            Adsorbates[CurrentSystem][m].Atoms[B].Velocity.y+=lambda*wB.y*dr.y;
+            Adsorbates[CurrentSystem][m].Atoms[B].Velocity.z+=lambda*wB.z*dr.z;
+          }
+          continue;
+        }
+
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.x-=wwA*dr.x;
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.y-=wwA*dr.y;
         Adsorbates[CurrentSystem][m].Atoms[A].Velocity.z-=wwA*dr.z;
@@ -5248,7 +5296,9 @@ void InitializeVelocityCation(int m)
   VECTOR I,posA,posB,dr,velA,velB;
   REAL length,wwA,wwB,max_error;
   REAL MassA,MassB,vel;
-  int FixedA,FixedB;
+  int FixedA,FixedB,PartialA,PartialB;
+  VECTOR wA,wB;
+  REAL denom,lambda;
   const int max_iter=5000;
 
   Type=Cations[CurrentSystem][m].Type;
@@ -5343,6 +5393,31 @@ void InitializeVelocityCation(int m)
         if(FixedA&&FixedB) continue;
         if(FixedA) { wwA=0.0; wwB=vel; }
         if(FixedB) { wwA=vel; wwB=0.0; }
+
+        // a partially fixed atom does not move in its fixed directions: project with the per-direction inverse masses (as in RATTLE)
+        PartialA=(Cations[CurrentSystem][m].Atoms[A].Fixed.x||Cations[CurrentSystem][m].Atoms[A].Fixed.y||Cations[CurrentSystem][m].Atoms[A].Fixed.z)&&(!FixedA);
+        PartialB=(Cations[CurrentSystem][m].Atoms[B].Fixed.x||Cations[CurrentSystem][m].Atoms[B].Fixed.y||Cations[CurrentSystem][m].Atoms[B].Fixed.z)&&(!FixedB);
+        if(PartialA||PartialB)
+        {
+          wA.x=Cations[CurrentSystem][m].Atoms[A].Fixed.x?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wA.y=Cations[CurrentSystem][m].Atoms[A].Fixed.y?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wA.z=Cations[CurrentSystem][m].Atoms[A].Fixed.z?0.0:((MassA>0.0)?1.0/MassA:0.0);
+          wB.x=Cations[CurrentSystem][m].Atoms[B].Fixed.x?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          wB.y=Cations[CurrentSystem][m].Atoms[B].Fixed.y?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          wB.z=Cations[CurrentSystem][m].Atoms[B].Fixed.z?0.0:((MassB>0.0)?1.0/MassB:0.0);
+          denom=(wA.x+wB.x)*SQR(dr.x)+(wA.y+wB.y)*SQR(dr.y)+(wA.z+wB.z)*SQR(dr.z);
+          if(denom>0.0)
+          {
+            lambda=vel/denom;
+            Cations[CurrentSystem][m].Atoms[A].Velocity.x-=lambda*wA.x*dr.x;
+            Cations[CurrentSystem][m].Atoms[A].Velocity.y-=lambda*wA.y*dr.y;
+            Cations[CurrentSystem][m].Atoms[A].Velocity.z-=lambda*wA.z*dr.z;
+            Cations[CurrentSystem][m].Atoms[B].Velocity.x+=lambda*wB.x*dr.x;
+            Cations[CurrentSystem][m].Atoms[B].Velocity.y+=lambda*wB.y*dr.y;
+            Cations[CurrentSystem][m].Atoms[B].Velocity.z+=lambda*wB.z*dr.z;
+          }
+          continue;
+        }
 
         Cations[CurrentSystem][m].Atoms[A].Velocity.x-=wwA*dr.x;
         Cations[CurrentSystem][m].Atoms[A].Velocity.y-=wwA*dr.y;
@@ -6822,7 +6897,7 @@ int ValidCartesianPoint(int i, POINT pos)
   REAL rr;
 
 
-  if(!Components[CurrentComponent].RestrictMoves) return TRUE;
+  if(!Components[i].RestrictMoves) return TRUE;
 
   // convert to fractional position between 0 and 1
   s.x=InverseBox[CurrentSystem].ax*pos.x+InverseBox[CurrentSystem].bx*pos.y+InverseBox[CurrentSystem].cx*pos.z;
@@ -7727,7 +7802,8 @@ void WriteRestartComponent(FILE *FilePtr)
     fwrite(Components[i].NumberOfBlockCenters,sizeof(int),NumberOfSystems,FilePtr);
 
     // 'BiasingFunction.n' is the number of knots (the length of the spline arrays); it is restored by the fread of the COMPONENT struct
-    // (restart-files of older versions stored one entry less, consistently in their 'BiasingFunction.n')
+    // (version-1 restart-files: 'BiasingFunction.n' was the number of intervals, n entries of the spline arrays and n+1 of
+    //  'FreeEnergyXdata' were stored; converted when read)
     if(Components[i].Biased)
     {
       n=Components[i].BiasingFunction.n;
@@ -7997,6 +8073,11 @@ void ReadRestartComponent(FILE *FilePtr)
   Components=(COMPONENT*)calloc(NumberOfComponents,sizeof(COMPONENT));
   fread(Components,sizeof(COMPONENT),NumberOfComponents,FilePtr);
 
+  // the stored atom-pointers of the enantioface-check are from the previous run: use 'GetEnantiofaceAtom' (from the definitions)
+  for(i=0;i<NumberOfComponents;i++)
+    for(j=0;j<5;j++)
+      Components[i].EnantiofaceAtoms[j]=NULL;
+
   ReactantsStoichiometry=(int**)calloc(NumberOfReactions,sizeof(int*));
   ProductsStoichiometry=(int**)calloc(NumberOfReactions,sizeof(int*));
   for(i=0;i<NumberOfReactions;i++)
@@ -8043,6 +8124,8 @@ void ReadRestartComponent(FILE *FilePtr)
     if(Components[i].Biased)
     {
       n=Components[i].BiasingFunction.n;
+      // version 1: 'BiasingFunction.n' was the number of intervals (one less than the number of knots)
+      if(readversionNumber<2) n++;
       Components[i].BiasingFunction.a=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.b=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.c=(REAL*)calloc(n,sizeof(REAL));
@@ -8102,7 +8185,25 @@ void ReadRestartComponent(FILE *FilePtr)
       fread(Components[i].BiasingFunction.d,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.x,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.y,sizeof(REAL),n,FilePtr);
-      fread(Components[i].FreeEnergyXdata,sizeof(REAL),n,FilePtr);
+      if(readversionNumber<2)
+      {
+        // version 1 stored 'n' (the number of intervals) entries of the spline arrays and n+1 knots of 'FreeEnergyXdata':
+        // convert to the current convention ('n' is the number of knots; the coefficients of the last knot are not used)
+        REAL h;
+
+        fread(Components[i].FreeEnergyXdata,sizeof(REAL),n+1,FilePtr);
+        Components[i].BiasingFunction.x[n]=Components[i].FreeEnergyXdata[n];
+        if(n>0)
+        {
+          h=Components[i].FreeEnergyXdata[n]-Components[i].FreeEnergyXdata[n-1];
+          Components[i].BiasingFunction.y[n]=((Components[i].BiasingFunction.d[n-1]*h+Components[i].BiasingFunction.c[n-1])*h+
+                                              Components[i].BiasingFunction.b[n-1])*h+Components[i].BiasingFunction.a[n-1];
+          Components[i].BiasingFunction.a[n]=Components[i].BiasingFunction.y[n];
+        }
+        Components[i].BiasingFunction.n=n+1;
+      }
+      else
+        fread(Components[i].FreeEnergyXdata,sizeof(REAL),n,FilePtr);
     }
 
     fread(Components[i].Fixed,sizeof(int),Components[i].NumberOfAtoms,FilePtr);

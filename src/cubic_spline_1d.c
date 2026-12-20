@@ -118,8 +118,9 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
   alpha=MAX2(MIN2(a,b),x[0]);
   beta=MIN2(MAX2(a,b),x[n-1]);
 
-  k=Interval(n,alpha,x);
-  l=Interval(n,beta,x);
+  // there are n-1 spline-pieces (i=0..n-2)
+  k=Interval(n-1,alpha,x);
+  l=Interval(n-1,beta,x);
 
   r=0.0;
   if(k==l)      // a and b in the same spline-piece
@@ -130,7 +131,7 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
     d=((3.0*spline.d[k]*(beta-x[k])+2.0*spline.c[k])*(beta-x[k])+spline.b[k])-
       ((3.0*spline.d[k]*(alpha-x[k])+2.0*spline.c[k])*(alpha-x[k])+spline.b[k]);
     r=h*(f-h*d/6.0);
-    return 0.5*r;
+    return (a<=b)?0.5*r:-0.5*r;
   }
   else
   {
@@ -153,7 +154,7 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
     f=((spline.d[l]*h+spline.c[l])*h+spline.b[l])*h+2.0*spline.a[l];
     d=(3.0*spline.d[l]*h+2.0*spline.c[l])*h;
     r+=h*(f-h*d/6.0);
-    return 0.5*r;
+    return (a<=b)?0.5*r:-0.5*r;
   }
 }
 
@@ -951,7 +952,7 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
       h2=(REAL*)calloc(n+1,sizeof(REAL));
       md=(REAL*)calloc(n+1,sizeof(REAL));
       rs=(REAL*)calloc(n+1,sizeof(REAL));
-      hup=(REAL*)calloc(9*n-11,sizeof(REAL));
+      if(n>=6) hup=(REAL*)calloc(9*n-11,sizeof(REAL)); // only used for n>=6 (glsppe)
       break;
     default:
       break;

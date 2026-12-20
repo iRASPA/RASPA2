@@ -1718,6 +1718,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                   chargeB=scalingB*Adsorbates[CurrentSystem][j].Atoms[l].Charge;
 
                   energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                  if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                   if(ncell==0)
                     UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=energy;
@@ -1752,6 +1753,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                   chargeB=scalingB*Cations[CurrentSystem][j].Atoms[l].Charge;
 
                   energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                  if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                   UAdsorbateCationChargeChargeReal[CurrentSystem]+=energy;
                 }
@@ -1796,6 +1798,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                   chargeB=scalingB*Cations[CurrentSystem][j].Atoms[l].Charge;
 
                   energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                  if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                   if(ncell==0)
                     UCationCationChargeChargeReal[CurrentSystem]+=energy;
@@ -1842,6 +1845,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                 chargeB=scalingB*Adsorbates[CurrentSystem][j].Atoms[l].Charge;
 
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                 UAdsorbateAdsorbateChargeChargeReal[CurrentSystem]+=energy;
               }
@@ -1869,6 +1873,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                 chargeB=scalingB*Cations[CurrentSystem][j].Atoms[l].Charge;
 
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                 UAdsorbateCationChargeChargeReal[CurrentSystem]+=energy;
               }
@@ -1908,6 +1913,7 @@ int CalculateTotalInterChargeChargeCoulombEnergy(void)
                 chargeB=scalingB*Cations[CurrentSystem][j].Atoms[l].Charge;
 
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(r2));
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                 UCationCationChargeChargeReal[CurrentSystem]+=energy;
               }

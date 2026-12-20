@@ -46,6 +46,7 @@
 #include "output.h"
 #include "movies.h"
 #include "utils.h"
+#include "warnings.h"
 
 int (**CellListMap)[27];
 
@@ -770,9 +771,36 @@ void InitializeReplicaBox(void)
   int i,j,k;
   int k1,k2,k3,ncell,imap;
 
-  if(NumberOfReplicaCells[CurrentSystem].x<NumberOfUnitCells[CurrentSystem].x) NumberOfReplicaCells[CurrentSystem].x=1;
-  if(NumberOfReplicaCells[CurrentSystem].y<NumberOfUnitCells[CurrentSystem].y) NumberOfReplicaCells[CurrentSystem].y=1;
-  if(NumberOfReplicaCells[CurrentSystem].z<NumberOfUnitCells[CurrentSystem].z) NumberOfReplicaCells[CurrentSystem].z=1;
+  // 'ReplicaUnitCells' is the number of copies of the simulation box (which itself contains 'UnitCells' unit cells)
+  // in each direction: at least 1 (the box itself)
+  if((NumberOfReplicaCells[CurrentSystem].x<1)||(NumberOfReplicaCells[CurrentSystem].y<1)||(NumberOfReplicaCells[CurrentSystem].z<1))
+  {
+    INT_VECTOR3 input=NumberOfReplicaCells[CurrentSystem];
+
+    if(NumberOfReplicaCells[CurrentSystem].x<1) NumberOfReplicaCells[CurrentSystem].x=1;
+    if(NumberOfReplicaCells[CurrentSystem].y<1) NumberOfReplicaCells[CurrentSystem].y=1;
+    if(NumberOfReplicaCells[CurrentSystem].z<1) NumberOfReplicaCells[CurrentSystem].z=1;
+
+    fprintf(stderr,"WARNING: 'ReplicaUnitCells %d %d %d' of system %d changed to %d %d %d (the number of copies of the simulation\n"
+                   "         box has to be at least 1 in each direction)\n",input.x,input.y,input.z,CurrentSystem,
+                   NumberOfReplicaCells[CurrentSystem].x,NumberOfReplicaCells[CurrentSystem].y,NumberOfReplicaCells[CurrentSystem].z);
+
+    // the warning (with the input and the used values) is printed in the output-file by 'PrintWarningStatus'
+    if(NumberOfWarnings&&(NumberOfWarnings[CurrentSystem]<MAX_NUMBER_OF_WARNINGS))
+    {
+      int n=NumberOfWarnings[CurrentSystem];
+
+      Warnings[CurrentSystem][n]=REPLICA_UNIT_CELLS_CHANGED;
+      sprintf(WarningValues[CurrentSystem][n][0],"%d",input.x);
+      sprintf(WarningValues[CurrentSystem][n][1],"%d",input.y);
+      sprintf(WarningValues[CurrentSystem][n][2],"%d",input.z);
+      sprintf(WarningValues[CurrentSystem][n][3],"%d",NumberOfReplicaCells[CurrentSystem].x);
+      sprintf(WarningValues[CurrentSystem][n][4],"%d",NumberOfReplicaCells[CurrentSystem].y);
+      sprintf(WarningValues[CurrentSystem][n][5],"%d",NumberOfReplicaCells[CurrentSystem].z);
+      NumberOfWarningValues[CurrentSystem][n]=6;
+      NumberOfWarnings[CurrentSystem]++;
+    }
+  }
 
   TotalNumberOfReplicaCells[CurrentSystem]=NumberOfReplicaCells[CurrentSystem].x*NumberOfReplicaCells[CurrentSystem].y*
                              NumberOfReplicaCells[CurrentSystem].z;

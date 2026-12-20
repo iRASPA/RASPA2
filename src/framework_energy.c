@@ -2987,7 +2987,7 @@ int CalculateFrameworkAdsorbateChargeChargeEnergy(void)
 {
   int i,j,k,f1;
   int typeA,typeB,type;
-  REAL r,rr;
+  REAL r,rr,energy;
   REAL chargeA,chargeB;
   VECTOR posA,posB,dr;
   REAL scalingA;
@@ -3007,7 +3007,9 @@ int CalculateFrameworkAdsorbateChargeChargeEnergy(void)
 
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalAdsorbateMolecule(i)))
       {
-        UHostAdsorbateChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
+        energy=InterpolateCoulombGrid(typeA,posA);
+        if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+        UHostAdsorbateChargeChargeReal[CurrentSystem]+=energy;
       }
       else
       {
@@ -3029,7 +3031,9 @@ int CalculateFrameworkAdsorbateChargeChargeEnergy(void)
               r=sqrt(rr);
               chargeB=Framework[CurrentSystem].Atoms[f1][k].Charge;
 
-              UHostAdsorbateChargeChargeReal[CurrentSystem]+=PotentialValueCoulombic(chargeA,chargeB,r);
+              energy=PotentialValueCoulombic(chargeA,chargeB,r);
+              if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+              UHostAdsorbateChargeChargeReal[CurrentSystem]+=energy;
             }
           }
         }
@@ -3043,7 +3047,7 @@ int CalculateFrameworkCationChargeChargeEnergy(void)
 {
   int i,j,k,f1;
   int typeA,typeB,type;
-  REAL r,rr;
+  REAL r,rr,energy;
   REAL chargeA,chargeB;
   VECTOR posA,posB,dr;
   REAL scalingA;
@@ -3063,7 +3067,9 @@ int CalculateFrameworkCationChargeChargeEnergy(void)
 
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalCationMolecule(i)))
       {
-        UHostCationChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
+        energy=InterpolateCoulombGrid(typeA,posA);
+        if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+        UHostCationChargeChargeReal[CurrentSystem]+=energy;
       }
       else
       {
@@ -3085,7 +3091,9 @@ int CalculateFrameworkCationChargeChargeEnergy(void)
               r=sqrt(rr);
               chargeB=Framework[CurrentSystem].Atoms[f1][k].Charge;
 
-              UHostCationChargeChargeReal[CurrentSystem]+=PotentialValueCoulombic(chargeA,chargeB,r);
+              energy=PotentialValueCoulombic(chargeA,chargeB,r);
+              if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+              UHostCationChargeChargeReal[CurrentSystem]+=energy;
             }
           }
         }
@@ -5080,7 +5088,9 @@ int CalculateFrameworkAdsorbateReplicaChargeChargeEnergy(void)
 
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalAdsorbateMolecule(i)))
       {
-        UHostAdsorbateChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
+        energy=InterpolateCoulombGrid(typeA,posA);
+        if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+        UHostAdsorbateChargeChargeReal[CurrentSystem]+=energy;
       }
       else
       {
@@ -5103,6 +5113,7 @@ int CalculateFrameworkAdsorbateReplicaChargeChargeEnergy(void)
               if(rr<CutOffChargeChargeSquared[CurrentSystem])
               {
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(rr));
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                 // energy
                 UHostAdsorbateChargeChargeReal[CurrentSystem]+=energy;
@@ -5141,7 +5152,9 @@ int CalculateFrameworkCationReplicaChargeChargeEnergy(void)
 
       if((Framework[CurrentSystem].FrameworkModel==GRID)&&(CoulombGrid)&&(!IsFractionalCationMolecule(i)))
       {
-        UHostCationChargeChargeReal[CurrentSystem]+=InterpolateCoulombGrid(typeA,posA);
+        energy=InterpolateCoulombGrid(typeA,posA);
+        if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
+        UHostCationChargeChargeReal[CurrentSystem]+=energy;
       }
       else
       {
@@ -5164,6 +5177,7 @@ int CalculateFrameworkCationReplicaChargeChargeEnergy(void)
               if(rr<CutOffChargeChargeSquared[CurrentSystem])
               {
                 energy=PotentialValueCoulombic(chargeA,chargeB,sqrt(rr));
+                if(energy>=EnergyOverlapCriteria) OverlapInTotalEnergy=TRUE;
 
                 // energy
                 UHostCationChargeChargeReal[CurrentSystem]+=energy;

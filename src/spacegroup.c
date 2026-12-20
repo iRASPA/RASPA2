@@ -450,7 +450,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {273,"PBMA",57,ORIGIN_1_BCA,3,"P b m a","P 21/b 21/m 2/a","D2h.11","-P 2a 2ab",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {274,"PCMB",57,ORIGIN_1_ACmB,6,"P c m b","P 2/c 21/m 21/b","D2h.11","-P 2bc 2c",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 
-{275,"PNNM",58,ORIGIN_1_ABC,1,"P n n m","P 21/n 21n 2/m","D2h.12","-P 2 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,TRUE},
+{275,"PNNM",58,ORIGIN_1_ABC,1,"P n n m","P 21/n 21/n 2/m","D2h.12","-P 2 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,TRUE},
 {276,"PMNN",58,ORIGIN_1_CAB,2,"P m n n","P 2/m 21/n 21/n","D2h.12","-P 2n 2",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {277,"PNMN",58,ORIGIN_1_BCA,3,"P n m n","P 21/n 2/m 21/n","D2h.12","-P 2n 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 
@@ -3858,7 +3858,7 @@ int GetSpaceGroupFromHallStringWithSpacesRemoved(char *hall)
   {
     for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
     {
-      strcpy(string1,hall);
+      snprintf(string1,sizeof(string1),"%s",hall);  // bounded: the cif argument can be longer than any symbol
       RemoveWhiteSpacesFromString(string1);
       strcpy(string2,SpaceGroupData[i].HallSpaceGroupSymbol);
       RemoveWhiteSpacesFromString(string2);
@@ -3878,7 +3878,7 @@ int GetSpaceGroupFromHermannMauguinStringWithSpacesRemoved(char *hm)
   {
     for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
     {
-      strcpy(string1,hm);
+      snprintf(string1,sizeof(string1),"%s",hm);  // bounded: the cif argument can be longer than any symbol
       RemoveWhiteSpacesFromString(string1);
       strcpy(string2,SpaceGroupData[i].ShortInternationalHermannMauguinSpaceGroupSymbol);
       RemoveWhiteSpacesFromString(string2);
@@ -3888,10 +3888,29 @@ int GetSpaceGroupFromHermannMauguinStringWithSpacesRemoved(char *hm)
     // try without information on the origin, e.g. "Fd-3m" instead of "Fd-3m:1" (as in GetSpaceGroupFromHermannMauguinString)
     for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
     {
-      strcpy(string1,hm);
+      snprintf(string1,sizeof(string1),"%s",hm);  // bounded: the cif argument can be longer than any symbol
       RemoveWhiteSpacesFromString(string1);
       strcpy(string2,"");
       sscanf(SpaceGroupData[i].ShortInternationalHermannMauguinSpaceGroupSymbol,"%[^:]%*[^\n]",string2);
+      RemoveWhiteSpacesFromString(string2);
+      if(strncasecmp(string1,string2,MAX2(strlen(string1),strlen(string2)))==0) return SpaceGroupData[i].Identifier;
+    }
+
+    // try the long symbol, with and without information on the origin (as in GetSpaceGroupFromHermannMauguinString)
+    for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
+    {
+      snprintf(string1,sizeof(string1),"%s",hm);
+      RemoveWhiteSpacesFromString(string1);
+      snprintf(string2,sizeof(string2),"%s",SpaceGroupData[i].LongInternationalHermannMauguinSpaceGroupSymbol);
+      RemoveWhiteSpacesFromString(string2);
+      if(strncasecmp(string1,string2,MAX2(strlen(string1),strlen(string2)))==0) return SpaceGroupData[i].Identifier;
+    }
+    for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
+    {
+      snprintf(string1,sizeof(string1),"%s",hm);
+      RemoveWhiteSpacesFromString(string1);
+      strcpy(string2,"");
+      sscanf(SpaceGroupData[i].LongInternationalHermannMauguinSpaceGroupSymbol,"%63[^:]%*[^\n]",string2);
       RemoveWhiteSpacesFromString(string2);
       if(strncasecmp(string1,string2,MAX2(strlen(string1),strlen(string2)))==0) return SpaceGroupData[i].Identifier;
     }
@@ -3941,7 +3960,8 @@ void TestSpacegroup(void)
 
 VECTOR ConvertToAsymetricUnitCell(VECTOR pos)
 {
-  int i,j;
+  int i,j,pass;
+  REAL eps;
   VECTOR s,t;
   REAL tr[27][3]={{-1,-1,-1},{-1,-1,0},{-1,-1,1},{-1,0,-1},{-1,0,0},{-1,0,1},{-1,1,-1},{-1,1,0},{-1,1,1},{0,-1,-1},{0,-1,0},{0,-1,1},{0,0,-1},{0,0,0},{0,0,1},{0,1,-1},{0,1,0},{0,1,1},{1,-1,-1},{1,-1,0},{1,-1,1},{1,0,-1},{1,0,0},{1,0,1},{1,1,-1},{1,1,0},{1,1,1}};
 
@@ -3958,16 +3978,22 @@ VECTOR ConvertToAsymetricUnitCell(VECTOR pos)
   if(s.y<0.0) s.y+=1.0;
   if(s.z<0.0) s.z+=1.0;
   SpaceGroupInverseSymmetry(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework],s);
-  for(i=0;i<SpaceGroupSize;i++)
+  // first pass exact; second pass with a small tolerance for special positions on the boundary of the
+  // asymmetric unit (e.g. 1/3 or 1/6), which can miss the exact test by one rounding error
+  for(pass=0;pass<2;pass++)
   {
-    for(j=0;j<27;j++)
+    eps=(pass==0)?0.0:1e-8;
+    for(i=0;i<SpaceGroupSize;i++)
     {
-      // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
-      t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
-      t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
-      t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
-      if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework],t,0.0))
-        return t;
+      for(j=0;j<27;j++)
+      {
+        // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
+        t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
+        t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
+        t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
+        if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework],t,eps))
+          return t;
+      }
     }
   }
 
@@ -3976,7 +4002,8 @@ VECTOR ConvertToAsymetricUnitCell(VECTOR pos)
 
 VECTOR ConvertIonsToAsymetricUnitCell(VECTOR pos)
 {
-  int i,j;
+  int i,j,pass;
+  REAL eps;
   VECTOR s,t;
   REAL tr[27][3]={{-1,-1,-1},{-1,-1,0},{-1,-1,1},{-1,0,-1},{-1,0,0},{-1,0,1},{-1,1,-1},{-1,1,0},{-1,1,1},{0,-1,-1},{0,-1,0},{0,-1,1},{0,0,-1},{0,0,0},{0,0,1},{0,1,-1},{0,1,0},{0,1,1},{1,-1,-1},{1,-1,0},{1,-1,1},{1,0,-1},{1,0,0},{1,0,1},{1,1,-1},{1,1,0},{1,1,1}};
 
@@ -3993,16 +4020,22 @@ VECTOR ConvertIonsToAsymetricUnitCell(VECTOR pos)
   if(s.y<0.0) s.y+=1.0;
   if(s.z<0.0) s.z+=1.0;
   SpaceGroupInverseSymmetry(Framework[CurrentSystem].SpaceGroupIdentifier[0],s);
-  for(i=0;i<SpaceGroupSize;i++)
+  // first pass exact; second pass with a small tolerance for special positions on the boundary of the
+  // asymmetric unit (e.g. 1/3 or 1/6), which can miss the exact test by one rounding error
+  for(pass=0;pass<2;pass++)
   {
-    for(j=0;j<27;j++)
+    eps=(pass==0)?0.0:1e-8;
+    for(i=0;i<SpaceGroupSize;i++)
     {
-      // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
-      t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
-      t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
-      t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
-      if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[0],t,0.0))
-        return t;
+      for(j=0;j<27;j++)
+      {
+        // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
+        t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
+        t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
+        t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
+        if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[0],t,eps))
+          return t;
+      }
     }
   }
 

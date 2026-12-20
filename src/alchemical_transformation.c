@@ -617,6 +617,8 @@ int MakeInitialTransient(int NumberOldComponent)
 
 			// The current transient moities is added at the top of the adsorbates pile;
 			CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[CurrentSystem];
+			// no cation is excluded from the interactions of the growing transient molecule
+			CurrentCationMolecule=-1;
 			
 		    CurrentComponent=IndexExtraComponent[Comp];
 		    
@@ -808,6 +810,79 @@ int MakeInitialTransient(int NumberOldComponent)
  *            | molecules that undergo the alchemical transformation.						     		 *                     					 
  * Parameters | No parameters																			 *
  *********************************************************************************************************/
+// The atom type whose pair settings (tail correction, shift) a pseudo atom uses: a transient atom
+// uses the type of the corresponding solvent atom (the same mapping as its PotentialType), any other
+// pseudo atom its own type.
+static int AlchemicalReferenceType(int i)
+{
+  if(i<InitialPseudoAtoms) return i;
+  return Components[SolventIndex].Type[(i-InitialPseudoAtoms)%Components[SolventIndex].NumberOfAtoms];
+}
+
+// The transient atoms interpolate Lennard-Jones parameters with a general mixing rule. Check that every atom
+// type involved (solvent atoms, the ions and all interaction partners) is Lennard-Jones or has no VDW interaction,
+// and that the ions (which replace solvent atom 0) map onto a Lennard-Jones solvent atom.
+static void CheckAlchemicalPotentialTypes(void)
+{
+  int i,j,k,r,s,f,a,c,type,solvent_type,ion_type;
+  static int warned=FALSE;
+
+  for(c=0;c<NumberOfComponents;c++)
+  {
+    if((c==IndexExtraComponent[0])||(c==IndexExtraComponent[1])) continue;
+    for(i=0;i<Components[c].NumberOfAtoms;i++)
+    {
+      type=Components[c].Type[i];
+      if((type<InitialPseudoAtoms)&&(PotentialType[type][type]!=LENNARD_JONES)&&(PotentialType[type][type]!=ZERO_POTENTIAL))
+      {
+        fprintf(stderr,"Error: Alchemical transformation is set up for LENNARD-JONES interaction (pseudo atom '%s' of component %d is not Lennard-Jones or 'none').\n",
+                PseudoAtoms[type].Name,c);
+        exit(0);
+      }
+    }
+  }
+  for(s=0;s<NumberOfSystems;s++)
+    for(f=0;f<Framework[s].NumberOfFrameworks;f++)
+      for(a=0;a<Framework[s].NumberOfAtoms[f];a++)
+      {
+        type=Framework[s].Atoms[f][a].Type;
+        if((PotentialType[type][type]!=LENNARD_JONES)&&(PotentialType[type][type]!=ZERO_POTENTIAL))
+        {
+          fprintf(stderr,"Error: Alchemical transformation is set up for LENNARD-JONES interaction (framework pseudo atom '%s' is not Lennard-Jones or 'none').\n",
+                  PseudoAtoms[type].Name);
+          exit(0);
+        }
+      }
+
+  solvent_type=Components[SolventIndex].Type[0];
+  for(r=0;r<NumberAlchemicalReactions;r++)
+    for(k=0;k<2;k++)
+    {
+      ion_type=Components[SaltIndex[r][k]].Type[0];
+      if((PotentialType[ion_type][ion_type]==LENNARD_JONES)&&(PotentialType[solvent_type][solvent_type]!=LENNARD_JONES))
+      {
+        fprintf(stderr,"Error: Alchemical transformation: the ion '%s' is Lennard-Jones, but the first atom '%s' of the solvent (which it replaces) is not.\n",
+                PseudoAtoms[ion_type].Name,PseudoAtoms[solvent_type].Name);
+        exit(0);
+      }
+      // the transient atoms use the pair settings of the solvent atom; warn when the ion has different ones
+      if(!warned)
+      {
+        for(j=0;j<InitialPseudoAtoms;j++)
+        {
+          if((PotentialType[ion_type][j]==ZERO_POTENTIAL)&&(PotentialType[solvent_type][j]==ZERO_POTENTIAL)) continue;
+          if((TailCorrection[ion_type][j]!=TailCorrection[solvent_type][j])||(ShiftPotential[ion_type][j]!=ShiftPotential[solvent_type][j]))
+          {
+            fprintf(stderr,"Warning: Alchemical transformation: the tail-correction/shift settings of the pair '%s'-'%s' differ from those of '%s'-'%s'; the transient atoms use the solvent settings ('%s'-'%s').\n",
+                    PseudoAtoms[ion_type].Name,PseudoAtoms[j].Name,PseudoAtoms[solvent_type].Name,PseudoAtoms[j].Name,PseudoAtoms[solvent_type].Name,PseudoAtoms[j].Name);
+            warned=TRUE;
+            break;
+          }
+        }
+      }
+    }
+}
+
 void ReallocateMemoryParameterTab(void)
 { 
 	 int k,i,j;
@@ -844,12 +919,7 @@ void ReallocateMemoryParameterTab(void)
 
 	 //-----------------------------------------------
 	 // allocate extra memory in Potentialtyoe
-	 if(PotentialType[0][0] != LENNARD_JONES)
-	 {
-		 fprintf(stderr,"Error: Alchemical transformation is set up for LENNARD-JONES interaction.\n");
-		 exit(0);
-	 }
-	 else
+	 CheckAlchemicalPotentialTypes();
 	 {
 		 // Step 3: allocate extra memory in PotentialType.
 		 PotentialType=(int**)realloc(PotentialType,(InitialPseudoAtoms+NumberExtraPseudoAtoms)*(sizeof(int*)));
@@ -927,7 +997,7 @@ void ReallocateMemoryParameterTab(void)
 		index = (InitialPseudoAtoms) + k*(Components[SolventIndex].NumberOfAtoms);
 		for(i=index;i<index+Components[SolventIndex].NumberOfAtoms;i++)
 		{
-			TailCorrection[i][i] = TailCorrection[0][0];
+			TailCorrection[i][i] = TailCorrection[AlchemicalReferenceType(i)][AlchemicalReferenceType(i)];
 		}
 	}
 	
@@ -941,8 +1011,8 @@ void ReallocateMemoryParameterTab(void)
 			continue;
 		}
 		
-		  TailCorrection[i][j]=TailCorrection[0][0];
-		  TailCorrection[j][i]=TailCorrection[0][0];
+		  TailCorrection[i][j]=TailCorrection[AlchemicalReferenceType(i)][AlchemicalReferenceType(j)];
+		  TailCorrection[j][i]=TailCorrection[AlchemicalReferenceType(j)][AlchemicalReferenceType(i)];
 	  }
 	}
 	
@@ -968,7 +1038,7 @@ void ReallocateMemoryParameterTab(void)
 		index = (InitialPseudoAtoms) + k*(Components[SolventIndex].NumberOfAtoms);
 		for(i=index;i<index+Components[SolventIndex].NumberOfAtoms;i++)
 		{
-			ShiftPotential[i][i] = ShiftPotential[0][0];
+			ShiftPotential[i][i] = ShiftPotential[AlchemicalReferenceType(i)][AlchemicalReferenceType(i)];
 		}
 	}
 	
@@ -982,8 +1052,8 @@ void ReallocateMemoryParameterTab(void)
 			continue;
 		}
 		
-		  ShiftPotential[i][j]=ShiftPotential[0][0];
-		  ShiftPotential[j][i]=ShiftPotential[0][0];
+		  ShiftPotential[i][j]=ShiftPotential[AlchemicalReferenceType(i)][AlchemicalReferenceType(j)];
+		  ShiftPotential[j][i]=ShiftPotential[AlchemicalReferenceType(j)][AlchemicalReferenceType(i)];
 	  }
     }	
 }
@@ -2789,8 +2859,8 @@ void AllocateTransientComponentMemory(void)
 	  
 	  // allocate excluded pairs
 	  Components[comp].ExcludedIntraChargeCharge=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
-	  Components[comp].ExcludedIntraChargeBondDipole=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
-	  Components[comp].ExcludedIntraBondDipoleBondDipole=(PAIR*)calloc(SQR(Components[comp].NumberOfAtoms),sizeof(PAIR));
+	  Components[comp].ExcludedIntraChargeBondDipole=(PAIR*)calloc(MAX2(1,Components[comp].NumberOfAtoms*Components[comp].NumberOfBondDipoles),sizeof(PAIR));
+	  Components[comp].ExcludedIntraBondDipoleBondDipole=(PAIR*)calloc(MAX2(1,SQR(Components[comp].NumberOfBondDipoles)),sizeof(PAIR));
 	  
 	  // Attribute Bond-data
 	  if(Components[comp].NumberOfBonds>0)

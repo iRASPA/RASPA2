@@ -424,6 +424,7 @@ void WriteVTK(int system)
   int MaxNumberOfListAtoms;
   int TotalNumberOfListAtoms;
   int index;
+  INT_VECTOR3 NumberOfVTKGridPoints;
 
   // Don't make files and folders when streaming, dammit!
   if (STREAM)
@@ -1268,10 +1269,10 @@ void WriteVTK(int system)
     else
     {
       CurrentSystem=system;
-      // compute the number of grid points
-      NumberOfVDWGridPoints.x=(int)(Size.x/SpacingVDWGrid);
-      NumberOfVDWGridPoints.y=(int)(Size.y/SpacingVDWGrid);
-      NumberOfVDWGridPoints.z=(int)(Size.z/SpacingVDWGrid);
+      // compute the number of grid points (local: the global NumberOfVDWGridPoints belongs to the VDW interpolation grid)
+      NumberOfVTKGridPoints.x=(int)(Size.x/SpacingVDWGrid);
+      NumberOfVTKGridPoints.y=(int)(Size.y/SpacingVDWGrid);
+      NumberOfVTKGridPoints.z=(int)(Size.z/SpacingVDWGrid);
 
       for(l=0;l<NumberOfGrids;l++)
       {
@@ -1281,28 +1282,28 @@ void WriteVTK(int system)
         fprintf(FilePtr,"energy zeolite\n");
         fprintf(FilePtr,"ASCII\n");
         fprintf(FilePtr,"DATASET STRUCTURED_POINTS\n");
-        fprintf(FilePtr,"DIMENSIONS %d %d %d\n",NumberOfVDWGridPoints.x+1,
-          NumberOfVDWGridPoints.y+1,NumberOfVDWGridPoints.z+1);
+        fprintf(FilePtr,"DIMENSIONS %d %d %d\n",NumberOfVTKGridPoints.x+1,
+          NumberOfVTKGridPoints.y+1,NumberOfVTKGridPoints.z+1);
 
         max=MAX2(Size.x,MAX2(Size.y,Size.z));
         fprintf(FilePtr,"ASPECT_RATIO %lf %lf %lf\n",(double)(Size.x/max),(double)(Size.y/max),(double)(Size.z/max));
         fprintf(FilePtr,"ORIGIN 0.0 0.0 0.0\n");
         fprintf(FilePtr,"\n");
-        fprintf(FilePtr,"POINT_DATA %d\n",(NumberOfVDWGridPoints.x+1)*(NumberOfVDWGridPoints.y+1)*
-                (NumberOfVDWGridPoints.z+1));
+        fprintf(FilePtr,"POINT_DATA %d\n",(NumberOfVTKGridPoints.x+1)*(NumberOfVTKGridPoints.y+1)*
+                (NumberOfVTKGridPoints.z+1));
         fprintf(FilePtr,"SCALARS scalars float\n");
         fprintf(FilePtr,"LOOKUP_TABLE default\n");
 
         // VTK structured points: x runs fastest, z slowest
-        for(k=0;k<=NumberOfVDWGridPoints.z;k++)
+        for(k=0;k<=NumberOfVTKGridPoints.z;k++)
         {
-          for(j=0;j<=NumberOfVDWGridPoints.y;j++)
+          for(j=0;j<=NumberOfVTKGridPoints.y;j++)
           {
-            for(i=0;i<=NumberOfVDWGridPoints.x;i++)
+            for(i=0;i<=NumberOfVTKGridPoints.x;i++)
             {
-              posA.x=i*Size.x/NumberOfVDWGridPoints.x+shift.x;
-              posA.y=j*Size.y/NumberOfVDWGridPoints.y+shift.y;
-              posA.z=k*Size.z/NumberOfVDWGridPoints.z+shift.z;
+              posA.x=i*Size.x/NumberOfVTKGridPoints.x+shift.x;
+              posA.y=j*Size.y/NumberOfVTKGridPoints.y+shift.y;
+              posA.z=k*Size.z/NumberOfVTKGridPoints.z+shift.z;
 
               value=CalculateFrameworkVDWEnergyAtPosition(posA,GridTypeList[l],1.0);
               fprintf(FilePtr,"%f\n",value);
