@@ -861,7 +861,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
 
   // sampling histograms of the bend angle between 3 selected atoms
   fprintf(FilePtr,"Bend Angle histograms: %s\n",ComputeBendAngleHistograms[system]?"yes":"no");
-  if(ComputeDistanceHistograms[system])
+  if(ComputeBendAngleHistograms[system])
   {
     fprintf(FilePtr,"\tbend angle histogram is written to file every %d cycles\n",WriteBendAngleHistogramsEvery[system]);
     fprintf(FilePtr,"\tbend angle histogram range: %18.10f\n",MaxRangeBendAngleHistogram);
@@ -1002,7 +1002,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
     fprintf(FilePtr,"\tangle between planes histogram number of elements: %d\n",NumberOfElementsAngleBetweenPlanesHistogram);
 
     fprintf(FilePtr,"\tnumber of angle-between-planes histograms: %d\n",NumberOfAngleBetweenPlanesHistogramDefinitions[system]);
-    if(NumberOfDistanceHistogramDefinitions[system]>0)
+    if(NumberOfAngleBetweenPlanesHistogramDefinitions[system]>0)
     {
       for(i=0;i<NumberOfAngleBetweenPlanesHistogramDefinitions[system];i++)
       {
@@ -2098,10 +2098,10 @@ void PrintPreSimulationStatusCurrentSystem(int system)
         {
           A=Components[Type].Groups[l].Atoms[k];
 
-          sprintf(buffer1,"(%d,%d,[%c%c%c])",m,A,Adsorbates[system][m].Atoms[k].Fixed.x?'X':'-',
-              Adsorbates[system][m].Atoms[k].Fixed.y?'Y':'-',Adsorbates[system][m].Atoms[k].Fixed.z?'Z':'-');
+          sprintf(buffer1,"(%d,%d,[%c%c%c])",m,A,Adsorbates[system][m].Atoms[A].Fixed.x?'X':'-',
+              Adsorbates[system][m].Atoms[A].Fixed.y?'Y':'-',Adsorbates[system][m].Atoms[A].Fixed.z?'Z':'-');
 
-          if(Adsorbates[system][m].Atoms[k].Fixed.x||Adsorbates[system][m].Atoms[k].Fixed.y||Adsorbates[system][m].Atoms[k].Fixed.z)
+          if(Adsorbates[system][m].Atoms[A].Fixed.x||Adsorbates[system][m].Atoms[A].Fixed.y||Adsorbates[system][m].Atoms[A].Fixed.z)
             fprintf(FilePtr,"%s ",buffer1);
         }
       }
@@ -2160,10 +2160,10 @@ void PrintPreSimulationStatusCurrentSystem(int system)
         {
           A=Components[Type].Groups[l].Atoms[k];
 
-          sprintf(buffer1,"(%d,%d,[%c%c%c])",m,A,Cations[system][m].Atoms[k].Fixed.x?'X':'-',
-              Cations[system][m].Atoms[k].Fixed.y?'Y':'-',Cations[system][m].Atoms[k].Fixed.z?'Z':'-');
+          sprintf(buffer1,"(%d,%d,[%c%c%c])",m,A,Cations[system][m].Atoms[A].Fixed.x?'X':'-',
+              Cations[system][m].Atoms[A].Fixed.y?'Y':'-',Cations[system][m].Atoms[A].Fixed.z?'Z':'-');
 
-          if(Cations[system][m].Atoms[k].Fixed.x||Cations[system][m].Atoms[k].Fixed.y||Cations[system][m].Atoms[k].Fixed.z)
+          if(Cations[system][m].Atoms[A].Fixed.x||Cations[system][m].Atoms[A].Fixed.y||Cations[system][m].Atoms[A].Fixed.z)
             fprintf(FilePtr,"%s ",buffer1);
         }
       }
@@ -4410,7 +4410,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                case RIGID_UREYBRADLEY:
                case FIXED_UREYBRADLEY:
                  fprintf(FilePtr,"\t\tr_0=%-18.10f [A]\n",
-                   (double)(Components[i].BondArguments[j][0]));
+                   (double)(Components[i].UreyBradleyArguments[j][0]));
                  break;
              }
            }
@@ -4498,13 +4498,15 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                    (double)(Components[i].BendArguments[j][0]*ENERGY_TO_KELVIN));
                  break;
                case MM3_BEND:
+               case MM3_IN_PLANE_BEND:
                  // p_0*(theta-p_1)^2(1-0.014*(theta-p_1)+5.6e-5*(theta-p_1)^2-7e-7*(theta-p_1)^3+2.2e-8(theta-p_1)^4)
                  // =================================================================================================
                  // p_0/k_B [mdyne A/rad^2]
                  // p_1     [degrees]
-                 fprintf(FilePtr,"\t\tMM3_BEND: p_0/k_B=%-10.6f [mdyne A/rad^2], p_1=%-10.6f [degrees]\n",
+                 fprintf(FilePtr,"\t\t%s: p_0/k_B=%-10.6f [mdyne A/rad^2], p_1=%-10.6f [degrees]\n",
+                   Components[i].BendType[j]==MM3_BEND?"MM3_BEND":"MM3_IN_PLANE_BEND",
                    (double)(Components[i].BendArguments[j][0]/(0.021914*KCAL_PER_MOL_TO_ENERGY)),
-                   (double)(Components[i].BendArguments[j][2]*RAD2DEG));
+                   (double)(Components[i].BendArguments[j][1]*RAD2DEG));
                  break;
                case FIXED_BEND:
                  // theta_0
@@ -4589,8 +4591,8 @@ void PrintPreSimulationStatusCurrentSystem(int system)
                  // p_0/k_B [mdyne A/rad^2]
                  // p_1     [degrees]
                  fprintf(FilePtr,"\t\tMM3_INVERSION: p_0/k_B=%-10.6f [mdyne A/rad^2], p_1=%-10.6f [degrees]\n",
-                   (double)(Components[i].BendArguments[j][0]/(0.021914*KCAL_PER_MOL_TO_ENERGY)),
-                   (double)(Components[i].BendArguments[j][2]*RAD2DEG));
+                   (double)(Components[i].InversionBendArguments[j][0]/(0.02191418*KCAL_PER_MOL_TO_ENERGY)),
+                   (double)(Components[i].InversionBendArguments[j][1]*RAD2DEG));
                  break;
                case FIXED_INVERSION_BEND:
                  fprintf(FilePtr,"\t\tchi_0=%-18.10f [degrees]\n",
@@ -7783,12 +7785,14 @@ void PrintRestartFile(void)
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     {
       // same format as the restart-file: framework-id followed by the atom-id (of the replicated framework)
+      // the atoms are listed cell by cell (atom-id = ncell*NumberOfAtoms+j), the order of the replica cells and of the
+      // cells of a framework that is built with more unit cells (and the same order as for the adsorbates and cations below)
       for(CurrentFramework=0;CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks;CurrentFramework++)
       {
         index=0;
-        for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
+        for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
         {
-          for(ncell=0;ncell<TotalNumberOfReplicaCells[CurrentSystem];ncell++)
+          for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
           {
             fprintf(FilePtrOut,"Framework-atom-position: %d %d %18.12f %18.12f %18.12f\n",
               CurrentFramework,index,

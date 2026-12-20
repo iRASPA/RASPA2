@@ -977,10 +977,23 @@ void Interactions(void)
   }
 
   // add bend if all 3 involved atoms are already-placed or going to be placed, and at least on of the 3 atoms has to be placed
+  // (the MM3 in-plane bend also depends on the fourth atom 'D': all 4 atoms are needed, the same as for the inversion bends)
   NumberOfBends=0;
   for(j=0;j<Components[CurrentComponent].NumberOfBends;j++)
   {
-    if(BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].A]&&
+    if(Components[CurrentComponent].BendType[j]==MM3_IN_PLANE_BEND)
+    {
+      if(BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].A]&&
+         BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].B]&&
+         BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].C]&&
+         BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].D]&&
+        (BoolToBePlaced[Components[CurrentComponent].Bends[j].A]||
+         BoolToBePlaced[Components[CurrentComponent].Bends[j].B]||
+         BoolToBePlaced[Components[CurrentComponent].Bends[j].C]||
+         BoolToBePlaced[Components[CurrentComponent].Bends[j].D]))
+        Bends[NumberOfBends++]=j;
+    }
+    else if(BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].A]&&
        BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].B]&&
        BoolAlreadyPlacedOrToBePlaced[Components[CurrentComponent].Bends[j].C]&&
       (BoolToBePlaced[Components[CurrentComponent].Bends[j].A]||
@@ -2797,7 +2810,14 @@ void SetGrowingStatus(void)
 {
   int i,j,k;
   int atom_nr,nchoice;
-  int IsGroupAttached[1000];
+  static int *IsGroupAttached=NULL;   // indexed by group number, sized 'MaxNumberOfBeads' (groups <= atoms)
+  static int SizeIsGroupAttached=0;
+
+  if(MaxNumberOfBeads>SizeIsGroupAttached)
+  {
+    IsGroupAttached=(int*)realloc(IsGroupAttached,MaxNumberOfBeads*sizeof(int));
+    SizeIsGroupAttached=MaxNumberOfBeads;
+  }
 
   // set 'BoolToBePlaced' all FALSE
   for(i=0;i<Components[CurrentComponent].NumberOfAtoms;i++)
@@ -3800,6 +3820,16 @@ void GrowReservoirMolecules2(int reaction)
 }
 
 
+// TRUE if any atom of the grown molecule is in a blocked pocket (the same check as the insertion moves)
+static int BlockedPocketGrownMolecule(void)
+{
+  int j;
+
+  for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
+    if(BlockedPocket(NewPosition[CurrentSystem][j])) return TRUE;
+  return FALSE;
+}
+
 void MakeInitialAdsorbate(void)
 {
   int j,k;
@@ -3852,7 +3882,7 @@ void MakeInitialAdsorbate(void)
     }
     else GrowMolecule(CBMC_INSERTION);
   }
-  while(OVERLAP==TRUE||BlockedPocket(NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead]));
+  while(OVERLAP==TRUE||BlockedPocketGrownMolecule());
   InsertAdsorbateMolecule();
 }
 
@@ -3919,7 +3949,7 @@ void MakeInitialCation(void)
     }
     else GrowMolecule(CBMC_INSERTION);
   }
-  while(OVERLAP==TRUE||BlockedPocket(NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead]));
+  while(OVERLAP==TRUE||BlockedPocketGrownMolecule());
 
   InsertCationMolecule();
 }

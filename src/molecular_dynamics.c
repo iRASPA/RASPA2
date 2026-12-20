@@ -301,6 +301,51 @@ void MolecularDynamicsSimulation(void)
         RattleStageTwo();
     }
   }
+  else if(VelocitiesReadFromRestartFile)
+  {
+    // the restart-file contains the atomic velocities only: the center-of-mass velocities, angular velocities and quaternion-momenta
+    // of the rigid units still have the random values of the insertion of the molecules. Reconstruct them from the atomic
+    // velocities (with up-to-date quaternions), otherwise 'CreateCartesianVelocities' replaces the restarted atomic velocities.
+    for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+    {
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+        ComputeQuaternionAdsorbate(i);
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        ComputeQuaternionCation(i);
+
+      ComputeMolecularVelocitiesAndPositions();
+      ComputeAngularVelocities();
+
+      // the fixed directions of the center of mass and a fixed orientation do not move
+      for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
+        for(j=0;j<Components[Adsorbates[CurrentSystem][i].Type].NumberOfGroups;j++)
+          if(Components[Adsorbates[CurrentSystem][i].Type].Groups[j].Rigid)
+          {
+            if(Adsorbates[CurrentSystem][i].Groups[j].FixedCenterOfMass.x) Adsorbates[CurrentSystem][i].Groups[j].CenterOfMassVelocity.x=0.0;
+            if(Adsorbates[CurrentSystem][i].Groups[j].FixedCenterOfMass.y) Adsorbates[CurrentSystem][i].Groups[j].CenterOfMassVelocity.y=0.0;
+            if(Adsorbates[CurrentSystem][i].Groups[j].FixedCenterOfMass.z) Adsorbates[CurrentSystem][i].Groups[j].CenterOfMassVelocity.z=0.0;
+            if(Adsorbates[CurrentSystem][i].Groups[j].FixedOrientation.x&&Adsorbates[CurrentSystem][i].Groups[j].FixedOrientation.y&&
+               Adsorbates[CurrentSystem][i].Groups[j].FixedOrientation.z)
+              Adsorbates[CurrentSystem][i].Groups[j].AngularVelocity.x=Adsorbates[CurrentSystem][i].Groups[j].AngularVelocity.y=
+                Adsorbates[CurrentSystem][i].Groups[j].AngularVelocity.z=0.0;
+          }
+      for(i=0;i<NumberOfCationMolecules[CurrentSystem];i++)
+        for(j=0;j<Components[Cations[CurrentSystem][i].Type].NumberOfGroups;j++)
+          if(Components[Cations[CurrentSystem][i].Type].Groups[j].Rigid)
+          {
+            if(Cations[CurrentSystem][i].Groups[j].FixedCenterOfMass.x) Cations[CurrentSystem][i].Groups[j].CenterOfMassVelocity.x=0.0;
+            if(Cations[CurrentSystem][i].Groups[j].FixedCenterOfMass.y) Cations[CurrentSystem][i].Groups[j].CenterOfMassVelocity.y=0.0;
+            if(Cations[CurrentSystem][i].Groups[j].FixedCenterOfMass.z) Cations[CurrentSystem][i].Groups[j].CenterOfMassVelocity.z=0.0;
+            if(Cations[CurrentSystem][i].Groups[j].FixedOrientation.x&&Cations[CurrentSystem][i].Groups[j].FixedOrientation.y&&
+               Cations[CurrentSystem][i].Groups[j].FixedOrientation.z)
+              Cations[CurrentSystem][i].Groups[j].AngularVelocity.x=Cations[CurrentSystem][i].Groups[j].AngularVelocity.y=
+                Cations[CurrentSystem][i].Groups[j].AngularVelocity.z=0.0;
+          }
+
+      ComputeQuaternionMomenta();
+    }
+    CurrentSystem=0;
+  }
 
   // set the current ensemble to the initialization ensemble
   // (before the thermo/barostats and the forces are initialized: the degrees of freedom and masses of the barostat,
@@ -434,6 +479,13 @@ void MolecularDynamicsSimulation(void)
           // recompute them before the next integration step (the new molecule has no forces yet)
           if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]!=NumberOfMoleculesBeforeSwap)
             CalculateForce();
+
+          // the velocities of an inserted molecule are only made consistent with its fixed bonds ('InitializeVelocityAdsorbate/Cation'):
+          // remove the velocity components along its other constraints (fixed bends, dihedrals, inversion bends) with RATTLE
+          if((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>NumberOfMoleculesBeforeSwap)&&
+             ((Components[CurrentComponent].NumberOfConstraintBends>0)||(Components[CurrentComponent].NumberOfConstraintInversionBends>0)||
+              (Components[CurrentComponent].NumberOfConstraintTorsions>0)||(Components[CurrentComponent].NumberOfConstraintImproperTorsions>0)))
+            RattleStageTwo();
         }
       }
 
@@ -461,6 +513,8 @@ void MolecularDynamicsSimulation(void)
   // initialize sampling-routines at the start of the production run
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
+    int nr_core_shells=0;
+
     // core-shell frameworks: the relative core-shell motion is kept cold during the equilibration only (adiabatic start);
     // in the production run the shells move freely with their own mass, so from here on their (free) degrees of freedom
     // are counted (temperature and thermostat consistent with the kinetic energy, which includes the shells)
@@ -470,6 +524,7 @@ void MolecularDynamicsSimulation(void)
 
       for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       {
+        nr_core_shells+=Framework[CurrentSystem].NumberOfCoreShells[f1];
         if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
         for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
           if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][k].Type].CoreShell==SHELL)
@@ -496,6 +551,15 @@ void MolecularDynamicsSimulation(void)
       // it is only symmetrized when the cell is not of the upper-triangular type
       CalculateForce();
 
+      ComputeKineticEnergySystem();
+      ComputeNoseHooverEnergySystem();
+      ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
+    }
+    else if(nr_core_shells>0)
+    {
+      // core-shells: 'AdjustCoreShellVelocities' (after the last equilibration step) changed the kinetic energy, and the
+      // change of the degrees of freedom changes the thermostat energy: recompute the conserved energy before using it as reference
+      ComputeKineticEnergySystem();
       ComputeNoseHooverEnergySystem();
       ConservedEnergy[CurrentSystem]=UTotal[CurrentSystem]+UKinetic[CurrentSystem]+UNoseHoover[CurrentSystem];
     }
@@ -573,6 +637,13 @@ void MolecularDynamicsSimulation(void)
           // recompute them before the next integration step (the new molecule has no forces yet)
           if(NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]!=NumberOfMoleculesBeforeSwap)
             CalculateForce();
+
+          // the velocities of an inserted molecule are only made consistent with its fixed bonds ('InitializeVelocityAdsorbate/Cation'):
+          // remove the velocity components along its other constraints (fixed bends, dihedrals, inversion bends) with RATTLE
+          if((NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem]>NumberOfMoleculesBeforeSwap)&&
+             ((Components[CurrentComponent].NumberOfConstraintBends>0)||(Components[CurrentComponent].NumberOfConstraintInversionBends>0)||
+              (Components[CurrentComponent].NumberOfConstraintTorsions>0)||(Components[CurrentComponent].NumberOfConstraintImproperTorsions>0)))
+            RattleStageTwo();
         }
       }
 

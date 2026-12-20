@@ -193,6 +193,43 @@ static REAL *ModeLengths=NULL;
 // A rigid group moves its net charge with the center of mass (its orientational coordinates are left at zero).
 static int *ChargeAxis=NULL;
 
+// the derivative of the dipole moment with respect to the orientational coordinates p_k of rigid groups:
+// d(mu)/dp_k = sum_a q_a (dR/dp_k).r_a (r_a the body-fixed positions, the positions are com+R(p).r_a)
+static VECTOR *OrientationalDipoleDerivative=NULL;
+
+static void SetOrientationalDipoleDerivatives(int n,ATOM *Atoms,int Type,int l,VECTOR p,INT_VECTOR3 index)
+{
+  int i,A;
+  REAL q;
+  VECTOR pos,dx,dy,dz;
+  REAL_MATRIX3x3 DX,DY,DZ;
+
+  DX=ComputeRotationMatrixDerivativeX(p);
+  DY=ComputeRotationMatrixDerivativeY(p);
+  DZ=ComputeRotationMatrixDerivativeZ(p);
+  dx.x=dx.y=dx.z=0.0;
+  dy.x=dy.y=dy.z=0.0;
+  dz.x=dz.y=dz.z=0.0;
+  for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+  {
+    A=Components[Type].Groups[l].Atoms[i];
+    q=Atoms[A].Charge;
+    pos=Components[Type].Positions[A];
+    dx.x+=q*(DX.ax*pos.x+DX.bx*pos.y+DX.cx*pos.z);
+    dx.y+=q*(DX.ay*pos.x+DX.by*pos.y+DX.cy*pos.z);
+    dx.z+=q*(DX.az*pos.x+DX.bz*pos.y+DX.cz*pos.z);
+    dy.x+=q*(DY.ax*pos.x+DY.bx*pos.y+DY.cx*pos.z);
+    dy.y+=q*(DY.ay*pos.x+DY.by*pos.y+DY.cy*pos.z);
+    dy.z+=q*(DY.az*pos.x+DY.bz*pos.y+DY.cz*pos.z);
+    dz.x+=q*(DZ.ax*pos.x+DZ.bx*pos.y+DZ.cx*pos.z);
+    dz.y+=q*(DZ.ay*pos.x+DZ.by*pos.y+DZ.cy*pos.z);
+    dz.z+=q*(DZ.az*pos.x+DZ.bz*pos.y+DZ.cz*pos.z);
+  }
+  if((index.x>=0)&&(index.x<n)) OrientationalDipoleDerivative[index.x]=dx;
+  if((index.y>=0)&&(index.y<n)) OrientationalDipoleDerivative[index.y]=dy;
+  if((index.z>=0)&&(index.z<n)) OrientationalDipoleDerivative[index.z]=dz;
+}
+
 static void SetChargesOfHessianTriple(REAL *Charges,INT_VECTOR3 index,REAL Charge,int n)
 {
   if((index.x>=0)&&(index.x<n)) { Charges[index.x]=Charge; ChargeAxis[index.x]=0; }
@@ -207,6 +244,8 @@ static void SetCharges(int n,REAL *Charges)
 
   free(ChargeAxis);
   ChargeAxis=(int*)malloc((n>0?n:1)*sizeof(int));
+  free(OrientationalDipoleDerivative);
+  OrientationalDipoleDerivative=(VECTOR*)calloc(n>0?n:1,sizeof(VECTOR));
   for(i=0;i<n;i++)
   {
     ChargeAxis[i]=-1;
@@ -234,6 +273,8 @@ static void SetCharges(int n,REAL *Charges)
         for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
           Charge+=Adsorbates[CurrentSystem][m].Atoms[Components[MolType].Groups[l].Atoms[i]].Charge;
         SetChargesOfHessianTriple(Charges,Adsorbates[CurrentSystem][m].Groups[l].HessianIndex,Charge,n);
+        SetOrientationalDipoleDerivatives(n,Adsorbates[CurrentSystem][m].Atoms,MolType,l,Adsorbates[CurrentSystem][m].Groups[l].EulerAxis,
+                                          Adsorbates[CurrentSystem][m].Groups[l].HessianIndexOrientation);
       }
       else
       {
@@ -258,6 +299,8 @@ static void SetCharges(int n,REAL *Charges)
         for(i=0;i<Components[MolType].Groups[l].NumberOfGroupAtoms;i++)
           Charge+=Cations[CurrentSystem][m].Atoms[Components[MolType].Groups[l].Atoms[i]].Charge;
         SetChargesOfHessianTriple(Charges,Cations[CurrentSystem][m].Groups[l].HessianIndex,Charge,n);
+        SetOrientationalDipoleDerivatives(n,Cations[CurrentSystem][m].Atoms,MolType,l,Cations[CurrentSystem][m].Groups[l].EulerAxis,
+                                          Cations[CurrentSystem][m].Groups[l].HessianIndexOrientation);
       }
       else
       {
@@ -346,8 +389,10 @@ void VibrationalAnalysis(void)
     for(j=0;j<CoreSize;j++)
       length+=SQR(ReducedGeneralizedHessianMatrix.element[i][j]);
     ModeLengths[i]=sqrt(length);
-    for(j=0;j<CoreSize;j++)
-      ReducedGeneralizedHessianMatrix.element[i][j]/=sqrt(length);
+    // a mode along coordinates without weight (e.g. the axis of a linear rigid molecule) has no length
+    if(length>0.0)
+      for(j=0;j<CoreSize;j++)
+        ReducedGeneralizedHessianMatrix.element[i][j]/=sqrt(length);
   }
 
   if(ComputeNormalModes)
@@ -364,6 +409,8 @@ void VibrationalAnalysis(void)
   ModeLengths=NULL;
   free(ChargeAxis);
   ChargeAxis=NULL;
+  free(OrientationalDipoleDerivative);
+  OrientationalDipoleDerivative=NULL;
   DeleteRealMatrix(GeneralizedHessianMatrix);
   DeleteRealMatrix(ReducedGeneralizedHessianMatrix);
 }
@@ -689,7 +736,15 @@ void WriteVibrationalData(REAL_MATRIX HessianMatrix,REAL *Eigenvalues,REAL *Char
         case 0: dot_produktx+=HessianMatrix.element[i][k]*Charges[k]; break;
         case 1: dot_produkty+=HessianMatrix.element[i][k]*Charges[k]; break;
         case 2: dot_produktz+=HessianMatrix.element[i][k]*Charges[k]; break;
-        default: break;
+        default:
+          // orientational coordinates of rigid groups
+          if(OrientationalDipoleDerivative)
+          {
+            dot_produktx+=HessianMatrix.element[i][k]*OrientationalDipoleDerivative[k].x;
+            dot_produkty+=HessianMatrix.element[i][k]*OrientationalDipoleDerivative[k].y;
+            dot_produktz+=HessianMatrix.element[i][k]*OrientationalDipoleDerivative[k].z;
+          }
+          break;
       }
     }
     dot_produkt=dot_produktx+dot_produkty+dot_produktz;
@@ -2205,7 +2260,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+        length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -2261,7 +2316,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+        length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -2306,7 +2361,7 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
     length=0.0;
     for(j=0;j<n;j++)
       length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-    length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+    length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
     for(j=0;j<n;j++)
       PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3408,7 +3463,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+        length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3464,7 +3519,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
         length=0.0;
         for(j=0;j<n;j++)
           length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-        length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+        length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
         for(j=0;j<n;j++)
           PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 
@@ -3510,7 +3565,7 @@ int ProjectConstraintsFromHessianMatrix(int np,int nb,REAL *Gradient,REAL_MATRIX
     length=0.0;
     for(j=0;j<n;j++)
       length+=SQR(PrimativeUnitvectors.element[NumberOfConstraints][j]);
-    length=(length>0.0)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed): zero row
+    length=(length>1e-20)?1.0/sqrt(length):0.0;  // no free coordinates (e.g. both atoms fixed, or only round-off left): zero row
     for(j=0;j<n;j++)
       PrimativeUnitvectors.element[NumberOfConstraints][j]*=length;
 

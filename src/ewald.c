@@ -22346,6 +22346,8 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
 
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
     {
+      // as in 'EwaldFourierEnergy': the internal interactions of a rigid framework are not computed
+      if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
       for(i=0;i<Framework[CurrentSystem].NumberOfExcludedIntraChargeCharge[f1];i++)
       {
         A=Framework[CurrentSystem].ExcludedIntraChargeCharge[f1][i].A;
@@ -22847,9 +22849,11 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   Uself_sum=0.0;
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
   {
+    // as in 'EwaldFourierEnergy': no self-term for the fixed atoms of a rigid framework
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
-        Uself_sum+=SQR(Framework[CurrentSystem].Atoms[f1][i].Charge);
+        if((Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE)||(!EWALD_ATOM_FIXED(Framework[CurrentSystem].Atoms[f1][i])))
+          Uself_sum+=SQR(Framework[CurrentSystem].Atoms[f1][i].Charge);
   }
 
   for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -22866,6 +22870,11 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
 
   // the self-part of the net-charge correction UIon*Q^2
   *Energy+=net_charge_squared*COULOMBIC_CONVERSION_FACTOR*Alpha[CurrentSystem]/sqrt(M_PI);
+
+  // as in 'EwaldFourierEnergy': subtract the (constant) Fourier energy of the rigid frameworks themselves
+  // (including their net-charge term), the real-space part of these is not computed either
+  if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    *Energy-=UChargeChargeFrameworkRigid[CurrentSystem];
 
   return 0;
 }

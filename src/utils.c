@@ -1782,7 +1782,8 @@ REAL dbrent(int np,int nb,REAL ax, REAL bx, REAL cx, REAL (*f)(int,int,REAL),
     }
   }
   fprintf(stderr, "Too many iterations in routine dbrent");
-  return 0.0;
+  *xmin=x;
+  return fx;
 }
 #undef ITMAX
 #undef ZEPS

@@ -725,8 +725,11 @@ REAL SmallestPerpendicularWidth(void)
   if(UseReplicas[CurrentSystem])
   {
     CellProperties(&ReplicaBox[CurrentSystem],&properties,&det);
+    // in 2D the third width is not defined (set to zero by 'CellProperties')
+    if(Dimension==2) return MIN2(properties.cx,properties.cy);
     return MIN3(properties.cx,properties.cy,properties.cz);
   }
+  if(Dimension==2) return MIN2(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy);
   return MIN3(BoxProperties[CurrentSystem].cx,BoxProperties[CurrentSystem].cy,BoxProperties[CurrentSystem].cz);
 }
 
@@ -802,20 +805,10 @@ void InitializeReplicaBox(void)
 
   InverseBoxMatrix(&ReplicaBox[CurrentSystem],&InverseReplicaBox[CurrentSystem]);
 
-  if(Framework[CurrentSystem].FrameworkModel!=NONE)
-  {
-    if((NumberOfReplicaCells[CurrentSystem].x>NumberOfUnitCells[CurrentSystem].x)||
-       (NumberOfReplicaCells[CurrentSystem].y>NumberOfUnitCells[CurrentSystem].y)||
-       (NumberOfReplicaCells[CurrentSystem].z>NumberOfUnitCells[CurrentSystem].z))
-      UseReplicas[CurrentSystem]=TRUE;
-    else
-      UseReplicas[CurrentSystem]=FALSE;
-  }
-  else
-  {
-    if(TotalNumberOfReplicaCells[CurrentSystem]>1) UseReplicas[CurrentSystem]=TRUE;
-    else UseReplicas[CurrentSystem]=FALSE;
-  }
+  // the replica cells are copies of the box (which contains 'NumberOfUnitCells' unit cells): they are used whenever there
+  // is more than one ('TotalNumberOfReplicaCells' is used by e.g. the connectivity of the framework as well)
+  if(TotalNumberOfReplicaCells[CurrentSystem]>1) UseReplicas[CurrentSystem]=TRUE;
+  else UseReplicas[CurrentSystem]=FALSE;
 
   NumberOfCellListCells[CurrentSystem].x=(int)(BoxProperties[CurrentSystem].cx/CutOffVDW);
   NumberOfCellListCells[CurrentSystem].y=(int)(BoxProperties[CurrentSystem].cy/CutOffVDW);

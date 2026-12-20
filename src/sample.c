@@ -941,6 +941,13 @@ void SampleRadialDistributionFunction(int Switch)
       break;
     case FINALIZE:
       // (can be called more than once: once per system in the MD-routine)
+      if(RigidFrameworkRDF)
+      {
+        for(i=0;i<NumberOfSystems;i++)
+          free(RigidFrameworkRDF[i]);
+        free(RigidFrameworkRDF);
+        RigidFrameworkRDF=NULL;
+      }
       if(!RadialDistributionFunction) break;
       for(i=0;i<NumberOfSystems;i++)
       {
@@ -1074,6 +1081,8 @@ void SampleProjectedLengthsDistributionFunction(int Switch)
               CurrentSystem,Components[i].Name,FileNameAppend);
         FilePtr=fopen(buffer,"w");
         normalization=CountProjectedLengths[CurrentSystem][i];
+        // no samples: avoid 0/0 in the output
+        if(normalization<=0.0) normalization=1.0;
 
         fprintf(FilePtr,"# average x: %18.10f\n",ProjectedLengthsAverage[CurrentSystem][i].x/normalization);
         fprintf(FilePtr,"# average y: %18.10f\n",ProjectedLengthsAverage[CurrentSystem][i].y/normalization);
@@ -1697,6 +1706,10 @@ void SamplePositionHistogram(int Switch)
             norm.y+=PositionABCHistogram[CurrentSystem][i][j][k].y;
             norm.z+=PositionABCHistogram[CurrentSystem][i][j][k].z;
           }
+          // no samples: avoid 0/0 in the output
+          if(norm.x<=0.0) norm.x=1.0;
+          if(norm.y<=0.0) norm.y=1.0;
+          if(norm.z<=0.0) norm.z=1.0;
 
           mkdir("Histograms",S_IRWXU);
 
@@ -2057,6 +2070,10 @@ void SamplePositionHistogram(int Switch)
             norm.y+=Position2DDiagonalHistogram[CurrentSystem][i][j][k].y;
             norm.z+=Position2DDiagonalHistogram[CurrentSystem][i][j][k].z;
           }
+          // no samples: avoid 0/0 in the output
+          if(norm.x<=0.0) norm.x=1.0;
+          if(norm.y<=0.0) norm.y=1.0;
+          if(norm.z<=0.0) norm.z=1.0;
 
           mkdir("Histograms",S_IRWXU);
 
@@ -2245,6 +2262,10 @@ void SamplePositionHistogram(int Switch)
             norm.y+=Position2DDiagonalHistogram2[CurrentSystem][i][j][k].y;
             norm.z+=Position2DDiagonalHistogram2[CurrentSystem][i][j][k].z;
           }
+          // no samples: avoid 0/0 in the output
+          if(norm.x<=0.0) norm.x=1.0;
+          if(norm.y<=0.0) norm.y=1.0;
+          if(norm.z<=0.0) norm.z=1.0;
 
           mkdir("Histograms",S_IRWXU);
 
@@ -2437,6 +2458,11 @@ void SamplePositionHistogram(int Switch)
             norm4.j+=Position3DDiagonalHistogram[CurrentSystem][i][j][k].j;
             norm4.k+=Position3DDiagonalHistogram[CurrentSystem][i][j][k].k;
           }
+          // no samples: avoid 0/0 in the output
+          if(norm4.r<=0.0) norm4.r=1.0;
+          if(norm4.i<=0.0) norm4.i=1.0;
+          if(norm4.j<=0.0) norm4.j=1.0;
+          if(norm4.k<=0.0) norm4.k=1.0;
 
           mkdir("Histograms",S_IRWXU);
 
@@ -3647,6 +3673,11 @@ void SamplePoreSizeDistribution(int Switch)
       }
       break;
     case INITIALIZE:
+      // the histogram is normalized with the number of cycles of the current production run (one pressure point)
+      for(i=0;i<NumberOfSystems;i++)
+        if(ComputePSDHistogram[i])
+          for(k=0;k<PSDHistogramSize[i];k++)
+            PoreSizeDistributionHistogram[i][k]=0.0;
       break;
     case SAMPLE:
       if(!ComputePSDHistogram[CurrentSystem]) return;
@@ -5461,7 +5492,7 @@ void SampleMoleculePropertyHistogram(int Switch)
               FileNameAppend);
           FilePtr=fopen(buffer,"w");
           fprintf(FilePtr,"# average bond length: %lf [A]\n",
-             (double)(FrameworkAverageBondLength[CurrentSystem][j]/FrameworkBondLengthCount[CurrentSystem][j]));
+             (double)((FrameworkBondLengthCount[CurrentSystem][j]>0.0)?FrameworkAverageBondLength[CurrentSystem][j]/FrameworkBondLengthCount[CurrentSystem][j]:0.0));
           for(k=0;k<BondLengthHistogramSize[CurrentSystem];k++)
           {
             r=(REAL)k/(REAL)BondLengthHistogramSize[CurrentSystem];
@@ -5485,7 +5516,7 @@ void SampleMoleculePropertyHistogram(int Switch)
              FileNameAppend);
           FilePtr=fopen(buffer,"w");
           fprintf(FilePtr,"# average bend angle: %lf [degrees]\n",
-            (double)(FrameworkAverageBendAngle[CurrentSystem][j]/FrameworkBendAngleCount[CurrentSystem][j]));
+            (double)((FrameworkBendAngleCount[CurrentSystem][j]>0.0)?FrameworkAverageBendAngle[CurrentSystem][j]/FrameworkBendAngleCount[CurrentSystem][j]:0.0));
           for(k=0;k<BendAngleHistogramSize[CurrentSystem];k++)
           {
             theta=(REAL)k/(REAL)BendAngleHistogramSize[CurrentSystem];
@@ -5510,7 +5541,7 @@ void SampleMoleculePropertyHistogram(int Switch)
              FileNameAppend);
           FilePtr=fopen(buffer,"w");
           fprintf(FilePtr,"# average torsion angle: %lf [degrees]\n",
-            (double)(FrameworkAverageTorsionAngle[CurrentSystem][j]/FrameworkTorsionAngleCount[CurrentSystem][j]));
+            (double)((FrameworkTorsionAngleCount[CurrentSystem][j]>0.0)?FrameworkAverageTorsionAngle[CurrentSystem][j]/FrameworkTorsionAngleCount[CurrentSystem][j]:0.0));
           for(k=0;k<DihedralHistogramSize[CurrentSystem];k++)
           {
             phi=(REAL)k/(REAL)DihedralHistogramSize[CurrentSystem];
@@ -5593,6 +5624,8 @@ void SampleMoleculePropertyHistogram(int Switch)
                TorsionConformationHistogram[CurrentSystem][i][j][ANTIPERIPLANAR_PLUS]+
                TorsionConformationHistogram[CurrentSystem][i][j][ANTICLINAL_MIN]+
                TorsionConformationHistogram[CurrentSystem][i][j][SYNCLINAL_MIN];
+          // no samples (no molecules of this component): avoid 0/0 in the output
+          if(norm<=0.0) norm=1.0;
 
           fprintf(FilePtr,"#Percentage conformations found in torsional forms:\n");
           fprintf(FilePtr,"#--------------------------------------------------\n");
@@ -9168,6 +9201,10 @@ void SampleBondOrientationAutoCorrelationFunctionOrderN(int Switch)
           norm.x*=360.0/(REAL)BondOrientationAngleHistogramSize[CurrentSystem];
           norm.y*=360.0/(REAL)BondOrientationAngleHistogramSize[CurrentSystem];
           norm.z*=360.0/(REAL)BondOrientationAngleHistogramSize[CurrentSystem];
+          // no samples: avoid 0/0 in the output
+          if(norm.x<=0.0) norm.x=1.0;
+          if(norm.y<=0.0) norm.y=1.0;
+          if(norm.z<=0.0) norm.z=1.0;
 
           sprintf(buffer,"BondOrientationOrderN/System_%d/Framework_%d/Orientation_histogram%d%s.dat",CurrentSystem,f1,i,FileNameAppend);
           FilePtr=fopen(buffer,"w");

@@ -141,9 +141,9 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {16,"C2",5,A_UNIQUE_CELL_2,8,"C 2 1 1","C 2 1 1","C2.3","C 2x",MONOCLINIC_SPACEGROUP,"2",C_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.0}},4,TRUE,FALSE,FALSE,FALSE},
 {17,"I2",5,A_UNIQUE_CELL_3,9,"I 2 1 1","I 2 1 1","C2.3","I 2x",MONOCLINIC_SPACEGROUP,"2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},4,TRUE,FALSE,FALSE,FALSE},
 
-{18,"BM",6,B_UNIQUE_CELL_1,1,"P 1 m 1","P 1 m 1","Cs.1","P -2y",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,TRUE},
-{19,"BM",6,C_UNIQUE_CELL_1,2,"P 1 1 m","P 1 1 m","Cs.1","P -2",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,FALSE},
-{20,"BM",6,A_UNIQUE_CELL_1,3,"P m 1 1","P m 1 1","Cs.1","P -2x",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,FALSE},
+{18,"PM",6,B_UNIQUE_CELL_1,1,"P 1 m 1","P 1 m 1","Cs.1","P -2y",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,TRUE},
+{19,"PM",6,C_UNIQUE_CELL_1,2,"P 1 1 m","P 1 1 m","Cs.1","P -2",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,FALSE},
+{20,"PM",6,A_UNIQUE_CELL_1,3,"P m 1 1","P m 1 1","Cs.1","P -2x",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,FALSE},
 
 {21,"PC",7,B_UNIQUE_CELL_1,1,"P 1 c 1","P 1 c 1","Cs.2","P -2yc",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,TRUE},
 {22,"PN",7,B_UNIQUE_CELL_2,2,"P 1 n 1","P 1 n 1","Cs.2","P -2yac",MONOCLINIC_SPACEGROUP,"m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},2,FALSE,FALSE,FALSE,FALSE},
@@ -247,13 +247,13 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {110,"P2122",17,ORIGIN_1_CAB,2,"P 21 2 2","P 21 2 2","D2.2","P 2a 2a",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,FALSE},
 {111,"P2212",17,ORIGIN_1_BCA,3,"P 2 21 2","P 2 21 2","D2.2","P 2 2b",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,FALSE},
 
-{112,"P21221",18,ORIGIN_1_ABC,1,"P 21 21 2","P 21 21 2","D2.3","P 2 2ab",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,TRUE},
+{112,"P21212",18,ORIGIN_1_ABC,1,"P 21 21 2","P 21 21 2","D2.3","P 2 2ab",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,TRUE},
 {113,"P22121",18,ORIGIN_1_CAB,2,"P 2 21 21","P 2 21 21","D2.3","P 2bc 2",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,FALSE},
 {114,"P21221",18,ORIGIN_1_BCA,3,"P 21 2 21","P 21 2 21","D2.3","P 2ac 2ac",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,FALSE},
 
 {115,"P212121",19,ORIGIN_1_ABC,1,"P 21 21 21","P 21 21 21","D2.4","P 2ac 2ab",ORTHORHOMBIC_SPACEGROUP,"2 2 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,TRUE,FALSE,FALSE,TRUE},
 
-{116,"C2212",20,ORIGIN_1_ABC,1,"C 2 2 21","C 2 2 21","D2.5","C 2c 2",ORTHORHOMBIC_SPACEGROUP,"2 2 2",C_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.0}},8,TRUE,FALSE,FALSE,TRUE},
+{116,"C2221",20,ORIGIN_1_ABC,1,"C 2 2 21","C 2 2 21","D2.5","C 2c 2",ORTHORHOMBIC_SPACEGROUP,"2 2 2",C_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.0}},8,TRUE,FALSE,FALSE,TRUE},
 {117,"A2122",20,ORIGIN_1_CAB,2,"A 21 2 2","A 21 2 2","D2.5","A 2a 2a",ORTHORHOMBIC_SPACEGROUP,"2 2 2",A_CENTERED,2,{{0.0,0.0,0.0},{0.0,0.5,0.5}},8,TRUE,FALSE,FALSE,FALSE},
 {118,"B2212",20,ORIGIN_1_BCA,3,"B 2 21 2","B 2 21 2","D2.5","B 2 2b",ORTHORHOMBIC_SPACEGROUP,"2 2 2",B_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.0,0.5}},8,TRUE,FALSE,FALSE,FALSE},
 
@@ -278,7 +278,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {132,"PB21M",26,ORIGIN_1_BCA,3,"P b 21 m","P b 21 m","C2v.2","P -2 -2b",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,FALSE},
 {133,"PM21B",26,ORIGIN_1_ACmB,6,"P m 21 b","P m 21 b","C2v.2","P -2b -2",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,FALSE},
 
-{134,"P2AA",27,ORIGIN_1_ABC,1,"P c c 2","P c c 2","C2v.3","P 2 -2c",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,TRUE},
+{134,"PCC2",27,ORIGIN_1_ABC,1,"P c c 2","P c c 2","C2v.3","P 2 -2c",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,TRUE},
 {135,"P2AA",27,ORIGIN_1_CAB,2,"P 2 a a","P 2 a a","C2v.3","P -2a 2",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,FALSE},
 {136,"PB2B",27,ORIGIN_1_BCA,3,"P b 2 b","P b 2 b","C2v.3","P -2b -2b",ORTHORHOMBIC_SPACEGROUP,"m m 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},4,FALSE,FALSE,FALSE,FALSE},
 
@@ -387,7 +387,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {221,"IMA2",46,ORIGIN_1_ABC,1,"I m a 2","I m a 2","C2v.22","I 2 -2a",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,TRUE},
 {222,"IBM2",46,ORIGIN_1_BACm,4,"I b m 2","I b m 2","C2v.22","I 2 -2b",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
 {223,"I2MB",46,ORIGIN_1_CAB,2,"I 2 m b","I 2 m b","C2v.22","I -2b 2",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
-{224,"I2MB",46,ORIGIN_1_CmBA,5,"I 2 c m","I 2 c m","C2v.22","I -2c 2",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
+{224,"I2CM",46,ORIGIN_1_CmBA,5,"I 2 c m","I 2 c m","C2v.22","I -2c 2",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
 {225,"IC2M",46,ORIGIN_1_BCA,3,"I c 2 m","I c 2 m","C2v.22","I -2c -2c",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
 {226,"IM2A",46,ORIGIN_1_ACmB,6,"I m 2 a","I m 2 a","C2v.22","I -2a -2a",ORTHORHOMBIC_SPACEGROUP,"m m 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},8,FALSE,FALSE,FALSE,FALSE},
 
@@ -451,7 +451,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {274,"PCMB",57,ORIGIN_1_ACmB,6,"P c m b","P 2/c 21/m 21/b","D2h.11","-P 2bc 2c",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 
 {275,"PNNM",58,ORIGIN_1_ABC,1,"P n n m","P 21/n 21n 2/m","D2h.12","-P 2 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,TRUE},
-{276,"PMNM",58,ORIGIN_1_CAB,2,"P m n n","P 2/m 21/n 21/n","D2h.12","-P 2n 2",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
+{276,"PMNN",58,ORIGIN_1_CAB,2,"P m n n","P 2/m 21/n 21/n","D2h.12","-P 2n 2",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {277,"PNMN",58,ORIGIN_1_BCA,3,"P n m n","P 21/n 2/m 21/n","D2h.12","-P 2n 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 
 {278,"PMMN",59,ORIGIN_1_ABC,1,"P m m n:1","P 21/m 21/m 2/n:1","D2h.13","P 2 2ab -1ab",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,TRUE},
@@ -474,13 +474,13 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {292,"PNMA",62,ORIGIN_1_ABC,1,"P n m a","P 21/n 21/m 21/a","D2h.16","-P 2ac 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,TRUE},
 {293,"PMNB",62,ORIGIN_1_BACm,4,"P m n b","P 21/m 21/n 21/b","D2h.16","-P 2bc 2a",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {294,"PBNM",62,ORIGIN_1_CAB,2,"P b n m","P 21/b 21/n 21/m","D2h.16","-P 2c 2ab",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
-{295,"PMCN",62,ORIGIN_1_CmBA,5,"P c m n","P 21/c 21/m 21/n","D2h.16","-P 2n 2ac",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
+{295,"PCMN",62,ORIGIN_1_CmBA,5,"P c m n","P 21/c 21/m 21/n","D2h.16","-P 2n 2ac",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {296,"PMCN",62,ORIGIN_1_BCA,3,"P m c n","P 21/m 21/c 21/n","D2h.16","-P 2n 2a",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 {297,"PNAM",62,ORIGIN_1_ACmB,6,"P n a m","P 21/n 21/a 21/m","D2h.16","-P 2c 2n",ORTHORHOMBIC_SPACEGROUP,"m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},8,FALSE,TRUE,FALSE,FALSE},
 
 {298,"CMCM",63,ORIGIN_1_ABC,1,"C m c m","C 2/m 2/c 21/m","D2h.17","-C 2c 2",ORTHORHOMBIC_SPACEGROUP,"m m m",C_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.0}},16,FALSE,TRUE,FALSE,TRUE},
 {299,"CCMM",63,ORIGIN_1_BACm,4,"C c m m","C 2/c 2/m 21/m","D2h.17","-C 2c 2c",ORTHORHOMBIC_SPACEGROUP,"m m m",C_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.0}},16,FALSE,TRUE,FALSE,FALSE},
-{300,"AMMA",63,ORIGIN_1_CAB,2,"A m m a","A 21/m 2/m 2/a","D2H.17","-A 2a 2a",ORTHORHOMBIC_SPACEGROUP,"m m m",A_CENTERED,2,{{0.0,0.0,0.0},{0.0,0.5,0.5}},16,FALSE,TRUE,FALSE,FALSE},
+{300,"AMMA",63,ORIGIN_1_CAB,2,"A m m a","A 21/m 2/m 2/a","D2h.17","-A 2a 2a",ORTHORHOMBIC_SPACEGROUP,"m m m",A_CENTERED,2,{{0.0,0.0,0.0},{0.0,0.5,0.5}},16,FALSE,TRUE,FALSE,FALSE},
 {301,"AMAM",63,ORIGIN_1_CmBA,5,"A m a m","A 21/m 2/a 2/m","D2h.17","-A 2 2a",ORTHORHOMBIC_SPACEGROUP,"m m m",A_CENTERED,2,{{0.0,0.0,0.0},{0.0,0.5,0.5}},16,FALSE,TRUE,FALSE,FALSE},
 {302,"BBMM",63,ORIGIN_1_BCA,3,"B b m m","B 2/b 21/m 2/m","D2h.17","-B 2 2b",ORTHORHOMBIC_SPACEGROUP,"m m m",B_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.0,0.5}},16,FALSE,TRUE,FALSE,FALSE},
 {303,"BMMB",63,ORIGIN_1_ACmB,6,"B m m b","B 2/m 21/m 2/b","D2h.17","-B 2b 2",ORTHORHOMBIC_SPACEGROUP,"m m m",B_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.0,0.5}},16,FALSE,TRUE,FALSE,FALSE},
@@ -680,9 +680,9 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {422,"P42/NCM",138,ORIGIN_1_ABC,1,"P 42/n c m:1","P 42/n 21/c 2/m:1","D4h.16","P 4n 2ab -1n",TETRAGONAL_SPACEGROUP,"4/m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},16,FALSE,TRUE,FALSE,TRUE},
 {423,"P42/NCM",138,ORIGIN_2_ABC,2,"P 42/n c m:2","P 42/n 21/c 2/m:2","D4h.16","-P 4ac 2ac",TETRAGONAL_SPACEGROUP,"4/m m m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},16,FALSE,TRUE,FALSE,FALSE},
 
-{424,"I4/MMM",139,ORIGIN_1_ABC,1,"I 4/m m m","I 4/m 2/m 2/m","D4h.17","-I 4 2",TETRAGONAL_SPACEGROUP,"4/m m m",PRIMITIVE_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,TRUE},
+{424,"I4/MMM",139,ORIGIN_1_ABC,1,"I 4/m m m","I 4/m 2/m 2/m","D4h.17","-I 4 2",TETRAGONAL_SPACEGROUP,"4/m m m",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,TRUE},
 
-{425,"I4/MCM",140,ORIGIN_1_ABC,2,"I 4/m c m","I 4/m 2/c 2/m","D4h.18","-I 4 2c",TETRAGONAL_SPACEGROUP,"4/m m m",PRIMITIVE_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,TRUE},
+{425,"I4/MCM",140,ORIGIN_1_ABC,1,"I 4/m c m","I 4/m 2/c 2/m","D4h.18","-I 4 2c",TETRAGONAL_SPACEGROUP,"4/m m m",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,TRUE},
 
 {426,"I41/AMD",141,ORIGIN_1_ABC,1,"I 41/a m d:1","I 41/a 2/m 2/d:1","D4h.19","I 4bw 2bw -1bw",TETRAGONAL_SPACEGROUP,"4/m m m",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,TRUE},
 {427,"I41/AMD",141,ORIGIN_2_ABC,2,"I 41/a m d:2","I 41/a 2/m 2/d:2","D4h.19","-I 4bd 2",TETRAGONAL_SPACEGROUP,"4/m m m",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},32,FALSE,TRUE,FALSE,FALSE},
@@ -697,12 +697,12 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 {432,"P32",145,ORIGIN_1_ABC,1,"P 32","P 32","C3.3","P 32",TRIGONAL_SPACEGROUP,"3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},3,TRUE,FALSE,TRUE,TRUE},
 
 {433,"R3",146,HEXAGONAL,1,"R 3:H","R 3:H","C3.4","R 3",TRIGONAL_SPACEGROUP,"3",RHOMBOHEDRAL_CENTERED,3,{{0.0,0.0,0.0},{2.0/3.0,1.0/3.0,1.0/3.0},{1.0/3.0,2.0/3.0,2.0/3.0}},9,TRUE,FALSE,FALSE,TRUE},
-{434,"R3",146,RHOMBOHEDRAL,2,"R 3:R","R 3:R","C3.4","P 3*",TRIGONAL_SPACEGROUP,"3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},3,TRUE,FALSE,FALSE,TRUE},
+{434,"R3",146,RHOMBOHEDRAL,2,"R 3:R","R 3:R","C3.4","P 3*",TRIGONAL_SPACEGROUP,"3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},3,TRUE,FALSE,FALSE,FALSE},
 
 {435,"P-3",147,ORIGIN_1_ABC,1,"P -3","P -3","C3i.1","-P 3",TRIGONAL_SPACEGROUP,"-3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},6,FALSE,TRUE,FALSE,TRUE},
 
 {436,"R-3",148,HEXAGONAL,1,"R -3:H","R -3:H","C3i.2","-R 3",TRIGONAL_SPACEGROUP,"-3",RHOMBOHEDRAL_CENTERED,3,{{0.0,0.0,0.0},{2.0/3.0,1.0/3.0,1.0/3.0},{1.0/3.0,2.0/3.0,2.0/3.0}},18,FALSE,TRUE,FALSE,TRUE},
-{437,"R-3",148,RHOMBOHEDRAL,2,"R -3:R","R -3:R","C3i.1","-P 3*",TRIGONAL_SPACEGROUP,"-3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},6,FALSE,TRUE,FALSE,FALSE},
+{437,"R-3",148,RHOMBOHEDRAL,2,"R -3:R","R -3:R","C3i.2","-P 3*",TRIGONAL_SPACEGROUP,"-3",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},6,FALSE,TRUE,FALSE,FALSE},
 
 {438,"P312",149,ORIGIN_1_ABC,1,"P 3 1 2","P 3 1 2","D3.1","P 3 2",TRIGONAL_SPACEGROUP,"3 1 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},6,TRUE,FALSE,FALSE,TRUE},
 
@@ -735,7 +735,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 
 {454,"P-31M",162,ORIGIN_1_ABC,1,"P -3 1 m","P -3 1 2/m","D3d.1","-P 3 2",TRIGONAL_SPACEGROUP,"-3 1 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},12,FALSE,TRUE,FALSE,TRUE},
 
-{455,"P-312/C",163,ORIGIN_1_ABC,1,"P -3 1 c","P -3 1 2/c","D3d.2","-P 3 2c",TRIGONAL_SPACEGROUP,"-3 1 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},12,FALSE,TRUE,FALSE,TRUE},
+{455,"P-31C",163,ORIGIN_1_ABC,1,"P -3 1 c","P -3 1 2/c","D3d.2","-P 3 2c",TRIGONAL_SPACEGROUP,"-3 1 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},12,FALSE,TRUE,FALSE,TRUE},
 
 {456,"P-3M1",164,ORIGIN_1_ABC,1,"P -3 m 1","P -3 2/m 1","D3d.3","-P 3 2\"",TRIGONAL_SPACEGROUP,"-3 1 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},12,FALSE,TRUE,FALSE,TRUE},
 
@@ -835,7 +835,7 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 
 {506,"F4132",210,ORIGIN_1_ABC,1,"F 41 3 2","F 41 3 2","O.4","F 4d 2 3",CUBIC_SPACEGROUP,"4 3 2",FACE_CENTERED,4,{{0.0,0.0,0.0},{0.0,0.5,0.5},{0.5,0.0,0.5},{0.5,0.5,0.0}},96,TRUE,FALSE,FALSE,TRUE},
 
-{507,"I32",211,ORIGIN_1_ABC,1,"I 4 3 2","I 4 3 2","O.5","I 4 2 3",CUBIC_SPACEGROUP,"4 3 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},48,TRUE,FALSE,FALSE,TRUE},
+{507,"I432",211,ORIGIN_1_ABC,1,"I 4 3 2","I 4 3 2","O.5","I 4 2 3",CUBIC_SPACEGROUP,"4 3 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},48,TRUE,FALSE,FALSE,TRUE},
 
 {508,"P4332",212,ORIGIN_1_ABC,1,"P 43 3 2","P 43 3 2","O.6","P 4acd 2ab 3",CUBIC_SPACEGROUP,"4 3 2",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},24,TRUE,FALSE,TRUE,TRUE},
 
@@ -843,9 +843,9 @@ SPACE_GROUP_DATA SpaceGroupData[NUMBER_OF_SPACEGROUPS+1]=
 
 {510,"I4132",214,ORIGIN_1_ABC,1,"I 41 3 2","I 41 3 2","O.8","I 4bd 2c 3",CUBIC_SPACEGROUP,"4 3 2",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},48,TRUE,FALSE,FALSE,TRUE},
 
-{511,"P-43m",215,ORIGIN_1_ABC,1,"P -4 3 m","P -4 3 m","Td.1","P -4 2 3",CUBIC_SPACEGROUP,"-4 3 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},24,FALSE,FALSE,FALSE,TRUE},
+{511,"P-43M",215,ORIGIN_1_ABC,1,"P -4 3 m","P -4 3 m","Td.1","P -4 2 3",CUBIC_SPACEGROUP,"-4 3 m",PRIMITIVE_CENTERED,1,{{0.0,0.0,0.0}},24,FALSE,FALSE,FALSE,TRUE},
 
-{512,"F-43m",216,ORIGIN_1_ABC,1,"F -4 3 m","F -4 3 m","Td.2","F -4 2 3",CUBIC_SPACEGROUP,"-4 3 m",FACE_CENTERED,4,{{0.0,0.0,0.0},{0.0,0.5,0.5},{0.5,0.0,0.5},{0.5,0.5,0.0}},96,FALSE,FALSE,FALSE,TRUE},
+{512,"F-43M",216,ORIGIN_1_ABC,1,"F -4 3 m","F -4 3 m","Td.2","F -4 2 3",CUBIC_SPACEGROUP,"-4 3 m",FACE_CENTERED,4,{{0.0,0.0,0.0},{0.0,0.5,0.5},{0.5,0.0,0.5},{0.5,0.5,0.0}},96,FALSE,FALSE,FALSE,TRUE},
 
 {513,"I-43M",217,ORIGIN_1_ABC,1,"I -4 3 m","I -4 3 m","Td.3","I -4 2 3",CUBIC_SPACEGROUP,"-4 3 m",BODY_CENTERED,2,{{0.0,0.0,0.0},{0.5,0.5,0.5}},48,FALSE,FALSE,FALSE,TRUE},
 
@@ -3267,169 +3267,94 @@ char StringSpaceGroupElements[NUMBER_OF_SPACEGROUPS+1][192][32]=
 
 void ConvertStringSymmetryElement(char *string)
 {
-  char *a;
-  int len;
-
-  memmove(&string[1],&string[0],strlen(string)+1);
-  string[0]=',';
-  strcat(string,",");
-
-  // change all '+x,' into 'x'
-  while((a=strstr(string,",+x"))) strncpy(a,", x",3);
-
-  // change all '+y,' into 'y'
-  while((a=strstr(string,",+y"))) strncpy(a,", y",3);
-
-  // change all '+z,' into 'z'
-  while((a=strstr(string,",+z"))) strncpy(a,", z",3);
-
-  // change all 'y-x,' into '-x+y'
-  while((a=strstr(string,",y-x")))
-  {
-    memmove(a+1,a,strlen(a)+1);
-    strncpy(a,",-x+y",5);
-  }
-
-  // change all '-1,' into '  ,'
-  while((a=strstr(string,"-1,"))) strncpy(a,"  ,",3);
-
-  // change all '+1,' into '  ,'
-  while((a=strstr(string,"+1,"))) strncpy(a,"  ,",3);
-
-  // change all '-1/2' into '+1/2'
-  while((a=strstr(string,"-1/2,"))) strncpy(a,"+1/2,",5);
-
-  // change all '-4/3' into '+2/3'
-  while((a=strstr(string,"-4/3,"))) strncpy(a,"+2/3,",5);
-
-  // change all '-2/3' into '+1/3'
-  while((a=strstr(string,"-2/3,"))) strncpy(a,"+1/3,",5);
-
-  // change all '-1/3' into '+2/3'
-  while((a=strstr(string,"-1/3,"))) strncpy(a,"+2/3,",5);
-
-  // change all '+4/3' into '+1/3'
-  while((a=strstr(string,"+4/3,"))) strncpy(a,"+1/3,",5);
-
-  // change all '-3/4' into '+1/4'
-  while((a=strstr(string,"-3/4,"))) strncpy(a,"+1/4,",5);
-
-  // change all '-1/4' into '+3/4'
-  while((a=strstr(string,"-1/4,"))) strncpy(a,"+3/4,",5);
-
-  // change all '+5/4' into '+1/4'
-  while((a=strstr(string,"+5/4,"))) strncpy(a,"+1/4,",5);
-
-  // change all '-5/6' into '+1/6'
-  while((a=strstr(string,"-5/6,"))) strncpy(a,"+1/6,",5);
-
-  // change all '-1/6' into '+5/6'
-  while((a=strstr(string,"-1/6,"))) strncpy(a,"+5/6,",5);
-
-  // change order of number and 'x','y','z'
-  while((a=strstr(string,",1/2+x"))) strncpy(a,",x+1/2",6);
-  while((a=strstr(string,",1/2+y"))) strncpy(a,",y+1/2",6);
-  while((a=strstr(string,",1/2+z"))) strncpy(a,",z+1/2",6);
-  while((a=strstr(string,",1/2-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+1/2",7);}
-  while((a=strstr(string,",1/2-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+1/2",7);}
-  while((a=strstr(string,",1/2-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+1/2",7);}
-
-  while((a=strstr(string,",-1/2+x"))) {strncpy(a,",x+1/2",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/2+y"))) {strncpy(a,",y+1/2",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/2+z"))) {strncpy(a,",z+1/2",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/2-x"))) strncpy(a,",-x+1/2",7);
-  while((a=strstr(string,",-1/2-y"))) strncpy(a,",-y+1/2",7);
-  while((a=strstr(string,",-1/2-z"))) strncpy(a,",-z+1/2",7);
-
-  while((a=strstr(string,",1/3+x"))) strncpy(a,",x+1/3",6);
-  while((a=strstr(string,",1/3+y"))) strncpy(a,",y+1/3",6);
-  while((a=strstr(string,",1/3+z"))) strncpy(a,",z+1/3",6);
-  while((a=strstr(string,",1/3-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+1/3",7);}
-  while((a=strstr(string,",1/3-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+1/3",7);}
-  while((a=strstr(string,",1/3-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+1/3",7);}
-
-  while((a=strstr(string,",-1/3+x"))) {strncpy(a,",x+2/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/3+y"))) {strncpy(a,",y+2/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/3+z"))) {strncpy(a,",z+2/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/3-x"))) strncpy(a,",-x+2/3",7);
-  while((a=strstr(string,",-1/3-y"))) strncpy(a,",-y+2/3",7);
-  while((a=strstr(string,",-1/3-z"))) strncpy(a,",-z+2/3",7);
-
-  while((a=strstr(string,",2/3+x"))) strncpy(a,",x+2/3",6);
-  while((a=strstr(string,",2/3+y"))) strncpy(a,",y+2/3",6);
-  while((a=strstr(string,",2/3+z"))) strncpy(a,",z+2/3",6);
-  while((a=strstr(string,",2/3-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+2/3",7);}
-  while((a=strstr(string,",2/3-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+2/3",7);}
-  while((a=strstr(string,",2/3-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+2/3",7);}
-
-  while((a=strstr(string,",-2/3+x"))) {strncpy(a,",x+1/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-2/3+y"))) {strncpy(a,",y+1/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-2/3+z"))) {strncpy(a,",z+1/3",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-2/3-x"))) strncpy(a,",-x+1/3",7);
-  while((a=strstr(string,",-2/3-y"))) strncpy(a,",-y+1/3",7);
-  while((a=strstr(string,",-2/3-z"))) strncpy(a,",-z+1/3",7);
-
-  while((a=strstr(string,",1/4+x"))) strncpy(a,",x+1/4",6);
-  while((a=strstr(string,",1/4+y"))) strncpy(a,",y+1/4",6);
-  while((a=strstr(string,",1/4+z"))) strncpy(a,",z+1/4",6);
-  while((a=strstr(string,",1/4-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+1/4",7);}
-  while((a=strstr(string,",1/4-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+1/4",7);}
-  while((a=strstr(string,",1/4-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+1/4",7);}
-
-  while((a=strstr(string,",-1/4+x"))) {strncpy(a,",x+3/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/4+y"))) {strncpy(a,",y+3/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/4+z"))) {strncpy(a,",z+3/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/4-x"))) strncpy(a,",-x+3/4",7);
-  while((a=strstr(string,",-1/4-y"))) strncpy(a,",-y+3/4",7);
-  while((a=strstr(string,",-1/4-z"))) strncpy(a,",-z+3/4",7);
-
-  while((a=strstr(string,",3/4+x"))) strncpy(a,",x+3/4",6);
-  while((a=strstr(string,",3/4+y"))) strncpy(a,",y+3/4",6);
-  while((a=strstr(string,",3/4+z"))) strncpy(a,",z+3/4",6);
-  while((a=strstr(string,",3/4-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+3/4",7);}
-  while((a=strstr(string,",3/4-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+3/4",7);}
-  while((a=strstr(string,",3/4-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+3/4",7);}
-
-  while((a=strstr(string,",-3/4+x"))) {strncpy(a,",x+1/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-3/4+y"))) {strncpy(a,",y+1/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-3/4+z"))) {strncpy(a,",z+1/4",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-3/4-x"))) strncpy(a,",-x+1/4",7);
-  while((a=strstr(string,",-3/4-y"))) strncpy(a,",-y+1/4",7);
-  while((a=strstr(string,",-3/4-z"))) strncpy(a,",-z+1/4",7);
-
-  while((a=strstr(string,",1/6+x"))) strncpy(a,",x+1/6",6);
-  while((a=strstr(string,",1/6+y"))) strncpy(a,",y+1/6",6);
-  while((a=strstr(string,",1/6+z"))) strncpy(a,",z+1/6",6);
-  while((a=strstr(string,",1/6-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+1/6",7);}
-  while((a=strstr(string,",1/6-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+1/6",7);}
-  while((a=strstr(string,",1/6-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+1/6",7);}
-
-  while((a=strstr(string,",-1/6+x"))) {strncpy(a,",x+5/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/6+y"))) {strncpy(a,",y+5/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/6+z"))) {strncpy(a,",z+5/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-1/6-x"))) strncpy(a,",-x+5/6",7);
-  while((a=strstr(string,",-1/6-y"))) strncpy(a,",-y+5/6",7);
-  while((a=strstr(string,",-1/6-z"))) strncpy(a,",-z+5/6",7);
-
-  while((a=strstr(string,",5/6+x"))) strncpy(a,",x+5/6",6);
-  while((a=strstr(string,",5/6+y"))) strncpy(a,",y+5/6",6);
-  while((a=strstr(string,",5/6+z"))) strncpy(a,",z+5/6",6);
-  while((a=strstr(string,",5/6-x"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-x+5/6",7);}
-  while((a=strstr(string,",5/6-y"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-y+5/6",7);}
-  while((a=strstr(string,",5/6-z"))) {memmove(a+1,a,strlen(a)+1);strncpy(a,",-z+5/6",7);}
-
-  while((a=strstr(string,",-5/6+x"))) {strncpy(a,",x+1/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-5/6+y"))) {strncpy(a,",y+1/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-5/6+z"))) {strncpy(a,",z+1/6",6);memmove(a+6,a+7,strlen(a+7)+1);}
-  while((a=strstr(string,",-5/6-x"))) strncpy(a,",-x+1/6",7);
-  while((a=strstr(string,",-5/6-y"))) strncpy(a,",-y+1/6",7);
-  while((a=strstr(string,",-5/6-z"))) strncpy(a,",-z+1/6",7);
-
-  len=strlen(string);
-  string[0]=' ';
-  string[len-1]='\0';
+  // the element is parsed into its rotation part (coefficients of x, y and z for each of the three components) and
+  // its translation part (reduced modulo 1), and rewritten in one canonical form, e.g. '1/2+x-y', 'x-y+1/2',
+  // '-y+x+0.5', and 'x-y-1/2' all become 'x-y+1/2' (any order of the terms, fractions or decimals)
+  char result[128],term[32];
+  const char *p;
+  int component,sign,coefficient[3][3],nominator,denominator,i,k,len;
+  REAL translation[3],value,divisor;
+  char *end;
 
   RemoveWhiteSpacesFromString(string);
+
+  for(component=0;component<3;component++)
+  {
+    translation[component]=0.0;
+    for(k=0;k<3;k++) coefficient[component][k]=0;
+  }
+
+  p=string;
+  component=0;
+  while(*p!='\0')
+  {
+    if(*p==',')
+    {
+      component++;
+      if(component>2) return;    // not a symmetry element: leave the string unchanged
+      p++;
+      continue;
+    }
+    sign=1;
+    while((*p=='+')||(*p=='-'))
+    {
+      if(*p=='-') sign=-sign;
+      p++;
+    }
+    if((*p=='x')||(*p=='X')) {coefficient[component][0]+=sign;p++;}
+    else if((*p=='y')||(*p=='Y')) {coefficient[component][1]+=sign;p++;}
+    else if((*p=='z')||(*p=='Z')) {coefficient[component][2]+=sign;p++;}
+    else if(((*p>='0')&&(*p<='9'))||(*p=='.'))
+    {
+      value=strtod(p,&end);
+      if(end==p) return;
+      p=end;
+      if(*p=='/')
+      {
+        p++;
+        divisor=strtod(p,&end);
+        if((end==p)||(divisor==0.0)) return;
+        p=end;
+        value/=divisor;
+      }
+      // a number directly followed by a coordinate is a coefficient (e.g. '2x'), otherwise it is a translation
+      if((*p=='x')||(*p=='X')) {coefficient[component][0]+=sign*(int)NINT(value);p++;}
+      else if((*p=='y')||(*p=='Y')) {coefficient[component][1]+=sign*(int)NINT(value);p++;}
+      else if((*p=='z')||(*p=='Z')) {coefficient[component][2]+=sign*(int)NINT(value);p++;}
+      else translation[component]+=sign*value;
+    }
+    else return;                 // unknown character: leave the string unchanged
+  }
+  if(component!=2) return;
+
+  result[0]='\0';
+  for(component=0;component<3;component++)
+  {
+    if(component>0) strcat(result,",");
+    len=strlen(result);
+    for(k=0;k<3;k++)
+    {
+      if(coefficient[component][k]==0) continue;
+      if(coefficient[component][k]==1) snprintf(term,32,"%s%c",(strlen(result)>(size_t)len)?"+":"","xyz"[k]);
+      else if(coefficient[component][k]==-1) snprintf(term,32,"-%c","xyz"[k]);
+      else snprintf(term,32,"%+d%c",coefficient[component][k],"xyz"[k]);
+      strcat(result,term);
+    }
+    // translation modulo 1, as a reduced fraction with denominator 24 (covers 1/2, 1/3, 1/4, 1/6, 1/8, 1/12)
+    value=translation[component]-floor(translation[component]);
+    nominator=(int)NINT(24.0*value);
+    if(nominator>=24) nominator-=24;
+    if(nominator>0)
+    {
+      denominator=24;
+      for(i=2;i<=nominator;i++)
+        while(((nominator%i)==0)&&((denominator%i)==0)) {nominator/=i;denominator/=i;}
+      snprintf(term,32,"+%d/%d",nominator,denominator);
+      strcat(result,term);
+    }
+    if(strlen(result)==(size_t)len) strcat(result,"0");
+  }
+  strcpy(string,result);
 }
 
 
@@ -3959,6 +3884,17 @@ int GetSpaceGroupFromHermannMauguinStringWithSpacesRemoved(char *hm)
       RemoveWhiteSpacesFromString(string2);
       if(strncasecmp(string1,string2,MAX2(strlen(string1),strlen(string2)))==0) return SpaceGroupData[i].Identifier;
     }
+
+    // try without information on the origin, e.g. "Fd-3m" instead of "Fd-3m:1" (as in GetSpaceGroupFromHermannMauguinString)
+    for(i=1;i<=NUMBER_OF_SPACEGROUPS;i++)
+    {
+      strcpy(string1,hm);
+      RemoveWhiteSpacesFromString(string1);
+      strcpy(string2,"");
+      sscanf(SpaceGroupData[i].ShortInternationalHermannMauguinSpaceGroupSymbol,"%[^:]%*[^\n]",string2);
+      RemoveWhiteSpacesFromString(string2);
+      if(strncasecmp(string1,string2,MAX2(strlen(string1),strlen(string2)))==0) return SpaceGroupData[i].Identifier;
+    }
   }
   return 0;
 }
@@ -4026,9 +3962,10 @@ VECTOR ConvertToAsymetricUnitCell(VECTOR pos)
   {
     for(j=0;j<27;j++)
     {
-      t.x=SpaceGroupElement[i].x-tr[j][0];
-      t.y=SpaceGroupElement[i].y-tr[j][1];
-      t.z=SpaceGroupElement[i].z-tr[j][2];
+      // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
+      t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
+      t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
+      t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
       if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework],t,0.0))
         return t;
     }
@@ -4060,9 +3997,10 @@ VECTOR ConvertIonsToAsymetricUnitCell(VECTOR pos)
   {
     for(j=0;j<27;j++)
     {
-      t.x=SpaceGroupElement[i].x-tr[j][0];
-      t.y=SpaceGroupElement[i].y-tr[j][1];
-      t.z=SpaceGroupElement[i].z-tr[j][2];
+      // wrap the symmetry image into [0,1) first: inverse operations like -1/2-x can lie outside [-1,1)
+      t.x=SpaceGroupElement[i].x-floor(SpaceGroupElement[i].x)-tr[j][0];
+      t.y=SpaceGroupElement[i].y-floor(SpaceGroupElement[i].y)-tr[j][1];
+      t.z=SpaceGroupElement[i].z-floor(SpaceGroupElement[i].z)-tr[j][2];
       if(AsymmetricUnit(Framework[CurrentSystem].SpaceGroupIdentifier[0],t,0.0))
         return t;
     }

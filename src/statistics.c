@@ -578,7 +578,9 @@ REAL GetAverageVolume(void)
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
-  return sum/count;
+  if(count>0.0)
+    return sum/count;
+  else return 0.0;
 }
 
 
@@ -2225,7 +2227,7 @@ void PrintIntervalStatusEquilibration(long long CurrentCycle,long long NumberOfC
         (double)(2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem])));
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       fprintf(FilePtr,"Temperature Framework:  % 22.10lf\n",
-        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0)))));
+        (double)((DegreesOfFreedomFramework[CurrentSystem]>0)?2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0))):0.0));
     if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
       fprintf(FilePtr,"Temperature Adsorbates: % 22.10lf\n",
         (double)(2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomAdsorbates[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,1)))));
@@ -2452,7 +2454,9 @@ REAL GetAverageIdealGasPartPressure(void)
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
-  return sum/count;
+  if(count>0.0)
+    return sum/count;
+  else return 0.0;
 }
 
 REAL GetAverageExcessPartPressure(void)
@@ -2469,7 +2473,9 @@ REAL GetAverageExcessPartPressure(void)
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
-  return sum/count;
+  if(count>0.0)
+    return sum/count;
+  else return 0.0;
 }
 
 
@@ -2487,7 +2493,9 @@ REAL GetAverageTailCorrectionPressure(void)
       count+=BlockWeightedCount[CurrentSystem][i];
     }
   }
-  return sum/count;
+  if(count>0.0)
+    return sum/count;
+  else return 0.0;
 }
 
 
@@ -2983,7 +2991,14 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
         (double)((GetWidomHeat(i)-GetFrameworkHeat(i))*ENERGY_TO_KELVIN),
         (double)((GetWidomHeat(i)-GetFrameworkHeat(i))*ENERGY_TO_KELVIN*KELVIN_TO_KJ_PER_MOL));
     }
-    if(Components[i].FractionOfWidomMove>0.0)
+    // no Widom samples yet (the ideal-gas term is positive for every sample): print zeros instead of log(0)
+    if((Components[i].FractionOfWidomMove>0.0)&&(!(GetAverageWidomIdealGas(i)>0.0)))
+    {
+      fprintf(FilePtr,"Component [%s] average Widom: %18.10f, average chemical potential: %18.10f [K]\n",
+        Components[i].Name,0.0,0.0);
+      fprintf(FilePtr,"\t\t(average excess chemical potential: %18.10f [K], ideal-gas contribution: %18.10f [K])\n",0.0,0.0);
+    }
+    else if(Components[i].FractionOfWidomMove>0.0)
     {
       fprintf(FilePtr,"Component [%s] average Widom: %18.10f, average chemical potential: %18.10f [K]\n",
         Components[i].Name,GetAverageWidomExcess(i),
@@ -3003,7 +3018,14 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
        */
     }
 
-    if(Components[i].FractionOfGibbsWidomMove>0.0)
+    // no Gibbs Widom samples yet: print zeros instead of log(0)
+    if((Components[i].FractionOfGibbsWidomMove>0.0)&&(!(GetAverageGibbsWidomIdealGas(i)>0.0)))
+    {
+      fprintf(FilePtr,"Component [%s] average Gibbs Widom: %18.10f, average chemical potential: %18.10f [K]\n",
+        Components[i].Name,0.0,0.0);
+      fprintf(FilePtr,"\t\t(average excess chemical potential: %18.10f [K], ideal-gas contribution: %18.10f [K])\n",0.0,0.0);
+    }
+    else if(Components[i].FractionOfGibbsWidomMove>0.0)
     {
       fprintf(FilePtr,"Component [%s] average Gibbs Widom: %18.10f, average chemical potential: %18.10f [K]\n",
         Components[i].Name,GetAverageGibbsWidom(i),
@@ -3070,9 +3092,9 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
 
   if(ComputeRattleSteps)
   {
-    fprintf(FilePtr,"Average amount of RATTLE-steps stage 1: %g\n",NumberOfRattleCyclesStage1[CurrentSystem]/(REAL)CurrentCycle);
+    fprintf(FilePtr,"Average amount of RATTLE-steps stage 1: %g\n",((CurrentCycle>0)?NumberOfRattleCyclesStage1[CurrentSystem]/(REAL)CurrentCycle:0.0));
     fprintf(FilePtr,"Maximum amount of RATTLE-steps stage 1: %d\n",MaximumNumberOfRattleCyclesStage1[CurrentSystem]);
-    fprintf(FilePtr,"Average amount of RATTLE-steps stage 2: %g\n",NumberOfRattleCyclesStage2[CurrentSystem]/(REAL)CurrentCycle);
+    fprintf(FilePtr,"Average amount of RATTLE-steps stage 2: %g\n",((CurrentCycle>0)?NumberOfRattleCyclesStage2[CurrentSystem]/(REAL)CurrentCycle:0.0));
     fprintf(FilePtr,"Maximum amount of RATTLE-steps stage 2: %d\n",MaximumNumberOfRattleCyclesStage2[CurrentSystem]);
   }
 
@@ -3410,7 +3432,7 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
     }
     if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
       fprintf(FilePtr,"Temperature Framework:  % 8.3lf (avg. % 8.3lf)\n",
-        (double)(2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0)))),
+        (double)((DegreesOfFreedomFramework[CurrentSystem]>0)?2.0*UHostKinetic[CurrentSystem]/(K_B*(DegreesOfFreedomFramework[CurrentSystem]-MomentumDegreesOfFreedom(CurrentSystem,0))):0.0),
         (double)GetAverageWeightedProperty(TemperatureFrameworkAccumulated));
     if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
         fprintf(FilePtr,"Temperature Adsorbates: % 8.3lf (avg. % 8.3lf), Translational (avg. % 8.3lf), Rotational (avg. % 8.3lf)\n",
@@ -5166,7 +5188,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       NumberOfFilledBlocks=0;
       for(int i=0;i<NR_BLOCKS;i++)
       {
-        if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
+        if((WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)&&(WidomRosenbluthFactorAccumulated[CurrentSystem][j][i]>0.0))
         {
           REAL tmp=(WidomEnergyDifferenceAccumulated[CurrentSystem][j][i]/WidomRosenbluthFactorAccumulated[CurrentSystem][j][i]-
                     WidomEnergyFrameworkAccumulated[CurrentSystem][j][i]/WidomEnergyFrameworkCount[CurrentSystem][j][i])*ENERGY_TO_KELVIN;

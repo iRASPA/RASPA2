@@ -5024,7 +5024,7 @@ int PrintFrameworkIntraBondDipoleBondDipoleEnergyStatus(void)
               cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
               cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
 
-              sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",f1,A1,A2,f2,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+              sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",f1,A1,A2,f2,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                                PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
               energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
 
@@ -6091,7 +6091,7 @@ void PrintAdsorbateIntraChargeChargeEnergyStatus(void)
       chargeB=Adsorbates[CurrentSystem][m].Atoms[B].Charge;
       energy=(ChargeMethod==NONE)?0.0:Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
+      sprintf(string,"(A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,string,chargeA,chargeB,r,
           energy*ENERGY_TO_KELVIN,
@@ -6326,7 +6326,7 @@ void PrintCationBondEnergyStatus(void)
 
       parms=(REAL*)&Components[Type].BondArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,B,
+      sprintf(string,"(C%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,B,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name);
       U=PrintBondEnergyStatus(nr++,string,Components[Type].BondType[i],parms,sqrt(rr));
@@ -6375,7 +6375,7 @@ void PrintCationUreyBradleyEnergyStatus(void)
 
       parms=Components[Type].UreyBradleyArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,C,
+      sprintf(string,"(C%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name);
       U=PrintUreyBradleyEnergyStatus(nr++,string,Components[Type].UreyBradleyType[i],parms,sqrt(rr));
@@ -6496,7 +6496,7 @@ void PrintCationBendEnergyStatus(void)
       CosTheta=MIN2(1.0,MAX2(-1.0,CosTheta));
       Theta=acos(MAX2(MIN2(CosTheta,(REAL)1.0),(REAL)-1.0));
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name);
@@ -6602,7 +6602,7 @@ void PrintCationInversionBendEnergyStatus(void)
 
       parms=Components[Type].InversionBendArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -6699,7 +6699,7 @@ void PrintCationTorsionEnergyStatus(void)
 
       parms=Components[Type].TorsionArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -6798,7 +6798,7 @@ void PrintCationImproperTorsionEnergyStatus(void)
 
       parms=Components[Type].ImproperTorsionArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -6859,7 +6859,7 @@ void PrintCationBondBondEnergyStatus(void)
 
       parms=Components[Type].BondBondArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name);
@@ -6927,7 +6927,7 @@ void PrintCationBondBendEnergyStatus(void)
 
       parms=Components[Type].BondBendArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s)",m,A,B,C,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name);
@@ -7009,7 +7009,7 @@ void PrintCationBendBendEnergyStatus(void)
 
       parms=Components[Type].BendBendArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -7109,7 +7109,7 @@ void PrintCationBondTorsionEnergyStatus(void)
 
       parms=Components[Type].BondTorsionArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -7218,7 +7218,7 @@ void PrintCationBendTorsionEnergyStatus(void)
 
       parms=Components[Type].BendTorsionArguments[i];
 
-      sprintf(string,"(A%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
+      sprintf(string,"(C%-4d,[%-4d,%-4d,%-4d,%-4d]) (%-6s,%-6s,%-6s,%-6s)",m,A,B,C,D,
                      PseudoAtoms[Components[Type].Type[A]].Name,
                      PseudoAtoms[Components[Type].Type[B]].Name,
                      PseudoAtoms[Components[Type].Type[C]].Name,
@@ -7276,7 +7276,7 @@ void PrintCationIntraVDWEnergyStatus(void)
         TypeB=Cations[CurrentSystem][m].Atoms[B].Type;
         energy=Scaling*PotentialValue(TypeA,TypeB,rr,1.0);
 
-        sprintf(string,"(Scaling: %8.5f) (A%-4d,[%-4d,%-4d]) (%-6s,%-6s)",Scaling,m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
+        sprintf(string,"(Scaling: %8.5f) (C%-4d,[%-4d,%-4d]) (%-6s,%-6s)",Scaling,m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
         PrintVDWEnergyStatus(nr++,string,TypeA,TypeB,sqrt(rr),energy);
 
         UCationIntraVDW+=energy;
@@ -7333,7 +7333,7 @@ void PrintCationIntraChargeChargeEnergyStatus(void)
       chargeB=Cations[CurrentSystem][m].Atoms[B].Charge;
       energy=(ChargeMethod==NONE)?0.0:Scaling*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
 
-      sprintf(string,"(C%-4d,[%-4d,%-4d)) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
+      sprintf(string,"(C%-4d,[%-4d,%-4d]) (%-6s,%-6s)",m,A,B,PseudoAtoms[TypeA].Name,PseudoAtoms[TypeB].Name);
       fprintf(OutputFilePtr[CurrentSystem],"%4d TRUNCATED_COULOMBIC %s, Charge: %8.5f, Charge: %8.5f, Distance %8.5f [A], Energy: %10.5f [K] %8.5f [kJ/mol] %8.5f [kcal/mol]\n",
           nr++,string,chargeA,chargeB,r,
           energy*ENERGY_TO_KELVIN,
@@ -7922,7 +7922,7 @@ void PrintInterChargeBondDipoleEnergyStatus(void)
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Cations[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -8009,7 +8009,7 @@ void PrintInterChargeBondDipoleEnergyStatus(void)
         }
       }
 
-      for(k=0;k<NumberOfAdsorbateMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfAdsorbateMolecules[CurrentSystem]);k++)
       {
         for(l=0;l<Adsorbates[CurrentSystem][k].NumberOfAtoms;l++)
         {
@@ -8149,7 +8149,7 @@ void PrintInterBondDipoleBondDipoleEnergyStatus(void)
               cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
               cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
 
-              sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+              sprintf(string,"(A%-4d,[%-4d,%-4d])-(A%-4d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                                PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
               energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
               UAdsorbateAdsorbateBondDipoleBondDipoleReal+=energy;
@@ -8158,7 +8158,7 @@ void PrintInterBondDipoleBondDipoleEnergyStatus(void)
         }
       }
 
-      for(k=0;k<NumberOfCationMolecules[CurrentSystem];k++)
+      for(k=0;(!OmitAdsorbateCationCoulombInteractions)&&(k<NumberOfCationMolecules[CurrentSystem]);k++)
       {
         TypeB=Cations[CurrentSystem][k].Type;
         for(l=0;l<Components[TypeB].NumberOfBondDipoles;l++)
@@ -8194,7 +8194,7 @@ void PrintInterBondDipoleBondDipoleEnergyStatus(void)
             cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
             cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
             cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-            sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+            sprintf(string,"(A%-4d,[%-4d,%-4d])-(C%-4d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                              PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
             energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
 
@@ -8265,7 +8265,7 @@ void PrintInterBondDipoleBondDipoleEnergyStatus(void)
               cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
               cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
               cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
-              sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+              sprintf(string,"(C%-4d,[%-4d,%-4d])-(C%-4d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                                PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
               energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
 
@@ -8533,7 +8533,7 @@ void PrintFrameworkAdsorbateChargeBondDipoleEnergyStatus(void)
             r=sqrt(rr);
             cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
 
-            sprintf(string,"(C%-4d,[%-4d,%-4d])-(A%-4d,%-4d) ([%-6s,%-6s],%-6s)",f1,A1,A2,i,j,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
+            sprintf(string,"(A%-4d,[%-4d,%-4d])-(F%1d,%-4d) ([%-6s,%-6s],%-6s)",i,A1,A2,f1,k,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
             energy=PrintChargeBondDipoleStatus(nr++,string,cosA,DipoleMagnitudeA,chargeB,r);
             UHostAdsorbateChargeBondDipoleReal+=energy;
           }
@@ -8632,7 +8632,7 @@ void PrintFrameworkAdsorbateBondDipoleBondDipoleEnergyStatus(void)
             cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
             cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
 
-            sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+            sprintf(string,"(F%1d,[%-4d,%-4d])-(A%-4d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",f1,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                              PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
             energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
             UHostAdsorbateBondDipoleBondDipoleReal+=energy;
@@ -8690,7 +8690,7 @@ void PrintFrameworkCationVDWEnergyStatus(void)
           {
             energy=PotentialValue(typeA,typeB,rr,1.0);
             UHostCationVDW+=energy;
-            sprintf(string,"(A%-4d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",i,j,f1,k,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+            sprintf(string,"(C%-4d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",i,j,f1,k,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
             PrintVDWEnergyStatus(nr++,string,typeA,typeB,sqrt(rr),energy);
           }
         }
@@ -8750,7 +8750,7 @@ void PrintFrameworkCationChargeChargeEnergyStatus(void)
             r=sqrt(rr);
             chargeB=Framework[CurrentSystem].Atoms[f1][k].Charge;
 
-            sprintf(string,"(A%-4d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",i,j,f1,k,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
+            sprintf(string,"(C%-4d,%-4d)-(F%1d,%-4d) (%-6s,%-6s)",i,j,f1,k,PseudoAtoms[typeA].Name,PseudoAtoms[typeB].Name);
             energy=PrintChargeChargeEnergyStatus(nr++,string,chargeA,chargeB,r);
 
             UHostCationChargeChargeReal+=energy;
@@ -8838,7 +8838,7 @@ void PrintFrameworkCationChargeBondDipoleEnergyStatus(void)
               r=sqrt(rr);
               cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
 
-              sprintf(string,"(F%1d,[%-4d,%-4d])-(A%-4d,%-4d) ([%-6s,%-6s],%-6s)",f1,A1,A2,j,k,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
+              sprintf(string,"(F%1d,[%-4d,%-4d])-(C%-4d,%-4d) ([%-6s,%-6s],%-6s)",f1,A1,A2,j,k,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
               energy=PrintChargeBondDipoleStatus(nr++,string,cosA,DipoleMagnitudeA,chargeB,r);
 
               UHostCationChargeBondDipoleReal+=energy;
@@ -8891,7 +8891,7 @@ void PrintFrameworkCationChargeBondDipoleEnergyStatus(void)
             r=sqrt(rr);
             cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
 
-            sprintf(string,"(C%-4d,[%-4d,%-4d])-(A%-4d,%-4d) ([%-6s,%-6s],%-6s)",f1,A1,A2,i,j,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
+            sprintf(string,"(C%-4d,[%-4d,%-4d])-(F%1d,%-4d) ([%-6s,%-6s],%-6s)",i,A1,A2,f1,k,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,PseudoAtoms[typeB].Name);
             energy=PrintChargeBondDipoleStatus(nr++,string,cosA,DipoleMagnitudeA,chargeB,r);
             UHostCationChargeBondDipoleReal+=energy;
           }
@@ -8990,7 +8990,7 @@ void PrintFrameworkCationBondDipoleBondDipoleEnergyStatus(void)
             cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
             cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
 
-            sprintf(string,"(F%1d,[%-4d,%-4d])-(F%1d,[%-4d,-%4d]) ([%-6s,%-6s],[%-6s,%-6s])",i,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
+            sprintf(string,"(F%1d,[%-4d,%-4d])-(C%-4d,[%-4d,%-4d]) ([%-6s,%-6s],[%-6s,%-6s])",f1,A1,A2,k,B1,B2,PseudoAtoms[typeA1].Name,PseudoAtoms[typeA2].Name,
                              PseudoAtoms[typeB1].Name,PseudoAtoms[typeB2].Name);
             energy=PrintBondDipoleBondDipoleStatus(nr++,string,cosA,cosB,cosAB,DipoleMagnitudeA,DipoleMagnitudeB,r);
             UHostCationBondDipoleBondDipoleReal+=energy;

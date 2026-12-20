@@ -2437,6 +2437,15 @@ void AllocateTransientComponentMemory(void)
     for(i=0;i<NumberOfSystems;i++)
     {
       Components[comp].BlockPockets[i]=Components[SolventIndex].BlockPockets[i];
+      // the block-pocket centers and radii are needed by 'BlockedPocket' (own copies, freed in 'DeallocateTransientComponentMemory')
+      Components[comp].NumberOfBlockCenters[i]=Components[SolventIndex].NumberOfBlockCenters[i];
+      Components[comp].BlockDistance[i]=(REAL*)calloc(Components[comp].NumberOfBlockCenters[i],sizeof(REAL));
+      Components[comp].BlockCenters[i]=(VECTOR*)calloc(Components[comp].NumberOfBlockCenters[i],sizeof(VECTOR));
+      for(j=0;j<Components[comp].NumberOfBlockCenters[i];j++)
+      {
+        Components[comp].BlockDistance[i][j]=Components[SolventIndex].BlockDistance[i][j];
+        Components[comp].BlockCenters[i][j]=Components[SolventIndex].BlockCenters[i][j];
+      }
       
       Components[comp].MaximumCBMCChangeBondLength[i]=(REAL*)calloc(Components[comp].NumberOfAtoms,sizeof(REAL));
 	  Components[comp].MaximumCBMCChangeBendAngle[i]=(REAL*)calloc(Components[comp].NumberOfAtoms,sizeof(REAL));
@@ -2535,8 +2544,9 @@ void AllocateTransientComponentMemory(void)
 	   Components[comp].CriticalPressure=Components[SolventIndex].CriticalPressure;
 	   Components[comp].AcentricFactor= Components[SolventIndex].AcentricFactor;
 				  
-	   Components[comp].NumberOfRigidAtoms=Components[SolventIndex].NumberOfRigidAtoms;
-	   Components[comp].NumberOfFlexibleAtoms=Components[SolventIndex].NumberOfFlexibleAtoms;
+	   // counted below from the groups
+	   Components[comp].NumberOfRigidAtoms=0;
+	   Components[comp].NumberOfFlexibleAtoms=0;
 	   
 	   if(Components[comp].ExtraFrameworkMolecule)
 		NumberOfCationComponents++;
@@ -2632,9 +2642,9 @@ void AllocateTransientComponentMemory(void)
 				Components[comp].Groups[j].PermanentDipolePositions[k].x=Components[SolventIndex].Groups[j].PermanentDipolePositions[k].x;
 				Components[comp].Groups[j].PermanentDipolePositions[k].y=Components[SolventIndex].Groups[j].PermanentDipolePositions[k].y;
 				Components[comp].Groups[j].PermanentDipolePositions[k].z=Components[SolventIndex].Groups[j].PermanentDipolePositions[k].z;
-				Components[comp].Groups[j].PermanentDipoles[k].x=Components[comp].Groups[j].PermanentDipoles[k].x;
-				Components[comp].Groups[j].PermanentDipoles[k].y=Components[comp].Groups[j].PermanentDipoles[k].y;
-				Components[comp].Groups[j].PermanentDipoles[k].z=Components[comp].Groups[j].PermanentDipoles[k].z;
+				Components[comp].Groups[j].PermanentDipoles[k].x=Components[SolventIndex].Groups[j].PermanentDipoles[k].x;
+				Components[comp].Groups[j].PermanentDipoles[k].y=Components[SolventIndex].Groups[j].PermanentDipoles[k].y;
+				Components[comp].Groups[j].PermanentDipoles[k].z=Components[SolventIndex].Groups[j].PermanentDipoles[k].z;
 		    }
 		  }
 		  
@@ -2941,6 +2951,7 @@ void AllocateTransientComponentMemory(void)
 			Components[comp].Bends[j].A=Components[SolventIndex].Bends[j].A;
 			Components[comp].Bends[j].B=Components[SolventIndex].Bends[j].B;
 			Components[comp].Bends[j].C=Components[SolventIndex].Bends[j].C;
+			Components[comp].Bends[j].D=Components[SolventIndex].Bends[j].D;   // the fourth atom (MM3_IN_PLANE_BEND)
 			
 			// Attribute bend-type	
 			Components[comp].BendType[j]=Components[SolventIndex].BendType[j];
@@ -4386,7 +4397,7 @@ void RemoveExtraPseudoAtoms(void)
  *********************************************************************************************************/
 void DeallocateTransientComponentMemory(void)
 {
-	int comp;
+	int comp,i,j;
 
 	// undo the increments of 'AllocateTransientComponentMemory'
 	for(comp=NumberOfComponents;comp<NumberOfComponents+NumberExtraComponents;comp++)
@@ -4395,6 +4406,172 @@ void DeallocateTransientComponentMemory(void)
 			NumberOfCationComponents--;
 		else
 			NumberOfAdsorbateComponents--;
+	}
+
+	// free exactly the arrays allocated in 'AllocateTransientComponentMemory' (the other pointers are NULL,
+	// except the group-pointers copied from the solvent for empty lists, which are not freed)
+	for(comp=NumberOfComponents;comp<NumberOfComponents+NumberExtraComponents;comp++)
+	{
+		for(i=0;i<NumberOfSystems;i++)
+		{
+			free(Components[comp].BlockDistance[i]);
+			free(Components[comp].BlockCenters[i]);
+			free(Components[comp].MaximumCBMCChangeBondLength[i]);
+			free(Components[comp].MaximumCBMCChangeBendAngle[i]);
+			free(Components[comp].MaximumCBMCRotationOnCone[i]);
+			free(Components[comp].CBMCChangeBondLengthAttempts[i]);
+			free(Components[comp].CBMCChangeBondLengthAccepted[i]);
+			free(Components[comp].CBMCChangeBendAngleAttempts[i]);
+			free(Components[comp].CBMCChangeBendAngleAccepted[i]);
+			free(Components[comp].CBMCRotationOnConeAttempts[i]);
+			free(Components[comp].CBMCRotationOnConeAccepted[i]);
+			free(Components[comp].TotalCBMCChangeBondLengthAttempts[i]);
+			free(Components[comp].TotalCBMCChangeBendAngleAttempts[i]);
+			free(Components[comp].TotalCBMCRotationOnConeAttempts[i]);
+			free(Components[comp].TotalCBMCChangeBondLengthAccepted[i]);
+			free(Components[comp].TotalCBMCChangeBendAngleAccepted[i]);
+			free(Components[comp].TotalCBMCRotationOnConeAccepted[i]);
+		}
+		free(Components[comp].IdealGasRosenbluthWeight);
+		free(Components[comp].IdealGasTotalEnergy);
+		free(Components[comp].PartialPressure);
+		free(Components[comp].FugacityCoefficient);
+		free(Components[comp].BulkFluidDensity);
+		free(Components[comp].Compressibility);
+		free(Components[comp].MolFraction);
+		free(Components[comp].AmountOfExcessMolecules);
+		free(Components[comp].CreateNumberOfMolecules);
+		free(Components[comp].NumberOfMolecules);
+		free(Components[comp].FractionalMolecule);
+		free(Components[comp].CFMoleculePresent);
+		free(Components[comp].CFWangLandauScalingFactor);
+		free(Components[comp].CFBiasingFactors);
+		free(Components[comp].RXMCMoleculesPresent);
+		free(Components[comp].NumberOfRXMCMoleculesPresent);
+		free(Components[comp].MOLEC_PER_UC_TO_MOL_PER_KG);
+		free(Components[comp].MOLEC_PER_UC_TO_MILLIGRAM_PER_GRAM_OF_FRAMEWORK);
+		free(Components[comp].MOLEC_PER_UC_TO_CC_STP_G);
+		free(Components[comp].MOLEC_PER_UC_TO_CC_STP_CC);
+		free(Components[comp].MOL_PER_KG_TO_CC_STP_G);
+		free(Components[comp].MOL_PER_KG_TO_CC_STP_CC);
+		free(Components[comp].BlockPockets);
+		free(Components[comp].ComputeFreeEnergyProfile);
+		free(Components[comp].BlockPocketsFilename);
+		free(Components[comp].NumberOfBlockCenters);
+		free(Components[comp].BlockDistance);
+		free(Components[comp].BlockCenters);
+		free(Components[comp].MaximumCBMCChangeBondLength);
+		free(Components[comp].MaximumCBMCChangeBendAngle);
+		free(Components[comp].MaximumCBMCRotationOnCone);
+		free(Components[comp].CBMCChangeBondLengthAttempts);
+		free(Components[comp].CBMCChangeBondLengthAccepted);
+		free(Components[comp].CBMCChangeBendAngleAttempts);
+		free(Components[comp].CBMCChangeBendAngleAccepted);
+		free(Components[comp].CBMCRotationOnConeAttempts);
+		free(Components[comp].CBMCRotationOnConeAccepted);
+		free(Components[comp].TotalCBMCChangeBondLengthAttempts);
+		free(Components[comp].TotalCBMCChangeBendAngleAttempts);
+		free(Components[comp].TotalCBMCRotationOnConeAttempts);
+		free(Components[comp].TotalCBMCChangeBondLengthAccepted);
+		free(Components[comp].TotalCBMCChangeBendAngleAccepted);
+		free(Components[comp].TotalCBMCRotationOnConeAccepted);
+
+		free(Components[comp].Chirality);
+		free(Components[comp].ChiralityType);
+		free(Components[comp].ChiralA);
+		free(Components[comp].ChiralB);
+		free(Components[comp].ChiralC);
+		free(Components[comp].ChiralD);
+		free(Components[comp].Fixed);
+		free(Components[comp].Type);
+		free(Components[comp].Charge);
+		free(Components[comp].Connectivity);
+		for(j=0;j<Components[comp].NumberOfAtoms;j++)
+			free(Components[comp].ConnectivityMatrix[j]);
+		free(Components[comp].ConnectivityMatrix);
+		free(Components[comp].Positions);
+		free(Components[comp].group);
+		free(Components[comp].RMCMOL);
+
+		for(j=0;j<Components[comp].NumberOfGroups;j++)
+		{
+			if(Components[comp].Groups[j].NumberOfGroupAtoms>0)
+				free(Components[comp].Groups[j].Atoms);
+			if(Components[comp].Groups[j].NumberOfPermanentDipoles>0)
+			{
+				free(Components[comp].Groups[j].PermanentDipolePositions);
+				free(Components[comp].Groups[j].PermanentDipoles);
+			}
+			if(Components[comp].Groups[j].NumberOfPolarizabilities>0)
+			{
+				free(Components[comp].Groups[j].PolarizabilityPositions);
+				free(Components[comp].Groups[j].Polarizabilites);
+			}
+		}
+		free(Components[comp].Groups);
+
+		free(Components[comp].Bonds);
+		free(Components[comp].BondType);
+		free(Components[comp].BondArguments);
+		free(Components[comp].BondDipoles);
+		free(Components[comp].BondDipoleMagnitude);
+		free(Components[comp].Bends);
+		free(Components[comp].BendType);
+		free(Components[comp].BendArguments);
+		free(Components[comp].UreyBradleys);
+		free(Components[comp].UreyBradleyType);
+		free(Components[comp].UreyBradleyArguments);
+		free(Components[comp].InversionBends);
+		free(Components[comp].InversionBendType);
+		free(Components[comp].InversionBendArguments);
+		free(Components[comp].Torsions);
+		free(Components[comp].TorsionType);
+		free(Components[comp].TorsionArguments);
+		free(Components[comp].ImproperTorsions);
+		free(Components[comp].ImproperTorsionType);
+		free(Components[comp].ImproperTorsionArguments);
+		free(Components[comp].OutOfPlanes);
+		free(Components[comp].OutOfPlaneType);
+		free(Components[comp].OutOfPlaneArguments);
+		free(Components[comp].BondBonds);
+		free(Components[comp].BondBondType);
+		free(Components[comp].BondBondArguments);
+		free(Components[comp].BondBends);
+		free(Components[comp].BondBendType);
+		free(Components[comp].BondBendArguments);
+		free(Components[comp].BendBends);
+		free(Components[comp].BendBendType);
+		free(Components[comp].BendBendArguments);
+		free(Components[comp].BondTorsions);
+		free(Components[comp].BondTorsionType);
+		free(Components[comp].BondTorsionArguments);
+		free(Components[comp].BendTorsions);
+		free(Components[comp].BendTorsionType);
+		free(Components[comp].BendTorsionArguments);
+		free(Components[comp].IntraVDW);
+		free(Components[comp].IntraChargeCharge);
+		free(Components[comp].IntraChargeBondDipole);
+		free(Components[comp].IntraBondDipoleBondDipole);
+		free(Components[comp].IntraVDWScaling);
+		free(Components[comp].IntraChargeChargeScaling);
+		free(Components[comp].ExcludedIntraChargeCharge);
+		free(Components[comp].ExcludedIntraChargeBondDipole);
+		free(Components[comp].ExcludedIntraBondDipoleBondDipole);
+		if(Components[comp].ConnectivityList)
+		{
+			for(j=0;j<Components[comp].NumberOfAtoms;j++)
+				free(Components[comp].ConnectivityList[j]);
+			free(Components[comp].ConnectivityList);
+		}
+
+		for(j=0;j<Components[comp].NumberOfConfigMoves;j++)
+			free(Components[comp].UnchangedAtomsConfig[j]);
+		free(Components[comp].NumberOfUnchangedAtomsConfig);
+		free(Components[comp].UnchangedAtomsConfig);
+		for(j=0;j<Components[comp].NumberOfIdentityConfigMoves;j++)
+			free(Components[comp].UnchangedAtomsIdentityConfig[j]);
+		free(Components[comp].NumberOfUnchangedAtomsIdentityConfig);
+		free(Components[comp].UnchangedAtomsIdentityConfig);
 	}
 
 	Components=(COMPONENT*)realloc(Components,(NumberOfComponents)*sizeof(COMPONENT));

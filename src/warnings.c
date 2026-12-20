@@ -86,6 +86,8 @@ static int CellCanChange(int sys)
   {
     for(e=0;e<2;e++)
     {
+      // barrier recrossing only integrates in the 'RunEnsemble' (the 'InitEnsemble' is not used)
+      if((e==0)&&(SimulationType==BARRIER_RECROSSING)) continue;
       switch(e==0?InitEnsemble[sys]:RunEnsemble[sys])
       {
         case NPT: case NPH: case NPTPR: case NPHPR:
@@ -641,6 +643,52 @@ void CheckForErrors(void)
             fprintf(stderr, "       with replica cells: use enough unit cells so that the box is larger than twice the cutoff.\n");
             exit(1);
           }
+
+    // the inter-framework bond-dipole interactions (computed when the framework is flexible) are minimum-image only as well
+    for(j=0;j<NumberOfSystems;j++)
+      if(UseReplicas[j]&&(ChargeMethod!=NONE)&&(Framework[j].FrameworkModel==FLEXIBLE)&&(Framework[j].NumberOfFrameworks>1))
+        for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+          if(Framework[j].NumberOfBondDipoles[f1]>0)
+          {
+            fprintf(stderr, "ERROR: system %d: the inter-framework bond-dipole interactions (several frameworks, flexible) are not computed\n",j);
+            fprintf(stderr, "       with replica cells: use enough unit cells so that the box is larger than twice the cutoff.\n");
+            exit(1);
+          }
+  }
+
+  // polarization: the real-space electric-field routines use the minimum image only (no replica cells)
+  if(ComputePolarization)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+      if(UseReplicas[j])
+      {
+        fprintf(stderr, "ERROR: system %d: polarization ('ComputePolarization') is not supported with replica cells (the real-space\n",j);
+        fprintf(stderr, "       electric fields use the minimum image only): use enough unit cells so that the box is larger than\n");
+        fprintf(stderr, "       twice the cutoff.\n");
+        exit(1);
+      }
+  }
+
+  // inversion-bend constraints (FIXED_INVERSION_BEND): the energy and force routines have no case for them
+  {
+    int f1,k;
+
+    for(i=0;i<NumberOfComponents;i++)
+      for(k=0;k<Components[i].NumberOfInversionBends;k++)
+        if(Components[i].InversionBendType[k]==FIXED_INVERSION_BEND)
+        {
+          fprintf(stderr, "ERROR: component '%s': FIXED_INVERSION_BEND (inversion-bend constraint) is not supported.\n",Components[i].Name);
+          exit(1);
+        }
+    for(j=0;j<NumberOfSystems;j++)
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        for(k=0;k<Framework[j].NumberOfInversionBends[f1];k++)
+          if(Framework[j].InversionBendType[f1][k]==FIXED_INVERSION_BEND)
+          {
+            fprintf(stderr, "ERROR: system %d: framework inversion bend of type FIXED_INVERSION_BEND (inversion-bend constraint) is not\n",j);
+            fprintf(stderr, "       supported.\n");
+            exit(1);
+          }
   }
 
   // elastic constants (Born term) with Ewald: the Fourier stress and Born term of rigid bond dipoles, and the intra-rigid
@@ -696,7 +744,10 @@ void CheckForErrors(void)
   }
 
   // RATTLE constraints (molecular dynamics) on atoms fixed in only some directions, or on atoms of a rigid framework
-  if(SimulationType==MOLECULAR_DYNAMICS)
+  // (every use of the MD integrator: MD, barrier recrossing, and the hybrid MC/MD and alchemical (NCMC) moves of MC)
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)||
+     ((SimulationType==MONTE_CARLO)&&((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)||
+                                       (ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))))
   {
     int m,k,bad;
 
@@ -716,7 +767,8 @@ void CheckForErrors(void)
       if(bad)
       {
         fprintf(stderr, "ERROR: system %d: a distance/angle/dihedral constraint (RATTLE) involves an atom that is fixed in only one or two\n",j);
-        fprintf(stderr, "       directions, or an atom of a rigid framework; this is not supported in molecular dynamics.\n");
+        fprintf(stderr, "       directions, or an atom of a rigid framework; this is not supported in molecular dynamics (including the\n");
+        fprintf(stderr, "       hybrid MC/MD and alchemical moves and barrier recrossing).\n");
         exit(1);
       }
     }
@@ -736,6 +788,8 @@ void CheckForErrors(void)
       if(!HasRigid) continue;
       for(e=0;e<2;e++)
       {
+        // barrier recrossing only integrates in the 'RunEnsemble'
+        if((e==0)&&(SimulationType==BARRIER_RECROSSING)) continue;
         ens=(e==0)?InitEnsemble[j]:RunEnsemble[j];
         if((ens==NPT)||(ens==NPH)||(ens==NPTPR)||(ens==NPHPR)||(ens==MuPT)||(ens==MuPTPR))
         {
@@ -743,6 +797,59 @@ void CheckForErrors(void)
                          "       flexible framework: a rigid framework does not follow the changes of the cell.\n",j);
           exit(1);
         }
+      }
+    }
+  }
+
+  // the same for the hybrid NPH moves of Monte Carlo (MD with a barostat), and for the cell variables of a minimization or a
+  // numerical-derivative check (the volume and box-shape moves skip a system with a rigid framework)
+  if(((SimulationType==MONTE_CARLO)&&((ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
+     (((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL))))
+  {
+    int f1,HasRigid;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      HasRigid=FALSE;
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        if(Framework[j].FrameworkModels[f1]!=FLEXIBLE) HasRigid=TRUE;
+      if(HasRigid&&CellCanChange(j))
+      {
+        fprintf(stderr,"ERROR: system %d: hybrid NPH/NPHPR moves, and cell variables (NPT, NPH, NPTPR, NPHPR) in a minimization or\n"
+                       "       numerical-derivative check, require a flexible framework: a rigid framework does not follow the\n"
+                       "       changes of the cell.\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // minimization with an external stress: only the REGULAR and REGULAR_UPPER_TRIANGLE cells of NPTPR/NPHPR use the stress
+  // tensor; the other cell types (and NPT/NPH) would silently use the isotropic 'ExternalPressure' instead
+  if((SimulationType==MINIMIZATION)&&therm_baro_stats.UseExternalStress)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if((Ensemble[j]==NPT)||(Ensemble[j]==NPH)||
+         (((Ensemble[j]==NPTPR)||(Ensemble[j]==NPHPR))&&
+          (NPTPRCellType[j]!=REGULAR)&&(NPTPRCellType[j]!=REGULAR_UPPER_TRIANGLE)))
+      {
+        fprintf(stderr,"ERROR: system %d: 'ExternalStress' in a minimization is only supported for the NPTPR/NPHPR ensembles with\n"
+                       "       'NPTPRCellType' REGULAR or REGULAR_UPPER_TRIANGLE (otherwise the isotropic 'ExternalPressure' is used).\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // the Gibbs volume move scales only the adsorbates and cations, not the atoms of a framework
+  if(ProbabilityGibbsVolumeChangeMove>0.0)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if(Framework[j].FrameworkModel!=NONE)
+      {
+        fprintf(stderr,"ERROR: system %d: the Gibbs volume move can not be used with a framework (the framework atoms are not\n"
+                       "       scaled with the box).\n",j);
+        exit(1);
       }
     }
   }

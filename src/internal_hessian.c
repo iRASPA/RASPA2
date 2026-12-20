@@ -11093,6 +11093,7 @@ void CalculateHarmonicBondConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
+    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -11208,6 +11209,7 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     Rab.x=posA.x-posB.x;
     Rab.y=posA.y-posB.y;
     Rab.z=posA.z-posB.z;
+    Rab=ApplyBoundaryCondition(Rab);
     vec_u=Rab;
     rab=sqrt(SQR(Rab.x)+SQR(Rab.y)+SQR(Rab.z));
     u=rab;
@@ -11218,6 +11220,7 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     Rbc.x=posC.x-posB.x;
     Rbc.y=posC.y-posB.y;
     Rbc.z=posC.z-posB.z;
+    Rbc=ApplyBoundaryCondition(Rbc);
     vec_v=Rbc;
     rbc=sqrt(SQR(Rbc.x)+SQR(Rbc.y)+SQR(Rbc.z));
     v=rbc;
@@ -11228,6 +11231,7 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     Rac.x=posC.x-posA.x;
     Rac.y=posC.y-posA.y;
     Rac.z=posC.z-posA.z;
+    Rac=ApplyBoundaryCondition(Rac);
     rac=sqrt(SQR(Rac.x)+SQR(Rac.y)+SQR(Rac.z));
     Rac.x/=rac;
     Rac.y/=rac;

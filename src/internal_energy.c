@@ -173,6 +173,7 @@ REAL GenerateBendAngle(int i)
   switch(Components[CurrentComponent].BendType[i])
   {
     case HARMONIC_BEND:
+    case CORE_SHELL_BEND:
       // (1/2)p_0*(theta-p_1)^2
       // ===============================================
       // p_0/k_B [K/rad^2]
@@ -5646,6 +5647,7 @@ void CalculateHarmonicBondConstraintEnergy(void)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
+    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5679,6 +5681,7 @@ void CalculateHarmonicAngleConstraintEnergy(void)
     Rab.x=posA.x-posB.x;
     Rab.y=posA.y-posB.y;
     Rab.z=posA.z-posB.z;
+    Rab=ApplyBoundaryCondition(Rab);
     rab=sqrt(SQR(Rab.x)+SQR(Rab.y)+SQR(Rab.z));
     Rab.x/=rab;
     Rab.y/=rab;
@@ -5687,6 +5690,7 @@ void CalculateHarmonicAngleConstraintEnergy(void)
     Rbc.x=posC.x-posB.x;
     Rbc.y=posC.y-posB.y;
     Rbc.z=posC.z-posB.z;
+    Rbc=ApplyBoundaryCondition(Rbc);
     rbc=sqrt(SQR(Rbc.x)+SQR(Rbc.y)+SQR(Rbc.z));
     Rbc.x/=rbc;
     Rbc.y/=rbc;
@@ -5695,6 +5699,7 @@ void CalculateHarmonicAngleConstraintEnergy(void)
     Rac.x=posC.x-posA.x;
     Rac.y=posC.y-posA.y;
     Rac.z=posC.z-posA.z;
+    Rac=ApplyBoundaryCondition(Rac);
     rac=sqrt(SQR(Rac.x)+SQR(Rac.y)+SQR(Rac.z));
     Rac.x/=rac;
     Rac.y/=rac;
@@ -5736,16 +5741,19 @@ void CalculateHarmonicDihedralConstraintEnergy(void)
     Dab.x=posA.x-posB.x;
     Dab.y=posA.y-posB.y;
     Dab.z=posA.z-posB.z;
+    Dab=ApplyBoundaryCondition(Dab);
 
     Dcb.x=posC.x-posB.x;
     Dcb.y=posC.y-posB.y;
     Dcb.z=posC.z-posB.z;
+    Dcb=ApplyBoundaryCondition(Dcb);
     rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
     Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
     Ddc.x=posD.x-posC.x;
     Ddc.y=posD.y-posC.y;
     Ddc.z=posD.z-posC.z;
+    Ddc=ApplyBoundaryCondition(Ddc);
     dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
     dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
 

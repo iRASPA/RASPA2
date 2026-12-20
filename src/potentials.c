@@ -521,7 +521,7 @@ void ParseForceFieldSelfParameters(char *Arguments,int i,char *PotentialName)
   {
     TailCorrection[i][i]=FALSE;
     ShiftPotential[i][i]=FALSE;
-    PotentialType[i][i]=POTENTIAL_12_6_SMOOTHED3;
+    PotentialType[i][i]=POTENTIAL_12_6_SMOOTHED5;
     sscanf(Arguments,"%lf %lf",&arg1,&arg2);
     PotentialParms[i][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][i][1]=arg2*KELVIN_TO_ENERGY;
@@ -1686,8 +1686,8 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
-    PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3;
-    PotentialType[j][i]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3;
+    PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3;
+    PotentialType[j][i]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3;
     sscanf(Arguments,"%lf %lf %lf",&arg1,&arg2,&arg3);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
@@ -1708,8 +1708,8 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
-    PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5;
-    PotentialType[j][i]=FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5;
+    PotentialType[i][j]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5;
+    PotentialType[j][i]=FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5;
     sscanf(Arguments,"%lf %lf %lf",&arg1,&arg2,&arg3);
     PotentialParms[j][i][0]=arg1*KELVIN_TO_ENERGY;
     PotentialParms[i][j][0]=arg1*KELVIN_TO_ENERGY;
@@ -1819,7 +1819,9 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // p_2/k_B [K A^2]
   // p_3/k_B [K]
   // p_4/k_B [K]  (non-zero for a shifted potential)
-  if((strcasecmp(PotentialName,"12_6_2_0")==0)||(strcasecmp(PotentialName,"12-6-2-0")==0))
+  if((strcasecmp(PotentialName,"12_6_2_0")==0)||(strcasecmp(PotentialName,"12-6-2-0")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0")==0))
   {
     PotentialType[i][j]=POTENTIAL_12_6_2_0;
     PotentialType[j][i]=POTENTIAL_12_6_2_0;
@@ -1841,7 +1843,9 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // p_1/k_B [K A^6]
   // p_2/k_B [K A^2]
   // p_3/k_B [K]
-  if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED3")==0))
+  if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED3")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED3")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED3")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0-SMOOTHED3")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -1865,7 +1869,9 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
   // p_1/k_B [K A^6]
   // p_2/k_B [K A^2]
   // p_3/k_B [K]
-  if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED5")==0))
+  if((strcasecmp(PotentialName,"12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"12-6-2-0-SMOOTHED5")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL_12_6_2_0_SMOOTHED5")==0)||(strcasecmp(PotentialName,"POTENTAL-12-6-2-0-SMOOTHED5")==0)||
+     (strcasecmp(PotentialName,"POTENTIAL-12-6-2-0-SMOOTHED5")==0))
   {
     TailCorrection[i][j]=TailCorrection[j][i]=FALSE;
     ShiftPotential[i][j]=ShiftPotential[j][i]=FALSE;
@@ -12286,6 +12292,8 @@ REAL BiasingPotential(int i,VECTOR pos)
         break;
     }
   }
+  else
+    return 0.0;    // no biasing: the biasing function is not defined
 
   // evaluate the cubic spline at the 1-D fractional coordinate 'q'
   F=EvaluateCubicSpline(Components[i].BiasingFunction,

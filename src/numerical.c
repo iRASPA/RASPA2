@@ -366,11 +366,72 @@ void PlaceFrameworkInBoxFromReferenceValues(void)
     }
 }
 
+// the box at the time the adsorbate/cation reference values were saved: rigid groups are not deformed by a change of the
+// cell, only their center of mass is scaled (the atoms of a rigid group are translated along with its center of mass)
+static REAL_MATRIX3x3 *ReferenceValuesBoxAdsorbates=NULL;
+static REAL_MATRIX3x3 *ReferenceValuesBoxCations=NULL;
+static int NumberOfReferenceValuesBoxes=0;
+
+static void AllocateReferenceValuesBoxes(void)
+{
+  if(NumberOfReferenceValuesBoxes<NumberOfSystems)
+  {
+    ReferenceValuesBoxAdsorbates=(REAL_MATRIX3x3*)realloc(ReferenceValuesBoxAdsorbates,NumberOfSystems*sizeof(REAL_MATRIX3x3));
+    ReferenceValuesBoxCations=(REAL_MATRIX3x3*)realloc(ReferenceValuesBoxCations,NumberOfSystems*sizeof(REAL_MATRIX3x3));
+    NumberOfReferenceValuesBoxes=NumberOfSystems;
+  }
+}
+
+// places the atoms of a rigid group from the (fractional) reference values: r_a=B_new.s_a+(B_old-B_new).(s_a-s_com),
+// i.e. the center of mass is at B_new.s_com and the atoms keep their Cartesian positions relative to it
+// (for B_new=B_old the result is identical to B_new.s_a)
+static void PlaceRigidGroupFromReferenceValues(ATOM *Atoms,int Type,int l,REAL_MATRIX3x3 OldBox)
+{
+  int i,A;
+  REAL Mass,TotalMass;
+  VECTOR s_com,d,pos;
+  REAL_MATRIX3x3 D;
+
+  D.ax=OldBox.ax-Box[CurrentSystem].ax; D.bx=OldBox.bx-Box[CurrentSystem].bx; D.cx=OldBox.cx-Box[CurrentSystem].cx;
+  D.ay=OldBox.ay-Box[CurrentSystem].ay; D.by=OldBox.by-Box[CurrentSystem].by; D.cy=OldBox.cy-Box[CurrentSystem].cy;
+  D.az=OldBox.az-Box[CurrentSystem].az; D.bz=OldBox.bz-Box[CurrentSystem].bz; D.cz=OldBox.cz-Box[CurrentSystem].cz;
+
+  TotalMass=0.0;
+  s_com.x=s_com.y=s_com.z=0.0;
+  for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+  {
+    A=Components[Type].Groups[l].Atoms[i];
+    Mass=PseudoAtoms[Atoms[A].Type].Mass;
+    TotalMass+=Mass;
+    s_com.x+=Mass*Atoms[A].ReferencePosition.x;
+    s_com.y+=Mass*Atoms[A].ReferencePosition.y;
+    s_com.z+=Mass*Atoms[A].ReferencePosition.z;
+  }
+  if(TotalMass<=0.0) return;
+  s_com.x/=TotalMass; s_com.y/=TotalMass; s_com.z/=TotalMass;
+
+  for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+  {
+    A=Components[Type].Groups[l].Atoms[i];
+    d.x=Atoms[A].ReferencePosition.x-s_com.x;
+    d.y=Atoms[A].ReferencePosition.y-s_com.y;
+    d.z=Atoms[A].ReferencePosition.z-s_com.z;
+    pos=ConvertFromABCtoXYZ(Atoms[A].ReferencePosition);
+    pos.x+=D.ax*d.x+D.bx*d.y+D.cx*d.z;
+    pos.y+=D.ay*d.x+D.by*d.y+D.cy*d.z;
+    pos.z+=D.az*d.x+D.bz*d.y+D.cz*d.z;
+    Atoms[A].Position=pos;
+    Atoms[A].AnisotropicPosition=pos;
+  }
+}
+
 void SaveAdsorbateAtomPositionsToReferenceValues(void)
 {
   int i,m;
   int Type;
 
+  AllocateReferenceValuesBoxes();
+  ReferenceValuesBoxAdsorbates[CurrentSystem]=Box[CurrentSystem];
   for(m=0;m<NumberOfAdsorbateMolecules[CurrentSystem];m++)
   {
     Type=Adsorbates[CurrentSystem][m].Type;
@@ -396,6 +457,10 @@ void PlaceAdsorbateAtomsInBoxFromReferenceValues(void)
       Adsorbates[CurrentSystem][m].Atoms[i].Position=ConvertFromABCtoXYZ(Adsorbates[CurrentSystem][m].Atoms[i].ReferencePosition);
       Adsorbates[CurrentSystem][m].Atoms[i].AnisotropicPosition=Adsorbates[CurrentSystem][m].Atoms[i].Position;
     }
+    if(CurrentSystem<NumberOfReferenceValuesBoxes)
+      for(i=0;i<Components[Type].NumberOfGroups;i++)
+        if(Components[Type].Groups[i].Rigid)
+          PlaceRigidGroupFromReferenceValues(Adsorbates[CurrentSystem][m].Atoms,Type,i,ReferenceValuesBoxAdsorbates[CurrentSystem]);
   }
 }
 
@@ -404,6 +469,8 @@ void SaveCationAtomPositionsToReferenceValues(void)
   int i,m;
   int Type;
 
+  AllocateReferenceValuesBoxes();
+  ReferenceValuesBoxCations[CurrentSystem]=Box[CurrentSystem];
   for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
   {
     Type=Cations[CurrentSystem][m].Type;
@@ -429,6 +496,10 @@ void PlaceCationAtomsInBoxFromReferenceValues(void)
       Cations[CurrentSystem][m].Atoms[i].Position=ConvertFromABCtoXYZ(Cations[CurrentSystem][m].Atoms[i].ReferencePosition);
       Cations[CurrentSystem][m].Atoms[i].AnisotropicPosition=Cations[CurrentSystem][m].Atoms[i].Position;
     }
+    if(CurrentSystem<NumberOfReferenceValuesBoxes)
+      for(i=0;i<Components[Type].NumberOfGroups;i++)
+        if(Components[Type].Groups[i].Rigid)
+          PlaceRigidGroupFromReferenceValues(Cations[CurrentSystem][m].Atoms,Type,i,ReferenceValuesBoxCations[CurrentSystem]);
   }
 }
 
@@ -5561,6 +5632,9 @@ void AddRemainderOfBornTermNumerically(REAL_MATRIX HessianMatrix)
   int n;
   const REAL delta=1e-8;
   //int StoredBornTerm;
+
+  // the Born term only contributes to the cell-variables of the Hessian (none for NVT/NVE)
+  if(NumberOfCellMinimizationVariables==0) return;
 
   StoredBox=Box[CurrentSystem];
   StoredBoundaryCondition=BoundaryCondition[CurrentSystem];

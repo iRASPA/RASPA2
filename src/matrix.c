@@ -1426,6 +1426,8 @@ void jacobi(REAL *a,int n,REAL d[],REAL *v,int *nrot)
     }
   }
   fprintf(stderr, "Too many iterations in routine jacobi\n");
+  free(z);
+  free(b);
 }
 #undef ROTATE
 

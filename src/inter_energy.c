@@ -4287,7 +4287,7 @@ int CalculateInterChargeChargeEnergyDifferenceAdsorbate(int m,int comp,int New,i
 int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int Old)
 {
   int i,j,k;
-  REAL r2,chargeB;
+  REAL r2,chargeB,energy;
   REAL chargeA_new,chargeA_old;
   VECTOR posA_new,posA_old,posB,dr;
   int ncell;
@@ -4334,7 +4334,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
               dr=ApplyReplicaBoundaryCondition(dr);
               r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
               if(r2<CutOffChargeChargeSquared[CurrentSystem])
-                UCationChargeChargeRealDelta[CurrentSystem]+=0.5*PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+              {
+                energy=0.5*PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                UCationChargeChargeRealDelta[CurrentSystem]+=energy;
+              }
             }
           }
 
@@ -4375,7 +4379,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
                   dr=ApplyReplicaBoundaryCondition(dr);
                   r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                   if(r2<CutOffChargeChargeSquared[CurrentSystem])
-                    UCationChargeChargeRealDelta[CurrentSystem]+=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                  {
+                    energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                    if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                    UCationChargeChargeRealDelta[CurrentSystem]+=energy;
+                  }
                 }
               }
 
@@ -4414,7 +4422,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
               dr=ApplyReplicaBoundaryCondition(dr);
               r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
               if(r2<CutOffChargeChargeSquared[CurrentSystem])
-                UAdsorbateChargeChargeRealDelta[CurrentSystem]+=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+              {
+                energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                UAdsorbateChargeChargeRealDelta[CurrentSystem]+=energy;
+              }
             }
           }
 
@@ -4470,7 +4482,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
                 dr=ApplyBoundaryCondition(dr);
                 r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
                 if(r2<CutOffChargeChargeSquared[CurrentSystem])
-                  UCationChargeChargeRealDelta[CurrentSystem]+=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                {
+                  energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+                  if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+                  UCationChargeChargeRealDelta[CurrentSystem]+=energy;
+                }
               }
 
               if(Old)
@@ -4503,7 +4519,11 @@ int CalculateInterChargeChargeEnergyDifferenceCation(int m,int comp,int New,int 
             dr=ApplyBoundaryCondition(dr);
             r2=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
             if(r2<CutOffChargeChargeSquared[CurrentSystem])
-              UAdsorbateChargeChargeRealDelta[CurrentSystem]+=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+            {
+              energy=PotentialValueCoulombic(chargeA_new,chargeB,sqrt(r2));
+              if(energy>=EnergyOverlapCriteria) return OVERLAP=TRUE;
+              UAdsorbateChargeChargeRealDelta[CurrentSystem]+=energy;
+            }
           }
 
           if(Old)

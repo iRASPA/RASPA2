@@ -158,7 +158,7 @@ REAL IntegrateCubicSpline(CUBIC_SPLINE spline,int n,
 }
 
 #define EPS 1.0e-8
-#define JMAX 100
+#define JMAX 30     // 'Trapezoidal' uses 2^(n-2) points: larger values overflow the int counter
 
 REAL Trapezoidal(CUBIC_SPLINE spline,REAL f(REAL),REAL a,REAL b,int n)
 {
@@ -480,6 +480,12 @@ CUBIC_SPLINE CreateCubicSpline(int m,REAL *x,REAL *y,int boundary_condition,
     spline.b[i]=(y[i+1]-y[i])/h[i]-h[i]*(spline.c[i+1]+2.0*spline.c[i])/3.0;
     spline.d[i]=(spline.c[i+1]-spline.c[i])/(3.0*h[i]);
   }
+  free(h);
+  free(lower);
+  free(diag);
+  free(upper);
+  free(lowrow);
+  free(ricol);
   return spline;
 }
 

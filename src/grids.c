@@ -36,6 +36,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 #include <sys/stat.h>
 #include "potentials.h"
 #include "molecule.h"
@@ -313,6 +314,8 @@ int CheckIfPointIsInUnitCell(VECTOR pos)
 
 VECTOR MapZToBox(VECTOR pos)
 {
+  // in 2D there is no z-direction (Box.cz is zero)
+  if(Dimension==2) return pos;
   pos.z-=Box[CurrentSystem].cz*NINT(pos.z/Box[CurrentSystem].cz);
   if(pos.z<0.0) pos.z+=Box[CurrentSystem].cz;
   return pos;
@@ -409,7 +412,11 @@ void MakeASCIGrid(void)
     fflush(OutputFilePtr[CurrentSystem]);
 
     sprintf(buffer,"ASCI_Grids/asci_grid_%s.grid",PseudoAtoms[GridTypeList[l]].Name);
-    FilePtr=fopen(buffer,"w");
+    if(!(FilePtr=fopen(buffer,"w")))
+    {
+      fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
+      exit(1);
+    }
 
     typeA=GridTypeList[l];
     for(i=0;i<=NumberOfVDWGridPoints.x;i++)
@@ -522,9 +529,10 @@ static REAL CapGridDerivative(REAL d)
 
 // a non-finite derivative at a grid point with a finite (non-overlapping) energy, e.g. a potential with a finite
 // value but a singular derivative at r=0, is set to zero (finite derivatives are kept unchanged)
+// a derivative that does not fit in the float grid (|d|>FLT_MAX would become +-INF) is also set to zero
 static REAL FiniteGridDerivative(REAL d)
 {
-  return isfinite(d)?d:0.0;
+  return (isfinite(d)&&(fabs(d)<=FLT_MAX))?d:0.0;
 }
 
 void MakeGrid(void)
@@ -662,7 +670,10 @@ void MakeGrid(void)
           // cap the value
           // a grid point on top of a framework atom (r=0) gives NaN: also capped (NaN-derivatives are set to zero)
           // (a non-finite negative value, e.g. -INFINITY for a Buckingham potential at r=0, is also an overlap)
-          if((!(value<=EnergyOverlapCriteria))||(!isfinite(value)))
+          // a value below -EnergyOverlapCriteria can only come from a potential that is unbounded from below at short
+          // distance (the 'Buckingham catastrophe' inside a framework atom): this is an overlap as well (it would also
+          // not fit in the float grid for values below -FLT_MAX); physical attractive wells are orders of magnitude smaller
+          if((!(fabs(value)<=EnergyOverlapCriteria))||(!isfinite(value)))
           {
             value=2.0*EnergyOverlapCriteria;
             first_derivative.x=CapGridDerivative(first_derivative.x);
@@ -856,7 +867,11 @@ int WriteVDWGrid(int l)
       Framework[CurrentSystem].Name[0],
       PseudoAtoms[l].Name,
       ShiftPotentials?"shifted":"truncated");
-  FilePtr=fopen(buffer,"w");
+  if(!(FilePtr=fopen(buffer,"w")))
+  {
+    fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
+    exit(1);
+  }
 
   fwrite(&SpacingVDWGrid,1,sizeof(REAL),FilePtr);
   fwrite(&NumberOfVDWGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
@@ -994,7 +1009,11 @@ int WriteCoulombGrid(void)
       Framework[CurrentSystem].Name[0],
       "Electrostatics",
       name);
-  FilePtr=fopen(buffer,"w");
+  if(!(FilePtr=fopen(buffer,"w")))
+  {
+    fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
+    exit(1);
+  }
 
   fwrite(&SpacingCoulombGrid,1,sizeof(REAL),FilePtr);
   fwrite(&NumberOfCoulombGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
@@ -1813,7 +1832,7 @@ void TestForceGrid(FILE *FilePtr)
         fprintf(FilePtr,"\tBoltzmann average Force[x] Coulomb (table)           : %18.12lf\n",(double)(ebolt[5]/bolt[5]));
         fprintf(FilePtr,"\tBoltzmann average Force[x] Coulomb (full)            : %18.12lf\n",(double)(ebolf[5]/bolf[5]));
         fprintf(FilePtr,"\tBoltzmann relative error Coulomb                     : %18.12lf\n",(double)(fabs(ebolt[5])<1e-8?0.0:sqrt(errb[5]/eeb[5])));
-        if(fabs(ebolt[5])<1e-8?0.0:sqrt(errb[5]/eeb[5])>0.01) fprintf(FilePtr,"\tError: Coulomb Force[z] interpolation table is wrong...\n");
+        if(fabs(ebolt[5])<1e-8?0.0:sqrt(errb[5]/eeb[5])>0.01) fprintf(FilePtr,"\tError: Coulomb Force[x] interpolation table is wrong...\n");
       }
       fprintf(FilePtr,"=========================================================================================\n");
       fprintf(FilePtr,"\tBoltzmann average Force[y] VDW (table)               : %18.12lf\n",(double)(ebolt[2]/bolt[2]));
@@ -1837,7 +1856,7 @@ void TestForceGrid(FILE *FilePtr)
         fprintf(FilePtr,"\tBoltzmann average Force[z] Coulomb (table)           : %18.12lf\n",(double)(ebolt[7]/bolt[7]));
         fprintf(FilePtr,"\tBoltzmann average Force[z] Coulomb (full)            : %18.12lf\n",(double)(ebolf[7]/bolf[7]));
         fprintf(FilePtr,"\tBoltzmann relative error Coulomb                     : %18.12lf\n",(double)(fabs(ebolt[7])<1e-8?0.0:sqrt(errb[7]/eeb[7])));
-        if(fabs(ebolt[7])<1e-8?0.0:sqrt(errb[7]/eeb[7])>0.01) fprintf(FilePtr,"\tError: VDW Force[z] interpolation table is wrong...\n");
+        if(fabs(ebolt[7])<1e-8?0.0:sqrt(errb[7]/eeb[7])>0.01) fprintf(FilePtr,"\tError: Coulomb Force[z] interpolation table is wrong...\n");
       }
 
       if((fabs(ebolt[1])<1e-8?0.0:sqrt(errb[1]/eeb[1])>0.01)||
@@ -2637,7 +2656,8 @@ void BlockingVDWGrid(void)
 }
 
 
-static int versionNumber=1;
+// version 2: the grid-blocking settings are stored (the blocking is re-applied after reading the grids)
+static int versionNumber=2;
 
 void WriteRestartGrids(FILE *FilePtr)
 {
@@ -2649,6 +2669,14 @@ void WriteRestartGrids(FILE *FilePtr)
   fwrite(&SpacingCoulombGrid,1,sizeof(REAL),FilePtr);
   fwrite(&NumberOfGrids,1,sizeof(int),FilePtr);
   fwrite(GridTypeList,NumberOfGrids,sizeof(int),FilePtr);
+
+  fwrite(&BlockEnergyGrids,1,sizeof(int),FilePtr);
+  fwrite(&BlockGridPockets,1,sizeof(int),FilePtr);
+  fwrite(&BlockGridPores,1,sizeof(int),FilePtr);
+  fwrite(&BlockEnergyGridOverlapCriteria,1,sizeof(REAL),FilePtr);
+  fwrite(&NumberOfGridSeeds,1,sizeof(int),FilePtr);
+  if(NumberOfGridSeeds>0)
+    fwrite(GridSeeds,NumberOfGridSeeds,sizeof(VECTOR),FilePtr);
 
   Check=123456789.0;
   fwrite(&Check,1,sizeof(REAL),FilePtr);
@@ -2665,6 +2693,7 @@ void ReadRestartGrids(FILE *FilePtr)
 {
   REAL Check;
   int readversionNumber=0;
+  int i;
 
   fread(&readversionNumber,sizeof(int),1,FilePtr);
   if(readversionNumber > versionNumber)
@@ -2680,12 +2709,34 @@ void ReadRestartGrids(FILE *FilePtr)
   AllocateGridMemory();
   fread(GridTypeList,NumberOfGrids,sizeof(int),FilePtr);
 
-  if(Framework[0].FrameworkModel==GRID)
+  if(readversionNumber>=2)
   {
-    CurrentSystem=0;
+    fread(&BlockEnergyGrids,1,sizeof(int),FilePtr);
+    fread(&BlockGridPockets,1,sizeof(int),FilePtr);
+    fread(&BlockGridPores,1,sizeof(int),FilePtr);
+    fread(&BlockEnergyGridOverlapCriteria,1,sizeof(REAL),FilePtr);
+    fread(&NumberOfGridSeeds,1,sizeof(int),FilePtr);
+    GridSeeds=NULL;
+    if(NumberOfGridSeeds>0)
+    {
+      GridSeeds=(VECTOR*)calloc(NumberOfGridSeeds,sizeof(VECTOR));
+      fread(GridSeeds,NumberOfGridSeeds,sizeof(VECTOR),FilePtr);
+    }
+  }
+
+  // only one set of grids is stored: it is read for the first system that uses the grid model (as in 'ReadInputFile')
+  for(i=0;i<NumberOfSystems;i++)
+    if(Framework[i].FrameworkModel==GRID) break;
+  if(i<NumberOfSystems)
+  {
+    UseTabularGrid=TRUE;
+    CurrentSystem=i;
     ReadVDWGrid();
     if(ChargeMethod!=NONE)
       ReadCoulombGrid();
+
+    if(BlockEnergyGrids)
+      BlockingVDWGrid();
   }
 
   fread(&Check,1,sizeof(REAL),FilePtr);

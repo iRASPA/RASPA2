@@ -11188,11 +11188,15 @@ static VECTOR VolumeMoveDisplacement(VECTOR pos,REAL scale,REAL_MATRIX3x3 OldInv
 
 // the number of fractional (non-integer) molecules of a system: the CFCMC fractional molecules and the reaction (RXMC)
 // fractional molecules; they are not counted in the V^N factor of the volume moves (only the integer molecules)
+// Exception: with a single fractional molecule per component in the Gibbs ensemble (GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE),
+// the fractional molecule moves between the boxes with a factor 'V_new/V_old' in the acceptance rule of
+// CFGibbsSwapFractionalMoleculeToOtherBoxMove, and hence it must be counted in the V^N factor of the box where it
+// currently resides, in all volume moves (VolumeMove, BoxShapeChangeMove, GibbsVolumeMove).
 static int NumberOfNonIntegerMolecules(int sys)
 {
   int c,n;
 
-  n=NumberOfFractionalMolecules[sys];
+  n=(SimulationSubType==GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE)?0:NumberOfFractionalMolecules[sys];
   for(c=0;c<NumberOfComponents;c++)
     n+=Components[c].NumberOfRXMCMoleculesPresent[sys];
   return n;
@@ -11274,7 +11278,7 @@ int VolumeMove(void)
   REAL UHostPolarizationStored,UAdsorbatePolarizationStored,UCationPolarizationStored;
   REAL UHostBackPolarizationStored,UAdsorbateBackPolarizationStored,UCationBackPolarizationStored;
 
-  Pressure=therm_baro_stats.ExternalPressure[CurrentSystem][0];
+  Pressure=therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
 
   VolumeChangeAttempts[CurrentSystem]+=1.0;
 
@@ -11932,7 +11936,11 @@ int BoxShapeChangeMove(void)
   REAL UHostPolarizationStored,UAdsorbatePolarizationStored,UCationPolarizationStored;
   REAL UHostBackPolarizationStored,UAdsorbateBackPolarizationStored,UCationBackPolarizationStored;
 
-  Pressure=therm_baro_stats.ExternalPressure[CurrentSystem][0];
+  // do not change the box shape when a rigid framework is present (the same as 'VolumeMove': the rigid framework can not
+  // follow the change of the cell, and its energy grids would be stale)
+  if((Framework[CurrentSystem].FrameworkModel!=NONE)&&(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)) return 0;
+
+  Pressure=therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure];
 
   StoredBox=Box[CurrentSystem];
   StoredInverseBox=InverseBox[CurrentSystem]; 
@@ -12599,7 +12607,7 @@ void PrintBoxShapeChangeStatistics(FILE *FilePtr)
 static REAL TemperingEnergyAndVolumeTerm(int SystemA,int SystemB)
 {
   return (Beta[SystemB]-Beta[SystemA])*(UTotal[SystemB]-UTotal[SystemA])+
-         (Beta[SystemB]*therm_baro_stats.ExternalPressure[SystemB][0]-Beta[SystemA]*therm_baro_stats.ExternalPressure[SystemA][0])*
+         (Beta[SystemB]*therm_baro_stats.ExternalPressure[SystemB][CurrentIsothermPressure]-Beta[SystemA]*therm_baro_stats.ExternalPressure[SystemA][CurrentIsothermPressure])*
          (Volume[SystemB]-Volume[SystemA]);
 }
 
@@ -15924,17 +15932,10 @@ int GibbsVolumeMove(void)
   NumberOfMoleculesA=NumberOfAdsorbateMolecules[A]+NumberOfCationMolecules[A];
   NumberOfMoleculesB=NumberOfAdsorbateMolecules[B]+NumberOfCationMolecules[B];
 
-  // With a single fractional molecule per component, the fractional molecule moves between the boxes with a factor
-  // 'V_new/V_old' in the acceptance rule, and hence it must be counted in the box where it currently resides.
-  // Otherwise, every box always has its own fractional molecules, which are excluded.
-  if(SimulationSubType!=GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE)
-  {
-    NumberOfMoleculesA-=NumberOfFractionalMolecules[A];
-    NumberOfMoleculesB-=NumberOfFractionalMolecules[B];
-  }
-  // the reaction (RXMC) fractional molecules are always present in every box: only the integer molecules are counted
-  NumberOfMoleculesA-=NumberOfNonIntegerMolecules(A)-NumberOfFractionalMolecules[A];
-  NumberOfMoleculesB-=NumberOfNonIntegerMolecules(B)-NumberOfFractionalMolecules[B];
+  // only the integer molecules are counted, except the single fractional molecule of GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE
+  // which is counted in the box where it currently resides (see NumberOfNonIntegerMolecules)
+  NumberOfMoleculesA-=NumberOfNonIntegerMolecules(A);
+  NumberOfMoleculesB-=NumberOfNonIntegerMolecules(B);
 
   if(RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
         ((NumberOfMoleculesA+1.0)*log(Volume[A]/StoredVolume[A]))+

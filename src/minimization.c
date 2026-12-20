@@ -636,14 +636,14 @@ void Minimization(int run)
     for(i=0;i<NumberOfHarmonicAngleConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Bond-Angle constraint %d, target: %18.10f final value: %18.10f\n",i,
-        HarmonicAngleConstraintParameters[CurrentSystem][i][1],
+        HarmonicAngleConstraintParameters[CurrentSystem][i][1]*RAD2DEG,
         ReturnBendAngle(HarmonicAngleConstraints[CurrentSystem][i][0]->Position,HarmonicAngleConstraints[CurrentSystem][i][1]->Position,
         HarmonicAngleConstraints[CurrentSystem][i][2]->Position)*RAD2DEG);
     }
     for(i=0;i<NumberOfHarmonicDihedralConstraints[CurrentSystem];i++)
     {
       fprintf(OutputFilePtr[CurrentSystem],"Dihedral angle constraint %d, target: %18.10f final value: %18.10f\n",i,
-        HarmonicDihedralConstraintParameters[CurrentSystem][i][1],
+        HarmonicDihedralConstraintParameters[CurrentSystem][i][1]*RAD2DEG,
         ReturnDihedralAngle(HarmonicDihedralConstraints[CurrentSystem][i][0]->Position,HarmonicDihedralConstraints[CurrentSystem][i][1]->Position,
              HarmonicDihedralConstraints[CurrentSystem][i][2]->Position,HarmonicDihedralConstraints[CurrentSystem][i][3]->Position)*RAD2DEG);
     }
@@ -749,6 +749,15 @@ void SetStrainToZero(int np,REAL *x)
     default:
       break;
   }
+}
+
+// sets the reference box to the current box (cell-variables zero) and rebuilds the generalized coordinates
+static void RebaseCellVariablesToCurrentBox(int np,int nb,REAL *x)
+{
+  if(nb<=0) return;
+  CreatePositionsFromGeneralizedCoordinates(np,nb,x);
+  SetStrainToZero(np,x);
+  CreateGeneralizedCoordinatesFromPositions(np,nb,x);
 }
 
 // The weights 1/sqrt(G_kk) of the three orientational variables of rigid group 'l' of component 'MolType'.
@@ -4360,6 +4369,9 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   for(i=0;i<NumberOfVariables;i++)
     dx[i]=0.0;
 
+  // no valid (non-zero eigenvalue) modes: no step
+  if(NumberOfValidModes<1) return 0.0;
+
   lambdap=0.5*(EigenValues[0]+sqrt(SQR(EigenValues[0])+4.0*SQR(GX[0])));
 
   // the shift for the modes that are minimized: all valid modes except the followed mode 0
@@ -4500,6 +4512,10 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
     for(i=0;i<NumberOfVariables;i++)
       x[i]+=dx[i];
 
+    // the analytical gradient and Hessian are with respect to the current box: redefine the cell-variables (and the
+    // positions) with respect to the current box, so that the Newton step is taken in the same frame
+    RebaseCellVariablesToCurrentBox(np,nb,x);
+
 
     fprintf(OutputFilePtr[CurrentSystem],"Computing generalized Hessian matrix\n");
     fflush(OutputFilePtr[CurrentSystem]);
@@ -4552,7 +4568,7 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
     Lambda=CalculateBakerSaddlePointStepSize(np+nb,NumberOfValidModes,k,dx,GX,EigenValues,HessianMatrix);
 
     if(k%PrintEvery==0)
-      fprintf(OutputFilePtr[CurrentSystem],"Shifting parameter: %18.10f Lowest eigenvalue: %18.10f\n",Lambda,EigenValues[1]);
+      fprintf(OutputFilePtr[CurrentSystem],"Shifting parameter: %18.10f Lowest eigenvalue: %18.10f\n",Lambda,EigenValues[0]);
 
     StepSize=0.0;
     for(i=0;i<NumberOfVariables;i++)
@@ -4629,6 +4645,59 @@ void BakerSaddlePointSearch(int np,int nb,REAL *x,int run)
 }
 
 
+// the shift-parameter of the rational-function (Baker) step for a minimum: the root of
+// f(lambda)=lambda-sum_i GX[i]^2/(lambda-EigenValues[i]) below 'upper'=min(0,EigenValues[0]) (EigenValues sorted)
+static REAL BakerMinimizationShift(int NumberOfValidModes,REAL *GX,REAL *EigenValues)
+{
+  int i,k;
+  REAL upper,lower,lambda,flam,derivlam,sum1,sum2,f_upper;
+
+  if(NumberOfValidModes<1) return 0.0;
+
+  upper=(EigenValues[0]<0.0)?EigenValues[0]-MINIMUM_EIGEN_VALUE:0.0;
+
+  // f at the upper bound (no pole there, or GX[0]=0): if f<=0 the shift is the upper bound
+  sum1=0.0;
+  for(i=0;i<NumberOfValidModes;i++)
+    if(fabs(upper-EigenValues[i])>0.0) sum1+=SQR(GX[i])/(upper-EigenValues[i]);
+  f_upper=upper-sum1;
+  if(f_upper<=0.0) return upper;
+
+  // find a lower bound with f(lower)<0
+  lower=upper-1.0;
+  for(k=0;k<2000;k++)
+  {
+    sum1=0.0;
+    for(i=0;i<NumberOfValidModes;i++)
+      sum1+=SQR(GX[i])/(lower-EigenValues[i]);
+    if(lower-sum1<0.0) break;
+    lower=upper-2.0*(upper-lower);
+  }
+
+  lambda=0.5*(lower+upper);
+  for(k=0;k<10000;k++)
+  {
+    sum1=0.0;
+    sum2=0.0;
+    for(i=0;i<NumberOfValidModes;i++)
+    {
+      sum1+=SQR(GX[i])/(lambda-EigenValues[i]);
+      sum2+=SQR(GX[i])/SQR(lambda-EigenValues[i]);
+    }
+    flam=lambda-sum1;
+    derivlam=1.0+sum2;
+    if(flam==0.0) break;
+    if(flam<0.0) lower=lambda;
+    else upper=lambda;
+    if(fabs(flam)<=1e-14*(fabs(lambda)+fabs(sum1))) break;
+    lambda=lambda-flam/derivlam;
+    // bisection when the Newton step leaves the bracket
+    if((lambda<=lower)||(lambda>=upper)) lambda=0.5*(lower+upper);
+    if(upper-lower<=1e-15*MAX2(fabs(lower),fabs(upper))) break;
+  }
+  return lambda;
+}
+
 REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL *GX,REAL *EigenValues,REAL_MATRIX HessianMatrix)
 {
   int NumberOfVariables;
@@ -4639,7 +4708,6 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
   REAL DXSIZE,Lambda,Lambda1,Lambda2;
   REAL fn,d1,d2,diff,rtrm,trm,d11,d22,step,stepmx;
   int LOWER;
-  int Bracketed;
 
   NumberOfVariables=n;
 
@@ -4708,52 +4776,11 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
         }
         break;
       case LAMBDA_METHOD_2:
-        // 'Bracketed': a lower bound 'Lambda2' of the shift has been found (no sentinel value, the shift can be below -1e6)
-        Bracketed=FALSE;
-        if(EigenValues[LOWER]<0.0)
-        {
-          Lambda1=EigenValues[LOWER]-MINIMUM_EIGEN_VALUE;
-          Lambda=EigenValues[LOWER]-500.0;
-          Lambda2=-1e6;
-        }
-
-        for(k=0;k<LambdaIterations;k++)
-        {
-          sum1=0.0;
-          for(i=0;i<NumberOfValidModes;i++)
-            sum1+=SQR(GX[i])/(Lambda-EigenValues[i]);
-
-          if(EigenValues[0]>0.0)
-            Lambda=sum1;
-          else
-          {
-            if(sum1<Lambda) Lambda1=Lambda;
-            if(sum1>Lambda)
-            {
-              Lambda2=Lambda;
-              Bracketed=TRUE;
-            }
-            if(Bracketed)
-              Lambda=0.5*(Lambda1+Lambda2);
-            else
-              Lambda-=50.0;
-          }
-        }
-        break;
       case LAMBDA_METHOD_3:
-        Lambda=-1.0e6;
-        do
-        {
-          sum1=0.0;
-          for(i=0;i<NumberOfValidModes;i++)
-          {
-            diff=Lambda-EigenValues[i];
-            if (fabs(diff)<1e-8) diff=SIGN(1e-8,diff);
-              sum1+=SQR(GX[i])/diff;
-          }
-          diff=fabs(Lambda-sum1);
-          Lambda=sum1;
-        } while(diff>1e-8);
+        // the shift is the root of f(lambda)=lambda-sum_i GX[i]^2/(lambda-EigenValues[i]) below min(0,EigenValues[0]):
+        // f increases monotonically on this interval, so the root is bracketed and found with Newton steps safeguarded
+        // by bisection (as in 'CalculateBakerSaddlePointStepSize')
+        Lambda=BakerMinimizationShift(NumberOfValidModes,GX,EigenValues);
         break;
     }
 
@@ -4872,6 +4899,10 @@ void BakerMinimization(int np,int nb,REAL *x,int run)
     // Form the new variable vector.
     for(i=0;i<NumberOfVariables;i++)
       x[i]+=dx[i];
+
+    // the analytical gradient and Hessian are with respect to the current box: redefine the cell-variables (and the
+    // positions) with respect to the current box, so that the Newton step is taken in the same frame
+    RebaseCellVariablesToCurrentBox(np,nb,x);
 
     // Calculate the function and its derivatives.
     //ApplyStrainOnBox(x);
@@ -5294,6 +5325,10 @@ void NewtonRaphsonMinimization(int np,int nb,REAL *x,int run)
     // Form the new variable vector.
     for(i=0;i<NumberOfVariables;i++)
       x[i]+=dx[i];
+
+    // the analytical gradient and Hessian are with respect to the current box: redefine the cell-variables (and the
+    // positions) with respect to the current box, so that the Newton step is taken in the same frame
+    RebaseCellVariablesToCurrentBox(np,nb,x);
 
     // Calculate the function and its derivatives.
     //ApplyStrainOnBox(x);

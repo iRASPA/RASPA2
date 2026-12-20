@@ -384,7 +384,6 @@ typedef struct Component
   int Biased;
   int BiasingDirection;
   REAL *FreeEnergyXdata;
-  int NumberOfBiasingKnots;         // the number of data points of the biasing profile (the length of the spline arrays)
   REAL QStarA;
   REAL gA,gB;
   REAL LeftBoundary,RightBoundary;
@@ -696,6 +695,10 @@ extern int NumberOfComponents;
 extern int NumberOfAdsorbateComponents;
 extern int NumberOfCationComponents;
 extern COMPONENT *Components;
+
+// set when the atomic velocities have been read from a (text) restart-file: the velocities of the rigid units are then
+// reconstructed from the atomic velocities at the start of a molecular dynamics run without reinitialization of the velocities
+extern int VelocitiesReadFromRestartFile;
 
 void CheckNumberOfMolecules();
 void CheckTypeOfMolecules();

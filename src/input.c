@@ -7023,7 +7023,15 @@ int ReadInput(char *input)
     else if(RestartStyle==RASPA_STYLE_OLD)
       ReadRestartFileOld();
     for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+    {
+      // the boundary condition is determined from the cell of the restart-file: when the angles of the box can change,
+      // it has to stay 'triclinic' (also when the cell of the restart-file is rectangular)
+      if((InitEnsemble[CurrentSystem]==NPTPR)||(InitEnsemble[CurrentSystem]==MuPTPR)||(InitEnsemble[CurrentSystem]==NPHPR)||
+         (RunEnsemble[CurrentSystem]==NPTPR)||(RunEnsemble[CurrentSystem]==MuPTPR)||(RunEnsemble[CurrentSystem]==NPHPR))
+        BoundaryCondition[CurrentSystem]=TRICLINIC;
+      if((ProbabilityBoxShapeChangeMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) BoundaryCondition[CurrentSystem]=TRICLINIC;
       InitializeReplicaBox();
+    }
   }
 
   // the fixed/free settings of the adsorbates and cations (and the individual fixed/active directives) are applied
@@ -7300,6 +7308,68 @@ int ReadInput(char *input)
         Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.x=TRUE;
         Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.y=TRUE;
         Framework[i].Atoms[j][FixedFrameworkAtoms[i][j][k]].Fixed.z=TRUE;
+      }
+
+      // the fixed/active settings of individual directions (as for the adsorbate and cation atoms)
+      for(k=0;k<NumberOfActiveFrameworkAtomsX[i][j];k++)
+      {
+        A1=ActiveFrameworkAtomsX[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.x=FALSE;
+      }
+      for(k=0;k<NumberOfActiveFrameworkAtomsY[i][j];k++)
+      {
+        A1=ActiveFrameworkAtomsY[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.y=FALSE;
+      }
+      for(k=0;k<NumberOfActiveFrameworkAtomsZ[i][j];k++)
+      {
+        A1=ActiveFrameworkAtomsZ[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.z=FALSE;
+      }
+      for(k=0;k<NumberOfFixedFrameworkAtomsX[i][j];k++)
+      {
+        A1=FixedFrameworkAtomsX[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.x=TRUE;
+      }
+      for(k=0;k<NumberOfFixedFrameworkAtomsY[i][j];k++)
+      {
+        A1=FixedFrameworkAtomsY[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.y=TRUE;
+      }
+      for(k=0;k<NumberOfFixedFrameworkAtomsZ[i][j];k++)
+      {
+        A1=FixedFrameworkAtomsZ[i][j][k];
+        if((A1<0)||(A1>=Framework[i].NumberOfAtoms[j]))
+        {
+          fprintf(stderr,"ERROR: fixed/active framework atom %d does not exist in framework %d of system %d\n",A1,j,i);
+          exit(1);
+        }
+        Framework[i].Atoms[j][A1].Fixed.z=TRUE;
       }
     }
 
@@ -8267,6 +8337,16 @@ int ReadInput(char *input)
   }
 
 
+
+  // change the VDW potentials to their CF-counterparts before any molecule is created: the CF-potentials
+  // have a hard core (OverlapDistance), and a molecule created inside it with the plain potential would
+  // stay stuck in an overlap that no trial move can leave (the same is done again below; it is idempotent)
+  for(i=0;i<NumberOfComponents;i++)
+    for(k=0;k<NumberOfSystems;k++)
+      if(Components[i].CFMoleculePresent[k]||Components[i].RXMCMoleculesPresent[k])
+        for(j=0;j<Components[i].NumberOfAtoms;j++)
+          PseudoAtoms[Components[i].Type[j]].CF=TRUE;
+  ChangeVDWtoCFVDW();
 
   InitializeEwald(EwaldPrecision,EwaldAutomatic);
   AllocateEwaldMemory();
@@ -9816,6 +9896,7 @@ static int ComponentHasFractionalMolecules(int comp)
 void ReadRestartFile(void)
 {
   int i,j,k;
+  int VelocitiesReadFromRestartFile_local=FALSE;
   int NumberOfComponentsRead;
   int extra_framework_boolean;
   FILE *FilePtrIn;
@@ -10185,15 +10266,15 @@ void ReadRestartFile(void)
 
       // Read CFRXMC settings
       //------------------------------------------------------------------------------
-      if(strcasecmp(keyword,"Number-of-biasing-factors-reaction")==0)
+      if(strcasecmp(keyword,"Number-of-biasing-factors-reaction:")==0)
       {
         int_temp1=int_temp2=0;
         if(sscanf(arguments,"%d",&int_temp1)==1)
         {
-          if(int_temp1>RXMCLambdaHistogramSize)
+          if(int_temp1!=RXMCLambdaHistogramSize)
           {
             // the biasing factors of all systems and the lambda-histograms are allocated with the size of the input
-            if(int_temp1>AllocatedRXMCLambdaHistogramSize)
+            if((int_temp1<1)||(int_temp1>AllocatedRXMCLambdaHistogramSize))
             {
               fprintf(stderr,"ERROR: the restart-file of system %d has %d RXMC biasing factors, but 'CFCRXMCLambdaHistogramSize' is %d\n"
                              "       (set 'CFCRXMCLambdaHistogramSize %d' in the input)\n",
@@ -10328,6 +10409,7 @@ void ReadRestartFile(void)
       }
       if(strcasecmp(keyword,"Adsorbate-atom-velocity:")==0)
       {
+        VelocitiesReadFromRestartFile_local=TRUE;
         temp1=temp2=temp3=0.0;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
         Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.x=temp1;
@@ -10378,6 +10460,7 @@ void ReadRestartFile(void)
       }
       if(strcasecmp(keyword,"Cation-atom-velocity:")==0)
       {
+        VelocitiesReadFromRestartFile_local=TRUE;
         temp1=temp2=temp3=0.0;
         sscanf(arguments,"%d %d %lf %lf %lf\n",&int_temp1,&int_temp2,&temp1,&temp2,&temp3);
         Cations[CurrentSystem][int_temp1].Atoms[int_temp2].Velocity.x=temp1;
@@ -10453,6 +10536,9 @@ void ReadRestartFile(void)
       ComputeQuaternionCation(i);
     }
 
+    // the atomic velocities of the adsorbates and cations are read from the restart-file (used by the MD initialization)
+    if(VelocitiesReadFromRestartFile_local) VelocitiesReadFromRestartFile=TRUE;
+
     if(RemoveFractionalMoleculesFromRestartFile)
     {
       // if restarting with CBMC from CFMC then remove the fractional molecules of the components that do not use CFMC anymore
@@ -10501,6 +10587,13 @@ void ReadRestartFile(void)
           NumberOfFractionalAdsorbateMolecules[CurrentSystem]++;
         for(j=0;j<Components[i].NumberOfAtoms;j++)
           NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[i].Type[j]]++;
+      }
+      else if(!ComponentHasFractionalMolecules(i))
+      {
+        // a fractional molecule of the restart-file of a component that no longer uses CFMC/RXMC (and is not removed)
+        // is a normal, integer molecule (its scaling is not read)
+        FractionalMolecules[i]=-1;
+        Components[i].FractionalMolecule[CurrentSystem]=-1;
       }
     }
     CurrentComponent=0;

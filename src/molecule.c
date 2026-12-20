@@ -61,6 +61,7 @@
 int CurrentComponent;
 
 int MoleculeId=0;
+int VelocitiesReadFromRestartFile=FALSE;
 int AtomId=0;
 
 int WidomParticleInsertionComponent;
@@ -2316,6 +2317,38 @@ void ReadComponentDefinition(int comp)
           exit(1);
           break;
        }
+    }
+  }
+
+  // determine the fourth atom of the in-plane bends by searching the bends in the list of inversion-bends (as for the framework)
+  for(j=0;j<Components[comp].NumberOfBends;j++)
+  {
+    if(Components[comp].BendType[j]==MM3_IN_PLANE_BEND)
+    {
+      A1=Components[comp].Bends[j].A;
+      B1=Components[comp].Bends[j].B;
+      C1=Components[comp].Bends[j].C;
+      Components[comp].Bends[j].D=-1;
+      for(i=0;i<Components[comp].NumberOfInversionBends;i++)
+      {
+        A=Components[comp].InversionBends[i].A;
+        B=Components[comp].InversionBends[i].B;
+        C=Components[comp].InversionBends[i].C;
+        D=Components[comp].InversionBends[i].D;
+        if(B1==B)
+        {
+          if(((A1==A)&&(C1==C))||((A1==C)&&(C1==A))) Components[comp].Bends[j].D=D;
+          if(((A1==A)&&(C1==D))||((A1==D)&&(C1==A))) Components[comp].Bends[j].D=C;
+          if(((A1==C)&&(C1==D))||((A1==D)&&(C1==C))) Components[comp].Bends[j].D=A;
+        }
+      }
+      if(Components[comp].Bends[j].D<0)
+      {
+        fprintf(stderr,"ERROR: in-plane bend %d-%d-%d (MM3_IN_PLANE_BEND) of component %d (%s) needs an inversion-bend on the same\n"
+                       "       atoms (with atom %d as the central atom) to define the fourth (out-of-plane) atom\n",
+                       A1,B1,C1,comp,Components[comp].Name,B1);
+        exit(1);
+      }
     }
   }
 
@@ -5074,6 +5107,16 @@ void InitializeVelocityAdsorbate(int m)
       Adsorbates[CurrentSystem][m].Groups[l].AngularVelocity.z=RandomGaussianNumber()*
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*I.z);
 
+      // the fixed directions of the center of mass and a fixed orientation do not move
+      // (the random numbers are drawn anyway, the random-number sequence does not depend on the fixed flags)
+      if(Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.x) Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x=0.0;
+      if(Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.y) Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y=0.0;
+      if(Adsorbates[CurrentSystem][m].Groups[l].FixedCenterOfMass.z) Adsorbates[CurrentSystem][m].Groups[l].CenterOfMassVelocity.z=0.0;
+      if(Adsorbates[CurrentSystem][m].Groups[l].FixedOrientation.x&&Adsorbates[CurrentSystem][m].Groups[l].FixedOrientation.y&&
+         Adsorbates[CurrentSystem][m].Groups[l].FixedOrientation.z)
+        Adsorbates[CurrentSystem][m].Groups[l].AngularVelocity.x=Adsorbates[CurrentSystem][m].Groups[l].AngularVelocity.y=
+          Adsorbates[CurrentSystem][m].Groups[l].AngularVelocity.z=0.0;
+
       Adsorbates[CurrentSystem][m].Groups[l].QuaternionMomentum=AngularVelocityToQuaternionMomentumAdsorbates(m,l);
     }
     else
@@ -5228,6 +5271,16 @@ void InitializeVelocityCation(int m)
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*I.y);
       Cations[CurrentSystem][m].Groups[l].AngularVelocity.z=RandomGaussianNumber()*
                 sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]*I.z);
+
+      // the fixed directions of the center of mass and a fixed orientation do not move
+      // (the random numbers are drawn anyway, the random-number sequence does not depend on the fixed flags)
+      if(Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.x) Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.x=0.0;
+      if(Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.y) Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.y=0.0;
+      if(Cations[CurrentSystem][m].Groups[l].FixedCenterOfMass.z) Cations[CurrentSystem][m].Groups[l].CenterOfMassVelocity.z=0.0;
+      if(Cations[CurrentSystem][m].Groups[l].FixedOrientation.x&&Cations[CurrentSystem][m].Groups[l].FixedOrientation.y&&
+         Cations[CurrentSystem][m].Groups[l].FixedOrientation.z)
+        Cations[CurrentSystem][m].Groups[l].AngularVelocity.x=Cations[CurrentSystem][m].Groups[l].AngularVelocity.y=
+          Cations[CurrentSystem][m].Groups[l].AngularVelocity.z=0.0;
 
       Cations[CurrentSystem][m].Groups[l].QuaternionMomentum=AngularVelocityToQuaternionMomentumCations(m,l);
     }
@@ -5779,6 +5832,9 @@ void RemoveVelocityDrift(void)
           }
       }
     }
+    // a single free particle or rigid unit (only the 3 translational degrees of freedom of the center of mass): keep its velocity
+    // (the degrees of freedom are not reduced in this case either, see below)
+    if(DegreesOfFreedomTranslation[CurrentSystem]<=3) ok=FALSE;
     if(!ok) com.x=com.y=com.z=0.0;
   }
 
@@ -5961,7 +6017,8 @@ VECTOR MapToBox(VECTOR pos)
     case RECTANGULAR:
       pos.x-=Box[CurrentSystem].ax*NINT(pos.x/Box[CurrentSystem].ax);
       pos.y-=Box[CurrentSystem].by*NINT(pos.y/Box[CurrentSystem].by);
-      pos.z-=Box[CurrentSystem].cz*NINT(pos.z/Box[CurrentSystem].cz);
+      // (in 2D the box has no z-extent: Box.cz is zero)
+      if(Dimension==3) pos.z-=Box[CurrentSystem].cz*NINT(pos.z/Box[CurrentSystem].cz);
       if(pos.x<0.0) pos.x+=Box[CurrentSystem].ax;
       if(pos.y<0.0) pos.y+=Box[CurrentSystem].by;
       if(pos.z<0.0) pos.z+=Box[CurrentSystem].cz;
@@ -6427,7 +6484,6 @@ void ReadBiasingProfile(int comp)
 
     fscanf(FilePtr,"# %d%*[^\n]",&n);fscanf(FilePtr,"%*c");
     Components[comp].BiasingFunction.n=n;
-    Components[comp].NumberOfBiasingKnots=n;
 
     fscanf(FilePtr,"# %lf%*[^\n]",&temp1);fscanf(FilePtr,"%*c");
     Components[comp].QStarA=(REAL)temp1;
@@ -7670,10 +7726,11 @@ void WriteRestartComponent(FILE *FilePtr)
     fwrite(Components[i].BlockPocketsFilename,sizeof(char[256]),NumberOfSystems,FilePtr);
     fwrite(Components[i].NumberOfBlockCenters,sizeof(int),NumberOfSystems,FilePtr);
 
-    // the arrays of the biasing spline and the data have one entry per knot (independent of the meaning of 'BiasingFunction.n')
+    // 'BiasingFunction.n' is the number of knots (the length of the spline arrays); it is restored by the fread of the COMPONENT struct
+    // (restart-files of older versions stored one entry less, consistently in their 'BiasingFunction.n')
     if(Components[i].Biased)
     {
-      n=Components[i].NumberOfBiasingKnots;
+      n=Components[i].BiasingFunction.n;
       fwrite(Components[i].BiasingFunction.a,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.b,sizeof(REAL),n,FilePtr);
       fwrite(Components[i].BiasingFunction.c,sizeof(REAL),n,FilePtr);
@@ -7985,7 +8042,7 @@ void ReadRestartComponent(FILE *FilePtr)
 
     if(Components[i].Biased)
     {
-      n=Components[i].NumberOfBiasingKnots;
+      n=Components[i].BiasingFunction.n;
       Components[i].BiasingFunction.a=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.b=(REAL*)calloc(n,sizeof(REAL));
       Components[i].BiasingFunction.c=(REAL*)calloc(n,sizeof(REAL));
@@ -8038,7 +8095,7 @@ void ReadRestartComponent(FILE *FilePtr)
 
     if(Components[i].Biased)
     {
-      n=Components[i].NumberOfBiasingKnots;
+      n=Components[i].BiasingFunction.n;
       fread(Components[i].BiasingFunction.a,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.b,sizeof(REAL),n,FilePtr);
       fread(Components[i].BiasingFunction.c,sizeof(REAL),n,FilePtr);

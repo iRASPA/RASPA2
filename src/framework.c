@@ -6462,29 +6462,10 @@ void PrintFrameworkStatus(void)
   }
 }
 
+// the center of mass of the current framework 'CurrentFramework' (used for the shifts/distances between the frameworks)
 VECTOR GetFrameworkCenterOfMassPosition(void)
 {
-  int i,f1;
-  REAL Mass,TotalMass;
-  VECTOR com;
-
-  TotalMass=0.0;
-  com.x=com.y=com.z=0.0;
-  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
-  {
-    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
-    {
-      Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
-      TotalMass+=Mass;
-      com.x=com.x+Mass*Framework[CurrentSystem].Atoms[f1][i].Position.x;
-      com.y=com.y+Mass*Framework[CurrentSystem].Atoms[f1][i].Position.y;
-      com.z=com.z+Mass*Framework[CurrentSystem].Atoms[f1][i].Position.z;
-    }
-  }
-  com.x=com.x/TotalMass;
-  com.y=com.y/TotalMass;
-  com.z=com.z/TotalMass;
-  return com;
+  return GetIndividualFrameworkCenterOfMass(CurrentFramework);
 }
 
 VECTOR GetIndividualFrameworkCenterOfMass(int f1)
@@ -11775,7 +11756,11 @@ void MakeExclusionMatrix(int system)
               // we now have 4 connected atoms: A, B, C, D
               index1=ReturnDipoleIndex(f1,A,B);
               if(Remove13NeighboursFromChargeBondDipoleInteraction&&(index1>=0))
-                SETBIT(Framework[system].ExclusionMatrix[f1][D][index1],2);
+              {
+                // D can be an atom of a replica cell (the rows of the matrix are the atoms of the unit cell)
+                if(D<Framework[system].NumberOfAtoms[f1])
+                  SETBIT(Framework[system].ExclusionMatrix[f1][D][index1],2);
+              }
               index1=ReturnDipoleIndex(f1,C,D);
               if(Remove13NeighboursFromChargeBondDipoleInteraction&&(index1>=0))
                 SETBIT(Framework[system].ExclusionMatrix[f1][A][index1],2);

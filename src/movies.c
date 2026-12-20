@@ -353,7 +353,7 @@ VECTOR ConvertPositionToVTKPosition(VECTOR pos3)
   REAL max;
 
 
-  system=0;
+  system=CurrentSystem;
   Size.x=Size.y=Size.z=0.0;
   shift.x=shift.y=shift.z=0.0;
   C.x=1.0;
@@ -2281,10 +2281,10 @@ void WriteSnapshotTinker(char *string)
     sprintf(buffer,"Tinker/System_%d/Snapshot_%s%s.txyz",CurrentSystem,string,FileNameAppend);
     FilePtr=fopen(buffer,"w");
 
+    // all atoms are written: the connectivity refers to the atom indices
     count=0;
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
-      for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
-        if(PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[j].Type].PrintToPDB) count++;
+      count+=Adsorbates[CurrentSystem][i].NumberOfAtoms;
 
     SerialNumber=1;
 
@@ -2297,15 +2297,15 @@ void WriteSnapshotTinker(char *string)
         for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
         {
           Type=Framework[CurrentSystem].Atoms[CurrentFramework][j].Type;
-          if(PseudoAtoms[Type].PrintToPDB)
           {
             r=Framework[CurrentSystem].Atoms[CurrentFramework][j].Position;
             sprintf(AtomName,"%3s",PseudoAtoms[Type].PrintToPDBName);
             fprintf(FilePtr,"%6d%3s %12.6lf %12.6lf %12.6lf %6d",
                     SerialNumber++,AtomName,(double)r.x,(double)r.y,(double)r.z,Type+1);
+            // with replica cells the neighbours are indices in the replicated list (ncell*NumberOfAtoms+atom)
             for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][j];i++)
               fprintf(FilePtr," %4d",
-                      Framework[CurrentSystem].Neighbours[CurrentFramework][j][i]+1+offset);
+                      Framework[CurrentSystem].Neighbours[CurrentFramework][j][i]%Framework[CurrentSystem].NumberOfAtoms[CurrentFramework]+1+offset);
             fprintf(FilePtr,"\n");
           }
         }
@@ -2320,7 +2320,6 @@ void WriteSnapshotTinker(char *string)
 
       for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
       {
-        if(PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[j].Type].PrintToPDB)
         {
           r=Adsorbates[CurrentSystem][i].Atoms[j].Position;
           sprintf(AtomName,"%3s",PseudoAtoms[Adsorbates[CurrentSystem][i].Atoms[j].Type].PrintToPDBName);
@@ -2357,12 +2356,13 @@ void WriteSnapshotTinker(char *string)
     fprintf(FilePtr,"vdw-taper      12.0\n");
     fprintf(FilePtr,"radiustype     SIGMA\n");
     fprintf(FilePtr,"\n");
-    fprintf(FilePtr,"a-axis         25.0\n");
-    fprintf(FilePtr,"b-axis         25.0\n");
-    fprintf(FilePtr,"c-axis         25.0\n");
-    fprintf(FilePtr,"alpha          90.0\n");
-    fprintf(FilePtr,"beta           90.0\n");
-    fprintf(FilePtr,"gamma          90.0\n");
+    // the simulation cell (lengths and angles; 'a' along x and 'b' in the xy-plane, as in RASPA)
+    fprintf(FilePtr,"a-axis         %18.12lf\n",(double)BoxProperties[CurrentSystem].ax);
+    fprintf(FilePtr,"b-axis         %18.12lf\n",(double)BoxProperties[CurrentSystem].ay);
+    fprintf(FilePtr,"c-axis         %18.12lf\n",(double)BoxProperties[CurrentSystem].az);
+    fprintf(FilePtr,"alpha          %18.12lf\n",(double)(acos(BoxProperties[CurrentSystem].bx)*RAD2DEG));
+    fprintf(FilePtr,"beta           %18.12lf\n",(double)(acos(BoxProperties[CurrentSystem].by)*RAD2DEG));
+    fprintf(FilePtr,"gamma          %18.12lf\n",(double)(acos(BoxProperties[CurrentSystem].bz)*RAD2DEG));
     for(i=0;i<NumberOfPseudoAtoms;i++)
     {
       fprintf(FilePtr,"atom         %d    %s    %s    %d    %lf     %d\n",
