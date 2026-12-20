@@ -63,6 +63,7 @@
 #include "rigid.h"
 #include "matrix.h"
 #include "ewald.h"
+#include "minimization.h"
 
 // BarrierRecrossing calculates the transmission coefficient. The transmission coefficient
 // is the fraction of particles that start on top of the barrier and end up in the cage A
@@ -728,6 +729,28 @@ int BarrierRecrossing(void)
 
           // for rigid units: create atomic velocities from com-velocity and quaternion-velocity
           CreateCartesianVelocities();
+
+          // the initial velocities are only made consistent with the fixed bonds ('InitializeVelocityAdsorbate/Cation'):
+          // remove the velocity components along all constraints (fixed bonds, bends, dihedrals, inversion bends and the
+          // global constraints) with the second stage of RATTLE, as in 'MolecularDynamicsSimulation' (before the sign of
+          // Qdot is tested and the velocities are stored)
+          // (RATTLE in the isobaric ensembles is refused in 'CheckForErrors')
+          {
+            int c,constrained=FALSE;
+
+            for(c=0;c<NumberOfComponents;c++)
+              if((Components[c].NumberOfMolecules[CurrentSystem]>0)&&
+                 ((Components[c].NumberOfConstraintBonds>0)||(Components[c].NumberOfConstraintBends>0)||
+                  (Components[c].NumberOfConstraintInversionBends>0)||
+                  (Components[c].NumberOfConstraintTorsions>0)||(Components[c].NumberOfConstraintImproperTorsions>0)))
+                constrained=TRUE;
+            if((NumberOfDistanceConstraints[CurrentSystem]>0)||(NumberOfAngleConstraints[CurrentSystem]>0)||
+               (NumberOfDihedralConstraints[CurrentSystem]>0)||(NumberOfImproperDihedralConstraints[CurrentSystem]>0)||
+               (NumberOfInversionBendConstraints[CurrentSystem]>0))
+              constrained=TRUE;
+            if(constrained)
+              RattleStageTwo();
+          }
 
           // compute initial forces
           InitializeForces();

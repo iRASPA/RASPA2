@@ -1784,6 +1784,16 @@ void PowderDiffraction(void)
 }
 
 // NEW1
+// the mass-weighted Hessian of the vibrational analysis contains only the cores (the shells are eliminated, and their
+// indices are >= CoreSize): a constraint on a shell atom has no components in it
+static inline INT_VECTOR3 CoreHessianIndex(INT_VECTOR3 index,int n)
+{
+  if(index.x>=n) index.x=-1;
+  if(index.y>=n) index.y=-1;
+  if(index.z>=n) index.z=-1;
+  return index;
+}
+
 int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient,REAL_MATRIX HessianMatrix,REAL *Weights)
 {
   int i,j,k,m,n,f1,l,ia;
@@ -2328,8 +2338,8 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // add distance contraints
   for(m=0;m<NumberOfDistanceConstraints[CurrentSystem];m++)
   {
-    index_i=DistanceConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=DistanceConstraints[CurrentSystem][m][1]->HessianIndex;
+    index_i=CoreHessianIndex(DistanceConstraints[CurrentSystem][m][0]->HessianIndex,n);
+    index_j=CoreHessianIndex(DistanceConstraints[CurrentSystem][m][1]->HessianIndex,n);
 
     posA=DistanceConstraints[CurrentSystem][m][0]->Position;
     posB=DistanceConstraints[CurrentSystem][m][1]->Position;
@@ -2495,9 +2505,9 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // add general angle contraints
   for(m=0;m<NumberOfAngleConstraints[CurrentSystem];m++)
   {
-    index_i=AngleConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=AngleConstraints[CurrentSystem][m][1]->HessianIndex;
-    index_k=AngleConstraints[CurrentSystem][m][2]->HessianIndex;
+    index_i=CoreHessianIndex(AngleConstraints[CurrentSystem][m][0]->HessianIndex,n);
+    index_j=CoreHessianIndex(AngleConstraints[CurrentSystem][m][1]->HessianIndex,n);
+    index_k=CoreHessianIndex(AngleConstraints[CurrentSystem][m][2]->HessianIndex,n);
 
     posA=AngleConstraints[CurrentSystem][m][0]->Position;
     posB=AngleConstraints[CurrentSystem][m][1]->Position;
@@ -2736,10 +2746,10 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // add general dihedral angle contraints
   for(m=0;m<NumberOfDihedralConstraints[CurrentSystem];m++)
   {
-    index_i=DihedralConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=DihedralConstraints[CurrentSystem][m][1]->HessianIndex;
-    index_k=DihedralConstraints[CurrentSystem][m][2]->HessianIndex;
-    index_l=DihedralConstraints[CurrentSystem][m][3]->HessianIndex;
+    index_i=CoreHessianIndex(DihedralConstraints[CurrentSystem][m][0]->HessianIndex,n);
+    index_j=CoreHessianIndex(DihedralConstraints[CurrentSystem][m][1]->HessianIndex,n);
+    index_k=CoreHessianIndex(DihedralConstraints[CurrentSystem][m][2]->HessianIndex,n);
+    index_l=CoreHessianIndex(DihedralConstraints[CurrentSystem][m][3]->HessianIndex,n);
 
     posA=DihedralConstraints[CurrentSystem][m][0]->Position;
     posB=DihedralConstraints[CurrentSystem][m][1]->Position;
@@ -2770,10 +2780,10 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // add general improper dihedral angle contraints
   for(m=0;m<NumberOfImproperDihedralConstraints[CurrentSystem];m++)
   {
-    index_i=ImproperDihedralConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=ImproperDihedralConstraints[CurrentSystem][m][1]->HessianIndex;
-    index_k=ImproperDihedralConstraints[CurrentSystem][m][2]->HessianIndex;
-    index_l=ImproperDihedralConstraints[CurrentSystem][m][3]->HessianIndex;
+    index_i=CoreHessianIndex(ImproperDihedralConstraints[CurrentSystem][m][0]->HessianIndex,n);
+    index_j=CoreHessianIndex(ImproperDihedralConstraints[CurrentSystem][m][1]->HessianIndex,n);
+    index_k=CoreHessianIndex(ImproperDihedralConstraints[CurrentSystem][m][2]->HessianIndex,n);
+    index_l=CoreHessianIndex(ImproperDihedralConstraints[CurrentSystem][m][3]->HessianIndex,n);
 
     posA=ImproperDihedralConstraints[CurrentSystem][m][0]->Position;
     posB=ImproperDihedralConstraints[CurrentSystem][m][1]->Position;
@@ -2900,10 +2910,10 @@ int ProjectConstraintsFromHessianMatrixMassWeighted(int np,int nb,REAL *Gradient
   // add general inversion-bend angle contraints
   for(m=0;m<NumberOfInversionBendConstraints[CurrentSystem];m++)
   {
-    index_i=InversionBendConstraints[CurrentSystem][m][0]->HessianIndex;
-    index_j=InversionBendConstraints[CurrentSystem][m][1]->HessianIndex;
-    index_k=InversionBendConstraints[CurrentSystem][m][2]->HessianIndex;
-    index_l=InversionBendConstraints[CurrentSystem][m][3]->HessianIndex;
+    index_i=CoreHessianIndex(InversionBendConstraints[CurrentSystem][m][0]->HessianIndex,n);
+    index_j=CoreHessianIndex(InversionBendConstraints[CurrentSystem][m][1]->HessianIndex,n);
+    index_k=CoreHessianIndex(InversionBendConstraints[CurrentSystem][m][2]->HessianIndex,n);
+    index_l=CoreHessianIndex(InversionBendConstraints[CurrentSystem][m][3]->HessianIndex,n);
 
     //if((index_i<0)&&(index_j<0)&&(index_k<0)&&(index_l<0)) continue;
 

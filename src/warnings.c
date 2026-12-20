@@ -51,6 +51,7 @@
 #include "minimization.h"
 #include "thermo_baro_stats.h"
 #include "mc_moves.h"
+#include "input.h"
 
 int *NumberOfWarnings;
 int (*Warnings)[MAX_NUMBER_OF_WARNINGS];
@@ -58,8 +59,6 @@ int (*NumberOfWarningValues)[MAX_NUMBER_OF_WARNINGS];
 char (*WarningValues)[MAX_NUMBER_OF_WARNINGS][MAX_NUMBER_OF_WARNING_ARGUMENTS][32];
 
 
-// whether the cell of system 'sys' can change during the run (moves, hybrid moves, MD ensembles, or cell variables
-// in a minimization or a numerical-derivative check)
 // an atom of a RATTLE constraint that RATTLE can not handle: fixed in only one or two directions, or an atom of a rigid
 // framework (the integrator never moves those, while RATTLE would)
 static int ConstraintAtomNotSupported(int sys,ATOM *atom)
@@ -72,6 +71,116 @@ static int ConstraintAtomNotSupported(int sys,ATOM *atom)
     if((Framework[sys].FrameworkModels[f1]!=FLEXIBLE)&&(Framework[sys].Atoms[f1]!=NULL)&&
        (atom>=Framework[sys].Atoms[f1])&&(atom<Framework[sys].Atoms[f1]+Framework[sys].NumberOfAtoms[f1])) return TRUE;
   return FALSE;
+}
+
+// whether the Monte Carlo moves are run: in Monte Carlo, and in the Monte Carlo initialization cycles of molecular dynamics
+// and minimization ('molecular_dynamics.c', 'minimization_simulation.c')
+static int MonteCarloMovesAreRun(void)
+{
+  if(SimulationType==MONTE_CARLO) return TRUE;
+  if(((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==MINIMIZATION))&&(NumberOfInitializationCycles>0)) return TRUE;
+  return FALSE;
+}
+
+// whether the Monte Carlo moves change the cell of system 'sys' (volume, box-shape, Gibbs-volume and hybrid NPH moves)
+static int MonteCarloMovesChangeCell(int sys)
+{
+  if(!MonteCarloMovesAreRun()) return FALSE;
+  if((ProbabilityGibbsVolumeChangeMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) return TRUE;
+  // the volume and box-shape moves skip a system with a rigid framework (same test as in 'VolumeMove' and 'BoxShapeChangeMove')
+  if(((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0))&&
+     (!((Framework[sys].FrameworkModel!=NONE)&&(Framework[sys].FrameworkModel!=FLEXIBLE)))) return TRUE;
+  return FALSE;
+}
+
+// whether system 'sys' has RATTLE constraints (fixed bonds/bends/dihedrals of the molecules present, or global distance/angle/
+// dihedral/improper-dihedral/inversion-bend constraints)
+static int HasRattleConstraints(int sys)
+{
+  int i;
+
+  for(i=0;i<NumberOfComponents;i++)
+    if((Components[i].NumberOfMolecules[sys]>0)&&
+       ((Components[i].NumberOfConstraintBonds>0)||(Components[i].NumberOfConstraintBends>0)||
+        (Components[i].NumberOfConstraintInversionBends>0)||(Components[i].NumberOfConstraintTorsions>0)||
+        (Components[i].NumberOfConstraintImproperTorsions>0))) return TRUE;
+  return ((NumberOfDistanceConstraints[sys]>0)||(NumberOfAngleConstraints[sys]>0)||(NumberOfDihedralConstraints[sys]>0)||
+          (NumberOfImproperDihedralConstraints[sys]>0)||(NumberOfInversionBendConstraints[sys]>0));
+}
+
+// the distance/angle/dihedral/inversion-bend/out-of-plane constraints (RATTLE, 'hard') and the harmonic constraints are not
+// part of the Monte Carlo moves: the moves neither keep a hard constraint nor include the harmonic constraint energy in
+// the acceptance rule (only the volume, box-shape and hybrid MC/MD moves compute the total energy, and only the hybrid
+// moves keep the hard constraints). Check one constraint (its 'n' atoms given by 'def') of system 'sys'.
+static void CheckConstraintWithMonteCarloMoves(int sys,int (*def)[3],int n,int hard,const char *name,int nr)
+{
+  int k,c,mol,intra;
+  COMPONENT *comp;
+
+  // all atoms in one adsorbate or cation molecule: rigid-body moves of that molecule do not change the constraint
+  intra=(def[0][0]!=FRAMEWORK);
+  for(k=1;k<n;k++)
+    if((def[k][0]!=def[0][0])||(def[k][1]!=def[0][1])) intra=FALSE;
+
+  for(k=0;k<n;k++)
+  {
+    if(def[k][0]==FRAMEWORK)
+    {
+      if((ProbabilityFrameworkChangeMove>0.0)||(ProbabilityFrameworkShiftMove>0.0))
+      {
+        fprintf(stderr,"ERROR: system %d: %s constraint %d involves framework atoms, and the framework-change or framework-shift\n"
+                       "       move does not take constraints into account.\n",sys,name,nr);
+        exit(1);
+      }
+    }
+    else
+    {
+      mol=def[k][1];
+      if(def[k][0]==ADSORBATE)
+      {
+        if((mol<0)||(mol>=NumberOfAdsorbateMolecules[sys])) continue;
+        c=Adsorbates[sys][mol].Type;
+      }
+      else
+      {
+        if((mol<0)||(mol>=NumberOfCationMolecules[sys])) continue;
+        c=Cations[sys][mol].Type;
+      }
+      comp=&Components[c];
+      // moves that change the internal geometry, or insert, delete or exchange the molecule
+      if((comp->FractionOfPartialReinsertionMove>0.0)||(comp->FractionOfReinsertionMove>0.0)||
+         (comp->FractionOfReinsertionInPlaceMove>0.0)||(comp->FractionOfReinsertionInPlaneMove>0.0)||
+         (comp->FractionOfIdentityChangeMove>0.0)||(comp->FractionOfSwapMove>0.0)||
+         (comp->FractionOfCFSwapLambdaMove>0.0)||(comp->FractionOfCBCFSwapLambdaMove>0.0)||
+         (comp->FractionOfGibbsChangeMove>0.0)||(comp->FractionOfGibbsIdentityChangeMove>0.0)||
+         (comp->FractionOfCFGibbsChangeMove>0.0)||(comp->FractionOfCBCFGibbsChangeMove>0.0)||
+         (comp->FractionOfExchangeFractionalParticleMove>0.0)||(comp->FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+         (comp->FractionOfCFGibbsLambdaChangeMove>0.0)||(comp->FractionOfCFGibbsFractionalToIntegerMove>0.0)||
+         (comp->FractionOfChiralInversionMove>0.0)||(comp->FractionOfCFCRXMCLambdaChangeMove>0.0)||
+         ((!intra)&&((comp->FractionOfTranslationMove>0.0)||(comp->FractionOfRandomTranslationMove>0.0)||
+                     (comp->FractionOfRotationMove>0.0)||(comp->FractionOfRandomRotationMove>0.0))))
+      {
+        fprintf(stderr,"ERROR: system %d: %s constraint %d involves a molecule of component '%s', and the Monte Carlo moves of\n"
+                       "       this component do not take constraints into account (only translation and rotation of a molecule that\n"
+                       "       contains all atoms of the constraint, and the hybrid MC/MD, volume and box-shape moves are allowed).\n",
+                       sys,name,nr,comp->Name);
+        exit(1);
+      }
+    }
+  }
+
+  // the volume, box-shape and Gibbs-volume moves scale the positions of the molecules (and of a flexible framework): a hard
+  // constraint between different molecules, or with framework atoms, is not kept
+  if(hard&&(!intra)&&MonteCarloMovesAreRun()&&
+     ((ProbabilityGibbsVolumeChangeMove>0.0)||
+      (((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0))&&
+       (!((Framework[sys].FrameworkModel!=NONE)&&(Framework[sys].FrameworkModel!=FLEXIBLE))))))
+  {
+    fprintf(stderr,"ERROR: system %d: %s constraint %d (RATTLE) between different molecules or with framework atoms can not be\n"
+                   "       combined with the volume, box-shape or Gibbs-volume moves (the scaling of the positions does not keep it).\n",
+                   sys,name,nr);
+    exit(1);
+  }
 }
 
 static int CellCanChange(int sys)
@@ -187,6 +296,30 @@ static int HasCellDependentFixedEwaldSites(int sys)
 void CheckForErrors(void)
 {
   int i,j;
+
+  // the Fourier part of the Hessian (CalculateEwaldFourierDerivatives) contains all charges
+  if(((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||(SimulationType==SPECTRA))&&
+     (ChargeMethod==EWALD)&&(!OmitEwaldFourier)&&
+     (OmitAdsorbateAdsorbateCoulombInteractions||OmitAdsorbateCationCoulombInteractions||OmitCationCationCoulombInteractions))
+  {
+    fprintf(stderr, "ERROR: omitted adsorbate/cation Coulomb interactions (Omit...CoulombInteractions, OmitInterMolecularInteractions)\n");
+    fprintf(stderr, "       are not supported with the Ewald summation in minimization, numerical derivatives and spectra: the Fourier\n");
+    fprintf(stderr, "       part of the Hessian contains all charges.\n");
+    exit(1);
+  }
+
+  // the molecular pressure uses only guest-guest real-space forces; with a framework the tail correction (and with Ewald
+  // the Fourier part) also contains host-guest terms, so the result is not defined
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    if(ComputeMolecularPressure&&ComputeMolecularPressure[i]&&(Framework[i].FrameworkModel!=NONE))
+    {
+      fprintf(stderr, "ERROR: system %d: 'ComputeMolecularPressure' is not supported with a framework (only the guest-guest\n",i);
+      fprintf(stderr, "       real-space forces are computed, while the tail correction and the Ewald Fourier part contain host-guest terms).\n");
+      exit(1);
+    }
+  }
+
   // check reactions
 
   for(i=0;i<NumberOfReactions;i++)
@@ -247,6 +380,9 @@ void CheckForErrors(void)
     {
       int molecules_change=((NumberOfReactions>0)||(ProbabilityParallelTemperingMove>0.0)||
                             (ProbabilityHyperParallelTemperingMove>0.0)||(ProbabilityParallelMolFractionMove>0.0));
+      // the alchemical transformation and Widom-osmostat moves delete and insert solvent and salt molecules
+      if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+        molecules_change=TRUE;
       for(i=0;i<NumberOfComponents;i++)
       {
         if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfIdentityChangeMove>0.0)||
@@ -635,22 +771,41 @@ void CheckForErrors(void)
   // the distance/angle/dihedral/inversion-bend/out-of-plane and harmonic constraints keep pointers to the atoms
   // ('ATOM*', minimization.h): a move that inserts or deletes molecules reallocates or reorders the adsorbate and cation
   // lists, after which a constraint on an adsorbate or cation atom points to freed memory or to another molecule
+  // (the moves are only run in Monte Carlo and in the Monte Carlo initialization cycles of molecular dynamics and minimization;
+  // molecular dynamics in the MuVT, MuPT and MuPTPR ensembles inserts and deletes molecules with the swap move as well)
   {
     int MoleculesChange=FALSE;
 
-    for(i=0;i<NumberOfComponents;i++)
-      if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfIdentityChangeMove>0.0)||
-         (Components[i].FractionOfCFSwapLambdaMove>0.0)||(Components[i].FractionOfCBCFSwapLambdaMove>0.0)||
-         (Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
-         (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
-         (Components[i].FractionOfExchangeFractionalParticleMove>0.0)||
-         (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
-         (Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
-         (Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0))
+    if(MonteCarloMovesAreRun())
+    {
+      for(i=0;i<NumberOfComponents;i++)
+        if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfIdentityChangeMove>0.0)||
+           (Components[i].FractionOfCFSwapLambdaMove>0.0)||(Components[i].FractionOfCBCFSwapLambdaMove>0.0)||
+           (Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+           (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+           (Components[i].FractionOfExchangeFractionalParticleMove>0.0)||
+           (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+           (Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
+           (Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0))
+          MoleculesChange=TRUE;
+    }
+    // the reaction, alchemical and osmostat moves are only run in Monte Carlo
+    if(SimulationType==MONTE_CARLO)
+    {
+      if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)) MoleculesChange=TRUE;
+      if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
         MoleculesChange=TRUE;
-    if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)) MoleculesChange=TRUE;
-    if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
-      MoleculesChange=TRUE;
+    }
+    if(SimulationType==MOLECULAR_DYNAMICS)
+    {
+      int sys;
+
+      for(sys=0;sys<NumberOfSystems;sys++)
+        if((InitEnsemble[sys]==MuVT)||(InitEnsemble[sys]==MuPT)||(InitEnsemble[sys]==MuPTPR)||
+           (RunEnsemble[sys]==MuVT)||(RunEnsemble[sys]==MuPT)||(RunEnsemble[sys]==MuPTPR))
+          for(i=0;i<NumberOfComponents;i++)
+            if(Components[i].FractionOfSwapMove>0.0) MoleculesChange=TRUE;
+    }
 
     if(MoleculesChange)
     {
@@ -672,6 +827,8 @@ void CheckForErrors(void)
         CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicDistanceConstraints,HarmonicDistanceDefinitions,2)
         CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicAngleConstraints,HarmonicAngleDefinitions,3)
         CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicDihedralConstraints,HarmonicDihedralDefinitions,4)
+        // the two-point dihedral measurements (printed after the minimization) keep pointers to the atoms as well
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfTwoPointDihedralDefinitions,TwoPointDihedralDefinitions,6)
         #undef CHECK_CONSTRAINT_DEFINITIONS
         if(bad)
         {
@@ -680,6 +837,31 @@ void CheckForErrors(void)
           exit(1);
         }
       }
+    }
+  }
+
+  // the constraints and the Monte Carlo moves (also in the Monte Carlo initialization cycles of molecular dynamics and minimization):
+  // a move that changes a constrained molecule (or framework) has to include the constraint, which no Monte Carlo move does
+  // except the hybrid MC/MD moves (RATTLE and the harmonic constraint forces) and the volume and box-shape moves (total energy)
+  if(MonteCarloMovesAreRun())
+  {
+    int sys,m;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      #define CHECK_CONSTRAINT_MC_MOVES(number,definitions,n,hard,name) \
+        for(m=0;m<number[sys];m++) \
+          CheckConstraintWithMonteCarloMoves(sys,definitions[sys][m],n,hard,name,m);
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfDistanceConstraints,DistanceDefinitions,2,TRUE,"distance")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfAngleConstraints,AngleDefinitions,3,TRUE,"angle")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfDihedralConstraints,DihedralDefinitions,4,TRUE,"dihedral")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfImproperDihedralConstraints,ImproperDihedralDefinitions,4,TRUE,"improper-dihedral")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfInversionBendConstraints,InversionBendDefinitions,4,TRUE,"inversion-bend")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfOutOfPlaneDistanceConstraints,OutOfPlaneDistanceDefinitions,4,TRUE,"out-of-plane-distance")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfHarmonicDistanceConstraints,HarmonicDistanceDefinitions,2,FALSE,"harmonic distance")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfHarmonicAngleConstraints,HarmonicAngleDefinitions,3,FALSE,"harmonic angle")
+      CHECK_CONSTRAINT_MC_MOVES(NumberOfHarmonicDihedralConstraints,HarmonicDihedralDefinitions,4,FALSE,"harmonic dihedral")
+      #undef CHECK_CONSTRAINT_MC_MOVES
     }
   }
 
@@ -731,6 +913,49 @@ void CheckForErrors(void)
     }
   }
 
+  // out-of-plane distance constraints ('OutOfPlaneConstraint') are read and printed, but no energy, force, RATTLE or minimization
+  // routine evaluates them: the constraint would silently be ignored
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if(NumberOfOutOfPlaneDistanceConstraints[j]>0)
+    {
+      fprintf(stderr, "ERROR: system %d: the keyword 'OutOfPlaneConstraint' (out-of-plane distance constraint) is not supported: the\n",j);
+      fprintf(stderr, "       constraint is not implemented in the energy, force, RATTLE or minimization routines.\n");
+      exit(1);
+    }
+  }
+
+  // vibrational spectra: the shells are eliminated from the Hessian and the constraints are projected out with the core
+  // coordinates only ('ProjectConstraintsFromHessianMatrixMassWeighted'): the shell part of a constraint would be dropped
+  if(SimulationType==SPECTRA)
+  {
+    int sys,m,k,bad;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      bad=FALSE;
+      #define CHECK_SHELL_CONSTRAINT(number,constraints,n) \
+        for(m=0;m<number[sys];m++) \
+          for(k=0;k<n;k++) \
+            if(PseudoAtoms[constraints[sys][m][k]->Type].CoreShell==SHELL) bad=TRUE;
+      CHECK_SHELL_CONSTRAINT(NumberOfDistanceConstraints,DistanceConstraints,2)
+      CHECK_SHELL_CONSTRAINT(NumberOfAngleConstraints,AngleConstraints,3)
+      CHECK_SHELL_CONSTRAINT(NumberOfDihedralConstraints,DihedralConstraints,4)
+      CHECK_SHELL_CONSTRAINT(NumberOfImproperDihedralConstraints,ImproperDihedralConstraints,4)
+      CHECK_SHELL_CONSTRAINT(NumberOfInversionBendConstraints,InversionBendConstraints,4)
+      CHECK_SHELL_CONSTRAINT(NumberOfHarmonicDistanceConstraints,HarmonicDistanceConstraints,2)
+      CHECK_SHELL_CONSTRAINT(NumberOfHarmonicAngleConstraints,HarmonicAngleConstraints,3)
+      CHECK_SHELL_CONSTRAINT(NumberOfHarmonicDihedralConstraints,HarmonicDihedralConstraints,4)
+      #undef CHECK_SHELL_CONSTRAINT
+      if(bad)
+      {
+        fprintf(stderr, "ERROR: system %d: constraints on shell atoms are not supported in the vibrational analysis (the shells are\n",sys);
+        fprintf(stderr, "       eliminated from the Hessian).\n");
+        exit(1);
+      }
+    }
+  }
+
   // the minimizer (and the numerical derivatives and vibrational spectra) is only implemented in 3D: the bonded, Ewald and
   // strain routines of the Hessian have no 2D version
   // the Ewald summation is only implemented in 3D: in 2D the Fourier part uses the 3D kernel 4 pi/(V k^2) and the 3D lattice of
@@ -746,6 +971,96 @@ void CheckForErrors(void)
   {
     fprintf(stderr, "ERROR: minimization, numerical derivatives and vibrational spectra are only implemented for 'Dimension 3'.\n");
     exit(1);
+  }
+
+  // in 2D only the positions of single atoms are kept in the plane: the integrator (molecular dynamics, barrier recrossing, and the
+  // hybrid MC/MD and alchemical moves) draws and integrates the velocities in 3D (and counts 3D degrees of freedom), the volume
+  // move along c changes the non-periodic direction, and the CBMC growth and the (random) rotation moves generate the orientations of molecules in 3D
+  if(Dimension!=3)
+  {
+    if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)||
+       (MonteCarloMovesAreRun()&&((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
+       ((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+        ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))))
+    {
+      fprintf(stderr, "ERROR: molecular dynamics, barrier recrossing, and the hybrid MC/MD and alchemical moves are only implemented\n");
+      fprintf(stderr, "       for 'Dimension 3'.\n");
+      exit(1);
+    }
+    // the volume move along c changes the non-periodic third direction
+    if(MonteCarloMovesAreRun()&&(ProbabilityVolumeChangeMove>0.0)&&
+       ((VolumeChangeDirection==3)||(VolumeChangeDirection==5)||(VolumeChangeDirection==6)))
+    {
+      fprintf(stderr, "ERROR: for 'Dimension %d' the volume move can not change the c-direction ('VolumeChangeDirection' c, bc or ac).\n",
+              Dimension);
+      exit(1);
+    }
+    for(i=0;i<NumberOfComponents;i++)
+      if(Components[i].NumberOfAtoms>1)
+      {
+        fprintf(stderr, "ERROR: component '%s' has more than one atom: for 'Dimension %d' only single-atom components are supported\n",
+                Components[i].Name,Dimension);
+        fprintf(stderr, "       (the molecules are grown and rotated in 3D).\n");
+        exit(1);
+      }
+  }
+
+  // energy grids ('UseTabularGrid') are computed once for a static framework: a flexible framework (or one moved by the framework-
+  // shift move) would use the static grid for the guests and the explicit interactions for the framework moves
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if(Framework[j].FrameworkModel==GRID)
+    {
+      int f1,HasFlexible=FALSE;
+
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        if(Framework[j].FrameworkModels[f1]==FLEXIBLE) HasFlexible=TRUE;
+      if(HasFlexible||(ProbabilityFrameworkChangeMove>0.0)||((ProbabilityFrameworkShiftMove>0.0)&&(Framework[j].NumberOfFrameworks>1)))
+      {
+        fprintf(stderr, "ERROR: system %d: energy grids ('UseTabularGrid') can not be combined with a flexible framework or with the\n",j);
+        fprintf(stderr, "       framework-change or framework-shift move (the grid is computed for a static framework).\n");
+        exit(1);
+      }
+    }
+  }
+
+  // barrier recrossing in the NPT and NPH ensembles: the isobaric integrator has no RATTLE steps (molecular dynamics refuses this
+  // in 'molecular_dynamics.c'), and the barostat applies the isotropic external pressure only
+  if(SimulationType==BARRIER_RECROSSING)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if((RunEnsemble[j]==NPT)||(RunEnsemble[j]==NPH))
+      {
+        if(HasRattleConstraints(j))
+        {
+          fprintf(stderr, "ERROR: system %d: fixed bonds/bends/dihedrals or distance/angle/dihedral constraints (RATTLE) are not\n",j);
+          fprintf(stderr, "       available in barrier recrossing for the isobaric ensembles; use NVE or NVT.\n");
+          exit(1);
+        }
+        if(therm_baro_stats.UseExternalStress)
+        {
+          fprintf(stderr, "ERROR: system %d: 'ExternalStress' is not available in barrier recrossing: the barostat only applies the\n",j);
+          fprintf(stderr, "       external pressure ('ExternalPressure').\n");
+          exit(1);
+        }
+      }
+    }
+  }
+
+  // the cell-changing Monte Carlo moves (volume, box-shape, Gibbs-volume, hybrid NPH/NPHPR) use the isotropic external pressure
+  if(therm_baro_stats.UseExternalStress)
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if(MonteCarloMovesChangeCell(j))
+      {
+        fprintf(stderr, "ERROR: system %d: 'ExternalStress' is not available for the volume, box-shape, Gibbs-volume and hybrid NPH\n",j);
+        fprintf(stderr, "       moves: these use the external pressure ('ExternalPressure'); the external stress is used in the\n");
+        fprintf(stderr, "       minimization only.\n");
+        exit(1);
+      }
+    }
   }
 
   // mixed rigid and flexible frameworks with the Ewald summation in molecular dynamics: the Fourier stress (pressure) contains
@@ -1114,6 +1429,26 @@ void CheckForErrors(void)
           fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves require the salt component '%s' to be\n"
                          "       an adsorbate ('ExtraFrameworkMolecule no').\n",Components[SaltIndex[i][j]].Name);
           exit(1);
+        }
+      }
+    }
+
+    // the solvent and salt molecules are picked at random among all molecules of the component and deleted at full strength:
+    // a fractional molecule (CFCMC, CB/CFCMC, CFC-RXMC) of these components could be picked
+    {
+      int sys,c,n;
+
+      for(sys=0;sys<NumberOfSystems;sys++)
+      {
+        for(n=-1;n<2*NumberAlchemicalReactions;n++)
+        {
+          c=(n<0)?SolventIndex:SaltIndex[n/2][n%2];
+          if(Components[c].CFMoleculePresent[sys]||Components[c].RXMCMoleculesPresent[sys])
+          {
+            fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves can not be combined with fractional molecules\n"
+                           "       (CFCMC, CB/CFCMC, CFC-RXMC) of the solvent or salt component '%s' (system %d).\n",Components[c].Name,sys);
+            exit(1);
+          }
         }
       }
     }

@@ -91,6 +91,35 @@ static inline void HarmonicAngleNearSingular(REAL p0,REAL p1,REAL d,REAL *DF,REA
   *DDF=p0*(1.0/3.0+2.0*SQR(d)/15.0);
 }
 
+// quartic bend potentials a_2*(theta-p_1)^2+a_3*(theta-p_1)^3+a_4*(theta-p_1)^4 (QUARTIC_BEND, CFF_QUARTIC_BEND) close to
+// theta=0 or pi: for p_1=0 or pi without a cubic term (a_3=0) U is smooth in cos(theta); DF=-sigma*U'(d)/sin(d) and
+// DDF=(U''(d)sin(d)-U'(d)cos(d))/sin^3(d) (sigma=cos(p_1), d=theta-p_1) are evaluated by their series in d, as above.
+// With a cubic term U ~ (1-sigma*cos(theta))^(3/2) has no finite second derivative there and DDF is left unchanged, but
+// DF=-sigma*(U'(d)/d)*(d/sin(d)) has the finite limit -sigma*2*a_2 (at an exactly linear geometry the clamped sin gave DF=0,
+// while DDF multiplies (dcos/dx)^2=0 there): only DF is replaced.
+static inline void QuarticAngleNearSingular(REAL a2,REAL a3,REAL a4,REAL p1,REAL d,REAL *DF,REAL *DDF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  if(a3!=0.0)
+  {
+    *DF=-cos(p1)*(2.0*a2+3.0*a3*d+4.0*a4*SQR(d))*(1.0+SQR(d)/6.0);
+    return;
+  }
+  *DF=-cos(p1)*(2.0*a2*(1.0+SQR(d)/6.0)+4.0*a4*SQR(d));
+  *DDF=2.0*a2*(1.0/3.0+2.0*SQR(d)/15.0)+8.0*a4*(1.0+0.5*SQR(d));
+}
+
+// MM3_BEND p_0*t^2*(1-0.014t+5.6e-5t^2-7e-7t^3+2.2e-8t^4), t=RAD2DEG*d, close to theta=0 or pi with p_1=0 or pi: the fixed cubic
+// term gives no finite DDF (left unchanged), but DF=-sigma*(U'(d)/d)*(d/sin(d)) has a finite limit; only DF is replaced.
+static inline void MM3AngleNearSingular(REAL p0,REAL p1,REAL d,REAL *DF)
+{
+  REAL t;
+
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  t=RAD2DEG*d;
+  *DF=-cos(p1)*p0*SQR(RAD2DEG)*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*t)*t)*t)*t)*(1.0+SQR(d)/6.0);
+}
+
 // modified TraPPE dihedral p_0+p_1*(1+cos(phi-p_4))+p_2*(1-cos(2*(phi-p_4)))+p_3*(1+cos(3*(phi-p_4))) close to phi=0,pi:
 // for p_4=0 or pi (sigma=cos(p_4)) U is the polynomial p_0+p_1+2p_2+p_3+sigma*(p_1-3p_3)*cos-2p_2*cos^2+4*sigma*p_3*cos^3
 // in cos(phi); its derivatives replace the expressions in terms of 1/sin(phi). Otherwise the values are left unchanged.
@@ -950,6 +979,7 @@ void CalculateAdsorbateBendBornTerm(void)
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX)
               +2.0*parms[2]*temp*SQR(DTDX)+parms[2]*temp2*CosTheta*CUBE(DTDX)
               +3.0*parms[3]*temp2*SQR(DTDX)+parms[3]*temp*temp2*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) QuarticAngleNearSingular(0.5*parms[0],parms[2]/3.0,0.25*parms[3],parms[1],temp,&DF,&DDF);
           break;
         case CFF_QUARTIC_BEND:
           // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -965,6 +995,7 @@ void CalculateAdsorbateBendBornTerm(void)
           DDF=2.0*parms[0]*SQR(DTDX)+2.0*parms[0]*temp*CosTheta*CUBE(DTDX)
               +6.0*parms[2]*temp*SQR(DTDX)+3.0*parms[2]*temp2*CosTheta*CUBE(DTDX)
               +12.0*parms[3]*temp2*SQR(DTDX)+4.0*parms[3]*temp*temp2*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) QuarticAngleNearSingular(parms[0],parms[2],parms[3],parms[1],temp,&DF,&DDF);
           break;
         case HARMONIC_COSINE_BEND:
           // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -1007,6 +1038,7 @@ void CalculateAdsorbateBendBornTerm(void)
           // DDF=U''(theta)*DTDX^2+U'(theta)*CosTheta*DTDX^3 (U'(theta)*DTDX=DF)
           DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)
               +DF*CosTheta*SQR(DTDX);
+          if(SinTheta<1.0e-3) MM3AngleNearSingular(parms[0],parms[1],Theta-parms[1],&DF);
           break;
         case MM3_IN_PLANE_BEND:
           // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
@@ -1306,6 +1338,7 @@ void CalculateCationBendBornTerm(void)
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX)
               +2.0*parms[2]*temp*SQR(DTDX)+parms[2]*temp2*CosTheta*CUBE(DTDX)
               +3.0*parms[3]*temp2*SQR(DTDX)+parms[3]*temp*temp2*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) QuarticAngleNearSingular(0.5*parms[0],parms[2]/3.0,0.25*parms[3],parms[1],temp,&DF,&DDF);
           break;
         case CFF_QUARTIC_BEND:
           // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -1321,6 +1354,7 @@ void CalculateCationBendBornTerm(void)
           DDF=2.0*parms[0]*SQR(DTDX)+2.0*parms[0]*temp*CosTheta*CUBE(DTDX)
               +6.0*parms[2]*temp*SQR(DTDX)+3.0*parms[2]*temp2*CosTheta*CUBE(DTDX)
               +12.0*parms[3]*temp2*SQR(DTDX)+4.0*parms[3]*temp*temp2*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) QuarticAngleNearSingular(parms[0],parms[2],parms[3],parms[1],temp,&DF,&DDF);
           break;
         case HARMONIC_COSINE_BEND:
           // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -1363,6 +1397,7 @@ void CalculateCationBendBornTerm(void)
           // DDF=U''(theta)*DTDX^2+U'(theta)*CosTheta*DTDX^3 (U'(theta)*DTDX=DF)
           DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)
               +DF*CosTheta*SQR(DTDX);
+          if(SinTheta<1.0e-3) MM3AngleNearSingular(parms[0],parms[1],Theta-parms[1],&DF);
           break;
         case MM3_IN_PLANE_BEND:
           // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),

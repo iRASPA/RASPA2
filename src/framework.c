@@ -4192,6 +4192,8 @@ void ExpandAsymmetricFrameworkToFullFramework(void)
                    printf("Memory reallocation error of 'Framework[CurrentSystem].Atoms[CurrentFramework]' in file %s line %d\n", __FILE__, __LINE__);
                    exit(-1);
                  }
+                 // realloc does not initialize the new memory (calloc did for the first slab)
+                 memset(&Framework[CurrentSystem].Atoms[CurrentFramework][Framework[CurrentSystem].MaxNumberOfAtoms[CurrentFramework]-1024],0,1024*sizeof(ATOM));
                }
 
               // insert atom into framework
@@ -4332,6 +4334,8 @@ void ExpandAsymmetricIonsToFullCell(void)
                    printf("Memory reallocation error of 'Framework[CurrentSystem].Ions' in file %s line %d\n", __FILE__, __LINE__);
                    exit(-1);
                  }
+                 // realloc does not initialize the new memory (calloc did for the first slab)
+                 memset(&Framework[CurrentSystem].Ions[Framework[CurrentSystem].MaxNumberOfIons-1024],0,1024*sizeof(ATOM));
                }
 
               // insert atom into framework
@@ -5605,6 +5609,27 @@ void PrintConnectivityList(void)
            (double)Framework[CurrentSystem].Atoms[CurrentFramework][i].Position.z);
       }
     }
+  }
+}
+
+// recompute the framework mass and density from the current atom types (including shells)
+// needed after substitution/modification rules and core-shell creation have changed or added framework atoms
+void RecomputeFrameworkMass(void)
+{
+  int f1,i;
+  REAL mass;
+
+  Framework[CurrentSystem].FrameworkMass=0.0;
+  Framework[CurrentSystem].FrameworkDensity=0.0;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    mass=0.0;
+    for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
+      mass+=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
+    Framework[CurrentSystem].FrameworkMassPerComponent[f1]=mass;
+    Framework[CurrentSystem].FrameworkDensityPerComponent[f1]=mass/(Volume[CurrentSystem]*CUBE(ANGSTROM)*AVOGADRO_CONSTANT);
+    Framework[CurrentSystem].FrameworkMass+=Framework[CurrentSystem].FrameworkMassPerComponent[f1];
+    Framework[CurrentSystem].FrameworkDensity+=Framework[CurrentSystem].FrameworkDensityPerComponent[f1];
   }
 }
 
@@ -8300,7 +8325,6 @@ int ReadFrameworkDefinition(void)
 
           NumberOfPseudoAtomsCount[CurrentSystem][TypeB]++;
           NumberOfPseudoAtomsType[CurrentSystem][TypeB]++;
-          Framework[CurrentSystem].FrameworkMass+=PseudoAtoms[TypeB].Mass;
           Framework[CurrentSystem].Atoms[f1][index].Charge+=PseudoAtoms[TypeB].Charge1;
 
           // set position of the shell close to the core

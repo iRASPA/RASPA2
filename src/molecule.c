@@ -6830,7 +6830,7 @@ int TotalNumberOfFractionalMoleculesForSystem(int k)
   return total;
 }
 
-// The biasing is the sum of the weights of the components
+// The biasing is the sum of the weights of the components (CFCMC) and of the reactions (CFC-RXMC)
 REAL CFBiasingWeight()
 {
   int i,j,index;
@@ -6854,6 +6854,16 @@ REAL CFBiasingWeight()
         if(index==Components[j].CFLambdaHistogramSize) index--;
         weight+=Components[j].CFBiasingFactors[i][index];
       }
+    }
+
+    // the reaction lambda of CFC-RXMC is biased in the same way (acceptance exp(BiasNew-BiasOld) in the
+    // reaction lambda move): the samples are reweighted with exp(-W) of the current reaction lambdas too
+    for(j=0;j<NumberOfReactions;j++)
+    {
+      Lambda=CFCRXMCLambda[i][j];
+      index=(int)(RXMCLambdaHistogramSize*Lambda);
+      if(index==RXMCLambdaHistogramSize) index--;
+      weight+=RXMCBiasingFactors[i][j][index];
     }
   }
 

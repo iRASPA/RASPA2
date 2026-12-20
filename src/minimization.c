@@ -4376,7 +4376,7 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
   REAL scale;
   int i,j,k;
   REAL DXSIZE,Lambda,Lambda1,Lambda2;
-  REAL lambdap,lambdan,flam,derivlam,sum2;
+  REAL lambdap,lambdan,flam,derivlam,sum2,denom;
 
   NumberOfVariables=n;
 
@@ -4450,8 +4450,14 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
 
   Lambda=lambdan;
 
-  scale=GX[0]/(lambdap-EigenValues[0]);
-  if(fabs(lambdap-EigenValues[0])<1e-8) scale=0.1;
+  // lambdap-EigenValues[0]=0.5*(sqrt(e0^2+4g0^2)-e0): for e0>0 evaluated as 2g0^2/(e0+sqrt(e0^2+4g0^2)) (no cancellation)
+  if(EigenValues[0]>0.0)
+    denom=2.0*SQR(GX[0])/(EigenValues[0]+sqrt(SQR(EigenValues[0])+4.0*SQR(GX[0])));
+  else
+    denom=lambdap-EigenValues[0];
+  // the step along the followed mode is uphill: scale has the sign of GX[0] (also for the fall-back value)
+  if(fabs(denom)<1e-8) scale=SIGN(0.1,GX[0]);
+  else scale=GX[0]/denom;
   for(i=0;i<NumberOfVariables;i++)
     dx[i]+=scale*HessianMatrix.element[0][i];
 
@@ -4801,6 +4807,19 @@ REAL CalculateBakerStepSize(int n,int NumberOfValidModes,int ISTEP,REAL *dx,REAL
 
           Lambda+=step;
         }
+        // the Newton iteration above moves down by at most 100 per iteration from EigenValues[0]-1: for stiff Hessians
+        // (EigenValues[0]>~1e7) it does not reach the root below min(0,EigenValues[0]); then use the bracketed root
+        fn=Lambda;
+        d1=1.0;
+        for(j=0;j<NumberOfValidModes;j++)
+        {
+          diff=Lambda-EigenValues[j];
+          if (fabs(diff)<1e-8) diff=(diff>0.0)?1e-8:-1e-8;
+          fn-=SQR(GX[j])/diff;
+          d1+=SQR(GX[j]/diff);
+        }
+        if((Lambda>MIN2((REAL)0.0,EigenValues[LOWER]))||(!(fabs(fn/d1)<=1e-6*MAX2((REAL)1.0,fabs(Lambda)))))
+          Lambda=BakerMinimizationShift(NumberOfValidModes,GX,EigenValues);
         break;
       case LAMBDA_METHOD_2:
       case LAMBDA_METHOD_3:

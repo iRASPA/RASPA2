@@ -110,16 +110,38 @@ REAL GenerateBondlength(int i)
       // ===============================================
       // p_0/k_B [K/A^2]   force constant
       // p_1     [A]       reference bond distance
+      // exact rejection sampling of p(r)~r^2*exp(-(r-p1)^2/(2*sigma^2)), r>0, sigma=1/sqrt(beta*p0):
+      // proposal q(r)~exp(-(r-m)^2/(2*sigma^2)) with m=(p1+sqrt(p1^2+8*sigma^2))/2 (the mode of p), then
+      // p/q~r^2*exp(-a*r) with a=(m-p1)/sigma^2>0, whose maximum for r>0 is at r=2/a,
+      // so the acceptance probability (a*r/2)^2*exp(2-a*r) is at most unity
       ran1=1.0/sqrt(Beta[CurrentSystem]*parms[0]);
-      ran2=1.0/SQR(parms[1]+3.0*ran1);
-      do  BondLength=parms[1]+ran1*RandomGaussianNumber();
-      while((RandomNumber()>(SQR(BondLength)*ran2))||(BondLength<=0.0));
+      minimum_distance=0.5*(parms[1]+sqrt(SQR(parms[1])+8.0*SQR(ran1)));
+      ran2=(minimum_distance-parms[1])/SQR(ran1);
+      do
+      {
+        BondLength=RandomGaussianNumber();
+        BondLength=minimum_distance+ran1*BondLength;
+      }
+      while((BondLength<=0.0)||(RandomNumber()>SQR(0.5*ran2*BondLength)*exp(2.0-ran2*BondLength)));
       break;
     case CORE_SHELL_SPRING:
+      // 0.5*p0*SQR(r);
+      // ===============================================
+      // p_0/k_B [K/A^2]   force constant
+      // r^2*exp(-0.5*beta*p0*r^2) is the Maxwell (chi with 3 degrees of freedom) distribution with
+      // sigma=1/sqrt(beta*p0): sampled exactly as the length of a 3D vector of Gaussian components
       ran1=1.0/sqrt(Beta[CurrentSystem]*parms[0]);
-      ran2=1.0/SQR(parms[1]+3.0*ran1);
-      do  BondLength=ran1*RandomGaussianNumber();
-      while((RandomNumber()>(SQR(BondLength)*ran2))||(BondLength<=0.0));
+      do
+      {
+        BondLength=0.0;
+        for(k=0;k<3;k++)
+        {
+          ran2=RandomGaussianNumber();
+          BondLength+=SQR(ran2);
+        }
+        BondLength=ran1*sqrt(BondLength);
+      }
+      while(BondLength<=0.0);
       break;
     case MORSE_BOND:
     case LJ_12_6_BOND:

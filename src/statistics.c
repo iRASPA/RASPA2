@@ -1234,7 +1234,12 @@ void UpdateEnergyAveragesCurrentSystem(void)
 
   // get the Lambda-weight for CFCMC; the weight=1.0 for CBMC
   weight=CFBiasingWeight();
-  lambda=CFBiasingLambda(CurrentSystem,0);
+
+  // 'MeasureLambdaBelow': sample only when every fractional molecule of this system has a lambda below the threshold
+  // (the largest lambda of all the CFCMC components; zero without fractional molecules)
+  lambda=0.0;
+  for(i=0;i<NumberOfComponents;i++)
+    lambda=MAX2(lambda,CFBiasingLambda(CurrentSystem,i));
 
   if (lambda>=0.0 && lambda <= MeasureLambdaBelow)
   {

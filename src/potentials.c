@@ -12046,6 +12046,90 @@ void FrameworkPseudoAtomCounts(REAL *FrameworkCount)
       FrameworkCount[Framework[CurrentSystem].Atoms[f1][i].Type]+=1.0;
 }
 
+// The guest-guest VDW interactions can be switched off per class ('OmitAdsorbateAdsorbateVDWInteractions',
+// 'OmitAdsorbateCationVDWInteractions', 'OmitCationCationVDWInteractions', all set by 'OmitInterMolecularInteractions'
+// and 'OmitInterMolecularVDWInteractions'). The pairs that are not computed must not get a long-range correction either.
+// The framework-guest pairs are always computed.
+static int LongRangeCorrectionOmitsGuestPairs(void)
+{
+  return OmitAdsorbateAdsorbateVDWInteractions||OmitAdsorbateCationVDWInteractions||OmitCationCationVDWInteractions;
+}
+
+// the number of cation pseudo-atoms of type 'type' (the fractional cation molecules excluded if 'SubtractFractional')
+static REAL CationPseudoAtomCount(int type,int SubtractFractional)
+{
+  int m,k;
+  REAL count=0.0;
+
+  for(m=0;m<NumberOfCationMolecules[CurrentSystem];m++)
+  {
+    if(SubtractFractional&&IsFractionalCationMolecule(m)) continue;
+    for(k=0;k<Cations[CurrentSystem][m].NumberOfAtoms;k++)
+      if(Cations[CurrentSystem][m].Atoms[k].Type==type) count+=1.0;
+  }
+  return count;
+}
+
+// the number of omitted guest-guest pairs of types i and j for adsorbate counts 'A' and cation counts 'C'
+static REAL OmittedGuestPairCount(REAL Ai,REAL Aj,REAL Ci,REAL Cj)
+{
+  REAL count=0.0;
+
+  if(OmitAdsorbateAdsorbateVDWInteractions) count+=Ai*Aj;
+  if(OmitAdsorbateCationVDWInteractions) count+=Ai*Cj+Ci*Aj;
+  if(OmitCationCationVDWInteractions) count+=Ci*Cj;
+  return count;
+}
+
+// the tail-correction energy difference of the omitted guest-guest pairs (to be subtracted from the difference computed
+// with the total pair counts) when the integer (non-fractional) adsorbate and cation pseudo-atom counts change by
+// 'DeltaAdsorbate' and 'DeltaCation'
+static REAL OmittedGuestTailEnergyDifference(int *DeltaAdsorbate,int *DeltaCation)
+{
+  int i,j;
+  REAL *A,*C,*FrameworkCount,energy;
+
+  if(!LongRangeCorrectionOmitsGuestPairs()) return 0.0;
+
+  A=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+  C=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+  FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
+  FrameworkPseudoAtomCounts(FrameworkCount);
+  for(i=0;i<NumberOfPseudoAtoms;i++)
+  {
+    C[i]=CationPseudoAtomCount(i,TRUE);
+    A[i]=(REAL)(NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i])-FrameworkCount[i]-C[i];
+  }
+
+  energy=0.0;
+  for(i=0;i<NumberOfPseudoAtoms;i++)
+    for(j=0;j<NumberOfPseudoAtoms;j++)
+    {
+      if(TailCorrection[i][j])
+        energy+=2.0*M_PI*(OmittedGuestPairCount(A[i]+DeltaAdsorbate[i],A[j]+DeltaAdsorbate[j],C[i]+DeltaCation[i],C[j]+DeltaCation[j])-
+                          OmittedGuestPairCount(A[i],A[j],C[i],C[j]))*PotentialCorrection(i,j,CutOffVDW);
+    }
+
+  free(FrameworkCount);
+  free(C);
+  free(A);
+  return energy/Volume[CurrentSystem];
+}
+
+// adds 'sign' times the pseudo-atoms of component 'comp' to the adsorbate or cation counts
+static void AddComponentToGuestCounts(int comp,int sign,int *DeltaAdsorbate,int *DeltaCation)
+{
+  int k;
+
+  for(k=0;k<Components[comp].NumberOfAtoms;k++)
+  {
+    if(Components[comp].ExtraFrameworkMolecule)
+      DeltaCation[Components[comp].Type[k]]+=sign;
+    else
+      DeltaAdsorbate[Components[comp].Type[k]]+=sign;
+  }
+}
+
 REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractFractional)
 {
   REAL Ni,Nj,count;
@@ -12080,6 +12164,16 @@ REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractF
         count-=Nfi*Nfj;
       }
     }
+  }
+
+  // the guest-guest pairs that are not computed
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    REAL Ci,Cj;
+
+    Ci=CationPseudoAtomCount(i,SubtractFractional);
+    Cj=CationPseudoAtomCount(j,SubtractFractional);
+    count-=OmittedGuestPairCount(Ni-FrameworkCount[i]-Ci,Nj-FrameworkCount[j]-Cj,Ci,Cj);
   }
   return count;
 }
@@ -12137,7 +12231,7 @@ void CalculateTailCorrection(void)
 REAL TailMolecularEnergyDifferenceRXMX(int reaction,int direction)
 {
   int i,j,k,l;
-  REAL energy_new,energy_old;
+  REAL energy_new,energy_old,energy_omitted=0.0;
 
   for(i=0;i<NumberOfPseudoAtoms;i++)
     NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
@@ -12195,7 +12289,25 @@ REAL TailMolecularEnergyDifferenceRXMX(int reaction,int direction)
                     PotentialCorrection(i,j,CutOffVDW);
       }
     }
-  return (energy_new-energy_old)/Volume[CurrentSystem];
+
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    int *DeltaAdsorbate,*DeltaCation;
+
+    DeltaAdsorbate=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    DeltaCation=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    for(j=0;j<NumberOfComponents;j++)
+    {
+      for(k=0;k<ReactantsStoichiometry[reaction][j];k++)
+        AddComponentToGuestCounts(j,(direction==FORWARD)?-1:((direction==BACKWARD)?1:0),DeltaAdsorbate,DeltaCation);
+      for(k=0;k<ProductsStoichiometry[reaction][j];k++)
+        AddComponentToGuestCounts(j,(direction==FORWARD)?1:((direction==BACKWARD)?-1:0),DeltaAdsorbate,DeltaCation);
+    }
+    energy_omitted=OmittedGuestTailEnergyDifference(DeltaAdsorbate,DeltaCation);
+    free(DeltaCation);
+    free(DeltaAdsorbate);
+  }
+  return (energy_new-energy_old)/Volume[CurrentSystem]-energy_omitted;
 }
 
 
@@ -12211,7 +12323,7 @@ REAL TailMolecularEnergyDifference(int ComponentToAdd,int ComponentToRemove,int 
 {
   int i,j;
   int nr_atoms;
-  REAL energy_new,energy_old;
+  REAL energy_new,energy_old,energy_omitted=0.0;
 
   for(i=0;i<NumberOfPseudoAtoms;i++)
     NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i]-NumberOfFractionalPseudoAtomsType[CurrentSystem][i];
@@ -12242,7 +12354,20 @@ REAL TailMolecularEnergyDifference(int ComponentToAdd,int ComponentToRemove,int 
                     PotentialCorrection(i,j,CutOffVDW);
       }
     }
-  return (energy_new-energy_old)/Volume[CurrentSystem];
+
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    int *DeltaAdsorbate,*DeltaCation;
+
+    DeltaAdsorbate=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    DeltaCation=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    if(Add) AddComponentToGuestCounts(ComponentToAdd,1,DeltaAdsorbate,DeltaCation);
+    if(Remove) AddComponentToGuestCounts(ComponentToRemove,-1,DeltaAdsorbate,DeltaCation);
+    energy_omitted=OmittedGuestTailEnergyDifference(DeltaAdsorbate,DeltaCation);
+    free(DeltaCation);
+    free(DeltaAdsorbate);
+  }
+  return (energy_new-energy_old)/Volume[CurrentSystem]-energy_omitted;
 }
 
 
@@ -12259,7 +12384,7 @@ REAL TailMolecularEnergyDifferenceAdd(void)
 {
   int i,j;
   int nr_atoms,type;
-  REAL energy;
+  REAL energy,energy_omitted=0.0;
 
   // fractional molecules do not contribute to the tail-correction (see 'CalculateTailCorrection')
   for(i=0;i<NumberOfPseudoAtoms;i++)
@@ -12287,7 +12412,19 @@ REAL TailMolecularEnergyDifferenceAdd(void)
       }
     }
 
-  return energy/Volume[CurrentSystem];
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    int *DeltaAdsorbate,*DeltaCation;
+
+    DeltaAdsorbate=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    DeltaCation=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    AddComponentToGuestCounts(CurrentComponent,1,DeltaAdsorbate,DeltaCation);
+    energy_omitted=OmittedGuestTailEnergyDifference(DeltaAdsorbate,DeltaCation);
+    free(DeltaCation);
+    free(DeltaAdsorbate);
+  }
+
+  return energy/Volume[CurrentSystem]-energy_omitted;
 }
 
 /*********************************************************************************************************
@@ -12302,7 +12439,7 @@ REAL TailMolecularEnergyDifferenceRemove(void)
 {
   int i,j;
   int nr_atoms,type;
-  REAL energy;
+  REAL energy,energy_omitted=0.0;
 
   // fractional molecules do not contribute to the tail-correction (see 'CalculateTailCorrection')
   for(i=0;i<NumberOfPseudoAtoms;i++)
@@ -12329,7 +12466,20 @@ REAL TailMolecularEnergyDifferenceRemove(void)
       }
     }
 
-  return energy/Volume[CurrentSystem];
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    int *DeltaAdsorbate,*DeltaCation;
+
+    DeltaAdsorbate=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    DeltaCation=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    AddComponentToGuestCounts(CurrentComponent,-1,DeltaAdsorbate,DeltaCation);
+    energy_omitted=OmittedGuestTailEnergyDifference(DeltaAdsorbate,DeltaCation);
+    free(DeltaCation);
+    free(DeltaAdsorbate);
+  }
+
+  // this routine returns the old minus the new tail-correction energy
+  return energy/Volume[CurrentSystem]+energy_omitted;
 }
 
 /*********************************************************************************************************
@@ -12346,7 +12496,7 @@ REAL TailMolecularEnergyDifferenceAddRemove(int ComponentToAdd,int ComponentToRe
 {
   int i,j;
   int nr_atoms;
-  REAL energy_new,energy_old;
+  REAL energy_new,energy_old,energy_omitted=0.0;
 
   for(i=0;i<NumberOfPseudoAtoms;i++)
     NumberOfPseudoAtomsTypeNew[i]=NumberOfPseudoAtomsType[CurrentSystem][i];
@@ -12375,7 +12525,20 @@ REAL TailMolecularEnergyDifferenceAddRemove(int ComponentToAdd,int ComponentToRe
                              PotentialCorrection(i,j,CutOffVDW);
       }
     }
-  return (energy_new-energy_old)/Volume[CurrentSystem];
+
+  if(LongRangeCorrectionOmitsGuestPairs())
+  {
+    int *DeltaAdsorbate,*DeltaCation;
+
+    DeltaAdsorbate=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    DeltaCation=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    AddComponentToGuestCounts(ComponentToAdd,1,DeltaAdsorbate,DeltaCation);
+    AddComponentToGuestCounts(ComponentToRemove,-1,DeltaAdsorbate,DeltaCation);
+    energy_omitted=OmittedGuestTailEnergyDifference(DeltaAdsorbate,DeltaCation);
+    free(DeltaCation);
+    free(DeltaAdsorbate);
+  }
+  return (energy_new-energy_old)/Volume[CurrentSystem]-energy_omitted;
 }
 
 /*********************************************************************************************************

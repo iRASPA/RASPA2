@@ -11164,7 +11164,7 @@ static VECTOR VolumeMoveDisplacement(VECTOR pos,REAL scale,REAL_MATRIX3x3 OldInv
   {
     d.x=pos.x*(scale-1.0);
     d.y=pos.y*(scale-1.0);
-    d.z=pos.z*(scale-1.0);
+    d.z=(Dimension==3)?pos.z*(scale-1.0):0.0;  // in 2D the non-periodic z-coordinate is not scaled
     return d;
   }
 
@@ -11174,7 +11174,7 @@ static VECTOR VolumeMoveDisplacement(VECTOR pos,REAL scale,REAL_MATRIX3x3 OldInv
 
   d.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z-pos.x;
   d.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z-pos.y;
-  d.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z-pos.z;
+  d.z=(Dimension==3)?Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z-pos.z:0.0;
   return d;
 }
 
@@ -11440,18 +11440,18 @@ int VolumeMove(void)
   switch(VolumeChangeDirection)
   {
     case 7:
-     scale=pow(vol/Volume[CurrentSystem],(REAL)1.0/3.0);
+     scale=pow(vol/Volume[CurrentSystem],(REAL)1.0/(REAL)Dimension);
      Box[CurrentSystem].ax*=scale;  Box[CurrentSystem].bx*=scale;  Box[CurrentSystem].cx*=scale;
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].bx*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
      UnitCellBox[CurrentSystem].ay*=scale;  UnitCellBox[CurrentSystem].by*=scale;  UnitCellBox[CurrentSystem].cy*=scale;
      UnitCellBox[CurrentSystem].az*=scale;  UnitCellBox[CurrentSystem].bz*=scale;  UnitCellBox[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].x*=scale;
      UnitCellSize[CurrentSystem].y*=scale;
@@ -11463,14 +11463,14 @@ int VolumeMove(void)
      Box[CurrentSystem].ax*=scale;
      Box[CurrentSystem].ay*=scale;
      Box[CurrentSystem].az*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;
      UnitCellBox[CurrentSystem].ay*=scale;
      UnitCellBox[CurrentSystem].az*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].x*=scale;
      break;
@@ -11480,14 +11480,14 @@ int VolumeMove(void)
      Box[CurrentSystem].bx*=scale;
      Box[CurrentSystem].by*=scale;
      Box[CurrentSystem].bz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].bx*=scale;
      UnitCellBox[CurrentSystem].by*=scale;
      UnitCellBox[CurrentSystem].bz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].y*=scale;
      break;
@@ -11497,14 +11497,14 @@ int VolumeMove(void)
      Box[CurrentSystem].cx*=scale;
      Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].cx*=scale;
      UnitCellBox[CurrentSystem].cy*=scale;
      UnitCellBox[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].z*=scale;
      break;
@@ -11514,14 +11514,14 @@ int VolumeMove(void)
      Box[CurrentSystem].ax*=scale;  Box[CurrentSystem].bx*=scale;
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].bx*=scale;
      UnitCellBox[CurrentSystem].ay*=scale;  UnitCellBox[CurrentSystem].by*=scale;
      UnitCellBox[CurrentSystem].az*=scale;  UnitCellBox[CurrentSystem].bz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].x*=scale;
      UnitCellSize[CurrentSystem].y*=scale;
@@ -11532,14 +11532,14 @@ int VolumeMove(void)
      Box[CurrentSystem].bx*=scale;  Box[CurrentSystem].cx*=scale;
      Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].bx*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
      UnitCellBox[CurrentSystem].by*=scale;  UnitCellBox[CurrentSystem].cy*=scale;
      UnitCellBox[CurrentSystem].bz*=scale;  UnitCellBox[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].y*=scale;
      UnitCellSize[CurrentSystem].z*=scale;
@@ -11550,14 +11550,14 @@ int VolumeMove(void)
      Box[CurrentSystem].ax*=scale;  Box[CurrentSystem].cx*=scale;
      Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].cy*=scale;
      Box[CurrentSystem].az*=scale;  Box[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
      UpdateReplicaBox();
      CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
      UnitCellBox[CurrentSystem].ax*=scale;  UnitCellBox[CurrentSystem].cx*=scale;
      UnitCellBox[CurrentSystem].ay*=scale;  UnitCellBox[CurrentSystem].cy*=scale;
      UnitCellBox[CurrentSystem].az*=scale;  UnitCellBox[CurrentSystem].cz*=scale;
-     Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+     InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
      UnitCellSize[CurrentSystem].x*=scale;
      UnitCellSize[CurrentSystem].z*=scale;
@@ -11781,12 +11781,12 @@ int VolumeMove(void)
     UIon[CurrentSystem]=StoredUIon;
 
     Box[CurrentSystem]=StoredBox;
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     UnitCellBox[CurrentSystem]=StoredUnitCellBox;
-    Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+    InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
     UnitCellSize[CurrentSystem]=StoredUnitCellSize;
 
@@ -12108,7 +12108,8 @@ int BoxShapeChangeMove(void)
   // logarithmically, and the box is sheared by adding a fraction of vector a or b to another vector.
   // For these changes V^(N+1) is the proper factor in the acceptance rule (as for the volume move).
   // The maximum changes are therefore dimensionless.
-  ShapeChange=(int)((REAL)6.0*RandomNumber());
+  // in 2D only the in-plane cell vectors a and b exist (cases 0-2)
+  ShapeChange=(int)((Dimension==2?(REAL)3.0:(REAL)6.0)*RandomNumber());
 
   switch(ShapeChange)
   {
@@ -12158,7 +12159,7 @@ int BoxShapeChangeMove(void)
 
   // compute New box properties and volume
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
-  Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
   UpdateReplicaBox();
 
   UnitCellBox[CurrentSystem].ax=Box[CurrentSystem].ax/NumberOfUnitCells[CurrentSystem].x;
@@ -12170,7 +12171,7 @@ int BoxShapeChangeMove(void)
   UnitCellBox[CurrentSystem].cx=Box[CurrentSystem].cx/NumberOfUnitCells[CurrentSystem].z;
   UnitCellBox[CurrentSystem].cy=Box[CurrentSystem].cy/NumberOfUnitCells[CurrentSystem].z;
   UnitCellBox[CurrentSystem].cz=Box[CurrentSystem].cz/NumberOfUnitCells[CurrentSystem].z;
-  Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+  InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
   AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
   BetaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].by);
@@ -12240,7 +12241,7 @@ int BoxShapeChangeMove(void)
 
         d.x=pos.x-com.x;
         d.y=pos.y-com.y;
-        d.z=pos.z-com.z;
+        d.z=(Dimension==3)?pos.z-com.z:0.0;
 
         for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
         {
@@ -12269,7 +12270,7 @@ int BoxShapeChangeMove(void)
 
       d.x=pos.x-com.x;
       d.y=pos.y-com.y;
-      d.z=pos.z-com.z;
+      d.z=(Dimension==3)?pos.z-com.z:0.0;
 
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
@@ -12296,7 +12297,7 @@ int BoxShapeChangeMove(void)
 
     d.x=pos.x-com.x;
     d.y=pos.y-com.y;
-    d.z=pos.z-com.z;
+    d.z=(Dimension==3)?pos.z-com.z:0.0;
 
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -12322,7 +12323,7 @@ int BoxShapeChangeMove(void)
 
     d.x=pos.x-com.x;
     d.y=pos.y-com.y;
-    d.z=pos.z-com.z;
+    d.z=(Dimension==3)?pos.z-com.z:0.0;
 
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -12332,7 +12333,7 @@ int BoxShapeChangeMove(void)
     }
   }
 
-  Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
   UpdateReplicaBox();
 
   CalculateEnergy();
@@ -12499,12 +12500,12 @@ int BoxShapeChangeMove(void)
     UIon[CurrentSystem]=StoredUIon;
 
     Box[CurrentSystem]=StoredBox;
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
     UnitCellBox[CurrentSystem]=StoredUnitCellBox;
-    Invert3x3Matrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem],&det);
+    InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
     UnitCellSize[CurrentSystem]=StoredUnitCellSize;
 
@@ -14062,8 +14063,9 @@ int FrameworkChangeMove(void)
   REAL Magnitude,temp,temp2,DeltaU;
   VECTOR posA,posB;
   int AnisotropicNeighboringAtoms;
-  int Atoms[20];
-  int NumberOfAtoms,TypeA;
+  static int *Atoms=NULL;
+  static int MaxNumberOfAtoms=0;
+  int NumberOfAtoms,TypeA,l,neighbour,OmitInterMolecularInteractionsStored;
 
   if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return 0;
 
@@ -14181,6 +14183,12 @@ int FrameworkChangeMove(void)
     UHostBondTorsionNew=CalculateFrameworkBondTorsionEnergy(FALSE,CurrentFramework,index);
     UHostBendTorsionNew=CalculateFrameworkBendTorsionEnergy(FALSE,CurrentFramework,index);
 
+    // the list of atoms whose (anisotropic) position changes: the selected atom and, for anisotropic sites, its neighbours
+    if(Framework[CurrentSystem].Connectivity[CurrentFramework][index]+1>MaxNumberOfAtoms)
+    {
+      MaxNumberOfAtoms=Framework[CurrentSystem].Connectivity[CurrentFramework][index]+1;
+      Atoms=(int*)realloc(Atoms,MaxNumberOfAtoms*sizeof(int));
+    }
     NumberOfAtoms=1;
     Atoms[0]=index;
 
@@ -14197,8 +14205,20 @@ int FrameworkChangeMove(void)
     if(AnisotropicNeighboringAtoms)
     {
       for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][index];i++)
-        Atoms[NumberOfAtoms++]=Framework[CurrentSystem].Neighbours[CurrentFramework][index][i]%Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
+      {
+        // with replicas (or a bond to a periodic image) two neighbours can be the same unit-cell atom, or the atom itself:
+        // each atom is counted only once
+        neighbour=Framework[CurrentSystem].Neighbours[CurrentFramework][index][i]%Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
+        for(l=0;l<NumberOfAtoms;l++)
+          if(Atoms[l]==neighbour) break;
+        if(l==NumberOfAtoms) Atoms[NumberOfAtoms++]=neighbour;
+      }
     }
+
+    // the routines below compute host-guest energies here (a framework atom at a position): they return zero when
+    // 'OmitInterMolecularInteractions' is set, which only applies to guest-guest interactions
+    OmitInterMolecularInteractionsStored=OmitInterMolecularInteractions;
+    OmitInterMolecularInteractions=FALSE;
 
     for(i=0;i<NumberOfAtoms;i++)
     {
@@ -14253,6 +14273,7 @@ int FrameworkChangeMove(void)
       }
     }
 
+    OmitInterMolecularInteractions=OmitInterMolecularInteractionsStored;
 
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
        CalculateEwaldFourierFrameworkAtomTranslate(index);
@@ -15660,7 +15681,7 @@ static void UpdateUnitCellFromBox(int sys)
   UnitCellBox[sys].cx=Box[sys].cx/NumberOfUnitCells[sys].z;
   UnitCellBox[sys].cy=Box[sys].cy/NumberOfUnitCells[sys].z;
   UnitCellBox[sys].cz=Box[sys].cz/NumberOfUnitCells[sys].z;
-  Invert3x3Matrix(&UnitCellBox[sys],&InverseUnitCellBox[sys],&det);
+  InverseBoxMatrix(&UnitCellBox[sys],&InverseUnitCellBox[sys]);
 
   CellProperties(&Box[sys],&BoxProps,&det);
   UnitCellSize[sys].x=BoxProps.ax/NumberOfUnitCells[sys].x;
@@ -15705,6 +15726,7 @@ int GibbsVolumeMove(void)
   REAL StoredUCationCationChargeChargeFourier[2],StoredUCationCationCoulomb[2];
   REAL StoredUCationCationChargeBondDipoleFourier[2],StoredUCationCationBondDipoleBondDipoleFourier[2];
   REAL StoredUTotal[2],StoredUIon[2],StoredUTail[2];
+  REAL StoredUConstraints[2][6];
   REAL StoredUHostPolarization[2],StoredUAdsorbatePolarization[2],StoredUCationPolarization[2];
   REAL StoredUHostBackPolarization[2],StoredUAdsorbateBackPolarization[2],StoredUCationBackPolarization[2];
   int CurrentSystemStored;
@@ -15738,6 +15760,12 @@ int GibbsVolumeMove(void)
   StoredUTotal[CurrentSystem]=UTotal[CurrentSystem];
   StoredUIon[CurrentSystem]=UIon[CurrentSystem];
   StoredUTail[CurrentSystem]=UTailCorrection[CurrentSystem];
+  StoredUConstraints[CurrentSystem][0]=UDistanceConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][1]=UAngleConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][2]=UDihedralConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][3]=UInversionBendConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][4]=UOutOfPlaneDistanceConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][5]=UExclusionConstraints[CurrentSystem];
 
   StoredUAdsorbateAdsorbate[CurrentSystem]=UAdsorbateAdsorbate[CurrentSystem];
   StoredUAdsorbateAdsorbateVDW[CurrentSystem]=UAdsorbateAdsorbateVDW[CurrentSystem];
@@ -15800,6 +15828,12 @@ int GibbsVolumeMove(void)
 
   StoredUTotal[CurrentSystem]=UTotal[CurrentSystem];
   StoredUTail[CurrentSystem]=UTailCorrection[CurrentSystem];
+  StoredUConstraints[CurrentSystem][0]=UDistanceConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][1]=UAngleConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][2]=UDihedralConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][3]=UInversionBendConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][4]=UOutOfPlaneDistanceConstraints[CurrentSystem];
+  StoredUConstraints[CurrentSystem][5]=UExclusionConstraints[CurrentSystem];
 
   StoredUAdsorbateAdsorbate[CurrentSystem]=UAdsorbateAdsorbate[CurrentSystem];
   StoredUAdsorbateAdsorbateVDW[CurrentSystem]=UAdsorbateAdsorbateVDW[CurrentSystem];
@@ -15847,11 +15881,11 @@ int GibbsVolumeMove(void)
 
   // compute total energy for state A
   CurrentSystem=A;
-  scale=pow(Volume[CurrentSystem]/StoredVolume[CurrentSystem],(REAL)1.0/3.0);
+  scale=pow(Volume[CurrentSystem]/StoredVolume[CurrentSystem],(REAL)1.0/(REAL)Dimension);
   Box[CurrentSystem].ax*=scale;  Box[CurrentSystem].bx*=scale;  Box[CurrentSystem].cx*=scale;
   Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
   Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
-  Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
   UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
@@ -15870,7 +15904,7 @@ int GibbsVolumeMove(void)
 
     d.x=com.x*(scale-1.0);
     d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d.z=(Dimension==3)?com.z*(scale-1.0):0.0;  // in 2D the non-periodic z-coordinate is not scaled
 
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -15887,7 +15921,7 @@ int GibbsVolumeMove(void)
 
     d.x=com.x*(scale-1.0);
     d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d.z=(Dimension==3)?com.z*(scale-1.0):0.0;  // in 2D the non-periodic z-coordinate is not scaled
 
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -15902,11 +15936,11 @@ int GibbsVolumeMove(void)
 
   // compute total energy for state B
   CurrentSystem=B;
-  scale=pow(Volume[CurrentSystem]/StoredVolume[CurrentSystem],(REAL)1.0/3.0);
+  scale=pow(Volume[CurrentSystem]/StoredVolume[CurrentSystem],(REAL)1.0/(REAL)Dimension);
   Box[CurrentSystem].ax*=scale;  Box[CurrentSystem].bx*=scale;  Box[CurrentSystem].cx*=scale;
   Box[CurrentSystem].ay*=scale;  Box[CurrentSystem].by*=scale;  Box[CurrentSystem].cy*=scale;
   Box[CurrentSystem].az*=scale;  Box[CurrentSystem].bz*=scale;  Box[CurrentSystem].cz*=scale;
-  Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+  InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
   UpdateReplicaBox();
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
@@ -15925,7 +15959,7 @@ int GibbsVolumeMove(void)
 
     d.x=com.x*(scale-1.0);
     d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d.z=(Dimension==3)?com.z*(scale-1.0):0.0;  // in 2D the non-periodic z-coordinate is not scaled
 
     for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -15942,7 +15976,7 @@ int GibbsVolumeMove(void)
 
     d.x=com.x*(scale-1.0);
     d.y=com.y*(scale-1.0);
-    d.z=com.z*(scale-1.0);
+    d.z=(Dimension==3)?com.z*(scale-1.0):0.0;  // in 2D the non-periodic z-coordinate is not scaled
 
     for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
     {
@@ -16030,6 +16064,12 @@ int GibbsVolumeMove(void)
     UTotal[CurrentSystem]=StoredUTotal[CurrentSystem];
     UIon[CurrentSystem]=StoredUIon[CurrentSystem];
     UTailCorrection[CurrentSystem]=StoredUTail[CurrentSystem];
+    UDistanceConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][0];
+    UAngleConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][1];
+    UDihedralConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][2];
+    UInversionBendConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][3];
+    UOutOfPlaneDistanceConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][4];
+    UExclusionConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][5];
 
     UHostPolarization[CurrentSystem]=StoredUHostPolarization[CurrentSystem];
     UAdsorbatePolarization[CurrentSystem]=StoredUAdsorbatePolarization[CurrentSystem];
@@ -16039,7 +16079,7 @@ int GibbsVolumeMove(void)
     UCationBackPolarization[CurrentSystem]=StoredUCationBackPolarization[CurrentSystem];
 
     Box[CurrentSystem]=StoredBox[CurrentSystem];
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
@@ -16094,6 +16134,12 @@ int GibbsVolumeMove(void)
     UTotal[CurrentSystem]=StoredUTotal[CurrentSystem];
     UIon[CurrentSystem]=StoredUIon[CurrentSystem];
     UTailCorrection[CurrentSystem]=StoredUTail[CurrentSystem];
+    UDistanceConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][0];
+    UAngleConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][1];
+    UDihedralConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][2];
+    UInversionBendConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][3];
+    UOutOfPlaneDistanceConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][4];
+    UExclusionConstraints[CurrentSystem]=StoredUConstraints[CurrentSystem][5];
 
     UHostPolarization[CurrentSystem]=StoredUHostPolarization[CurrentSystem];
     UAdsorbatePolarization[CurrentSystem]=StoredUAdsorbatePolarization[CurrentSystem];
@@ -16103,7 +16149,7 @@ int GibbsVolumeMove(void)
     UCationBackPolarization[CurrentSystem]=StoredUCationBackPolarization[CurrentSystem];
 
     Box[CurrentSystem]=StoredBox[CurrentSystem];
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
@@ -16871,7 +16917,10 @@ int GibbsIdentityChangeAdsorbateMove(void)
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
          UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
-         UTailCorrection[CurrentSystem];
+         UTailCorrection[CurrentSystem]+
+         // harmonic constraint energy
+         UDistanceConstraints[CurrentSystem]+UAngleConstraints[CurrentSystem]+UDihedralConstraints[CurrentSystem]+
+         UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
 
     CurrentSystem=BoxII;
     UTotal[BoxII]=
@@ -16901,7 +16950,10 @@ int GibbsIdentityChangeAdsorbateMove(void)
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
          UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
-         UTailCorrection[CurrentSystem];
+         UTailCorrection[CurrentSystem]+
+         // harmonic constraint energy
+         UDistanceConstraints[CurrentSystem]+UAngleConstraints[CurrentSystem]+UDihedralConstraints[CurrentSystem]+
+         UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
   }
   CurrentSystem=CurrentSystemStored;
 
@@ -17553,7 +17605,10 @@ int GibbsIdentityChangeCationMove(void)
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
          UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
-         UTailCorrection[CurrentSystem];
+         UTailCorrection[CurrentSystem]+
+         // harmonic constraint energy
+         UDistanceConstraints[CurrentSystem]+UAngleConstraints[CurrentSystem]+UDihedralConstraints[CurrentSystem]+
+         UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
 
     CurrentSystem=BoxII;
     UTotal[BoxII]=
@@ -17583,7 +17638,10 @@ int GibbsIdentityChangeCationMove(void)
          UHostPolarization[CurrentSystem]+UAdsorbatePolarization[CurrentSystem]+UCationPolarization[CurrentSystem]+
          UHostBackPolarization[CurrentSystem]+UAdsorbateBackPolarization[CurrentSystem]+UCationBackPolarization[CurrentSystem]+
          // tailcorrection
-         UTailCorrection[CurrentSystem];
+         UTailCorrection[CurrentSystem]+
+         // harmonic constraint energy
+         UDistanceConstraints[CurrentSystem]+UAngleConstraints[CurrentSystem]+UDihedralConstraints[CurrentSystem]+
+         UInversionBendConstraints[CurrentSystem]+UOutOfPlaneDistanceConstraints[CurrentSystem]+UExclusionConstraints[CurrentSystem];
   }
   CurrentSystem=CurrentSystemStored;
 
@@ -18753,7 +18811,7 @@ void HybridNPHMove(void)
 
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&det);
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
@@ -19122,7 +19180,20 @@ void HybridNPHPRMove(void)
       CellFactor=SQR((Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.cz/Box[CurrentSystem].cz));
       break;
     case MONOCLINIC_UPPER_TRIANGLE:
-      CellFactor=(Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.cz/Box[CurrentSystem].cz);
+      // the ratio h_ii/h_jj of the diagonal elements of the row and column of the off-diagonal element that changes
+      switch(MonoclinicAngleType[CurrentSystem])
+      {
+        case MONOCLINIC_ALPHA_ANGLE:
+          CellFactor=(Box[CurrentSystem].by/StoredBox.by)*(StoredBox.cz/Box[CurrentSystem].cz);
+          break;
+        case MONOCLINIC_GAMMA_ANGLE:
+          CellFactor=(Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.by/Box[CurrentSystem].by);
+          break;
+        case MONOCLINIC_BETA_ANGLE:
+        default:
+          CellFactor=(Box[CurrentSystem].ax/StoredBox.ax)*(StoredBox.cz/Box[CurrentSystem].cz);
+          break;
+      }
       break;
     default:
       CellFactor=1.0;
@@ -19357,7 +19428,7 @@ void HybridNPHPRMove(void)
 
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
-    Invert3x3Matrix(&Box[CurrentSystem],&InverseBox[CurrentSystem],&det);
+    InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
     UpdateReplicaBox();
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&det);
     CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
@@ -31500,7 +31571,10 @@ void CFRXMCWangLandauIteration(int Switch)
       for(i=0;i<NumberOfSystems;i++)
         for(j=0;j<NumberOfReactions;j++)
         {
+          // shift by the minimum (as for the CF biasing factors), so that no factor is negative and exp(-W) cannot overflow
           shift=RXMCBiasingFactors[i][j][0];
+          for(k=1;k<RXMCLambdaHistogramSize;k++)
+            shift=MIN2(shift,RXMCBiasingFactors[i][j][k]);
           for(k=0;k<RXMCLambdaHistogramSize;k++)
           {
             RXMCLambdaHistogram[i][j][k]=0.0;

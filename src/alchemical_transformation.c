@@ -2548,9 +2548,9 @@ void AllocateTransientComponentMemory(void)
 	  Components[comp].TotalCBMCChangeBendAngleAccepted[i]=(REAL*)calloc(Components[comp].NumberOfAtoms,sizeof(REAL));
 	  Components[comp].TotalCBMCRotationOnConeAccepted[i]=(REAL*)calloc(Components[comp].NumberOfAtoms,sizeof(REAL));
       
-      // start with no defined fractional molecule
-      Components[comp].FractionalMolecule[i]=Components[SolventIndex].FractionalMolecule[i];
-      Components[comp].CFMoleculePresent[i]=Components[SolventIndex].CFMoleculePresent[i];
+      // start with no defined fractional molecule (the transient molecules are always integer molecules)
+      Components[comp].FractionalMolecule[i]=-1;
+      Components[comp].CFMoleculePresent[i]=FALSE;
       Components[comp].CFWangLandauScalingFactor[i]=Components[SolventIndex].CFWangLandauScalingFactor[i];
     }
 	 
@@ -4110,6 +4110,10 @@ void AllocateTransientComponentMemory(void)
     }
   }
   
+  // the transient molecule is placed with atom 0 at the position of the ion it replaces ('InsertTransientMoities',
+  // 'ManageRemainingBeads'): it is grown from atom 0 (the solvent is a single rigid group, any atom can be the first bead)
+  Components[comp].StartingBead=0;
+
    // read the defined identity moves
   temp=Components[SolventIndex].NumberOfIdentityConfigMoves;
   Components[comp].NumberOfIdentityConfigMoves=0;
@@ -4134,7 +4138,6 @@ void AllocateTransientComponentMemory(void)
   else
   {
     // allocate config-moves
-    Components[comp].StartingBead=Components[SolventIndex].StartingBead;
     Components[comp].NumberOfIdentityConfigMoves=1;
     Components[comp].NumberOfUnchangedAtomsIdentityConfig=(int*)calloc(Components[comp].NumberOfIdentityConfigMoves,sizeof(int));
     Components[comp].UnchangedAtomsIdentityConfig=(int**)calloc(Components[comp].NumberOfIdentityConfigMoves,sizeof(int*));

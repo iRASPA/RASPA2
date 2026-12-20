@@ -1882,7 +1882,7 @@ void CalculateAdsorbateInversionBendForce(int m)
   REAL *parms;
   REAL c,e;
   REAL rrab,rab2,rrbc,rbc2,rbd2,rad2,rac2,dot;
-  REAL CosChi,Chi,energy;
+  REAL CosChi,Chi,SinChi,OneMinusCosChi,energy;
   REAL temp,temp2;
   VECTOR Rab,Rbc,Rbd,Rad,Rac;
   POINT posA,posB,posC,posD;
@@ -1966,6 +1966,20 @@ void CalculateAdsorbateInversionBendForce(int m)
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
 
+    // near planarity acos(CosChi) and 1-CosChi lose all precision (CosChi rounds to 1): use the sine of the angle there
+    SinChi=fabs(e)/(rrab*sqrt(c));
+    if(SinChi<1.0e-3)
+    {
+      Chi=asin(SinChi);
+      OneMinusCosChi=SQR(SinChi)/(1.0+CosChi);
+    }
+    else
+    {
+      Chi=acos(CosChi);
+      SinChi=sin(Chi);
+      OneMinusCosChi=1.0-CosChi;
+    }
+
     switch(Components[Type].InversionBendType[i])
     {
       case HARMONIC_INVERSION:
@@ -1974,7 +1988,6 @@ void CalculateAdsorbateInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [degrees]
-        Chi=acos(CosChi);
         energy=0.5*parms[0]*SQR(Chi-parms[1]);
         dedcos=-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)));
         break;
@@ -1984,25 +1997,23 @@ void CalculateAdsorbateInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [degrees]
-        Chi=acos(CosChi);
-        energy=0.5*parms[0]*SQR(CosChi-parms[1]);
-        dedcos=SIGN(1.0,e)*parms[0]*(CosChi-parms[1])*sin(Chi)/sqrt(c*(rab2-e*e/c));
+        temp=(SinChi<1.0e-3)?(1.0-parms[1])-OneMinusCosChi:CosChi-parms[1];
+        energy=0.5*parms[0]*SQR(temp);
+        dedcos=SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c));
         break;
       case PLANAR_INVERSION:
       case PLANAR_INVERSION2:
         // (1/2)*p_0*(1-cos(phi))
         // ===============================================
         // p_0/k_B [K]
-        Chi=acos(CosChi);
-        energy=parms[0]*(1.0-CosChi);
-        dedcos=-SIGN(1.0,e)*parms[0]*sin(Chi)/sqrt(c*(rab2-e*e/c));
+        energy=parms[0]*OneMinusCosChi;
+        dedcos=-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c));
         break;
       case MM3_INVERSION:
         // p_0*(chi-p_1)^2(1-0.014*(chi-p_1)+5.6e-5*(chi-p_1)^2-7e-7*(chi-p_1)^3+2.2e-8(chi-p_1)^4)
         // =================================================================================================
         // p_0/k_B [mdyne A/rad^2]
         // p_1     [degrees]
-        Chi=acos(CosChi);
         temp=RAD2DEG*(Chi-parms[1]);
         temp2=SQR(temp);
         energy=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
@@ -2121,7 +2132,7 @@ void CalculateCationInversionBendForce(int m)
   REAL *parms;
   REAL c,e;
   REAL rrab,rab2,rrbc,rbc2,rbd2,rad2,rac2,dot;
-  REAL CosChi,Chi,energy;
+  REAL CosChi,Chi,SinChi,OneMinusCosChi,energy;
   REAL temp,temp2;
   VECTOR Rab,Rbc,Rbd,Rad,Rac;
   POINT posA,posB,posC,posD;
@@ -2205,6 +2216,20 @@ void CalculateCationInversionBendForce(int m)
     // Ensure CosChi is between -1 and 1.
     CosChi=SIGN(MIN2(fabs(CosChi),(REAL)1.0),CosChi);
 
+    // near planarity acos(CosChi) and 1-CosChi lose all precision (CosChi rounds to 1): use the sine of the angle there
+    SinChi=fabs(e)/(rrab*sqrt(c));
+    if(SinChi<1.0e-3)
+    {
+      Chi=asin(SinChi);
+      OneMinusCosChi=SQR(SinChi)/(1.0+CosChi);
+    }
+    else
+    {
+      Chi=acos(CosChi);
+      SinChi=sin(Chi);
+      OneMinusCosChi=1.0-CosChi;
+    }
+
     switch(Components[Type].InversionBendType[i])
     {
       case HARMONIC_INVERSION:
@@ -2213,7 +2238,6 @@ void CalculateCationInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [degrees]
-        Chi=acos(CosChi);
         energy=0.5*parms[0]*SQR(Chi-parms[1]);
         dedcos=-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)));
         break;
@@ -2223,25 +2247,23 @@ void CalculateCationInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         // p_1     [degrees]
-        Chi=acos(CosChi);
-        energy=0.5*parms[0]*SQR(CosChi-parms[1]);
-        dedcos=SIGN(1.0,e)*parms[0]*(CosChi-parms[1])*sin(Chi)/sqrt(c*(rab2-e*e/c));
+        temp=(SinChi<1.0e-3)?(1.0-parms[1])-OneMinusCosChi:CosChi-parms[1];
+        energy=0.5*parms[0]*SQR(temp);
+        dedcos=SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c));
         break;
       case PLANAR_INVERSION:
       case PLANAR_INVERSION2:
         // (1/2)*p_0*(1-cos(phi))
         // ===============================================
         // p_0/k_B [K]
-        Chi=acos(CosChi);
-        energy=parms[0]*(1.0-CosChi);
-        dedcos=-SIGN(1.0,e)*parms[0]*sin(Chi)/sqrt(c*(rab2-e*e/c));
+        energy=parms[0]*OneMinusCosChi;
+        dedcos=-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c));
         break;
       case MM3_INVERSION:
         // p_0*(chi-p_1)^2(1-0.014*(chi-p_1)+5.6e-5*(chi-p_1)^2-7e-7*(chi-p_1)^3+2.2e-8(chi-p_1)^4)
         // =================================================================================================
         // p_0/k_B [mdyne A/rad^2]
         // p_1     [degrees]
-        Chi=acos(CosChi);
         temp=RAD2DEG*(Chi-parms[1]);
         temp2=SQR(temp);
         energy=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));

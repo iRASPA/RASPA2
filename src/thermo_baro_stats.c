@@ -511,10 +511,35 @@ void InitializeBoxVelocities(void)
         case ANISOTROPIC:
           break;
         case MONOCLINIC:
-          v.az=v.cx=RandomGaussianNumber()*sigma/sqrt(2.0);
+          // the off-diagonal element of the monoclinic angle (alpha: b-c, beta: a-c, gamma: a-b)
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              v.bz=v.cy=RandomGaussianNumber()*sigma/sqrt(2.0);
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              v.ay=v.bx=RandomGaussianNumber()*sigma/sqrt(2.0);
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              v.az=v.cx=RandomGaussianNumber()*sigma/sqrt(2.0);
+              break;
+          }
           break;
         case MONOCLINIC_UPPER_TRIANGLE:
-          v.cx=RandomGaussianNumber()*sigma;
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              v.cy=RandomGaussianNumber()*sigma;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              v.bx=RandomGaussianNumber()*sigma;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              v.cx=RandomGaussianNumber()*sigma;
+              break;
+          }
           break;
         case REGULAR_UPPER_TRIANGLE:
           v.bx=RandomGaussianNumber()*sigma;
@@ -2358,12 +2383,42 @@ void NoseHooverNPTPR(void)
       CellForce.bx=CellForce.cy=CellForce.cx=0.0;
       break;
     case MONOCLINIC:
-      CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
-      avg=0.5*(CellForce.az+CellForce.cx);
-      CellForce.az=CellForce.cx=avg;
+      // keep only the off-diagonal element of the monoclinic angle (alpha: b-c, beta: a-c, gamma: a-b)
+      switch(MonoclinicAngleType[CurrentSystem])
+      {
+        case MONOCLINIC_ALPHA_ANGLE:
+          CellForce.ay=CellForce.bx=CellForce.az=CellForce.cx=0.0;
+          avg=0.5*(CellForce.bz+CellForce.cy);
+          CellForce.bz=CellForce.cy=avg;
+          break;
+        case MONOCLINIC_GAMMA_ANGLE:
+          CellForce.az=CellForce.cx=CellForce.bz=CellForce.cy=0.0;
+          avg=0.5*(CellForce.ay+CellForce.bx);
+          CellForce.ay=CellForce.bx=avg;
+          break;
+        case MONOCLINIC_BETA_ANGLE:
+        default:
+          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
+          avg=0.5*(CellForce.az+CellForce.cx);
+          CellForce.az=CellForce.cx=avg;
+          break;
+      }
       break;
     case MONOCLINIC_UPPER_TRIANGLE:
-      CellForce.bx=CellForce.cy=CellForce.ay=CellForce.az=CellForce.bz=0.0;
+      CellForce.ay=CellForce.az=CellForce.bz=0.0;
+      switch(MonoclinicAngleType[CurrentSystem])
+      {
+        case MONOCLINIC_ALPHA_ANGLE:
+          CellForce.bx=CellForce.cx=0.0;
+          break;
+        case MONOCLINIC_GAMMA_ANGLE:
+          CellForce.cx=CellForce.cy=0.0;
+          break;
+        case MONOCLINIC_BETA_ANGLE:
+        default:
+          CellForce.bx=CellForce.cy=0.0;
+          break;
+      }
       break;
     case REGULAR:
     default:
@@ -2815,12 +2870,42 @@ void NoseHooverNPTPR(void)
           CellForce.bx=CellForce.cy=CellForce.cx=0.0;
           break;
         case MONOCLINIC:
-          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
-          avg=0.5*(CellForce.az+CellForce.cx);
-          CellForce.az=CellForce.cx=avg;
+          // keep only the off-diagonal element of the monoclinic angle (alpha: b-c, beta: a-c, gamma: a-b)
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              CellForce.ay=CellForce.bx=CellForce.az=CellForce.cx=0.0;
+              avg=0.5*(CellForce.bz+CellForce.cy);
+              CellForce.bz=CellForce.cy=avg;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              CellForce.az=CellForce.cx=CellForce.bz=CellForce.cy=0.0;
+              avg=0.5*(CellForce.ay+CellForce.bx);
+              CellForce.ay=CellForce.bx=avg;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
+              avg=0.5*(CellForce.az+CellForce.cx);
+              CellForce.az=CellForce.cx=avg;
+              break;
+          }
           break;
         case MONOCLINIC_UPPER_TRIANGLE:
-          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.az=CellForce.bz=0.0;
+          CellForce.ay=CellForce.az=CellForce.bz=0.0;
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              CellForce.bx=CellForce.cx=0.0;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              CellForce.cx=CellForce.cy=0.0;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              CellForce.bx=CellForce.cy=0.0;
+              break;
+          }
           break;
         case REGULAR:
         default:
@@ -3435,12 +3520,42 @@ void NoseHooverNPHPR(void)
       CellForce.bx=CellForce.cy=CellForce.cx=0.0;
       break;
     case MONOCLINIC:
-      CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
-      avg=0.5*(CellForce.az+CellForce.cx);
-      CellForce.az=CellForce.cx=avg;
+      // keep only the off-diagonal element of the monoclinic angle (alpha: b-c, beta: a-c, gamma: a-b)
+      switch(MonoclinicAngleType[CurrentSystem])
+      {
+        case MONOCLINIC_ALPHA_ANGLE:
+          CellForce.ay=CellForce.bx=CellForce.az=CellForce.cx=0.0;
+          avg=0.5*(CellForce.bz+CellForce.cy);
+          CellForce.bz=CellForce.cy=avg;
+          break;
+        case MONOCLINIC_GAMMA_ANGLE:
+          CellForce.az=CellForce.cx=CellForce.bz=CellForce.cy=0.0;
+          avg=0.5*(CellForce.ay+CellForce.bx);
+          CellForce.ay=CellForce.bx=avg;
+          break;
+        case MONOCLINIC_BETA_ANGLE:
+        default:
+          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
+          avg=0.5*(CellForce.az+CellForce.cx);
+          CellForce.az=CellForce.cx=avg;
+          break;
+      }
       break;
     case MONOCLINIC_UPPER_TRIANGLE:
-      CellForce.bx=CellForce.cy=CellForce.ay=CellForce.az=CellForce.bz=0.0;
+      CellForce.ay=CellForce.az=CellForce.bz=0.0;
+      switch(MonoclinicAngleType[CurrentSystem])
+      {
+        case MONOCLINIC_ALPHA_ANGLE:
+          CellForce.bx=CellForce.cx=0.0;
+          break;
+        case MONOCLINIC_GAMMA_ANGLE:
+          CellForce.cx=CellForce.cy=0.0;
+          break;
+        case MONOCLINIC_BETA_ANGLE:
+        default:
+          CellForce.bx=CellForce.cy=0.0;
+          break;
+      }
       break;
     case REGULAR:
     default:
@@ -3697,12 +3812,42 @@ void NoseHooverNPHPR(void)
           CellForce.bx=CellForce.cy=CellForce.cx=0.0;
           break;
         case MONOCLINIC:
-          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
-          avg=0.5*(CellForce.az+CellForce.cx);
-          CellForce.az=CellForce.cx=avg;
+          // keep only the off-diagonal element of the monoclinic angle (alpha: b-c, beta: a-c, gamma: a-b)
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              CellForce.ay=CellForce.bx=CellForce.az=CellForce.cx=0.0;
+              avg=0.5*(CellForce.bz+CellForce.cy);
+              CellForce.bz=CellForce.cy=avg;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              CellForce.az=CellForce.cx=CellForce.bz=CellForce.cy=0.0;
+              avg=0.5*(CellForce.ay+CellForce.bx);
+              CellForce.ay=CellForce.bx=avg;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              CellForce.bx=CellForce.cy=CellForce.ay=CellForce.bz=0.0;
+              avg=0.5*(CellForce.az+CellForce.cx);
+              CellForce.az=CellForce.cx=avg;
+              break;
+          }
           break;
         case MONOCLINIC_UPPER_TRIANGLE:
-          CellForce.bx=CellForce.cy=CellForce.ay=CellForce.az=CellForce.bz=0.0;
+          CellForce.ay=CellForce.az=CellForce.bz=0.0;
+          switch(MonoclinicAngleType[CurrentSystem])
+          {
+            case MONOCLINIC_ALPHA_ANGLE:
+              CellForce.bx=CellForce.cx=0.0;
+              break;
+            case MONOCLINIC_GAMMA_ANGLE:
+              CellForce.cx=CellForce.cy=0.0;
+              break;
+            case MONOCLINIC_BETA_ANGLE:
+            default:
+              CellForce.bx=CellForce.cy=0.0;
+              break;
+          }
           break;
         case REGULAR:
         default:

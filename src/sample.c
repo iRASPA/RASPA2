@@ -12683,7 +12683,6 @@ void ReadRestartSample(FILE *FilePtr)
 {
   int StoredCurrentSystem;
   int i,j,k,l,f1;
-  int intinput1,intinput2,intinput3,intinput4;
   REAL Check;
   int readversionNumber=0;
 
@@ -12957,43 +12956,6 @@ void ReadRestartSample(FILE *FilePtr)
       fread(DistanceHistogramDefinitions[i],NumberOfDistanceHistogramDefinitions[i],sizeof(int[2][3]),FilePtr);
       for(j=0;j<NumberOfDistanceHistogramDefinitions[i];j++)
         fread(DistanceHistograms[i][j],NumberOfElementsDistanceHistogram,sizeof(REAL),FilePtr);
-
-      // re-create the pointers to the atoms from the definitions
-      if(NumberOfDistanceHistogramDefinitions[i]>0)
-      {
-        DistanceHistogramPairs[i]=(ATOM*(*)[2])calloc(NumberOfDistanceHistogramDefinitions[i],sizeof(ATOM*[2]));
-        for(j=0;j<NumberOfDistanceHistogramDefinitions[i];j++)
-        {
-          intinput1=DistanceHistogramDefinitions[i][j][0][1];
-          intinput2=DistanceHistogramDefinitions[i][j][0][2];
-          switch(DistanceHistogramDefinitions[i][j][0][0])
-          {
-            case FRAMEWORK:
-              DistanceHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              DistanceHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              DistanceHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-          intinput3=DistanceHistogramDefinitions[i][j][1][1];
-          intinput4=DistanceHistogramDefinitions[i][j][1][2];
-          switch(DistanceHistogramDefinitions[i][j][1][0])
-          {
-            case FRAMEWORK:
-              DistanceHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput3][intinput4];
-              break;
-            case ADSORBATE:
-              DistanceHistogramPairs[i][j][1]=&Adsorbates[i][intinput3].Atoms[intinput4];
-              break;
-            case CATION:
-              DistanceHistogramPairs[i][j][1]=&Cations[i][intinput3].Atoms[intinput4];
-              break;
-          }
-        }
-      }
     }
   }
 
@@ -13015,57 +12977,6 @@ void ReadRestartSample(FILE *FilePtr)
       fread(BendAngleHistogramDefinitions[i],NumberOfBendAngleHistogramDefinitions[i],sizeof(int[3][3]),FilePtr);
       for(j=0;j<NumberOfBendAngleHistogramDefinitions[i];j++)
         fread(BendAngleHistograms[i][j],NumberOfElementsBendAngleHistogram,sizeof(REAL),FilePtr);
-
-      // re-create the pointers to the atoms from the definitions
-      if(NumberOfBendAngleHistogramDefinitions[i]>0)
-      {
-        BendAngleHistogramPairs[i]=(ATOM*(*)[3])calloc(NumberOfBendAngleHistogramDefinitions[i],sizeof(ATOM*[3]));
-        for(j=0;j<NumberOfBendAngleHistogramDefinitions[i];j++)
-        {
-          intinput1=BendAngleHistogramDefinitions[i][j][0][1];
-          intinput2=BendAngleHistogramDefinitions[i][j][0][2];
-          switch(BendAngleHistogramDefinitions[i][j][0][0])
-          {
-            case FRAMEWORK:
-              BendAngleHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              BendAngleHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              BendAngleHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-          intinput1=BendAngleHistogramDefinitions[i][j][1][1];
-          intinput2=BendAngleHistogramDefinitions[i][j][1][2];
-          switch(BendAngleHistogramDefinitions[i][j][1][0])
-          {
-            case FRAMEWORK:
-              BendAngleHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              BendAngleHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              BendAngleHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-          intinput1=BendAngleHistogramDefinitions[i][j][2][1];
-          intinput2=BendAngleHistogramDefinitions[i][j][2][2];
-          switch(BendAngleHistogramDefinitions[i][j][2][0])
-          {
-            case FRAMEWORK:
-              BendAngleHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              BendAngleHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              BendAngleHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-        }
-      }
     }
   }
 
@@ -13087,74 +12998,6 @@ void ReadRestartSample(FILE *FilePtr)
       fread(DihedralAngleHistogramDefinitions[i],NumberOfDihedralAngleHistogramDefinitions[i],sizeof(int[4][3]),FilePtr);
       for(j=0;j<NumberOfDihedralAngleHistogramDefinitions[i];j++)
         fread(DihedralAngleHistograms[i][j],NumberOfElementsDihedralAngleHistogram,sizeof(REAL),FilePtr);
-
-      // re-create the pointers to the atoms from the definitions
-      if(NumberOfDihedralAngleHistogramDefinitions[i]>0)
-      {
-        DihedralAngleHistogramPairs[i]=(ATOM*(*)[4])calloc(NumberOfDihedralAngleHistogramDefinitions[i],sizeof(ATOM*[4]));
-        for(j=0;j<NumberOfDihedralAngleHistogramDefinitions[i];j++)
-        {
-          intinput1=DihedralAngleHistogramDefinitions[i][j][0][1];
-          intinput2=DihedralAngleHistogramDefinitions[i][j][0][2];
-          switch(DihedralAngleHistogramDefinitions[i][j][0][0])
-          {
-            case FRAMEWORK:
-              DihedralAngleHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              DihedralAngleHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              DihedralAngleHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=DihedralAngleHistogramDefinitions[i][j][1][1];
-          intinput2=DihedralAngleHistogramDefinitions[i][j][1][2];
-          switch(DihedralAngleHistogramDefinitions[i][j][1][0])
-          {
-            case FRAMEWORK:
-              DihedralAngleHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              DihedralAngleHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              DihedralAngleHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=DihedralAngleHistogramDefinitions[i][j][2][1];
-          intinput2=DihedralAngleHistogramDefinitions[i][j][2][2];
-          switch(DihedralAngleHistogramDefinitions[i][j][2][0])
-          {
-            case FRAMEWORK:
-              DihedralAngleHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              DihedralAngleHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              DihedralAngleHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=DihedralAngleHistogramDefinitions[i][j][3][1];
-          intinput2=DihedralAngleHistogramDefinitions[i][j][3][2];
-          switch(DihedralAngleHistogramDefinitions[i][j][3][0])
-          {
-            case FRAMEWORK:
-              DihedralAngleHistogramPairs[i][j][3]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              DihedralAngleHistogramPairs[i][j][3]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              DihedralAngleHistogramPairs[i][j][3]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-        }
-      }
     }
   }
 
@@ -13176,104 +13019,6 @@ void ReadRestartSample(FILE *FilePtr)
       fread(AngleBetweenPlanesHistogramDefinitions[i],NumberOfAngleBetweenPlanesHistogramDefinitions[i],sizeof(int[6][3]),FilePtr);
       for(j=0;j<NumberOfAngleBetweenPlanesHistogramDefinitions[i];j++)
         fread(AngleBetweenPlanesHistograms[i][j],NumberOfElementsAngleBetweenPlanesHistogram,sizeof(REAL),FilePtr);
-
-      // re-create the pointers to the atoms from the definitions
-      if(NumberOfAngleBetweenPlanesHistogramDefinitions[i]>0)
-      {
-        AngleBetweenPlanesHistogramPairs[i]=(ATOM*(*)[6])calloc(NumberOfAngleBetweenPlanesHistogramDefinitions[i],sizeof(ATOM*[6]));
-        for(j=0;j<NumberOfAngleBetweenPlanesHistogramDefinitions[i];j++)
-        {
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][0][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][0][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][0][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][1][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][1][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][1][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][2][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][2][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][2][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][3][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][3][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][3][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][3]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][3]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][3]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][4][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][4][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][4][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][4]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][4]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][4]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-
-          intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][5][1];
-          intinput2=AngleBetweenPlanesHistogramDefinitions[i][j][5][2];
-          switch(AngleBetweenPlanesHistogramDefinitions[i][j][5][0])
-          {
-            case FRAMEWORK:
-              AngleBetweenPlanesHistogramPairs[i][j][5]=&Framework[i].Atoms[intinput1][intinput2];
-              break;
-            case ADSORBATE:
-              AngleBetweenPlanesHistogramPairs[i][j][5]=&Adsorbates[i][intinput1].Atoms[intinput2];
-              break;
-            case CATION:
-              AngleBetweenPlanesHistogramPairs[i][j][5]=&Cations[i][intinput1].Atoms[intinput2];
-              break;
-          }
-        }
-      }
     }
   }
 

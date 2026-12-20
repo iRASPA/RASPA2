@@ -2311,8 +2311,35 @@ int PrecomputeTotalEwaldContributions(void)
  *            | The total structure factors are stored.                                                  *
  *********************************************************************************************************/
 
+// The excluded (erf) Ewald functions of a pair at distance r (rr=r^2), multiplied by 'C':
+// B[0]=-erf(alpha r)/r, B[n]=(2 alpha^2)^(n-1) (2/sqrt(pi)) alpha exp(-alpha^2 r^2)/r^2+(2n-1) B[n-1]/r^2.
+// The closed forms (upward recursion) lose precision for small alpha r (each step divides a difference by r^2; NaN at
+// r=0); for alpha^2 r^2<EWALD_EXCLUSION_SERIES_LIMIT the series
+// B[n]=-(2/sqrt(pi)) alpha (2 alpha^2)^n sum_j (-y)^j/(j! (2n+2j+1)), y=alpha^2 r^2, is used instead (as in 'HDExclusionFunctions').
+#define EWALD_EXCLUSION_SERIES_LIMIT 0.01
+static void EwaldExclusionSeries(REAL rr,REAL alpha,REAL C,REAL B[5])
+{
+  int j,n;
+  REAL y=SQR(alpha)*rr,p=1.0,f;
+  REAL S[5]={0.0,0.0,0.0,0.0,0.0};
+
+  for(j=0;j<16;j++)
+  {
+    for(n=0;n<5;n++)
+      S[n]+=p/(REAL)(2*(n+j)+1);
+    p*=-y/(REAL)(j+1);
+  }
+  f=-C*(2.0/sqrt(M_PI))*alpha;
+  for(n=0;n<5;n++)
+  {
+    B[n]=f*S[n];
+    f*=2.0*SQR(alpha);
+  }
+}
+
 int EwaldFourierEnergy(void)
 {
+  REAL Bs[5];
   int i,j,m,f1,ii,jj,kk,A,B;
   int nvec,type_mol,type,typeA,typeB;
   REAL temp,alpha,r,rr,chargeA,chargeB,charge;
@@ -2961,9 +2988,19 @@ int EwaldFourierEnergy(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=erf(alpha*r);
-        Bt0=-temp/r;
-        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr-temp/(rr*r);
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,1.0,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+        }
+        else
+        {
+          temp=erf(alpha*r);
+          Bt0=-temp/r;
+          Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr-temp/(rr*r);
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_framework_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -3018,12 +3055,23 @@ int EwaldFourierEnergy(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        Bt0=-erf(alpha*r)/r;
-        Bt1=2.0*alpha*exp(-SQR(-alpha*r))/(sqrt(M_PI)*rr)+
-            -erf(alpha*r)/(rr*r);
-        Bt2=6.0*alpha*exp(-SQR(alpha*r))/(sqrt(M_PI)*rr*rr)+
-            4.0*alpha*SQR(alpha)*exp(-SQR(alpha*r))/(sqrt(M_PI)*rr)+
-            -3.0*erf(alpha*r)/(rr*rr*r);
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,1.0,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          Bt0=-erf(alpha*r)/r;
+          Bt1=2.0*alpha*exp(-SQR(-alpha*r))/(sqrt(M_PI)*rr)+
+              -erf(alpha*r)/(rr*r);
+          Bt2=6.0*alpha*exp(-SQR(alpha*r))/(sqrt(M_PI)*rr*rr)+
+              4.0*alpha*SQR(alpha)*exp(-SQR(alpha*r))/(sqrt(M_PI)*rr)+
+              -3.0*erf(alpha*r)/(rr*rr*r);
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -3103,8 +3151,18 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(Alpha[CurrentSystem]*r)/r;
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)-erf(Alpha[CurrentSystem]*r)/(rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(Alpha[CurrentSystem]*r)/r;
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)-erf(Alpha[CurrentSystem]*r)/(rr*r);
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_adsorbate_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -3155,12 +3213,23 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(Alpha[CurrentSystem]*r)/r;
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
-      Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
-          4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        Bt0=-erf(Alpha[CurrentSystem]*r)/r;
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+        Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
+            4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -3239,8 +3308,18 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(Alpha[CurrentSystem]*r)/r;
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)-erf(Alpha[CurrentSystem]*r)/(rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(Alpha[CurrentSystem]*r)/r;
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)-erf(Alpha[CurrentSystem]*r)/(rr*r);
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_cation_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -3291,12 +3370,23 @@ int EwaldFourierEnergy(void)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(Alpha[CurrentSystem]*r)/r;
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
-      Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
-          4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        Bt0=-erf(Alpha[CurrentSystem]*r)/r;
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+        Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
+            4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -3382,6 +3472,7 @@ int EwaldFourierEnergy(void)
 
 int EwaldFourierForce(void)
 {
+  REAL Bs[5];
   int i,j,m,f1,ii,jj,kk,A,B;
   int nvec,type_mol,type,typeA,typeB;
   REAL temp,alpha,r,rr,chargeA,chargeB,charge;
@@ -4493,11 +4584,22 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_framework_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -4616,13 +4718,25 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -4811,11 +4925,22 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_adsorbate_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -4922,13 +5047,25 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -5117,11 +5254,22 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_cation_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -5232,13 +5380,25 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -6198,6 +6358,7 @@ static void EwaldFourierBornTermMolecularCorrection(void)
 
 int EwaldFourierBornTerm(void)
 {
+  REAL Bs[5];
   int i,j,m,f1,ii,jj,kk,A,B;
   int nvec,type_mol,type,typeA,typeB;
   REAL temp,alpha,r,rr,chargeA,charge,DF,DDF;
@@ -7430,11 +7591,22 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_framework_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -7553,13 +7725,25 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -7761,11 +7945,22 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_adsorbate_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -7872,13 +8067,25 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -8081,11 +8288,22 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
 
         cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
         energy_cation_excluded_c_bd+=Bt1*chargeA*cosB;
@@ -8196,13 +8414,25 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
-        temp*=2.0*SQR(alpha);
-        Bt3=temp+(5.0/rr)*Bt2;
+        if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+        {
+          // small alpha r: the closed form loses precision (NaN at r=0), use the series
+          EwaldExclusionSeries(rr,alpha,COULOMBIC_CONVERSION_FACTOR,Bs);
+          Bt0=Bs[0];
+          Bt1=Bs[1];
+          Bt2=Bs[2];
+          Bt3=Bs[3];
+        }
+        else
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+          temp*=2.0*SQR(alpha);
+          Bt3=temp+(5.0/rr)*Bt2;
+        }
 
         cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
         cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -8385,6 +8615,7 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
 
 int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -8891,8 +9122,18 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -8936,11 +9177,22 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -9005,8 +9257,18 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -9049,11 +9311,22 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -9096,6 +9369,7 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
 
 int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,REAL LambdaNew,int **LambdaRetraceMolecules,int direction,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -9727,8 +10001,18 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -9772,11 +10056,22 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -9843,8 +10138,18 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -9887,11 +10192,22 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -9968,8 +10284,18 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*scalingA_new*Components[TypeMolA].Charge[A]*cosB;
@@ -10012,6 +10338,7 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
 
 int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int direction,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -10567,8 +10894,18 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -10612,11 +10949,22 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -10682,8 +11030,18 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -10726,11 +11084,22 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -10813,6 +11182,7 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
 
 int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Molecules[],REAL CFChargeScalingNew[], REAL CFChargeScalingOld[],int store)
 {
+  REAL Bs[5];
   int i,j,k,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -11365,8 +11735,18 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*SQR(CFChargeScalingNew[k])*Components[comp].Charge[A]*cosB;
@@ -11421,11 +11801,22 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -11468,6 +11859,7 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
 
 int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -11974,8 +12366,18 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -12019,11 +12421,22 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -12088,8 +12501,18 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -12132,11 +12555,22 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -12180,6 +12614,7 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
 
 int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -12686,8 +13121,18 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -12731,11 +13176,22 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -12800,8 +13256,18 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -12844,11 +13310,22 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -12891,6 +13368,7 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
 
 int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -13397,8 +13875,18 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_new+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -13442,11 +13930,22 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -13511,8 +14010,18 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       energy_excluded_c_bd_old+=COULOMBIC_CONVERSION_FACTOR*Bt1*chargeA*cosB;
@@ -13555,11 +14064,22 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -14336,6 +14856,7 @@ void AcceptEwaldFrameworkDiplacementMoveRigid(void)
 
 int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
 {
+  REAL Bs[5];
   int i,j;
   int Type;
   REAL fac;
@@ -14836,8 +15357,17 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       EwaldIntraCorrectionChargeBondDipoleNew-=COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
@@ -14918,11 +15448,21 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
-      Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
-          4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+        Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
+            4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -17070,6 +17610,7 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
 /*
 int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMolecule,int mol,int store)
 {
+  REAL Bs[5];
   int i,j,ii,jj,kk;
   int A,B,nvec,nr_of_excluded_pairs;
   int kmax_x,kmax_y,kmax_z,index_i,index_j,index_k;
@@ -17514,8 +18055,18 @@ int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     }
@@ -17558,11 +18109,22 @@ int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;
@@ -17619,8 +18181,18 @@ int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt0=-erf(alpha*r)/r;
-      Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt0=-erf(alpha*r)/r;
+        Bt1=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr+Bt0/rr;
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
     }
@@ -17662,11 +18234,22 @@ int ComputeStaticElectricFieldEwaldAdsorbateDifference(int NewMolecule,int OldMo
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-      Bt0=-erf(alpha*r)/r;
-      Bt1=temp+Bt0/rr;
-      temp*=2.0*SQR(alpha);
-      Bt2=temp+(3.0/rr)*Bt1;
+      if(SQR(alpha)*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,alpha,1.0,Bs);
+        Bt0=Bs[0];
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        temp=(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+        Bt0=-erf(alpha*r)/r;
+        Bt1=temp+Bt0/rr;
+        temp*=2.0*SQR(alpha);
+        Bt2=temp+(3.0/rr)*Bt1;
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;

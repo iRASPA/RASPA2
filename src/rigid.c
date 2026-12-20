@@ -725,57 +725,25 @@ void ComputeEulerAxisFromQuaternionAdsorbate(int m)
 {
   int l,MolType;
   VECTOR EulerAxis;
-  REAL_MATRIX3x3 RotationMatrix;
-  REAL theta;
+  QUATERNION q;
+  REAL qv,fac;
 
   MolType=Adsorbates[CurrentSystem][m].Type;
   for(l=0;l<Components[MolType].NumberOfGroups;l++)
   {
     if(Components[MolType].Groups[l].Rigid) // rigid unit
     {
-      BuildRotationMatrix(&RotationMatrix,Adsorbates[CurrentSystem][m].Groups[l].Quaternion);
+      q=Adsorbates[CurrentSystem][m].Groups[l].Quaternion;
 
-      // use Euler-axis as generalized coordinates for rotation
-      theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
-      if(fabs(theta)<1e-8)
-      {
-        // small-angle limit theta/sin(theta)=1 (theta itself is inaccurate here, the anti-symmetric part is not)
-        EulerAxis.x=0.5*(RotationMatrix.cy-RotationMatrix.bz);
-        EulerAxis.y=0.5*(RotationMatrix.az-RotationMatrix.cx);
-        EulerAxis.z=0.5*(RotationMatrix.bx-RotationMatrix.ay);
-      }
-      else if((theta>0.5*M_PI)&&(fabs(sin(theta))<1e-6))
-      {
-        // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
-        // the axis follows from the symmetric part R=2nn^T-I
-        EulerAxis.x=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.ax+1.0)));
-        EulerAxis.y=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.by+1.0)));
-        EulerAxis.z=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.cz+1.0)));
-        if((EulerAxis.x>=EulerAxis.y)&&(EulerAxis.x>=EulerAxis.z))
-        {
-          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.y=-EulerAxis.y;
-          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.z=-EulerAxis.z;
-        }
-        else if(EulerAxis.y>=EulerAxis.z)
-        {
-          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.x=-EulerAxis.x;
-          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.z=-EulerAxis.z;
-        }
-        else
-        {
-          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.x=-EulerAxis.x;
-          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.y=-EulerAxis.y;
-        }
-        EulerAxis.x*=theta;
-        EulerAxis.y*=theta;
-        EulerAxis.z*=theta;
-      }
-      else
-      {
-        EulerAxis.x=theta*(RotationMatrix.cy-RotationMatrix.bz)/(2.0*sin(theta));
-        EulerAxis.y=theta*(RotationMatrix.az-RotationMatrix.cx)/(2.0*sin(theta));
-        EulerAxis.z=theta*(RotationMatrix.bx-RotationMatrix.ay)/(2.0*sin(theta));
-      }
+      // use Euler-axis as generalized coordinates for rotation, computed directly from the quaternion q=(r,v):
+      // theta=2 atan2(|v|,|r|) in [0,pi] and the axis sign(r) v/|v| (accurate for all angles, also near 0 and pi)
+      qv=sqrt(SQR(q.i)+SQR(q.j)+SQR(q.k));
+      if(qv<1e-8) fac=2.0/fabs(q.r);   // small-angle limit theta/|v|=2/|r|
+      else fac=2.0*atan2(qv,fabs(q.r))/qv;
+      if(q.r<0.0) fac=-fac;
+      EulerAxis.x=fac*q.i;
+      EulerAxis.y=fac*q.j;
+      EulerAxis.z=fac*q.k;
       Adsorbates[CurrentSystem][m].Groups[l].EulerAxis=EulerAxis;
     }
   }
@@ -785,57 +753,25 @@ void ComputeEulerAxisFromQuaternionCation(int m)
 {
   int l,MolType;
   VECTOR EulerAxis;
-  REAL_MATRIX3x3 RotationMatrix;
-  REAL theta;
+  QUATERNION q;
+  REAL qv,fac;
 
   MolType=Cations[CurrentSystem][m].Type;
   for(l=0;l<Components[MolType].NumberOfGroups;l++)
   {
     if(Components[MolType].Groups[l].Rigid) // rigid unit
     {
-      BuildRotationMatrix(&RotationMatrix,Cations[CurrentSystem][m].Groups[l].Quaternion);
+      q=Cations[CurrentSystem][m].Groups[l].Quaternion;
 
-      // use Euler-axis as generalized coordinates for rotation
-      theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
-      if(fabs(theta)<1e-8)
-      {
-        // small-angle limit theta/sin(theta)=1 (theta itself is inaccurate here, the anti-symmetric part is not)
-        EulerAxis.x=0.5*(RotationMatrix.cy-RotationMatrix.bz);
-        EulerAxis.y=0.5*(RotationMatrix.az-RotationMatrix.cx);
-        EulerAxis.z=0.5*(RotationMatrix.bx-RotationMatrix.ay);
-      }
-      else if((theta>0.5*M_PI)&&(fabs(sin(theta))<1e-6))
-      {
-        // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
-        // the axis follows from the symmetric part R=2nn^T-I
-        EulerAxis.x=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.ax+1.0)));
-        EulerAxis.y=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.by+1.0)));
-        EulerAxis.z=sqrt(MAX2((REAL)0.0,0.5*(RotationMatrix.cz+1.0)));
-        if((EulerAxis.x>=EulerAxis.y)&&(EulerAxis.x>=EulerAxis.z))
-        {
-          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.y=-EulerAxis.y;
-          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.z=-EulerAxis.z;
-        }
-        else if(EulerAxis.y>=EulerAxis.z)
-        {
-          if((RotationMatrix.ay+RotationMatrix.bx)<0.0) EulerAxis.x=-EulerAxis.x;
-          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.z=-EulerAxis.z;
-        }
-        else
-        {
-          if((RotationMatrix.az+RotationMatrix.cx)<0.0) EulerAxis.x=-EulerAxis.x;
-          if((RotationMatrix.bz+RotationMatrix.cy)<0.0) EulerAxis.y=-EulerAxis.y;
-        }
-        EulerAxis.x*=theta;
-        EulerAxis.y*=theta;
-        EulerAxis.z*=theta;
-      }
-      else
-      {
-        EulerAxis.x=theta*(RotationMatrix.cy-RotationMatrix.bz)/(2.0*sin(theta));
-        EulerAxis.y=theta*(RotationMatrix.az-RotationMatrix.cx)/(2.0*sin(theta));
-        EulerAxis.z=theta*(RotationMatrix.bx-RotationMatrix.ay)/(2.0*sin(theta));
-      }
+      // use Euler-axis as generalized coordinates for rotation, computed directly from the quaternion q=(r,v):
+      // theta=2 atan2(|v|,|r|) in [0,pi] and the axis sign(r) v/|v| (accurate for all angles, also near 0 and pi)
+      qv=sqrt(SQR(q.i)+SQR(q.j)+SQR(q.k));
+      if(qv<1e-8) fac=2.0/fabs(q.r);   // small-angle limit theta/|v|=2/|r|
+      else fac=2.0*atan2(qv,fabs(q.r))/qv;
+      if(q.r<0.0) fac=-fac;
+      EulerAxis.x=fac*q.i;
+      EulerAxis.y=fac*q.j;
+      EulerAxis.z=fac*q.k;
       Cations[CurrentSystem][m].Groups[l].EulerAxis=EulerAxis;
     }
   }

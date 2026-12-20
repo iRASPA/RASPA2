@@ -835,6 +835,12 @@ REAL GetReferenceBondLength(int A,int B)
       // p_0/k_B [K/A^2]   force constant
       // p_1     [A]       reference bond distance
       return parms[1];
+    case CORE_SHELL_SPRING:
+      // 0.5*p0*SQR(r);
+      // ===============================================
+      // p_0/k_B [K/A^2]   force constant
+      // the equilibrium distance is zero: use the root-mean-square length of the sampled (Maxwell) distribution
+      return sqrt(3.0/(Beta[CurrentSystem]*parms[0]));
     case MORSE_BOND:
       // p_0*[(1.0-{exp(-p_1*(r-p_2))})^2-1.0]
       // ===============================================

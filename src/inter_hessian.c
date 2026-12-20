@@ -3650,6 +3650,9 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   int RigidI,RigidJ;
   REAL scalingA,scalingB;
 
+  // the omitted inter-molecular interactions are left out (as in the energy, force and Born-term routines)
+  if(OmitInterMolecularInteractions) return;
+
   f1=f2=0.0;
   index1=index2=0;
 
@@ -3692,6 +3695,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
               if(ncell==0) start=I+1;
               else start=0;
 
+              if(!OmitAdsorbateAdsorbateVDWInteractions)
               for(J=start;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Adsorbates[CurrentSystem][J].Type;
@@ -3853,6 +3857,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
                 }
               }
 
+              if(!OmitAdsorbateCationVDWInteractions)
               for(J=0;J<NumberOfCationMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Cations[CurrentSystem][J].Type;
@@ -4055,6 +4060,7 @@ void ComputeInterVDWMolecularHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
               if(ncell==0) start=I+1;
               else start=0;
 
+              if(!OmitCationCationVDWInteractions)
               for(J=start;J<NumberOfCationMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Cations[CurrentSystem][J].Type;
@@ -4243,6 +4249,8 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
   REAL scalingA,scalingB;
 
   if(ChargeMethod==NONE) return;
+  // the omitted inter-molecular interactions are left out (as in the energy, force and Born-term routines)
+  if(OmitInterMolecularInteractions) return;
 
   f1=f2=0.0;
   index1=index2=0;
@@ -4287,6 +4295,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
               if(ncell==0) start=I+1;
               else start=0;
 
+              if(!OmitAdsorbateAdsorbateCoulombInteractions)
               for(J=start;J<NumberOfAdsorbateMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Adsorbates[CurrentSystem][J].Type;
@@ -4446,6 +4455,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
                   }
                 }
               }
+              if(!OmitAdsorbateCationCoulombInteractions)
               for(J=0;J<NumberOfCationMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Cations[CurrentSystem][J].Type;
@@ -4648,6 +4658,7 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
               if(ncell==0) start=I+1;
               else start=0;
 
+              if(!OmitCationCationCoulombInteractions)
               for(J=start;J<NumberOfCationMolecules[CurrentSystem];J++)
               {
                 TypeMolB=Cations[CurrentSystem][J].Type;
@@ -4813,6 +4824,13 @@ void ComputeInterChargeChargeMolecularHessian(REAL *Energy,REAL* Gradient,REAL_M
       }
     }
   }
+
+  // Wolf's method: self-term per molecule (position independent, no contribution to the derivatives), as in
+  // 'CalculateTotalInterChargeChargeCoulombEnergy'
+  for(I=0;I<NumberOfAdsorbateMolecules[CurrentSystem];I++)
+    *Energy+=CalculateInterChargeChargeWolfSelfEnergyAdsorbate(I);
+  for(I=0;I<NumberOfCationMolecules[CurrentSystem];I++)
+    *Energy+=CalculateInterChargeChargeWolfSelfEnergyCation(I);
 }
 
 

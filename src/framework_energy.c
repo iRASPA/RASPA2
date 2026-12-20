@@ -4119,6 +4119,23 @@ static REAL FrameworkMove14Energy(int atom_id,int New,int Coulomb)
   return energy;
 }
 
+// Returns 1 when the (anisotropic) position of atom 'j' of the current framework differs from its reference position
+// (stored before a framework-change move), i.e. when the atom is one of the atoms moved by the move.
+static int FrameworkMoveAtomChanged(int j)
+{
+  VECTOR p,q;
+
+  p=Framework[CurrentSystem].Atoms[CurrentFramework][j].AnisotropicPosition;
+  q=Framework[CurrentSystem].Atoms[CurrentFramework][j].ReferenceAnisotropicPosition;
+  return (p.x!=q.x)||(p.y!=q.y)||(p.z!=q.z);
+}
+
+// The VDW energy of atom 'atom_id' of the current framework at position 'posA' with the other framework atoms.
+// The routine is called for every atom moved by a framework-change move (the displaced atom and, for anisotropic sites,
+// its neighbours), once with the new position ('AnisotropicPosition') and once with the old position
+// ('ReferenceAnisotropicPosition'). For the old position the partners are taken at their old positions as well, and a pair
+// of two moved atoms is counted only once (from the atom with the lowest index), so that the difference of the two calls,
+// summed over the moved atoms, is U(new)-U(old).
 REAL CalculateEnergyDifferenceFrameworkMoveVDW(int atom_id,VECTOR posA,int typeA)
 {
   int j,f1,typeB;
@@ -4127,9 +4144,15 @@ REAL CalculateEnergyDifferenceFrameworkMoveVDW(int atom_id,VECTOR posA,int typeA
   REAL UHostVDW;
   int ncell;
   int index_j;
+  int ChangedA,Old;
 
   UHostVDW=0.0;
   if(!InternalFrameworkLennardJonesInteractions) return 0.0;
+
+  ChangedA=FrameworkMoveAtomChanged(atom_id);
+  Old=ChangedA&&(posA.x==Framework[CurrentSystem].Atoms[CurrentFramework][atom_id].ReferenceAnisotropicPosition.x)&&
+                (posA.y==Framework[CurrentSystem].Atoms[CurrentFramework][atom_id].ReferenceAnisotropicPosition.y)&&
+                (posA.z==Framework[CurrentSystem].Atoms[CurrentFramework][atom_id].ReferenceAnisotropicPosition.z);
 
   // loop over all frameworks
   if(UseReplicas[CurrentSystem])
@@ -4143,7 +4166,12 @@ REAL CalculateEnergyDifferenceFrameworkMoveVDW(int atom_id,VECTOR posA,int typeA
           index_j=j+ncell*Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
           if(!BITVAL(Framework[CurrentSystem].ExclusionMatrix[CurrentFramework][atom_id][index_j],0))
           {
-            posB=Framework[CurrentSystem].Atoms[CurrentFramework][j].AnisotropicPosition;
+            // a pair of two moved atoms is counted from the moved atom with the lowest index
+            if(FrameworkMoveAtomChanged(j)&&((!ChangedA)||(j<atom_id))) continue;
+            if(Old)
+              posB=Framework[CurrentSystem].Atoms[CurrentFramework][j].ReferenceAnisotropicPosition;
+            else
+              posB=Framework[CurrentSystem].Atoms[CurrentFramework][j].AnisotropicPosition;
             typeB=Framework[CurrentSystem].Atoms[CurrentFramework][j].Type;
 
             dr.x=posA.x-(posB.x+ReplicaShift[ncell].x);
@@ -4189,6 +4217,12 @@ REAL CalculateEnergyDifferenceFrameworkMoveVDW(int atom_id,VECTOR posA,int typeA
         if(f1!=CurrentFramework?TRUE:!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][atom_id][j],0))
         {
           posB=Framework[CurrentSystem].Atoms[f1][j].AnisotropicPosition;
+          if(f1==CurrentFramework)
+          {
+            // a pair of two moved atoms is counted from the moved atom with the lowest index
+            if(FrameworkMoveAtomChanged(j)&&((!ChangedA)||(j<atom_id))) continue;
+            if(Old) posB=Framework[CurrentSystem].Atoms[f1][j].ReferenceAnisotropicPosition;
+          }
           typeB=Framework[CurrentSystem].Atoms[f1][j].Type;
 
           dr.x=posA.x-posB.x;

@@ -316,6 +316,7 @@ int ReadInput(char *input)
   int atom1,atom2;
   int CFMoleculePresent=FALSE;
   int NumberOfFiniteSystems;
+  int ExternalPressureLineRead=FALSE;
 
   CurrentReaction=0;
   // Added by Ambroise de Izarra
@@ -1166,13 +1167,23 @@ int ReadInput(char *input)
 
     if(strcasecmp("ExternalPressure",keyword)==0)
     {
+      int NumberOfPressuresOnLine=0;
       arg_pointer=arguments;
-      NumberOfIsothermPressures=0;
       while(sscanf(arg_pointer,"%lf%n",&tempd,&n)==1)
       {
         arg_pointer+=n;
-        NumberOfIsothermPressures++;
+        NumberOfPressuresOnLine++;
       }
+      // all systems share the loop over the pressure points: the pressures are allocated per system for
+      // 'NumberOfIsothermPressures' points, so all 'ExternalPressure' lines must list the same number of pressures
+      if(ExternalPressureLineRead&&(NumberOfPressuresOnLine!=NumberOfIsothermPressures))
+      {
+        fprintf(stderr, "Input error in 'ExternalPressure'-command: all 'ExternalPressure' lines must list the same number of pressures (%d and %d found)\n",
+                NumberOfIsothermPressures,NumberOfPressuresOnLine);
+        exit(1);
+      }
+      NumberOfIsothermPressures=NumberOfPressuresOnLine;
+      ExternalPressureLineRead=TRUE;
     }
 
     // read statement for the number of components
@@ -1191,10 +1202,11 @@ int ReadInput(char *input)
 
     if(strcasecmp("CFRXMCWangLandauScalingFactor",keyword)==0) 
     {
-      sscanf(arguments,"%d",&temp_int);
+      double temp_wl=0.01;
+      sscanf(arguments,"%lf",&temp_wl);
       for(i=0;i<NumberOfSystems;i++)
         for(l=0;l<NumberOfReactions;l++)
-          CFRXMCWangLandauScalingFactor[i][l]=temp_int;
+          CFRXMCWangLandauScalingFactor[i][l]=(REAL)temp_wl;
  
     }
   }
@@ -6532,6 +6544,10 @@ int ReadInput(char *input)
         // read the flexible framework model definitions
         ReadFrameworkDefinition();
         ReadFrameworkSpecificDefinition();
+
+        // substitution/modification rules and core-shells change the framework atoms: update the framework mass
+        if((NumberOfSubstitutions>0)||(NumberOfModificationRules>0)||(Framework[CurrentSystem].NumberOfCoreShellDefinitions>0))
+          RecomputeFrameworkMass();
         
         MakeExclusionMatrix(CurrentSystem);
         MakeExcludedInteractionLists(CurrentSystem);
@@ -8542,7 +8558,10 @@ int ReadInput(char *input)
       {
         for(k=0;k<NumberOfReactions;k++)
         {
-          CFCRXMCLambda[CurrentSystem][k]=0.5;
+          // only reactions in which this component takes part (a spectator component with zero molecules
+          // must not reset the lambda of a reaction read from the restart-file)
+          if((ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j])>0)
+            CFCRXMCLambda[CurrentSystem][k]=0.5;
           for(l=0;l<ReactantsStoichiometry[k][j];l++)
           {
             if(Components[j].ExtraFrameworkMolecule)
@@ -8616,6 +8635,13 @@ int ReadInput(char *input)
             NumberOfReactionAdsorbateMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
         }
       }
+
+      // count the pseudo-atom types of the reaction fractional molecules (needed to correct the tail-correction energy,
+      // as for the CFCMC fractional molecules); the set of reaction fractional molecules is fixed, so are these counts
+      for(k=0;k<NumberOfReactions;k++)
+        for(l=0;l<ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];l++)
+          for(m=0;m<Components[j].NumberOfAtoms;m++)
+            NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[j].Type[m]]++;
     }
   }
 
@@ -8642,7 +8668,10 @@ int ReadInput(char *input)
     case GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE:
       for(j=0;j<NumberOfComponents;j++)
       {
-        int shouldAddFractionalMolecule=TRUE;
+        int shouldAddFractionalMolecule=FALSE;
+        // only components that use CFCMC (in any system) get a fractional molecule
+        for(i=0;i<NumberOfSystems;i++)
+          shouldAddFractionalMolecule=shouldAddFractionalMolecule || Components[j].CFMoleculePresent[i];
         // test whether there is already a fractional molecule for this component in any system
         for(i=0;i<NumberOfSystems;i++)
         {
@@ -8752,22 +8781,16 @@ int ReadInput(char *input)
 
   // for some CF only 1 system has CFMoleculePresent true (1 fractional particle for all systems, i.e. Gibbs)
   // At this point: set CFMoleculePresent the same for all systems
+  // (per component: a component without CFCMC moves has no fractional molecule)
   if (SimulationSubType==GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE)
   {
-    CFMoleculePresent=FALSE;
-    for(i=0;i<NumberOfSystems;i++)
+    for(j=0;j<NumberOfComponents;j++)
     {
-      for(j=0;j<NumberOfComponents;j++)
-      {
+      CFMoleculePresent=FALSE;
+      for(i=0;i<NumberOfSystems;i++)
         CFMoleculePresent=CFMoleculePresent || Components[j].CFMoleculePresent[i];
-      }
-    }
-    for(i=0;i<NumberOfSystems;i++)
-    {
-      for(j=0;j<NumberOfComponents;j++)
-      {
+      for(i=0;i<NumberOfSystems;i++)
         Components[j].CFMoleculePresent[i]=CFMoleculePresent;
-      }
     }
   }
 
@@ -8797,7 +8820,6 @@ int ReadInput(char *input)
     CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfDistanceHistogramDefinitions[i]>0)
     {
-      DistanceHistogramPairs[i]=(ATOM*(*)[2])calloc(NumberOfDistanceHistogramDefinitions[i],sizeof(ATOM*[2]));
       for(j=0;j<NumberOfDistanceHistogramDefinitions[i];j++)
       {
         intinput1=DistanceHistogramDefinitions[i][j][0][1];
@@ -8806,15 +8828,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            DistanceHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            DistanceHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            DistanceHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
         intinput3=DistanceHistogramDefinitions[i][j][1][1];
@@ -8823,15 +8842,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput3,intinput4);
-            DistanceHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput3][intinput4];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput3,intinput4);
-            DistanceHistogramPairs[i][j][1]=&Adsorbates[i][intinput3].Atoms[intinput4];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput3,intinput4);
-            DistanceHistogramPairs[i][j][1]=&Cations[i][intinput3].Atoms[intinput4];
             break;
         }
       }
@@ -8844,7 +8860,6 @@ int ReadInput(char *input)
     CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfBendAngleHistogramDefinitions[i]>0)
     {
-      BendAngleHistogramPairs[i]=(ATOM*(*)[3])calloc(NumberOfBendAngleHistogramDefinitions[i],sizeof(ATOM*[3]));
       for(j=0;j<NumberOfBendAngleHistogramDefinitions[i];j++)
       {
         intinput1=BendAngleHistogramDefinitions[i][j][0][1];
@@ -8853,15 +8868,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -8871,15 +8883,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -8889,15 +8898,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            BendAngleHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
       }
@@ -8910,7 +8916,6 @@ int ReadInput(char *input)
     CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfDihedralAngleHistogramDefinitions[i]>0)
     {
-      DihedralAngleHistogramPairs[i]=(ATOM*(*)[4])calloc(NumberOfDihedralAngleHistogramDefinitions[i],sizeof(ATOM*[4]));
       for(j=0;j<NumberOfDihedralAngleHistogramDefinitions[i];j++)
       {
         intinput1=DihedralAngleHistogramDefinitions[i][j][0][1];
@@ -8919,15 +8924,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -8937,15 +8939,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -8955,15 +8954,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -8973,15 +8969,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][3]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][3]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            DihedralAngleHistogramPairs[i][j][3]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
       }
@@ -8994,7 +8987,6 @@ int ReadInput(char *input)
     CurrentSystem=i; // the CheckConstraintInput* routines check against CurrentSystem
     if(NumberOfAngleBetweenPlanesHistogramDefinitions[i]>0)
     {
-      AngleBetweenPlanesHistogramPairs[i]=(ATOM*(*)[6])calloc(NumberOfAngleBetweenPlanesHistogramDefinitions[i],sizeof(ATOM*[6]));
       for(j=0;j<NumberOfAngleBetweenPlanesHistogramDefinitions[i];j++)
       {
         intinput1=AngleBetweenPlanesHistogramDefinitions[i][j][0][1];
@@ -9003,15 +8995,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][0]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][0]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][0]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -9021,15 +9010,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][1]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][1]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][1]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -9039,15 +9025,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][2]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][2]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][2]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -9057,15 +9040,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][3]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][3]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][3]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -9075,15 +9055,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][4]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][4]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][4]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
 
@@ -9093,15 +9070,12 @@ int ReadInput(char *input)
         {
           case FRAMEWORK:
             CheckConstraintInputFramework(Framework,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][5]=&Framework[i].Atoms[intinput1][intinput2];
             break;
           case ADSORBATE:
             CheckConstraintInputAdsorbate(Adsorbates,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][5]=&Adsorbates[i][intinput1].Atoms[intinput2];
             break;
           case CATION:
             CheckConstraintInputCation(Cations,intinput1,intinput2);
-            AngleBetweenPlanesHistogramPairs[i][j][5]=&Cations[i][intinput1].Atoms[intinput2];
             break;
         }
       }

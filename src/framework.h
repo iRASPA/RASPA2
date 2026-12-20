@@ -142,6 +142,7 @@ int GetNeighbour(int system,int f1,int A,int k);         // the neighbour as an 
 int GetReplicaNeighbour(int system,int f1,int A,int k);  // the neighbour as an index in the replicated list (ncell*NumberOfAtoms+atom)
 void AllocateConnectivityList(void);
 void FreeAllocateConnectivityList(void);
+void RecomputeFrameworkMass(void);
 void SubstituteAtoms(void);
 void ModifyAtomsConnectedToDefinedNeighbours(void);
 
