@@ -4747,6 +4747,48 @@ void SampleResidenceTimes(int Switch)
 
 
 /*********************************************************************************************************
+ * Name       | GetHistogramAtomPositions                                                                *
+ * ----------------------------------------------------------------------------------------------------- *
+ * Function   | Returns the current positions of the atoms of a distance/angle-histogram definition.    *
+ *            | The atoms are looked up from (type, molecule, atom) at every sample: molecules are       *
+ *            | inserted, removed and moved in memory during the simulation, so pointers to atoms can    *
+ *            | not be kept. Returns FALSE if one of the atoms does not exist at the moment.             *
+ * Parameters | system: the system, def: n definitions {FRAMEWORK/ADSORBATE/CATION, molecule, atom}    *
+ *********************************************************************************************************/
+
+static int GetHistogramAtomPositions(int system,int (*def)[3],int n,VECTOR *pos)
+{
+  int k,m,a;
+
+  for(k=0;k<n;k++)
+  {
+    m=def[k][1];
+    a=def[k][2];
+    switch(def[k][0])
+    {
+      case FRAMEWORK:
+        if((m<0)||(m>=Framework[system].NumberOfFrameworks)) return FALSE;
+        if((a<0)||(a>=Framework[system].NumberOfAtoms[m])) return FALSE;
+        pos[k]=Framework[system].Atoms[m][a].Position;
+        break;
+      case ADSORBATE:
+        if((m<0)||(m>=NumberOfAdsorbateMolecules[system])) return FALSE;
+        if((a<0)||(a>=Adsorbates[system][m].NumberOfAtoms)) return FALSE;
+        pos[k]=Adsorbates[system][m].Atoms[a].Position;
+        break;
+      case CATION:
+        if((m<0)||(m>=NumberOfCationMolecules[system])) return FALSE;
+        if((a<0)||(a>=Cations[system][m].NumberOfAtoms)) return FALSE;
+        pos[k]=Cations[system][m].Atoms[a].Position;
+        break;
+      default:
+        return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+/*********************************************************************************************************
  * Name       | SampleDistanceHistogram                                                                  *
  * ----------------------------------------------------------------------------------------------------- *
  * Function   | Samples the histograms of the distance between 2 selected atoms.                         *
@@ -4757,6 +4799,7 @@ void SampleDistanceHistogram(int Switch)
 {
   int i,j,k,index;
   VECTOR posA,posB,dr;
+  VECTOR pos[2];
   REAL r,norm;
   FILE *FilePtr;
   char buffer[2048];
@@ -4784,8 +4827,9 @@ void SampleDistanceHistogram(int Switch)
 
       for(i=0;i<NumberOfDistanceHistogramDefinitions[CurrentSystem];i++)
       {
-        posA=DistanceHistogramPairs[CurrentSystem][i][0]->Position;
-        posB=DistanceHistogramPairs[CurrentSystem][i][1]->Position;
+        if(!GetHistogramAtomPositions(CurrentSystem,DistanceHistogramDefinitions[CurrentSystem][i],2,pos)) continue;
+        posA=pos[0];
+        posB=pos[1];
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
@@ -4877,6 +4921,7 @@ void SampleBendAngleHistogram(int Switch)
 {
   int i,j,k,index;
   VECTOR posA,posB,posC;
+  VECTOR pos[3];
   REAL theta,norm;
   FILE *FilePtr;
   char buffer[2048];
@@ -4904,9 +4949,10 @@ void SampleBendAngleHistogram(int Switch)
 
       for(i=0;i<NumberOfBendAngleHistogramDefinitions[CurrentSystem];i++)
       {
-        posA=BendAngleHistogramPairs[CurrentSystem][i][0]->Position;
-        posB=BendAngleHistogramPairs[CurrentSystem][i][1]->Position;
-        posC=BendAngleHistogramPairs[CurrentSystem][i][2]->Position;
+        if(!GetHistogramAtomPositions(CurrentSystem,BendAngleHistogramDefinitions[CurrentSystem][i],3,pos)) continue;
+        posA=pos[0];
+        posB=pos[1];
+        posC=pos[2];
         theta=ReturnBendAngle(posA,posB,posC)*RAD2DEG;
 
         index=(int)(theta*(REAL)NumberOfElementsBendAngleHistogram/MaxRangeBendAngleHistogram);
@@ -5007,6 +5053,7 @@ void SampleDihedralAngleHistogram(int Switch)
 {
   int i,j,k,index;
   VECTOR posA,posB,posC,posD;
+  VECTOR pos[4];
   REAL phi,norm;
   FILE *FilePtr;
   char buffer[2048];
@@ -5034,10 +5081,11 @@ void SampleDihedralAngleHistogram(int Switch)
 
       for(i=0;i<NumberOfDihedralAngleHistogramDefinitions[CurrentSystem];i++)
       {
-        posA=DihedralAngleHistogramPairs[CurrentSystem][i][0]->Position;
-        posB=DihedralAngleHistogramPairs[CurrentSystem][i][1]->Position;
-        posC=DihedralAngleHistogramPairs[CurrentSystem][i][2]->Position;
-        posD=DihedralAngleHistogramPairs[CurrentSystem][i][3]->Position;
+        if(!GetHistogramAtomPositions(CurrentSystem,DihedralAngleHistogramDefinitions[CurrentSystem][i],4,pos)) continue;
+        posA=pos[0];
+        posB=pos[1];
+        posC=pos[2];
+        posD=pos[3];
         phi=ReturnDihedralAngle(posA,posB,posC,posD)*RAD2DEG;
         if(phi<0.0) phi+=360.0;
 
@@ -5156,6 +5204,7 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
   int i,j,k,index;
   VECTOR posA1,posB1,posC1;
   VECTOR posA2,posB2,posC2;
+  VECTOR pos[6];
   VECTOR Rba,Rca;
   REAL theta,norm,length,CosTheta;
   VECTOR cross_product1,cross_product2;
@@ -5185,13 +5234,14 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
 
       for(i=0;i<NumberOfAngleBetweenPlanesHistogramDefinitions[CurrentSystem];i++)
       {
-        posA1=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][0]->Position;
-        posB1=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][1]->Position;
-        posC1=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][2]->Position;
+        if(!GetHistogramAtomPositions(CurrentSystem,AngleBetweenPlanesHistogramDefinitions[CurrentSystem][i],6,pos)) continue;
+        posA1=pos[0];
+        posB1=pos[1];
+        posC1=pos[2];
 
-        posA2=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][3]->Position;
-        posB2=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][4]->Position;
-        posC2=AngleBetweenPlanesHistogramPairs[CurrentSystem][i][5]->Position;
+        posA2=pos[3];
+        posB2=pos[4];
+        posC2=pos[5];
 
 /*
         Va=RandomNumberOnUnitSphere();
@@ -11594,7 +11644,7 @@ void ComputeMolecularPressureTensor(REAL_MATRIX3x3 *Pressure_matrix, REAL* Press
  * Parameters | -                                                                                        *
  *********************************************************************************************************/
 
-static int versionNumber=2;  // version 2: added the RDF normalizations and the spectrum flags
+static int versionNumber=3;  // version 2: added the RDF normalizations and the spectrum flags; version 3: added ComputePrincipleMomentsOfInertia
 
 void WriteRestartSample(FILE *FilePtr)
 {
@@ -12397,6 +12447,8 @@ void WriteRestartSample(FILE *FilePtr)
   fwrite(&AverageDensityOverUnitCellsVTK,1,sizeof(int),FilePtr);
   // sample frequency of the infra-red spectra
   fwrite(&SampleEveryInfraRed,1,sizeof(int),FilePtr);
+  // (set only in the input-file, which is not read when continuing after a crash)
+  fwrite(&ComputePrincipleMomentsOfInertia,1,sizeof(int),FilePtr);
 
   Check=123456789.0;
   fwrite(&Check,1,sizeof(REAL),FilePtr);
@@ -12645,7 +12697,8 @@ void ReadRestartSample(FILE *FilePtr)
     fprintf(stderr,"Upgrade to last version of RASPA to read binary restart-file");
     exit(-1);
   }
-  if(readversionNumber < versionNumber)
+  // (version 2 lacks only 'ComputePrincipleMomentsOfInertia' at the end: it is read and keeps the default value)
+  if(readversionNumber < 2)
   {
     fprintf(stderr,"The binary restart-file (crash-file) was written by an older version of RASPA and can not be read:\n"
                    "restart the simulation from the (text) restart-file instead\n");
@@ -13803,6 +13856,8 @@ void ReadRestartSample(FILE *FilePtr)
   fread(&AverageDensityOverUnitCellsVTK,1,sizeof(int),FilePtr);
   // sample frequency of the infra-red spectra
   fread(&SampleEveryInfraRed,1,sizeof(int),FilePtr);
+  if(readversionNumber>=3)
+    fread(&ComputePrincipleMomentsOfInertia,1,sizeof(int),FilePtr);
 
   fread(&Check,1,sizeof(REAL),FilePtr);
   if(fabs(Check-123456789.0)>1e-10)

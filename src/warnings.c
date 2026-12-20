@@ -373,6 +373,21 @@ void CheckForErrors(void)
     }
   }
 
+  // the alchemical transformation and Widom-osmostat moves add transient pseudo atoms (with lambda-dependent parameters)
+  // during the move: these have no energy grids (and the VDW-grid array is sized for the pseudo atoms at start-up)
+  if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      if(Framework[j].FrameworkModel==GRID)
+      {
+        fprintf(stderr, "ERROR: the alchemical transformation and Widom-osmostat moves can not be combined with energy grids\n");
+        fprintf(stderr, "       ('UseTabularGrid') for the framework (system %d).\n",j);
+        exit(1);
+      }
+    }
+  }
+
 
   // check fractional molecules of components with a net charge
   // The Ewald net-charge terms are not carried along the steps of the CFCMC, CB/CFCMC and CFC-RXMC moves
@@ -615,6 +630,57 @@ void CheckForErrors(void)
         fprintf(stderr, "       unit cells so that the box is larger than twice the cutoff.\n");
         exit(1);
       }
+  }
+
+  // the distance/angle/dihedral/inversion-bend/out-of-plane and harmonic constraints keep pointers to the atoms
+  // ('ATOM*', minimization.h): a move that inserts or deletes molecules reallocates or reorders the adsorbate and cation
+  // lists, after which a constraint on an adsorbate or cation atom points to freed memory or to another molecule
+  {
+    int MoleculesChange=FALSE;
+
+    for(i=0;i<NumberOfComponents;i++)
+      if((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfIdentityChangeMove>0.0)||
+         (Components[i].FractionOfCFSwapLambdaMove>0.0)||(Components[i].FractionOfCBCFSwapLambdaMove>0.0)||
+         (Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+         (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+         (Components[i].FractionOfExchangeFractionalParticleMove>0.0)||
+         (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+         (Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
+         (Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0))
+        MoleculesChange=TRUE;
+    if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)) MoleculesChange=TRUE;
+    if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+      MoleculesChange=TRUE;
+
+    if(MoleculesChange)
+    {
+      int sys,m,k,bad;
+
+      for(sys=0;sys<NumberOfSystems;sys++)
+      {
+        bad=FALSE;
+        #define CHECK_CONSTRAINT_DEFINITIONS(number,definitions,n) \
+          for(m=0;m<number[sys];m++) \
+            for(k=0;k<n;k++) \
+              if((definitions[sys][m][k][0]==ADSORBATE)||(definitions[sys][m][k][0]==CATION)) bad=TRUE;
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfDistanceConstraints,DistanceDefinitions,2)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfAngleConstraints,AngleDefinitions,3)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfDihedralConstraints,DihedralDefinitions,4)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfImproperDihedralConstraints,ImproperDihedralDefinitions,4)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfInversionBendConstraints,InversionBendDefinitions,4)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfOutOfPlaneDistanceConstraints,OutOfPlaneDistanceDefinitions,4)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicDistanceConstraints,HarmonicDistanceDefinitions,2)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicAngleConstraints,HarmonicAngleDefinitions,3)
+        CHECK_CONSTRAINT_DEFINITIONS(NumberOfHarmonicDihedralConstraints,HarmonicDihedralDefinitions,4)
+        #undef CHECK_CONSTRAINT_DEFINITIONS
+        if(bad)
+        {
+          fprintf(stderr, "ERROR: system %d: distance/angle/dihedral constraints on adsorbate or cation atoms are not supported with\n",sys);
+          fprintf(stderr, "       moves that insert or delete molecules (the constraint would lose its atoms).\n");
+          exit(1);
+        }
+      }
+    }
   }
 
   // parallel tempering, hyper parallel tempering and parallel mol-fraction exchange
@@ -905,7 +971,8 @@ void CheckForErrors(void)
 
   // minimization with an external stress: only the REGULAR and REGULAR_UPPER_TRIANGLE cells of NPTPR/NPHPR use the stress
   // tensor; the other cell types (and NPT/NPH) would silently use the isotropic 'ExternalPressure' instead
-  if((SimulationType==MINIMIZATION)&&therm_baro_stats.UseExternalStress)
+  // (the same holds for the numerical-derivative checks; the global minimization is not implemented)
+  if(((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL))&&therm_baro_stats.UseExternalStress)
   {
     for(j=0;j<NumberOfSystems;j++)
     {
@@ -913,7 +980,7 @@ void CheckForErrors(void)
          (((Ensemble[j]==NPTPR)||(Ensemble[j]==NPHPR))&&
           (NPTPRCellType[j]!=REGULAR)&&(NPTPRCellType[j]!=REGULAR_UPPER_TRIANGLE)))
       {
-        fprintf(stderr,"ERROR: system %d: 'ExternalStress' in a minimization is only supported for the NPTPR/NPHPR ensembles with\n"
+        fprintf(stderr,"ERROR: system %d: 'ExternalStress' in a minimization (or numerical check) is only supported for the NPTPR/NPHPR ensembles with\n"
                        "       'NPTPRCellType' REGULAR or REGULAR_UPPER_TRIANGLE (otherwise the isotropic 'ExternalPressure' is used).\n",j);
         exit(1);
       }
@@ -1015,9 +1082,9 @@ void CheckForErrors(void)
 	} 
   }
 
-  // the transient molecules of the alchemical move are built as a rigid copy of the solvent (the solvent
-  // is placed as one rigid unit, without bonded energies): the solvent has to be a single rigid group
-  if((NumberAlchemicalReactions>0)&&(ProbabilityAlchemicalTransformationMove>0.0))
+  // the transient molecules of the alchemical move (and of the Widom-osmostat move) are built as a rigid copy of the
+  // solvent (the solvent is placed as one rigid unit, without bonded energies): the solvent has to be a single rigid group
+  if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
   {
     if((SolventIndex<0)||(SolventIndex>(NumberOfComponents-1)))
     {
@@ -1026,9 +1093,29 @@ void CheckForErrors(void)
     }
     if((Components[SolventIndex].NumberOfGroups!=1)||(!Components[SolventIndex].Groups[0].Rigid))
     {
-      fprintf(stderr,"ERROR: the alchemical transformation move requires the solvent component '%s' to consist of a single\n"
-                     "       rigid group.\n",Components[SolventIndex].Name);
+      fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves require the solvent component '%s' to\n"
+                     "       consist of a single rigid group.\n",Components[SolventIndex].Name);
       exit(1);
+    }
+
+    // the solvent and salt molecules are selected, deleted and inserted in the list of adsorbates
+    if(Components[SolventIndex].ExtraFrameworkMolecule)
+    {
+      fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves require the solvent component '%s' to be\n"
+                     "       an adsorbate ('ExtraFrameworkMolecule no').\n",Components[SolventIndex].Name);
+      exit(1);
+    }
+    for(i=0;i<NumberAlchemicalReactions;i++)
+    {
+      for(j=0;j<2;j++)
+      {
+        if(Components[SaltIndex[i][j]].ExtraFrameworkMolecule)
+        {
+          fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves require the salt component '%s' to be\n"
+                         "       an adsorbate ('ExtraFrameworkMolecule no').\n",Components[SaltIndex[i][j]].Name);
+          exit(1);
+        }
+      }
     }
   }
 

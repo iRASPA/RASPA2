@@ -4414,8 +4414,9 @@ REAL CalculateBakerSaddlePointStepSize(int n,int NumberOfValidModes,int ISTEP,RE
       lambdan=upper-delta;
     else
     {
-      // find a lower bound with f(lower)<0
-      lower=upper-1.0;
+      // find a lower bound with f(lower)<0 (the initial offset is at least a few ulp of 'upper': for |upper|>~1e16
+      // upper-1.0==upper and the doubling below would never move 'lower')
+      lower=upper-MAX2((REAL)1.0,1e-15*fabs(upper));
       for(k=0;k<200;k++)
       {
         sum1=0.0;
@@ -4685,8 +4686,9 @@ static REAL BakerMinimizationShift(int NumberOfValidModes,REAL *GX,REAL *EigenVa
   f_upper=upper-sum1;
   if(f_upper<=0.0) return upper;
 
-  // find a lower bound with f(lower)<0
-  lower=upper-1.0;
+  // find a lower bound with f(lower)<0 (the initial offset is at least a few ulp of 'upper': for |upper|>~1e16
+  // upper-1.0==upper and the doubling below would never move 'lower')
+  lower=upper-MAX2((REAL)1.0,1e-15*fabs(upper));
   for(k=0;k<2000;k++)
   {
     sum1=0.0;

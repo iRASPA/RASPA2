@@ -592,7 +592,7 @@ int ReadInput(char *input)
   Remove13NeighboursFromChargeChargeInteraction=FALSE;
   Remove14NeighboursFromChargeChargeInteraction=FALSE;
 
-  Remove11NeighboursFromChargeBondDipoleInteraction=FALSE;
+  Remove11NeighboursFromChargeBondDipoleInteraction=TRUE;   // a charge does not interact with a bond dipole it is part of
   Remove12NeighboursFromChargeBondDipoleInteraction=FALSE;
   Remove13NeighboursFromChargeBondDipoleInteraction=FALSE;
   Remove14NeighboursFromChargeBondDipoleInteraction=FALSE;
@@ -3933,7 +3933,7 @@ int ReadInput(char *input)
     if(strcasecmp("GridTypes",keyword)==0)
     {
       for(j=0;j<NumberOfGrids;j++)
-        {int nc=0; sscanf(arguments,"%s %n",GridTypeListName[j],&nc); ShiftArguments(arguments,nc);}
+        {int nc=0; sscanf(arguments,"%255s %n",GridTypeListName[j],&nc); ShiftArguments(arguments,nc);}
     }
     if(strcasecmp("BlockEnergyGrids",keyword)==0)
     {
@@ -7492,6 +7492,29 @@ int ReadInput(char *input)
       }
     }
 
+    // the atoms of a rigid (sub-)framework are always fixed: none of the settings above (restart-file flags,
+    // 'FrameworkFixedInitialization', 'ActiveAtomType', 'ActiveFrameworkAtom(s)[XYZ]') can make them move
+    for(j=0;j<Framework[i].NumberOfFrameworks;j++)
+    {
+      if((Framework[i].FrameworkModel!=FLEXIBLE)||(Framework[i].FrameworkModels[j]!=FLEXIBLE))
+      {
+        int NumberOfFreedAtoms=0;
+
+        for(k=0;k<Framework[i].NumberOfAtoms[j];k++)
+        {
+          if(!(Framework[i].Atoms[j][k].Fixed.x&&Framework[i].Atoms[j][k].Fixed.y&&Framework[i].Atoms[j][k].Fixed.z))
+            NumberOfFreedAtoms++;
+          Framework[i].Atoms[j][k].Fixed.x=TRUE;
+          Framework[i].Atoms[j][k].Fixed.y=TRUE;
+          Framework[i].Atoms[j][k].Fixed.z=TRUE;
+        }
+        if(NumberOfFreedAtoms>0)
+          fprintf(stderr,"WARNING: %d atoms of the rigid framework %d of system %d were set free (by 'FrameworkFixedInitialization',\n"
+                         "         'ActiveAtomType(s)', 'ActiveFrameworkAtom(s)[XYZ]' or the restart-file): the atoms of a rigid\n"
+                         "         framework are always kept fixed\n",NumberOfFreedAtoms,j,i);
+      }
+    }
+
     // overwrite individual settings for the adsorbates
     for(k=0;k<NumberOfActiveAdsorbateMolecules[i];k++)
     {
@@ -8638,7 +8661,8 @@ int ReadInput(char *input)
           // CF: if number of molecules is zero, create an initial fractional molecule
           CurrentSystem=0;
           CalculateAnisotropicSites();
-          if(Components[j].NumberOfMolecules[0]==0)
+          // (the RXMC reaction molecules of this component, created above, are not integer molecules)
+          if((Components[j].NumberOfMolecules[0]-Components[j].NumberOfRXMCMoleculesPresent[0])<=0)
           {
             fprintf(stderr, "Creating Lambda particle\n");
             if(Components[j].ExtraFrameworkMolecule)
@@ -8649,7 +8673,7 @@ int ReadInput(char *input)
           if(Components[j].FractionalMolecule[0]<0)
           {
             CurrentSystem=0;
-            Components[j].FractionalMolecule[0]=SelectRandomMoleculeOfType(j);
+            Components[j].FractionalMolecule[0]=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(j);
 
             // start with Lambda=0.5
             for(k=0;k<Components[j].NumberOfAtoms;k++)
@@ -8688,7 +8712,8 @@ int ReadInput(char *input)
             // CF: if number of molecules is zero, create an initial fractional molecule
             CurrentSystem=i;
             CalculateAnisotropicSites();
-            if(Components[j].NumberOfMolecules[i]==0)
+            // (the RXMC reaction molecules of this component, created above, are not integer molecules)
+            if((Components[j].NumberOfMolecules[i]-Components[j].NumberOfRXMCMoleculesPresent[i])<=0)
             {
               fprintf(stderr, "Creating Lambda particle\n");
               if(Components[j].ExtraFrameworkMolecule)
@@ -8699,7 +8724,7 @@ int ReadInput(char *input)
             if(Components[j].FractionalMolecule[i]<0)
             {
               CurrentSystem=i;
-              Components[j].FractionalMolecule[i]=SelectRandomMoleculeOfType(j);
+              Components[j].FractionalMolecule[i]=SelectRandomMoleculeOfTypeExcludingFractionalMolecule(j);
 
               // start with Lambda=0.5
               for(k=0;k<Components[j].NumberOfAtoms;k++)
@@ -10737,7 +10762,7 @@ void ReadRestartFileOld(void)
   int NumberOfComponentsRead;
   int extra_framework_boolean;
   FILE *FilePtrIn;
-  char buffer[256];
+  char buffer[2048];
   char line[1024],keyword[1024],arguments[1024];
   int CurrentComponentRead;
   char ExtraFrameworkMoleculeRead[256];
@@ -10749,13 +10774,13 @@ void ReadRestartFileOld(void)
   extra_framework_boolean=FALSE;
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    sprintf(buffer,"RestartInitial/System_%d",CurrentSystem);
+    snprintf(buffer,sizeof(buffer),"RestartInitial/System_%d",CurrentSystem);
     mkdir(buffer,S_IRWXU);
   }
 
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    sprintf(buffer,"RestartInitial/System_%d/restart_%s_%d.%d.%d_%lf_%lf",
+    snprintf(buffer,sizeof(buffer),"RestartInitial/System_%d/restart_%s_%d.%d.%d_%lf_%lf",
             CurrentSystem,
             Framework[CurrentSystem].Name[0],
             NumberOfUnitCells[CurrentSystem].x,

@@ -814,7 +814,7 @@ int SelectRandomMoleculeOfTypeExcludingProductMolecules(int reaction,int **Lambd
 void ReadPseudoAtomsDefinitions(void)
 {
   int i,n,temp;
-  char buffer[256];
+  char buffer[2048];
   char buffer1[256];
   FILE *FilePtr;
   double temp1,temp2,temp3,temp4,temp5,temp6;
@@ -825,10 +825,10 @@ void ReadPseudoAtomsDefinitions(void)
   NumberOfPseudoAtomsType=(int**)calloc(NumberOfSystems,sizeof(int*));
   NumberOfFractionalPseudoAtomsType=(int**)calloc(NumberOfSystems,sizeof(int*));
 
-  sprintf(buffer,"./pseudo_atoms.def");
+  snprintf(buffer,sizeof(buffer),"./pseudo_atoms.def");
   if(!(FilePtr=fopen(buffer,"r")))
   {
-    sprintf(buffer,"%s/share/raspa/forcefield/%s/pseudo_atoms.def",RASPA_DIRECTORY,ForceField);
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/forcefield/%s/pseudo_atoms.def",RASPA_DIRECTORY,ForceField);
     if(!(FilePtr=fopen(buffer,"r")))
     {
       fprintf(stderr, "'pseudo_atoms.def' file not found and therefore not used\n");
@@ -1370,7 +1370,7 @@ void ReadComponentDefinition(int comp)
   int A,B,C,D,temp;
   int A1,A2,B1,B2,C1,C2;
   REAL mass,total_mass;
-  char LR[256],buffer[256],line[1024];
+  char LR[256],buffer[2048],line[1024];
   char *arg_pointer;
   VECTOR pos;
   FILE *FilePtr;
@@ -1392,10 +1392,10 @@ void ReadComponentDefinition(int comp)
   else
     NumberOfAdsorbateComponents++;
 
-  sprintf(buffer,"%s.def",Components[comp].Name);
+  snprintf(buffer,sizeof(buffer),"%s.def",Components[comp].Name);
   if(!(FilePtr=fopen(buffer,"r")))
   {
-    sprintf(buffer,"%s/share/raspa/molecules/%s/%s.%s",
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/molecules/%s/%s.%s",
        RASPA_DIRECTORY,
        Components[comp].MoleculeDefinition,
        Components[comp].Name,
@@ -6252,7 +6252,9 @@ void CalculateAnisotropicSites(void)
             exit(1);
             break;
           case 1:
-            A=Framework[CurrentSystem].Neighbours[f1][i][0];
+            // the neighbour list holds replica-cell indices; the unit-cell copy of the neighbour is used
+            // (its nearest image is taken below)
+            A=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
             posL=Framework[CurrentSystem].Atoms[f1][A].Position;
             vec.x=posA.x-posL.x;
             vec.y=posA.y-posL.y;
@@ -6277,8 +6279,8 @@ void CalculateAnisotropicSites(void)
             {
               case ANISOTROPIC_BISECTION:
                 // use the bisection vector: b/(a+b) vec(AB)+a/(a+b) vec (BC)
-                A=Framework[CurrentSystem].Neighbours[f1][i][0];
-                B=Framework[CurrentSystem].Neighbours[f1][i][1];
+                A=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                B=Framework[CurrentSystem].Neighbours[f1][i][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                 posL=Framework[CurrentSystem].Atoms[f1][A].Position;
                 posR=Framework[CurrentSystem].Atoms[f1][B].Position;
                 drAL.x=posA.x-posL.x;
@@ -6308,8 +6310,8 @@ void CalculateAnisotropicSites(void)
               default:
               case ANISOTROPIC_MID_POINT:
                 // use vector from (A+C)/2 to B
-                A=Framework[CurrentSystem].Neighbours[f1][i][0];
-                B=Framework[CurrentSystem].Neighbours[f1][i][1];
+                A=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                B=Framework[CurrentSystem].Neighbours[f1][i][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                 posL=Framework[CurrentSystem].Atoms[f1][A].Position;
                 posR=Framework[CurrentSystem].Atoms[f1][B].Position;
                 // the nearest image of each of the two neighbours is used
@@ -6564,7 +6566,7 @@ void ReadBiasingProfile(int comp)
   int i,n;
   FILE *FilePtr;
   REAL F,FA,Sum,norm1,norm2;
-  char buffer[256];
+  char buffer[2048];
   REAL Mass;
   int ReactionBead;
   REAL prefactor;
@@ -6634,7 +6636,7 @@ void ReadBiasingProfile(int comp)
               Components[comp].gA,
               Components[comp].gB);
 
-    sprintf(buffer,"BiasingSpline_%s_%d.dat",Components[comp].Name,comp);
+    snprintf(buffer,sizeof(buffer),"BiasingSpline_%s_%d.dat",Components[comp].Name,comp);
     FilePtr=fopen(buffer,"w");
 
     fprintf(FilePtr,"# Dividing surfaces: %18.12lf [-]\n",

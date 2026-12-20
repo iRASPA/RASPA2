@@ -138,6 +138,8 @@ void WriteSymmetricFrameworkCssr(void);
 void WriteFrameworkCssr(void);
 
 void MakeConnectivityList(void);
+int GetNeighbour(int system,int f1,int A,int k);         // the neighbour as an atom of the unit cell (also with replica cells)
+int GetReplicaNeighbour(int system,int f1,int A,int k);  // the neighbour as an index in the replicated list (ncell*NumberOfAtoms+atom)
 void AllocateConnectivityList(void);
 void FreeAllocateConnectivityList(void);
 void SubstituteAtoms(void);

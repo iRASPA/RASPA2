@@ -401,7 +401,7 @@ void ReadFrameworkDefinitionCIF(void)
     SYMMETRY_EQUIV_POS_SITE_ID,SYMMETRY_EQUIV_POS_AS_XYZ};
 
   int i,n;
-  char buffer[256];
+  char buffer[2048];
   char line[MAX_CIF_LINE_SIZE],keyword[MAX_CIF_LINE_SIZE],arguments[MAX_CIF_LINE_SIZE];
   FILE *FilePtr;
   int NumberOfAtomTypeElementsInBlock;
@@ -466,12 +466,12 @@ void ReadFrameworkDefinitionCIF(void)
   {
     // first try to open the framework-file in the current directory,
     // and next from the repository
-    sprintf(buffer,"%s.%s",
+    snprintf(buffer,sizeof(buffer),"%s.%s",
             Framework[CurrentSystem].Name[CurrentFramework],
             "cif");
     if(!(FilePtr=fopen(buffer,"r")))
     {
-      sprintf(buffer,"%s/share/raspa/structures/cif/%s.%s",
+      snprintf(buffer,sizeof(buffer),"%s/share/raspa/structures/cif/%s.%s",
               RASPA_DIRECTORY,
               Framework[CurrentSystem].Name[CurrentFramework],
               "cif");
@@ -2953,7 +2953,7 @@ void ReadFrameworkDefinitionMOL(void)
 {
   int i,j,k,l,m,temp,index;
   FILE* FilePtr;
-  char buffer[256],AtomType[256];
+  char buffer[2048],AtomType[256];
   REAL tempd,det;
   REAL tempx,tempy,tempz;
   REAL charge;
@@ -2981,13 +2981,13 @@ void ReadFrameworkDefinitionMOL(void)
   {
     // first try to open the framework-file in the current directory,
     // and next from the repository
-    sprintf(buffer,"%s.%s",
+    snprintf(buffer,sizeof(buffer),"%s.%s",
             Framework[CurrentSystem].Name[CurrentFramework],
             "mol");
 
     if(!(FilePtr=fopen(buffer,"r")))
     {
-      sprintf(buffer,"%s/share/raspa/structures/xyz/%s.%s",
+      snprintf(buffer,sizeof(buffer),"%s/share/raspa/structures/xyz/%s.%s",
               RASPA_DIRECTORY,
               Framework[CurrentSystem].Name[CurrentFramework],
               "mol");
@@ -3284,7 +3284,7 @@ void ReadFrameworkDefinitionDLPOLY(void)
 {
   int i;
   FILE* FilePtr;
-  char buffer[256],AtomType[256],AtomTypeTmp[256];
+  char buffer[2048],AtomType[256],AtomTypeTmp[256];
   REAL det;
   int Type=0;
   int int_temp1,int_temp2,int_temp3,int_temp4;
@@ -3312,7 +3312,7 @@ void ReadFrameworkDefinitionDLPOLY(void)
   {
     // first try to open the framework-file in the current directory,
     // and next from the repository
-    sprintf(buffer,"./%s.%s",
+    snprintf(buffer,sizeof(buffer),"./%s.%s",
           Framework[CurrentSystem].Name[CurrentFramework],
           "dlpoly");
     if(!(FilePtr=fopen(buffer,"r")))
@@ -3412,7 +3412,7 @@ void ReadFrameworkDefinitionCSSR(void)
 {
   int i,temp,index;
   FILE* FilePtr;
-  char buffer[256],AtomType[256],AtomTypeTmp[256];
+  char buffer[2048],AtomType[256],AtomTypeTmp[256];
   REAL tempd,det;
   REAL A,B,C;
   int Type=0;
@@ -3423,12 +3423,12 @@ void ReadFrameworkDefinitionCSSR(void)
 
   // first try to open the framework-file in the current directory,
   // and next from the repository
-  sprintf(buffer,"./%s.%s",
+  snprintf(buffer,sizeof(buffer),"./%s.%s",
         Framework[CurrentSystem].Name[CurrentFramework],
         "cssr");
   if(!(FilePtr=fopen(buffer,"r")))
   {
-    sprintf(buffer,"%s/share/raspa/structures/cssr/%s.%s",
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/structures/cssr/%s.%s",
           RASPA_DIRECTORY,
           Framework[CurrentSystem].Name[CurrentFramework],
           "cssr");
@@ -4045,7 +4045,7 @@ void WriteFrameworkDefinitionTinker(char *string)
   char buffer[256];
   FILE *FilePtr;
   int  SerialNumber;           // Atom serial number
-  char AtomName[10]="      C"; // Atom Name
+  char AtomName[32]="      C"; // Atom Name (PrintToPDBName is char[32])
   int *AtomId;
   VECTOR r;
 
@@ -4080,12 +4080,13 @@ void WriteFrameworkDefinitionTinker(char *string)
           if(PseudoAtoms[Type].PrintToPDB)
           {
             r=Framework[CurrentSystem].Atoms[CurrentFramework][j].Position;
-            sprintf(AtomName,"%3s",PseudoAtoms[Type].PrintToPDBName);
+            snprintf(AtomName,sizeof(AtomName),"%3s",PseudoAtoms[Type].PrintToPDBName);
             fprintf(FilePtr,"%6d%3s %12.6lf %12.6lf %12.6lf %6d",
                     SerialNumber++,AtomName,(double)r.x,(double)r.y,(double)r.z,PseudoAtoms[Type].TinkerType);
+            // with replica cells the neighbours are indices in the replicated list: write the unit-cell atom
             for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][j];i++)
               fprintf(FilePtr," %4d",
-                      Framework[CurrentSystem].Neighbours[CurrentFramework][j][i]+1);
+                      GetNeighbour(CurrentSystem,CurrentFramework,j,i)+1);
             fprintf(FilePtr,"\n");
           }
         }
@@ -4453,7 +4454,7 @@ void FollowHydrogens(int A)
   // Recursively handle all neighboring atoms
   for(j=0;j<Framework[CurrentSystem].Connectivity[0][A];j++)
   {
-    B=Framework[CurrentSystem].Neighbours[0][A][j];
+    B=GetNeighbour(CurrentSystem,0,A,j);
     if(strcmp(PseudoAtoms[Framework[CurrentSystem].Atoms[0][B].Type].PrintToPDBName,"H")==0)
       FollowHydrogens(B);
   }
@@ -4487,7 +4488,7 @@ void FollowFrameworkGetSmallSet(int A)
   // Recursively handle all neighboring atoms
   for(j=0;j<Framework[CurrentSystem].Connectivity[fmin][A];j++)
   {
-    B=Framework[CurrentSystem].Neighbours[fmin][A][j];
+    B=GetNeighbour(CurrentSystem,fmin,A,j);
     FollowFrameworkGetSmallSet(B);
   }
 }
@@ -4522,7 +4523,7 @@ void FollowFrameworkGetLargestSet(int A)
   // Recursively handle all neighboring atoms
   for(j=0;j<Framework[CurrentSystem].Connectivity[fmax][A];j++)
   {
-    B=Framework[CurrentSystem].Neighbours[fmax][A][j];
+    B=GetNeighbour(CurrentSystem,fmax,A,j);
     FollowFrameworkGetLargestSet(B);
   }
 }
@@ -4543,7 +4544,7 @@ void FollowFrameworkDisorderedSet(int fr,int stack,int A)
   // Recursively handle all neighboring atoms
   for(j=0;j<Framework[CurrentSystem].Connectivity[fr][A];j++)
   {
-    B=Framework[CurrentSystem].Neighbours[fr][A][j];
+    B=GetNeighbour(CurrentSystem,fr,A,j);
 
     TypeA=Framework[CurrentSystem].Atoms[fr][A].Type;
     TypeB=Framework[CurrentSystem].Atoms[fr][B].Type;
@@ -5006,13 +5007,13 @@ void ReadIonSitingDefinition(void)
 {
   int i,temp,index;
   FILE* FilePtr;
-  char buffer[256];
+  char buffer[2048];
   POINT pos;
 
-  sprintf(buffer,"%s.%s",Framework[CurrentSystem].NameIons,"ions");
+  snprintf(buffer,sizeof(buffer),"%s.%s",Framework[CurrentSystem].NameIons,"ions");
   if(!(FilePtr=fopen(buffer,"r")))
   {
-    sprintf(buffer,"%s/share/raspa/structures/ions/%s.%s",
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/structures/ions/%s.%s",
             RASPA_DIRECTORY,
             Framework[CurrentSystem].NameIons,
             "ions");
@@ -6230,7 +6231,7 @@ void ReadBlockingPockets(void)
   int i,j,k,l,index,nr_pockets;
   double temp;
   VECTOR tempr;
-  char buffer[1024];
+  char buffer[2048];
   FILE *FilePtr;
   VECTOR vec;
 
@@ -6238,10 +6239,10 @@ void ReadBlockingPockets(void)
   {
     if(Components[CurrentComponent].BlockPockets[CurrentSystem])
     {
-      sprintf(buffer,"./%s.%s",Components[CurrentComponent].BlockPocketsFilename[CurrentSystem],"block");
+      snprintf(buffer,sizeof(buffer),"./%s.%s",Components[CurrentComponent].BlockPocketsFilename[CurrentSystem],"block");
       if(!(FilePtr=fopen(buffer,"r")))
       {
-        sprintf(buffer,"%s/share/raspa/structures/block/%s.%s",
+        snprintf(buffer,sizeof(buffer),"%s/share/raspa/structures/block/%s.%s",
                 RASPA_DIRECTORY,
                 Components[CurrentComponent].BlockPocketsFilename[CurrentSystem],
                 "block");
@@ -6553,6 +6554,18 @@ void InitializeFrameworkVelocities(void)
     nr_core_shells=Framework[CurrentSystem].NumberOfCoreShells[f1];
     nr_atoms=Framework[CurrentSystem].NumberOfAtoms[f1];
 
+    // the atoms of a rigid framework do not move
+    if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)||(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE))
+    {
+      for(i=0;i<nr_atoms;i++)
+      {
+        Framework[CurrentSystem].Atoms[f1][i].Velocity.x=0.0;
+        Framework[CurrentSystem].Atoms[f1][i].Velocity.y=0.0;
+        Framework[CurrentSystem].Atoms[f1][i].Velocity.z=0.0;
+      }
+      continue;
+    }
+
     for(i=0;i<nr_atoms-nr_core_shells;i++)
     {
       Mass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].Mass;
@@ -6576,8 +6589,14 @@ void InitializeFrameworkVelocities(void)
       {
         // get the core for this shell
         B=Framework[CurrentSystem].CoreShellConnectivity[f1][A];
+        // the shell moves with its core, except along the axes where the shell itself is fixed
         if(B>0)
+        {
           Framework[CurrentSystem].Atoms[f1][B].Velocity=Framework[CurrentSystem].Atoms[f1][A].Velocity;
+          if(Framework[CurrentSystem].Atoms[f1][B].Fixed.x) Framework[CurrentSystem].Atoms[f1][B].Velocity.x=0.0;
+          if(Framework[CurrentSystem].Atoms[f1][B].Fixed.y) Framework[CurrentSystem].Atoms[f1][B].Velocity.y=0.0;
+          if(Framework[CurrentSystem].Atoms[f1][B].Fixed.z) Framework[CurrentSystem].Atoms[f1][B].Velocity.z=0.0;
+        }
       }
     }
   }
@@ -6708,7 +6727,7 @@ int BondNeighbours(int A,int B)
   int i;
 
   for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][A];i++)
-    if(Framework[CurrentSystem].Neighbours[CurrentFramework][A][i]==B) return TRUE;
+    if(GetNeighbour(CurrentSystem,CurrentFramework,A,i)==B) return TRUE;
   return FALSE;
 }
 
@@ -6718,9 +6737,9 @@ int BendNeighbours(int A,int C)
 
   for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][A];i++)
   {
-    B=Framework[CurrentSystem].Neighbours[CurrentFramework][A][i];
+    B=GetNeighbour(CurrentSystem,CurrentFramework,A,i);
     for(j=0;j<Framework[CurrentSystem].Connectivity[CurrentFramework][B];j++)
-      if(Framework[CurrentSystem].Neighbours[CurrentFramework][B][j]==C) return TRUE;
+      if(GetNeighbour(CurrentSystem,CurrentFramework,B,j)==C) return TRUE;
   }
   return FALSE;
 }
@@ -6731,12 +6750,12 @@ int TorsionNeighbours(int A,int D)
 
   for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][A];i++)
   {
-    B=Framework[CurrentSystem].Neighbours[CurrentFramework][A][i];
+    B=GetNeighbour(CurrentSystem,CurrentFramework,A,i);
     for(j=0;j<Framework[CurrentSystem].Connectivity[CurrentFramework][B];j++)
     {
-      C=Framework[CurrentSystem].Neighbours[CurrentFramework][B][j];
+      C=GetNeighbour(CurrentSystem,CurrentFramework,B,j);
       for(k=0;k<Framework[CurrentSystem].Connectivity[CurrentFramework][C];k++)
-        if(Framework[CurrentSystem].Neighbours[CurrentFramework][C][k]==D) return TRUE;
+        if(GetNeighbour(CurrentSystem,CurrentFramework,C,k)==D) return TRUE;
     }
   }
   return FALSE;
@@ -8136,7 +8155,7 @@ int ReadFrameworkDefinition(void)
 {
   int i,j,k,l,m,n,f1,index_excluded,present,nr_atoms;
   int A,B,C,D,A1,B1,C1,TypeA,TypeB,TypeC,TypeD,CurrentTypeA,CurrentTypeB,CurrentTypeC,CurrentTypeD,index,ListTypeC,ListTypeD;
-  char buffer[256],TypeNameA[256],TypeNameB[256],TypeNameC[256],TypeNameD[256];
+  char buffer[2048],TypeNameA[256],TypeNameB[256],TypeNameC[256],TypeNameD[256];
   char line[1024];
   char *arg_pointer;
   REAL arguments[10];
@@ -8158,18 +8177,18 @@ int ReadFrameworkDefinition(void)
   if(strlen(Framework[CurrentSystem].FrameworkDefinitions)<1) return 0;
 
   // try "framework.def", then "Framework,def", and then the repository
-  sprintf(buffer,"%s.%s","framework","def");
+  snprintf(buffer,sizeof(buffer),"%s.%s","framework","def");
   if(!(FilePtr=fopen(buffer,"r")))
   {
-    sprintf(buffer,"%s.%s","Framework","def");
+    snprintf(buffer,sizeof(buffer),"%s.%s","Framework","def");
     if(!(FilePtr=fopen(buffer,"r")))
     {
-      sprintf(buffer,"%s/share/raspa/framework/%s/%s.%s",RASPA_DIRECTORY,
+      snprintf(buffer,sizeof(buffer),"%s/share/raspa/framework/%s/%s.%s",RASPA_DIRECTORY,
               Framework[CurrentSystem].FrameworkDefinitions,"framework","def");
 
       if(!(FilePtr=fopen(buffer,"r")))
       {
-        sprintf(buffer,"%s/share/raspa/framework/%s/%s.%s",RASPA_DIRECTORY,
+        snprintf(buffer,sizeof(buffer),"%s/share/raspa/framework/%s/%s.%s",RASPA_DIRECTORY,
                 Framework[CurrentSystem].FrameworkDefinitions,"Framework","def");
 
         if(!(FilePtr=fopen(buffer,"r")))
@@ -13554,6 +13573,35 @@ void ReadRestartFramework(FILE *FilePtr)
             Framework[i].Neighbours[j][k]=(int*)calloc(MAX2(64,Framework[i].Connectivity[j][k]),sizeof(int));
             if(k<nr_stored)
               fread(Framework[i].Neighbours[j][k],sizeof(int),Framework[i].Connectivity[j][k],FilePtr);
+          }
+
+          // older files: rebuild the lists of the replica cells from those of the unit cell by translation
+          // (cell index ncell=(k1*ny+k2)*nz+k3 as in 'InitializeReplicaBox', periodic in the replica box)
+          if(nr_stored<TotalNumberOfReplicaCells[i]*Framework[i].NumberOfAtoms[j])
+          {
+            int N,a,b,l,cell1,cell2,nx,ny,nz,kx,ky,kz;
+
+            N=Framework[i].NumberOfAtoms[j];
+            nx=NumberOfReplicaCells[i].x;
+            ny=NumberOfReplicaCells[i].y;
+            nz=NumberOfReplicaCells[i].z;
+            for(k=N;k<TotalNumberOfReplicaCells[i]*N;k++)
+            {
+              cell1=k/N;
+              a=k%N;
+              Framework[i].Connectivity[j][k]=Framework[i].Connectivity[j][a];
+              free(Framework[i].Neighbours[j][k]);
+              Framework[i].Neighbours[j][k]=(int*)calloc(MAX2(64,Framework[i].Connectivity[j][k]),sizeof(int));
+              for(l=0;l<Framework[i].Connectivity[j][a];l++)
+              {
+                cell2=Framework[i].Neighbours[j][a][l]/N;
+                b=Framework[i].Neighbours[j][a][l]%N;
+                kx=(cell1/(ny*nz)+cell2/(ny*nz))%nx;
+                ky=((cell1/nz)%ny+(cell2/nz)%ny)%ny;
+                kz=(cell1%nz+cell2%nz)%nz;
+                Framework[i].Neighbours[j][k][l]=b+((kx*ny+ky)*nz+kz)*N;
+              }
+            }
           }
         }
       }

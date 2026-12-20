@@ -3009,7 +3009,7 @@ void ParseForceFieldBinaryParameters(char *Arguments,int i,int j,char *Potential
 void ReadForceFieldDefinitionsMixingRules(void)
 {
   int i,j,k,temp;
-  char buffer[256],AtomTypeA[256],PotentialName[256],MixingRuleName[256],Arguments[256];
+  char buffer[2048],AtomTypeA[256],PotentialName[256],MixingRuleName[256],Arguments[256];
   int NumberOfInteractions;
   int PatternMatchA;
   FILE *FilePtr;
@@ -3036,7 +3036,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
 
   if(!(FilePtr=fopen("./force_field_mixing_rules.def","r")))
   {
-    sprintf(buffer,"%s/share/raspa/forcefield/%s/force_field_mixing_rules.def",RASPA_DIRECTORY,ForceField);
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/forcefield/%s/force_field_mixing_rules.def",RASPA_DIRECTORY,ForceField);
     if(!(FilePtr=fopen(buffer,"r")))
     {
       fprintf(stderr, "'force_field_mixing_rules.def' file not found and therefore not used\n");
@@ -3045,7 +3045,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
   }
 
   fscanf(FilePtr,"%*[^\n]");fscanf(FilePtr,"%*c");  //skip line
-  fscanf(FilePtr,"%s\n",MixingRuleName);
+  fscanf(FilePtr,"%255s\n",MixingRuleName);
   if(strncasecmp(MixingRuleName,"shifted",strlen("shifted"))==0)
     ShiftPotentials=TRUE;
   else if(strncasecmp(MixingRuleName,"truncated",strlen("truncated"))==0)
@@ -3068,7 +3068,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
   }
 
   fscanf(FilePtr,"%*[^\n]");fscanf(FilePtr,"%*c");  //skip line
-  fscanf(FilePtr,"%s\n",MixingRuleName);
+  fscanf(FilePtr,"%255s\n",MixingRuleName);
   if(strncasecmp(MixingRuleName,"no",strlen("no"))==0)
     TailCorrections=FALSE;
   else if(strncasecmp(MixingRuleName,"yes",strlen("yes"))==0)
@@ -3105,7 +3105,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
     strcpy(AtomTypeA,"");
     strcpy(PotentialName,"");
     strcpy(Arguments,"");
-    fscanf(FilePtr,"%s %s%[^\n]",AtomTypeA,PotentialName,Arguments); fscanf(FilePtr,"%*c");
+    fscanf(FilePtr,"%255s %255s%255[^\n]",AtomTypeA,PotentialName,Arguments); fscanf(FilePtr,"%*c");
 
     // if the atom-type ends with '_' then it applies to every atom-type that starts with that string
     // e.g. 'O_' matches with 'O1', 'O2', etc.
@@ -3137,7 +3137,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
   // the geometric mean leads to faster convergence than the arithmetic mean
 
   fscanf(FilePtr,"%*[^\n]");fscanf(FilePtr,"%*c");  //skip line
-  fscanf(FilePtr,"%s\n",buffer);     // read general mixing rule
+  fscanf(FilePtr,"%2047s\n",buffer);     // read general mixing rule
   if((strcasecmp(buffer,"LORENTZ-BERTHELOT")==0)||
      (strcasecmp(buffer,"LORENTZ_BERTHELOT")==0)||
      (strcasecmp(buffer,"LORENTZBERTHELOT")==0))
@@ -4349,7 +4349,7 @@ void ReadForceFieldDefinitionsMixingRules(void)
 void ReadForceFieldDefinitions(void)
 {
   int i,j,k,temp;
-  char buffer[256],AtomTypeA[256],AtomTypeB[256],PotentialName[256],Arguments[256];
+  char buffer[2048],AtomTypeA[256],AtomTypeB[256],PotentialName[256],Arguments[256];
   char MixingRuleName[256],Tail[256];
   int NumberOfInteractions;
   FILE *FilePtr;
@@ -4357,7 +4357,7 @@ void ReadForceFieldDefinitions(void)
 
   if(!(FilePtr=fopen("./force_field.def","r")))
   {
-    sprintf(buffer,"%s/share/raspa/forcefield/%s/force_field.def",RASPA_DIRECTORY,ForceField);
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/forcefield/%s/force_field.def",RASPA_DIRECTORY,ForceField);
     if(!(FilePtr=fopen(buffer,"r")))
     {
       fprintf(stderr, "'force_field.def' file not found and therefore not used\n");
@@ -4374,7 +4374,7 @@ void ReadForceFieldDefinitions(void)
     fscanf(FilePtr,"%*[^\n]");fscanf(FilePtr,"%*c");  //skip line
       for(k=0;k<NumberOfInteractions;k++)
     {
-      fscanf(FilePtr,"%s %s %s %s\n",AtomTypeA,AtomTypeB,MixingRuleName,Tail);
+      fscanf(FilePtr,"%255s %255s %255s %255s\n",AtomTypeA,AtomTypeB,MixingRuleName,Tail);
       i=ReturnPseudoAtomNumber(AtomTypeA);
       j=ReturnPseudoAtomNumber(AtomTypeB);
 
@@ -4428,7 +4428,7 @@ void ReadForceFieldDefinitions(void)
     strcpy(AtomTypeB,"");
     strcpy(PotentialName,"");
     strcpy(Arguments,"");
-    fscanf(FilePtr,"%s %s %s%[^\n]",AtomTypeA,AtomTypeB,PotentialName,Arguments); fscanf(FilePtr,"%*c");
+    fscanf(FilePtr,"%255s %255s %255s%255[^\n]",AtomTypeA,AtomTypeB,PotentialName,Arguments); fscanf(FilePtr,"%*c");
 
     // if the atom-type ends with '_' then it applies to every atom-type that starts with that string
     // e.g. 'O_' matches with 'O1', 'O2', etc.
@@ -4472,7 +4472,7 @@ void ReadForceFieldDefinitions(void)
 
   for(k=0;k<NumberOfInteractions;k++)
   {
-    fscanf(FilePtr,"%s %s %s\n",AtomTypeA,AtomTypeB,MixingRuleName);
+    fscanf(FilePtr,"%255s %255s %255s\n",AtomTypeA,AtomTypeB,MixingRuleName);
 
     i=ReturnPseudoAtomNumber(AtomTypeA);
     j=ReturnPseudoAtomNumber(AtomTypeB);
@@ -11274,14 +11274,20 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       // p_2/k_B [K A^6]
       // p_3     [A]
       // p_4/k_B [K]  (non-zero for a shifted potential)
-      // Note: the case r<p_3 can not occur here as it is supposed to be avoided by the high energy in 'PotentialValue'
-      //       in Molecular Dynamics the usual Buckingham should suffice
       arg1=PotentialParms[typeA][typeB][0];
       arg2=PotentialParms[typeA][typeB][1];
       arg3=PotentialParms[typeA][typeB][2];
       arg4=PotentialParms[typeA][typeB][3];
       arg5=PotentialParms[typeA][typeB][4];
       r=sqrt(rr);
+      if(r<arg4)
+      {
+        // inside the hard core (the plain Buckingham potential turns over to minus infinity at short distance)
+        // (checked first, so that 1/rr is not evaluated at r=0)
+        U=1e10;
+        fcVal1=fcVal2=fcVal3=0.0;
+        break;
+      }
       r6=CUBE(rr);
       rri3=arg3*CUBE(1.0/rr);
       exp_term=arg1*exp(-arg2*r);
@@ -11289,12 +11295,6 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       fcVal1=-arg2*exp_term/r+(6.0/rr)*rri3;
       fcVal2=-48.0*rri3/(rr*rr)+arg2*exp_term*(1.0+arg2*r)/(rr*r);
       fcVal3=-(3*arg1*SQR(arg2)*r6*rr - 480*arg3*exp(arg2*r) + arg1*CUBE(arg2)*r6*rr*r + 3*arg1*arg2*r6*r)/(SQR(r6)*exp(arg2*r));
-      if(r<arg4)
-      {
-        // inside the hard core (the plain Buckingham potential turns over to minus infinity at short distance)
-        U=1e10;
-        fcVal1=fcVal2=fcVal3=0.0;
-      }
       break;
 
     default:
@@ -11306,9 +11306,20 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
         r=sqrt(rr);
         h=1e-5*r;
         PotentialSecondDerivative(typeA,typeB,rr,&U,&fcVal1,&fcVal2,1.0);
+        if(h<=0.0)
+        {
+          // r=0: no finite difference possible (an overlap; the callers cap it)
+          fcVal3=0.0;
+          break;
+        }
         PotentialSecondDerivative(typeA,typeB,SQR(r+h),&Up,&f1p,&f2p,1.0);
         PotentialSecondDerivative(typeA,typeB,SQR(r-h),&Um,&f1m,&f2m,1.0);
-        fcVal3=(f2p-f2m)/(2.0*h*r);
+        if((U>=EnergyOverlapCriteria)&&(fcVal1==0.0)&&(fcVal2==0.0))
+          fcVal3=0.0;                       // inside a hard core: all derivatives are zero
+        else if((Um>=EnergyOverlapCriteria)&&(f1m==0.0)&&(f2m==0.0))
+          fcVal3=(f2p-fcVal2)/(h*r);        // the stencil reaches into a hard core: one-sided difference
+        else
+          fcVal3=(f2p-f2m)/(2.0*h*r);
       }
       break;
   }
@@ -13596,18 +13607,22 @@ void PotentialGradientInducedDipoleInducedDipole(VECTOR dipoleA,VECTOR dipoleB,V
 void WriteTinkerParameterFile(void)
 {
   int i,j;
-  char buffer[256];
+  char buffer[2048];
   char name[256];
   FILE *FilePtr;
 
   mkdir("Tinker",S_IRWXU);
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    sprintf(buffer,"Tinker/System_%d",CurrentSystem);
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d",CurrentSystem);
     mkdir(buffer,S_IRWXU);
 
-    sprintf(buffer,"Tinker/System_%d/%s.prm",CurrentSystem,ForceField);
-    FilePtr=fopen(buffer,"w");
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d/%s.prm",CurrentSystem,ForceField);
+    if(!(FilePtr=fopen(buffer,"w")))
+    {
+      fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
+      exit(1);
+    }
 
     fprintf(FilePtr,"vdwindex                TYPE\n");
     fprintf(FilePtr,"vdwtype                 LENNARD-JONES\n");
@@ -13668,17 +13683,21 @@ void WriteTinkerParameterFile(void)
 
 void WriteTinkerKeyFile(void)
 {
-  char buffer[256];
+  char buffer[2048];
   FILE *FilePtr;
 
   mkdir("Tinker",S_IRWXU);
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
-    sprintf(buffer,"Tinker/System_%d",CurrentSystem);
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d",CurrentSystem);
     mkdir(buffer,S_IRWXU);
 
-    sprintf(buffer,"Tinker/System_%d/%s.key",CurrentSystem,ForceField);
-    FilePtr=fopen(buffer,"w");
+    snprintf(buffer,sizeof(buffer),"Tinker/System_%d/%s.key",CurrentSystem,ForceField);
+    if(!(FilePtr=fopen(buffer,"w")))
+    {
+      fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
+      exit(1);
+    }
     fprintf(FilePtr,"parameters ./%s.prm\n",ForceField);
     fprintf(FilePtr,"\n");
 

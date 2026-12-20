@@ -256,6 +256,7 @@ void MolecularDynamicsSimulation(void)
   // framework atoms: the fixed directions and the atoms of rigid frameworks do not move. Their velocities can be nonzero when
   // read from a restart-file (e.g. a restart of a flexible framework with atoms that are fixed now, or used for a rigid framework):
   // 'InitializeFrameworkVelocities' only handles flexible frameworks, and only when the velocities are reinitialized
+  // (per framework: a system can have a mix of rigid and flexible frameworks)
   for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
   {
     int f1;
@@ -263,11 +264,11 @@ void MolecularDynamicsSimulation(void)
     for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
       for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
       {
-        if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.x))
+        if((Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.x))
           Framework[CurrentSystem].Atoms[f1][i].Velocity.x=0.0;
-        if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.y))
+        if((Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.y))
           Framework[CurrentSystem].Atoms[f1][i].Velocity.y=0.0;
-        if((Framework[CurrentSystem].FrameworkModel!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.z))
+        if((Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE)||(Framework[CurrentSystem].Atoms[f1][i].Fixed.z))
           Framework[CurrentSystem].Atoms[f1][i].Velocity.z=0.0;
       }
   }

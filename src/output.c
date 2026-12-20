@@ -161,6 +161,8 @@ void OpenOutputFile(void)
   int i;
   char buffer[1024],buffer2[300],buffer3[256];
 
+  // the files of a previous call (e.g. the previous pressure point) were closed by 'CloseOutputFile'
+  free(OutputFilePtr);
   OutputFilePtr=(FILE**)calloc(NumberOfSystems,sizeof(FILE*));
   FILE_CONTENTS = (char**)malloc(NumberOfSystems * sizeof(char*));
   FILE_SIZES=(size_t*)malloc(NumberOfSystems * sizeof(size_t));
@@ -6505,6 +6507,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
 
 void PrintPostSimulationStatus(void)
 {
+  int SavedUseCellLists;
   FILE *FilePtr;
   time_t curtime;
   struct tm *loctime;
@@ -6703,11 +6706,14 @@ void PrintPostSimulationStatus(void)
     InitializesEnergiesCurrentSystem();
 
 
-    // switch off cell-list for a 'really' full computation of the energy
+    // switch off cell-list for a 'really' full computation of the energy (restored afterwards: with several
+    // pressure points the next simulation continues with the setting of the input)
+    SavedUseCellLists=UseCellLists[CurrentSystem];
     UseCellLists[CurrentSystem]=FALSE;
 
     InitializeForces();
     CalculateForce();
+    UseCellLists[CurrentSystem]=SavedUseCellLists;
 
     PrintEnergyStatus(FilePtr,"full final energy");
     PrintEnergyDriftStatus(FilePtr);

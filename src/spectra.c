@@ -1392,8 +1392,8 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
           for(i=0;i<Framework[CurrentSystem].NumberOfAtoms[f1];i++)
           {
             pos=Framework[CurrentSystem].Atoms[f1][i].Position;
-            sprintf(AtomName,"%2s",PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].PrintToPDBName);
-            sprintf(Element,"%2s",PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].PrintToPDBName);
+            snprintf(AtomName,sizeof(AtomName),"%2s",PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].PrintToPDBName);
+            snprintf(Element,sizeof(Element),"%2s",PseudoAtoms[Framework[CurrentSystem].Atoms[f1][i].Type].PrintToPDBName);
             fprintf(FilePtr,"%s%-s %4s%s%s %s%s%s   %8.3lf%8.3lf%8.3lf%6.2lf%6.2lf      %s%s%s\n",
                       RecordName,SerialNumber,AtomName,AltLoc,ResIdueName,
                       ChainId,ResSeq,iCode,(double)(scale*pos.x),(double)(scale*pos.y),(double)(scale*pos.z),(double)Occupancy,(double)Temp,SegID,Element,Charge);
@@ -1409,8 +1409,8 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
               pos=Adsorbates[CurrentSystem][i].Atoms[j].Position;
               index=Adsorbates[CurrentSystem][i].Atoms[j].HessianIndex;
 
-              sprintf(AtomName,"%2s",PseudoAtoms[Type].PrintToPDBName);
-              sprintf(Element,"%2s",PseudoAtoms[Type].PrintToPDBName);
+              snprintf(AtomName,sizeof(AtomName),"%2s",PseudoAtoms[Type].PrintToPDBName);
+              snprintf(Element,sizeof(Element),"%2s",PseudoAtoms[Type].PrintToPDBName);
               fprintf(FilePtr,"%s%-s %4s%s%s %s%s%s   %8.3lf%8.3lf%8.3lf%6.2lf%6.2lf      %s%s%s\n",
                       RecordName,SerialNumber,AtomName,AltLoc,ResIdueName,
                       ChainId,ResSeq,iCode,(double)(scale*pos.x),(double)(scale*pos.y),(double)(scale*pos.z),(double)Occupancy,(double)Temp,SegID,Element,Charge);
@@ -1427,8 +1427,8 @@ void MakeNormalModeMovie(int NumberOfPositionVariables,int NumberOfBoxVariables,
               pos=Cations[CurrentSystem][i].Atoms[j].Position;
               index=Cations[CurrentSystem][i].Atoms[j].HessianIndex;
 
-              sprintf(AtomName,"%2s",PseudoAtoms[Type].PrintToPDBName);
-              sprintf(Element,"%2s",PseudoAtoms[Type].PrintToPDBName);
+              snprintf(AtomName,sizeof(AtomName),"%2s",PseudoAtoms[Type].PrintToPDBName);
+              snprintf(Element,sizeof(Element),"%2s",PseudoAtoms[Type].PrintToPDBName);
               fprintf(FilePtr,"%s%-s %4s%s%s %s%s%s   %8.3lf%8.3lf%8.3lf%6.2lf%6.2lf      %s%s%s\n",
                       RecordName,SerialNumber,AtomName,AltLoc,ResIdueName,
                       ChainId,ResSeq,iCode,(double)(scale*pos.x),(double)(scale*pos.y),(double)(scale*pos.z),(double)Occupancy,(double)Temp,SegID,Element,Charge);

@@ -739,9 +739,12 @@ void ComputeEulerAxisFromQuaternionAdsorbate(int m)
       theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
       if(fabs(theta)<1e-8)
       {
-        EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
+        // small-angle limit theta/sin(theta)=1 (theta itself is inaccurate here, the anti-symmetric part is not)
+        EulerAxis.x=0.5*(RotationMatrix.cy-RotationMatrix.bz);
+        EulerAxis.y=0.5*(RotationMatrix.az-RotationMatrix.cx);
+        EulerAxis.z=0.5*(RotationMatrix.bx-RotationMatrix.ay);
       }
-      else if(fabs(sin(theta))<1e-6)
+      else if((theta>0.5*M_PI)&&(fabs(sin(theta))<1e-6))
       {
         // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
         // the axis follows from the symmetric part R=2nn^T-I
@@ -796,9 +799,12 @@ void ComputeEulerAxisFromQuaternionCation(int m)
       theta=acos(MAX2((REAL)-1.0,MIN2((REAL)1.0,0.5*(RotationMatrix.ax+RotationMatrix.by+RotationMatrix.cz-1.0))));
       if(fabs(theta)<1e-8)
       {
-        EulerAxis.x=EulerAxis.y=EulerAxis.z=0.0;
+        // small-angle limit theta/sin(theta)=1 (theta itself is inaccurate here, the anti-symmetric part is not)
+        EulerAxis.x=0.5*(RotationMatrix.cy-RotationMatrix.bz);
+        EulerAxis.y=0.5*(RotationMatrix.az-RotationMatrix.cx);
+        EulerAxis.z=0.5*(RotationMatrix.bx-RotationMatrix.ay);
       }
-      else if(fabs(sin(theta))<1e-6)
+      else if((theta>0.5*M_PI)&&(fabs(sin(theta))<1e-6))
       {
         // rotation over (nearly) pi: the anti-symmetric part of the rotation matrix vanishes (division by zero),
         // the axis follows from the symmetric part R=2nn^T-I

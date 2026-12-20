@@ -374,10 +374,17 @@ void ConvertStringToUppercase(char *buffer)
     return (long long)(genrand64_int64()>>1);
   }
 
-  /* generates a random number on [0,1]-real-interval */
+  /* generates a random number on [0,1)-real-interval */
+  /* the divisor is 2^53-1, so the two largest draws round to exactly 1.0; those are drawn again */
+  /* (callers use (int)(RandomNumber()*N) as an index); every other value, and the stream, is unchanged */
   double RandomNumber(void)
   {
-    return (genrand64_int64()>>11)*(1.0/9007199254740991.0);
+    double r;
+
+    do
+      r=(genrand64_int64()>>11)*(1.0/9007199254740991.0);
+    while(r>=1.0);
+    return r;
   }
 
   /* generates a random number on [0,1)-real-interval */
@@ -580,11 +587,17 @@ void ConvertStringToUppercase(char *buffer)
     return (long)(genrand_int32()>>1);
   }
 
-  /* generates a random number on [0,1]-real-interval */
+  /* generates a random number on [0,1)-real-interval */
+  /* divided by 2^32-1: the largest draw gives exactly 1.0 and is drawn again */
+  /* (callers use (int)(RandomNumber()*N) as an index); every other value, and the stream, is unchanged */
   double RandomNumber(void)
   {
-    return genrand_int32()*(1.0/4294967295.0);
-    /* divided by 2^32-1 */
+    double r;
+
+    do
+      r=genrand_int32()*(1.0/4294967295.0);
+    while(r>=1.0);
+    return r;
   }
 
   /* generates a random number on [0,1)-real-interval */

@@ -14188,7 +14188,8 @@ int FrameworkChangeMove(void)
     AnisotropicNeighboringAtoms=PseudoAtoms[Type].AnisotropicCorrection;
     for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][index];i++)
     {
-      TypeA=Framework[CurrentSystem].Atoms[CurrentFramework][Framework[CurrentSystem].Neighbours[CurrentFramework][index][i]].Type;
+      // the neighbour list holds replica-cell indices: the unit-cell copy of the neighbour is used
+      TypeA=Framework[CurrentSystem].Atoms[CurrentFramework][Framework[CurrentSystem].Neighbours[CurrentFramework][index][i]%Framework[CurrentSystem].NumberOfAtoms[CurrentFramework]].Type;
       if(PseudoAtoms[TypeA].AnisotropicCorrection) AnisotropicNeighboringAtoms=TRUE;
     }
 
@@ -14196,7 +14197,7 @@ int FrameworkChangeMove(void)
     if(AnisotropicNeighboringAtoms)
     {
       for(i=0;i<Framework[CurrentSystem].Connectivity[CurrentFramework][index];i++)
-        Atoms[NumberOfAtoms++]=Framework[CurrentSystem].Neighbours[CurrentFramework][index][i];
+        Atoms[NumberOfAtoms++]=Framework[CurrentSystem].Neighbours[CurrentFramework][index][i]%Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];
     }
 
     for(i=0;i<NumberOfAtoms;i++)
@@ -15643,6 +15644,30 @@ void PrintGibbsSwapStatistics(FILE *FilePtr)
 }
 
 
+// recompute the unit cell (UnitCellBox, InverseUnitCellBox, UnitCellSize) from the current box, as in 'BoxShapeChangeMove'
+// (used by the moves that change the box through the integration or by scaling without updating the unit cell)
+static void UpdateUnitCellFromBox(int sys)
+{
+  REAL det;
+  REAL_MATRIX3x3 BoxProps;
+
+  UnitCellBox[sys].ax=Box[sys].ax/NumberOfUnitCells[sys].x;
+  UnitCellBox[sys].ay=Box[sys].ay/NumberOfUnitCells[sys].x;
+  UnitCellBox[sys].az=Box[sys].az/NumberOfUnitCells[sys].x;
+  UnitCellBox[sys].bx=Box[sys].bx/NumberOfUnitCells[sys].y;
+  UnitCellBox[sys].by=Box[sys].by/NumberOfUnitCells[sys].y;
+  UnitCellBox[sys].bz=Box[sys].bz/NumberOfUnitCells[sys].y;
+  UnitCellBox[sys].cx=Box[sys].cx/NumberOfUnitCells[sys].z;
+  UnitCellBox[sys].cy=Box[sys].cy/NumberOfUnitCells[sys].z;
+  UnitCellBox[sys].cz=Box[sys].cz/NumberOfUnitCells[sys].z;
+  Invert3x3Matrix(&UnitCellBox[sys],&InverseUnitCellBox[sys],&det);
+
+  CellProperties(&Box[sys],&BoxProps,&det);
+  UnitCellSize[sys].x=BoxProps.ax/NumberOfUnitCells[sys].x;
+  UnitCellSize[sys].y=BoxProps.ay/NumberOfUnitCells[sys].y;
+  UnitCellSize[sys].z=BoxProps.az/NumberOfUnitCells[sys].z;
+}
+
 /*********************************************************************************************************
  * Name       | GibbsVolumeMove                                                                          *
  * ----------------------------------------------------------------------------------------------------- *
@@ -16098,6 +16123,11 @@ int GibbsVolumeMove(void)
       RetrieveStoredKVectors(CurrentSystem,CurrentSystem);
     }
   }
+
+  // keep the unit cell consistent with the (new or restored) boxes
+  UpdateUnitCellFromBox(A);
+  UpdateUnitCellFromBox(B);
+
   CurrentSystem=CurrentSystemStored;
   return 0;
 }
@@ -18498,6 +18528,9 @@ void HybridNPHMove(void)
   {
     HybridNPHAccepted[CurrentSystem]+=1.0;
 
+    // the integration changed the box: update the unit cell
+    UpdateUnitCellFromBox(CurrentSystem);
+
     CheckBoxSizeForCutOff();
 
     for(i=0;i<NumberOfAdsorbateMolecules[CurrentSystem];i++)
@@ -19099,6 +19132,9 @@ void HybridNPHPRMove(void)
   if((RandomNumber()<CellFactor*exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHPRAccepted[CurrentSystem]+=1.0;
+
+    // the integration changed the box: update the unit cell
+    UpdateUnitCellFromBox(CurrentSystem);
 
     CheckBoxSizeForCutOff();
 
@@ -33686,6 +33722,10 @@ void WriteRestartMcMoves(FILE *FilePtr)
   {	  
 	  REAL Alchemical_Kj_mol;
 	  
+	  // the statistics are only allocated by the Monte Carlo driver (monte_carlo.c): e.g. in molecular dynamics
+	  // (where the alchemical moves are not used) they are written as zeros
+	  if(!HybridNVEAlchDrift) InitializeNVEAlchStatistics();
+
 	  // Read stored NVE statistics during osmostat transformation.
 	  fwrite(HybridNVEAlchDrift,sizeof(REAL),NumberOfSystems,FilePtr);
 	  fwrite(HybridNVEAlchDriftCount,sizeof(REAL),NumberOfSystems,FilePtr);

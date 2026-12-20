@@ -4736,11 +4736,14 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -5039,11 +5042,14 @@ int EwaldFourierForce(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -5481,12 +5487,35 @@ static void HDExclusionFunctions(STRAIN_HD rr,REAL alpha,STRAIN_HD *Bt1,STRAIN_H
   REAL C=COULOMBIC_CONVERSION_FACTOR;
   REAL g=C*(2.0/sqrt(M_PI))*alpha;
   // B0(x)=-C erf(alpha sqrt(x))/sqrt(x), Bt1=g e/x+B0/x, Bt2=2 alpha^2 g e/x+3 Bt1/x, and their derivatives with
-  // respect to x (dB0/dx=Bt1/2, dBt1/dx=Bt2/2, dBt2/dx=Bt3/2 with Bt3=4 alpha^4 g e/x+5 Bt2/x)
-  REAL B0=-C*erf(alpha*r)/r;
-  REAL B1=g*e/x+B0/x;
-  REAL B2=2.0*SQR(alpha)*g*e/x+3.0*B1/x;
-  REAL B3=4.0*SQR(SQR(alpha))*g*e/x+5.0*B2/x;
-  REAL B4=8.0*CUBE(SQR(alpha))*g*e/x+7.0*B3/x;
+  // respect to x (dB0/dx=-Bt1/2, dBt1/dx=-Bt2/2, dBt2/dx=-Bt3/2 with Bt3=4 alpha^4 g e/x+5 Bt2/x)
+  REAL B0,B1,B2,B3,B4;
+
+  if(SQR(alpha)*x<0.25)
+  {
+    // the upward recursion loses precision for small alpha r (each step divides a difference by x; NaN at r=0):
+    // use the series B_n=-g (2 alpha^2)^n sum_j (-y)^j/(j! (2n+2j+1)) with y=alpha^2 x (machine precision for y<0.25)
+    int j,n;
+    REAL y=SQR(alpha)*x,p=1.0,S[5]={0.0,0.0,0.0,0.0,0.0};
+    for(j=0;j<16;j++)
+    {
+      for(n=0;n<5;n++)
+        S[n]+=p/(REAL)(2*(n+j)+1);
+      p*=-y/(REAL)(j+1);
+    }
+    B0=-g*S[0];
+    B1=-g*2.0*SQR(alpha)*S[1];
+    B2=-g*SQR(2.0*SQR(alpha))*S[2];
+    B3=-g*CUBE(2.0*SQR(alpha))*S[3];
+    B4=-g*SQR(SQR(2.0*SQR(alpha)))*S[4];
+  }
+  else
+  {
+    B0=-C*erf(alpha*r)/r;
+    B1=g*e/x+B0/x;
+    B2=2.0*SQR(alpha)*g*e/x+3.0*B1/x;
+    B3=4.0*SQR(SQR(alpha))*g*e/x+5.0*B2/x;
+    B4=8.0*CUBE(SQR(alpha))*g*e/x+7.0*B3/x;
+  }
 
   *Bt1=HDFunction(rr,B1,-0.5*B2,0.25*B3);
   *Bt2=HDFunction(rr,B2,-0.5*B3,0.25*B4);
@@ -7642,13 +7671,16 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -7958,13 +7990,16 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
-        temp*=2.0*SQR(alpha);
-        Bt2=temp+(3.0/rr)*Bt1;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+          temp*=2.0*SQR(alpha);
+          Bt2=temp+(3.0/rr)*Bt1;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -15961,11 +15996,14 @@ int EwaldFourierStaticElectricField(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -16008,11 +16046,14 @@ int EwaldFourierStaticElectricField(void)
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -16885,11 +16926,14 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
           r=sqrt(rr);
 
-          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-          Bt1=temp+Bt0/rr;
           // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-          if(r<=1e-4)
+          if(r>1e-4)
+          {
+            temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+            Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+            Bt1=temp+Bt0/rr;
+          }
+          else
           {
             Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
             Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -16935,11 +16979,14 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
           rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
           r=sqrt(rr);
 
-          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-          Bt1=temp+Bt0/rr;
           // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-          if(r<=1e-4)
+          if(r>1e-4)
+          {
+            temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+            Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+            Bt1=temp+Bt0/rr;
+          }
+          else
           {
             Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
             Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);
@@ -16982,11 +17029,14 @@ int ComputeStaticElectricFieldEwald(int NewMolecule,int excl_ads,int excl_cation
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
-        temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
-        Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
-        Bt1=temp+Bt0/rr;
         // if r->0 use the limiting values to avoid divergence when a shell overlaps with its core (core-shell models)
-        if(r<=1e-4)
+        if(r>1e-4)
+        {
+          temp=COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*exp(-SQR(-alpha*r))/rr;
+          Bt0=-COULOMBIC_CONVERSION_FACTOR*erf(alpha*r)/r;
+          Bt1=temp+Bt0/rr;
+        }
+        else
         {
           Bt0=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*alpha*(1.0-SQR(alpha)*rr/3.0);
           Bt1=-COULOMBIC_CONVERSION_FACTOR*(2.0/sqrt(M_PI))*(2.0/3.0)*CUBE(alpha)*(1.0-0.6*SQR(alpha)*rr);

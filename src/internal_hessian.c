@@ -80,6 +80,35 @@ static inline void CVFFDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL 
   *DDF=parms[0]*(REAL)n*cos(parms[2])*dU1;
 }
 
+// harmonic potentials (1/2)p_0*(x-p_1)^2 of an angle x (bend angle or dihedral) with p_1=0 or pi, close to x=0 or x=pi
+// (sin(x)->0): DF=dU/dcos(x)=-p_0*(x-p_1)/sin(x) is 0/0 there (exactly 0 at x=p_1 instead of the limit) and
+// DDF=p_0*(sin-(x-p_1)*cos)/sin^3 is a difference of small terms divided by sin^3 (1e20 at x=p_1). With d=x-p_1 and
+// sigma=cos(p_1): DF=-sigma*p_0*d/sin(d) and DDF=p_0*(sin(d)-d*cos(d))/sin^3(d), evaluated by their series in d.
+// Only for p_1=0 or pi and |d| small (otherwise U is not smooth in cos(x) there and the values are left unchanged).
+static inline void HarmonicAngleNearSingular(REAL p0,REAL p1,REAL d,REAL *DF,REAL *DDF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  *DF=-cos(p1)*p0*(1.0+SQR(d)/6.0);
+  *DDF=p0*(1.0/3.0+2.0*SQR(d)/15.0);
+}
+
+// modified TraPPE dihedral p_0+p_1*(1+cos(phi-p_4))+p_2*(1-cos(2*(phi-p_4)))+p_3*(1+cos(3*(phi-p_4))) close to phi=0,pi:
+// for p_4=0 or pi (sigma=cos(p_4)) U is the polynomial p_0+p_1+2p_2+p_3+sigma*(p_1-3p_3)*cos-2p_2*cos^2+4*sigma*p_3*cos^3
+// in cos(phi); its derivatives replace the expressions in terms of 1/sin(phi). Otherwise the values are left unchanged.
+static inline void ModTraPPEDihedralNearPlanar(REAL *parms,REAL CosPhi,REAL *DF,REAL *DDF)
+{
+  REAL sigma;
+
+  if(fabs(sin(parms[4]))>1.0e-8) return;
+  sigma=cos(parms[4]);
+  *DF=sigma*(parms[1]-3.0*parms[3])-4.0*parms[2]*CosPhi+12.0*sigma*parms[3]*SQR(CosPhi);
+  *DDF=-4.0*parms[2]+24.0*sigma*parms[3]*CosPhi;
+}
+
+// The first and second derivative of the potential with respect to separation distance are required:
+// DF=D[U[r],r]/r
+// DDF=D[D[U[r],r]/r,r]/r
+
 // The first and second derivative of the potential with respect to separation distance are required:
 // DF=D[U[r],r]/r
 // DDF=D[D[U[r],r]/r,r]/r
@@ -4801,6 +4830,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           U=0.5*parms[0]*SQR(temp);
           DF=parms[0]*temp*DTDX;
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],temp,&DF,&DDF);
           break;
         case CORE_SHELL_BEND:
           // (1/2)p_0*(theta-p_1)^2
@@ -4811,6 +4841,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           U=0.5*parms[0]*SQR(temp);
           DF=parms[0]*temp*DTDX;
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],temp,&DF,&DDF);
           break;
         case QUARTIC_BEND:
           // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -4861,6 +4892,7 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           U=parms[0]*(1.0+cos(temp));
           DF=-(parms[0]*parms[1]*sin(temp))*DTDX;
           DDF=-parms[0]*parms[1]*(parms[1]*cos(temp)+sin(temp)*CosTheta*DTDX)*SQR(DTDX);
+          if(SinTheta<1.0e-3) CVFFDihedralNearPlanar(parms,CosTheta,&DF,&DDF);
           break;
         case TAFIPOLSKY_BEND:
           // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -5255,6 +5287,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
           U=0.5*parms[0]*SQR(temp);
           DF=parms[0]*temp*DTDX;
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],temp,&DF,&DDF);
           break;
         case CORE_SHELL_BEND:
           // (1/2)p_0*(theta-p_1)^2
@@ -5265,6 +5298,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
           U=0.5*parms[0]*SQR(temp);
           DF=parms[0]*temp*DTDX;
           DDF=parms[0]*SQR(DTDX)+parms[0]*temp*CosTheta*CUBE(DTDX);
+          if(SinTheta<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],temp,&DF,&DDF);
           break;
         case QUARTIC_BEND:
           // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -5315,6 +5349,7 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
           U=parms[0]*(1.0+cos(temp));
           DF=-(parms[0]*parms[1]*sin(temp))*DTDX;
           DDF=-parms[0]*parms[1]*(parms[1]*cos(temp)+sin(temp)*CosTheta*DTDX)*SQR(DTDX);
+          if(SinTheta<1.0e-3) CVFFDihedralNearPlanar(parms,CosTheta,&DF,&DDF);
           break;
         case TAFIPOLSKY_BEND:
           // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -5762,6 +5797,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           U=0.5*parms[0]*SQR(Phi);
           DF=-parms[0]*Phi/SinPhi;
           DDF=-parms[0]*(Phi*CosPhi-SinPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],Phi,&DF,&DDF);
           break;
         case HARMONIC_COSINE_DIHEDRAL:
           // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -5890,6 +5926,7 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
           DDF=-(parms[1]-3.0*parms[3])*sin(parms[4])/CUBE(SinPhi)+
               4.0*parms[2]*(ShiftedCosPhi2-ShiftedCosPhi*ShiftedSinPhi*CosPhi/SinPhi-SQR(ShiftedSinPhi))/SQR(SinPhi)+
               12.0*parms[3]*ShiftedCosPhi*(-ShiftedCosPhi2+ShiftedCosPhi*ShiftedSinPhi*CosPhi/SinPhi+2.0*SQR(ShiftedSinPhi))/SQR(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) ModTraPPEDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case CVFF_DIHEDRAL:
           // p_0*(1+cos(p_1*phi-p_2))
@@ -6587,6 +6624,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           U=0.5*parms[0]*SQR(Phi);
           DF=-parms[0]*Phi/SinPhi;
           DDF=-parms[0]*(Phi*CosPhi-SinPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],Phi,&DF,&DDF);
           break;
         case HARMONIC_COSINE_DIHEDRAL:
           // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -6715,6 +6753,7 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           DDF=-(parms[1]-3.0*parms[3])*sin(parms[4])/CUBE(SinPhi)+
               4.0*parms[2]*(ShiftedCosPhi2-ShiftedCosPhi*ShiftedSinPhi*CosPhi/SinPhi-SQR(ShiftedSinPhi))/SQR(SinPhi)+
               12.0*parms[3]*ShiftedCosPhi*(-ShiftedCosPhi2+ShiftedCosPhi*ShiftedSinPhi*CosPhi/SinPhi+2.0*SQR(ShiftedSinPhi))/SQR(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) ModTraPPEDihedralNearPlanar(parms,CosPhi,&DF,&DDF);
           break;
         case CVFF_DIHEDRAL:
           // p_0*(1+cos(p_1*phi-p_2))
@@ -7410,6 +7449,7 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
           U=0.5*parms[0]*SQR(Phi);
           DF=-parms[0]*Phi/SinPhi;
           DDF=-parms[0]*(Phi*CosPhi-SinPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],Phi,&DF,&DDF);
           break;
         case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
           // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -8194,6 +8234,7 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
           U=0.5*parms[0]*SQR(Phi);
           DF=-parms[0]*Phi/SinPhi;
           DDF=-parms[0]*(Phi*CosPhi-SinPhi)/CUBE(SinPhi);
+          if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingular(parms[0],parms[1],Phi,&DF,&DDF);
           break;
         case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
           // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -11247,6 +11288,7 @@ void CalculateHarmonicBendConstraintHessian(REAL *Energy,REAL* Gradient,REAL_MAT
     U=0.5*parms0*SQR(temp);
     DF=parms0*temp*DTDX;
     DDF=parms0*SQR(DTDX)+parms0*temp*CosTheta*CUBE(DTDX);
+    if(SinTheta<1.0e-3) HarmonicAngleNearSingular(parms0,parms1,temp,&DF,&DDF);
 
     // add contribution to the energy
     *Energy+=U;

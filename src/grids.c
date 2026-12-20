@@ -411,7 +411,7 @@ void MakeASCIGrid(void)
     fprintf(OutputFilePtr[CurrentSystem],"Creating grid %d [%s]\n",l,PseudoAtoms[GridTypeList[l]].Name);
     fflush(OutputFilePtr[CurrentSystem]);
 
-    sprintf(buffer,"ASCI_Grids/asci_grid_%s.grid",PseudoAtoms[GridTypeList[l]].Name);
+    snprintf(buffer,sizeof(buffer),"ASCI_Grids/asci_grid_%s.grid",PseudoAtoms[GridTypeList[l]].Name);
     if(!(FilePtr=fopen(buffer,"w")))
     {
       fprintf(stderr, "Error: can not open file %s for writing.\n",buffer);
@@ -840,7 +840,7 @@ int WriteVDWGrid(int l)
   int i,j,k,m;
   int ngrid;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   if (STREAM)
   {
@@ -850,16 +850,16 @@ int WriteVDWGrid(int l)
 
   ngrid=NumberOfVDWGridPoints.x*NumberOfVDWGridPoints.y*NumberOfVDWGridPoints.z;
 
-  sprintf(buffer,"%s/share/raspa/grids",RASPA_DIRECTORY);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids",RASPA_DIRECTORY);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s",RASPA_DIRECTORY,ForceField,Framework[CurrentSystem].Name[0]);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s",RASPA_DIRECTORY,ForceField,Framework[CurrentSystem].Name[0]);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf",RASPA_DIRECTORY,ForceField,
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf",RASPA_DIRECTORY,ForceField,
     Framework[CurrentSystem].Name[0],(double)SpacingVDWGrid);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf/%s_%s_%s.grid",
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf/%s_%s_%s.grid",
       RASPA_DIRECTORY,
       ForceField,
       Framework[CurrentSystem].Name[0],
@@ -897,7 +897,7 @@ void ReadVDWGrid(void)
   VECTOR unit_cell_size;
   INT_VECTOR3 number_of_unit_cells;
   FILE *FilePtr;
-  char buffer[256];
+  char buffer[2048];
 
   fprintf(stderr, "Reading VDW grid\n");
 
@@ -906,8 +906,8 @@ void ReadVDWGrid(void)
 
   for(l=0;l<NumberOfGrids;l++)
   {
-    sprintf(buffer,"%s/share/raspa/grids",RASPA_DIRECTORY);
-    sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf/%s_%s_%s.grid",
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids",RASPA_DIRECTORY);
+    snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf/%s_%s_%s.grid",
         RASPA_DIRECTORY,
         ForceField,
         Framework[CurrentSystem].Name[0],
@@ -969,7 +969,7 @@ int WriteCoulombGrid(void)
 {
   int i,j,k,m,max_size;
   FILE *FilePtr;
-  char buffer[256],name[256];
+  char buffer[2048],name[256];
 
   switch(ChargeMethod)
   {
@@ -987,20 +987,20 @@ int WriteCoulombGrid(void)
 
   max_size=NumberOfCoulombGridPoints.x*NumberOfCoulombGridPoints.y*NumberOfCoulombGridPoints.z;
 
-  sprintf(buffer,"%s/share/raspa/grids",RASPA_DIRECTORY);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids",RASPA_DIRECTORY);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s",RASPA_DIRECTORY,ForceField,Framework[CurrentSystem].Name[0]);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s",RASPA_DIRECTORY,ForceField,Framework[CurrentSystem].Name[0]);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf",RASPA_DIRECTORY,ForceField,
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf",RASPA_DIRECTORY,ForceField,
     Framework[CurrentSystem].Name[0],(double)SpacingCoulombGrid);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d",RASPA_DIRECTORY,ForceField,
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d",RASPA_DIRECTORY,ForceField,
     Framework[CurrentSystem].Name[0],(double)SpacingCoulombGrid,
     NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z);
   mkdir(buffer,S_IRWXU);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d/%s_%s_%s.grid",
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d/%s_%s_%s.grid",
       RASPA_DIRECTORY,
       ForceField,
       Framework[CurrentSystem].Name[0],
@@ -1042,7 +1042,7 @@ void ReadCoulombGrid(void)
   VECTOR unit_cell_size;
   REAL ewald_precision;
   FILE *FilePtr;
-  char buffer[256],name[256];
+  char buffer[2048],name[256];
 
   if (STREAM)
   {
@@ -1064,8 +1064,8 @@ void ReadCoulombGrid(void)
       break;
   }
 
-  sprintf(buffer,"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
-  sprintf(buffer,"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d/%s_%s_%s.grid",
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s",RASPA_DIRECTORY,ForceField);
+  snprintf(buffer,sizeof(buffer),"%s/share/raspa/grids/%s/%s/%lf/%dx%dx%d/%s_%s_%s.grid",
       RASPA_DIRECTORY,
       ForceField,
       Framework[CurrentSystem].Name[0],

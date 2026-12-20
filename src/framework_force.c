@@ -2860,7 +2860,7 @@ int CalculateFrameworkIntraVDWForce(void)
             case 0:
               break;
             case 1:
-              ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0];
+              ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
               if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
                 ReductionA=1.0+PseudoAtoms[typeA].AnisotropicDisplacement;
               else
@@ -2884,8 +2884,8 @@ int CalculateFrameworkIntraVDWForce(void)
                   break;
                 case ANISOTROPIC_MID_POINT:
                   ReductionA=PseudoAtoms[typeA].AnisotropicDisplacement;
-                  ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0];
-                  ConnectedAtomA2=Framework[CurrentSystem].Neighbours[f1][i][1];
+                  ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                  ConnectedAtomA2=Framework[CurrentSystem].Neighbours[f1][i][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                   pos=Framework[CurrentSystem].Atoms[f1][i].Position;
                   posA1=Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Position;
                   posA2=Framework[CurrentSystem].Atoms[f1][ConnectedAtomA2].Position;
@@ -2932,7 +2932,7 @@ int CalculateFrameworkIntraVDWForce(void)
                 case 0:
                   break;
                 case 1:
-                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][j][0];
+                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][j][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
                   if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
                     ReductionB=1.0+PseudoAtoms[typeB].AnisotropicDisplacement;
                   else
@@ -2956,8 +2956,8 @@ int CalculateFrameworkIntraVDWForce(void)
                       break;
                     case ANISOTROPIC_MID_POINT:
                       ReductionB=PseudoAtoms[typeB].AnisotropicDisplacement;
-                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][j][0];
-                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][j][1];
+                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][j][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][j][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                       pos=Framework[CurrentSystem].Atoms[f1][j].Position;
                       posB1=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Position;
                       posB2=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB2].Position;
@@ -3201,7 +3201,7 @@ int CalculateFrameworkIntraVDWForce(void)
             case 0:
               break;
             case 1:
-              ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0];
+              ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
               if(PseudoAtoms[typeA].AnisotropicType==RELATIVE)
                 ReductionA=1.0+PseudoAtoms[typeA].AnisotropicDisplacement;
               else
@@ -3225,8 +3225,8 @@ int CalculateFrameworkIntraVDWForce(void)
                   break;
                 case ANISOTROPIC_MID_POINT:
                   ReductionA=PseudoAtoms[typeA].AnisotropicDisplacement;
-                  ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0];
-                  ConnectedAtomA2=Framework[CurrentSystem].Neighbours[f1][i][1];
+                  ConnectedAtomA1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                  ConnectedAtomA2=Framework[CurrentSystem].Neighbours[f1][i][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                   pos=Framework[CurrentSystem].Atoms[f1][i].Position;
                   posA1=Framework[CurrentSystem].Atoms[f1][ConnectedAtomA1].Position;
                   posA2=Framework[CurrentSystem].Atoms[f1][ConnectedAtomA2].Position;
@@ -3272,7 +3272,7 @@ int CalculateFrameworkIntraVDWForce(void)
               case 0:
                 break;
               case 1:
-                ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f2][j][0];
+                ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f2][j][0]%Framework[CurrentSystem].NumberOfAtoms[f2];
                 if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
                   ReductionB=1.0+PseudoAtoms[typeB].AnisotropicDisplacement;
                 else
@@ -3296,8 +3296,8 @@ int CalculateFrameworkIntraVDWForce(void)
                     break;
                   case ANISOTROPIC_MID_POINT:
                     ReductionB=PseudoAtoms[typeB].AnisotropicDisplacement;
-                    ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f2][j][0];
-                    ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f2][j][1];
+                    ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f2][j][0]%Framework[CurrentSystem].NumberOfAtoms[f2];
+                    ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f2][j][1]%Framework[CurrentSystem].NumberOfAtoms[f2];
                     pos=Framework[CurrentSystem].Atoms[f2][j].Position;
                     posB1=Framework[CurrentSystem].Atoms[f2][ConnectedAtomB1].Position;
                     posB2=Framework[CurrentSystem].Atoms[f2][ConnectedAtomB2].Position;
@@ -4397,7 +4397,7 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                 case 0:
                   break;
                 case 1:
-                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0];
+                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
                   if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
                     ReductionB=1.0+PseudoAtoms[typeB].AnisotropicDisplacement;
                   else
@@ -4421,8 +4421,8 @@ void CalculateFrameworkAdsorbateVDWForce(void)
                       break;
                     case ANISOTROPIC_MID_POINT:
                       ReductionB=PseudoAtoms[typeB].AnisotropicDisplacement;
-                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0];
-                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][k][1];
+                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][k][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                       pos=Framework[CurrentSystem].Atoms[f1][k].Position;
                       posB1=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Position;
                       posB2=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB2].Position;
@@ -4785,7 +4785,7 @@ void CalculateFrameworkCationVDWForce(void)
                 case 0:
                   break;
                 case 1:
-                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0];
+                  ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
                   if(PseudoAtoms[typeB].AnisotropicType==RELATIVE)
                     ReductionB=1.0+PseudoAtoms[typeB].AnisotropicDisplacement;
                   else
@@ -4809,8 +4809,8 @@ void CalculateFrameworkCationVDWForce(void)
                       break;
                     case ANISOTROPIC_MID_POINT:
                       ReductionB=PseudoAtoms[typeB].AnisotropicDisplacement;
-                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0];
-                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][k][1];
+                      ConnectedAtomB1=Framework[CurrentSystem].Neighbours[f1][k][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+                      ConnectedAtomB2=Framework[CurrentSystem].Neighbours[f1][k][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
                       pos=Framework[CurrentSystem].Atoms[f1][k].Position;
                       posB1=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB1].Position;
                       posB2=Framework[CurrentSystem].Atoms[f1][ConnectedAtomB2].Position;
@@ -6743,7 +6743,7 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
     switch(Framework[CurrentSystem].Connectivity[f1][i])
     {
       case 1:
-        A1=Framework[CurrentSystem].Neighbours[f1][i][0];
+        A1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
         if(PseudoAtoms[type].AnisotropicType==RELATIVE)
         {
           if(!flexible) return;
@@ -6795,8 +6795,8 @@ static void AddAnisotropicSiteForceFramework(int f1,int i,VECTOR dr,REAL force_f
           fprintf(stderr, "ERROR: 'ANISOTROPIC_BISECTION' not implemented yet in the replica VDW force routines\n");
           exit(0);
         }
-        A1=Framework[CurrentSystem].Neighbours[f1][i][0];
-        A2=Framework[CurrentSystem].Neighbours[f1][i][1];
+        A1=Framework[CurrentSystem].Neighbours[f1][i][0]%Framework[CurrentSystem].NumberOfAtoms[f1];
+        A2=Framework[CurrentSystem].Neighbours[f1][i][1]%Framework[CurrentSystem].NumberOfAtoms[f1];
         pos=Atoms[i].Position;
         posA1=Atoms[A1].Position;
         posA2=Atoms[A2].Position;

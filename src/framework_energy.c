@@ -4349,8 +4349,12 @@ void CalculateEnergyDifferenceFrameworkMoveCharge(int atom_id)
       }
 
       // compute the charge-bond-dipole interactions
+      // (a bond-dipole that contains the moved atom moves as well: its pair with the moved charge is computed
+      // with the old and new dipole in the loop over the bond-dipoles of the moved atom below)
       for(j=0;j<Framework[CurrentSystem].NumberOfBondDipoles[f1];j++)
       {
+        if((f1==CurrentFramework)&&((Framework[CurrentSystem].BondDipoles[f1][j].A==atom_id)||(Framework[CurrentSystem].BondDipoles[f1][j].B==atom_id)))
+          continue;
         if(f1!=CurrentFramework?TRUE:!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][atom_id][j],2))
         {
           DipoleMagnitudeB=Framework[CurrentSystem].BondDipoleMagnitude[f1][j];
@@ -4457,8 +4461,11 @@ void CalculateEnergyDifferenceFrameworkMoveCharge(int atom_id)
           }
 
           // compute the bond-dipole-bond-dipole interactions
+          // (no self-interaction; a pair of two bond-dipoles that both contain the moved atom is computed once, for j>i)
           for(j=0;j<Framework[CurrentSystem].NumberOfBondDipoles[f1];j++)
           {
+            if((f1==CurrentFramework)&&((j==i)||((j<i)&&((Framework[CurrentSystem].BondDipoles[f1][j].A==atom_id)||(Framework[CurrentSystem].BondDipoles[f1][j].B==atom_id)))))
+              continue;
             if(f1!=CurrentFramework?TRUE:!BITVAL(Framework[CurrentSystem].ExclusionMatrix[f1][i][j],3))
             {
               DipoleMagnitudeB=Framework[CurrentSystem].BondDipoleMagnitude[f1][j];

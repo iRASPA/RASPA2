@@ -2482,8 +2482,7 @@ REAL_MATRIX3x3 ComputeStrainDerivativeNumerically(void)
         ReplicaShift[ncell].z=Box[CurrentSystem].az*k1+Box[CurrentSystem].bz*k2+Box[CurrentSystem].cz*k3;
         ncell++;
       }
-  InverseBoxMatrix(&ReplicaBox[CurrentSystem],&InverseBox[CurrentSystem]);
-  InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
+  CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
   PlaceFrameworkInBoxFromReferenceValues();
   PlaceAdsorbateAtomsInBoxFromReferenceValues();
@@ -4340,7 +4339,7 @@ void TestEnergyForcesHessian(void)
       for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[f1];j++)
         fprintf(FilePtr,"Framework Atom: %-5d %-2d Position: %24.20f %24.20f %24.20f   Force: %18.12f %18.12f %18.12f Fixed: %d %d %d\n",
                   j,
-                  CurrentFramework,
+                  f1,
                   (double)Framework[CurrentSystem].Atoms[f1][j].Position.x,
                   (double)Framework[CurrentSystem].Atoms[f1][j].Position.y,
                   (double)Framework[CurrentSystem].Atoms[f1][j].Position.z,
@@ -4391,7 +4390,7 @@ void TestEnergyForcesHessian(void)
           force=Adsorbates[CurrentSystem][m].Atoms[A].Force;
 
           fprintf(FilePtr,"Molecule: %-5d  Atom: %-5d  Position: %18.12f %18.12f %18.12f  Force: %18.12f %18.12f %18.12f\n",
-                  i,A,pos.x,pos.y,pos.z,force.x,force.y,force.z);
+                  m,A,pos.x,pos.y,pos.z,force.x,force.y,force.z);
 
         }
       }
