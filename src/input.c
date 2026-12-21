@@ -178,6 +178,22 @@ static int ScanWordShift(char *arguments,char *word)
   return 2;
 }
 
+// as ScanWordShift for the per-system word lists of the input ('Ensemble NVT NPT', 'BlockPockets yes no', ...): the
+// word is read into 'word' (not into the keyword, which would then match later keywords), and a missing value is an
+// input error (the do-while loops over the systems would not end)
+static int ScanInputWordShift(char *arguments,char *word,const char *keyword)
+{
+  int r;
+
+  r=ScanWordShift(arguments,word);
+  if(r<1)
+  {
+    fprintf(stderr,"Input error in '%s'-command: missing value\n",keyword);
+    exit(1);
+  }
+  return r;
+}
+
 static int ScanIntShift(char *arguments,int *value)
 {
   int n=0,r;
@@ -212,6 +228,27 @@ static void CheckRestartIndex(int index,int size,const char *what,const char *ke
   }
 }
 
+// a step size read from a restart-file (written with 6 decimals): the current value is kept when it is the same within
+// that precision (an untuned default stays bit-identical)
+static void SetRestartStepSize(REAL *value,REAL read)
+{
+  if(fabs((double)(*value)-(double)read)>5.0e-7) *value=read;
+}
+
+// checks the current framework of a per-framework input keyword: it has to follow 'Framework <n>' and 'FrameworkName'.
+// Keywords before the first 'Framework'/'Box' section apply to framework 0 of system 0; such a keyword has no framework
+// to apply to in a system without frameworks and is ignored there if 'IgnoreWithoutFrameworks' is TRUE.
+// Returns TRUE if Framework[CurrentSystem].<keyword>[CurrentFramework] can be set.
+static int CheckCurrentFrameworkInput(const char *keyword,int IgnoreWithoutFrameworks)
+{
+  if((CurrentFramework>=0)&&(CurrentFramework<Framework[CurrentSystem].NumberOfFrameworks)) return TRUE;
+  if(IgnoreWithoutFrameworks&&(CurrentFramework>=0)&&(Framework[CurrentSystem].NumberOfFrameworks==0)) return FALSE;
+  fprintf(stderr,"Input error in '%s'-command: no framework to apply it to in system %d (it has to follow 'Framework <n>' and 'FrameworkName')\n",
+          keyword,CurrentSystem);
+  exit(1);
+  return FALSE;
+}
+
 // Reads at most 'length-1' characters from a file into a buffer
 // The character sequence is zero-terminated
 // more characters then the line are discarded
@@ -222,8 +259,9 @@ static void ReadPerSystemInputValue(char *arguments,const char *keyword,REAL *va
 {
   int sys;
   double value;
+  char word[64];
 
-  if(sscanf(arguments," system %d : %lf",&sys,&value)!=2)
+  if((sscanf(arguments," %63[A-Za-z] %d : %lf",word,&sys,&value)!=3)||(strcasecmp(word,"system")!=0))
   {
     sys=CurrentSystem;
     if(sscanf(arguments,"%lf",&value)!=1)
@@ -317,7 +355,7 @@ int ReadInput(char *input)
   int i,j,k,l,m,n,index,nr_sites;
   int Restart,RestartStyle,Type;
   int StartingBead,Swapable,A1,B1,AtomIndex;
-  char string[1024],keyword[1024],firstargument[1024],arguments[16384];
+  char string[1024],keyword[1024],firstargument[1024],arguments[16384],word[1024];
   char *line,*tokptr,*arg_pointer,*tmp;
   REAL det,r;
   REAL A,B,C,tempd;
@@ -770,6 +808,9 @@ int ReadInput(char *input)
   for (line=strtok_r(tmp, "\n", &tokptr); line; line=strtok_r(NULL, "\n", &tokptr))
   {
     strcpy(keyword,"keyword");
+    // a keyword without a value must not see the value of the previous line
+    arguments[0]='\0';
+    firstargument[0]='\0';
     sscanf(line,"%s%[^\n]",keyword,arguments);
     if(strcasecmp("FileNameAppend",keyword)==0)
     {
@@ -786,6 +827,9 @@ int ReadInput(char *input)
   {
     // extract first word
     strcpy(keyword,"keyword");
+    // a keyword without a value must not see the value of the previous line
+    arguments[0]='\0';
+    firstargument[0]='\0';
     sscanf(line,"%s%[^\n]",keyword,arguments);
     sscanf(arguments,"%s",firstargument);
 
@@ -1175,6 +1219,9 @@ int ReadInput(char *input)
   {
     // extract first word
     strcpy(keyword,"keyword");
+    // a keyword without a value must not see the value of the previous line
+    arguments[0]='\0';
+    firstargument[0]='\0';
     sscanf(line,"%s%[^\n]",keyword,arguments);
     sscanf(arguments,"%s",firstargument);
 
@@ -1199,6 +1246,11 @@ int ReadInput(char *input)
       {
         arg_pointer+=n;
         NumberOfPressuresOnLine++;
+      }
+      if(NumberOfPressuresOnLine==0)
+      {
+        fprintf(stderr, "Input error in 'ExternalPressure'-command: no pressure given\n");
+        exit(1);
       }
       // all systems share the loop over the pressure points: the pressures are allocated per system for
       // 'NumberOfIsothermPressures' points, so all 'ExternalPressure' lines must list the same number of pressures
@@ -1687,6 +1739,10 @@ int ReadInput(char *input)
   }
 
   // final pass, most memory is now already allocated
+  // (keywords before the first 'Framework'/'Box' section apply to system 0 and its framework 0; the second pass left
+  // CurrentSystem at the last 'Framework <n>')
+  CurrentSystem=0;
+  CurrentFramework=0;
   CurrentComponent=0;
   CurrentReaction=0;
   // Added by Ambroise de Izarra
@@ -1702,6 +1758,9 @@ int ReadInput(char *input)
 
     // extract first word
     strcpy(keyword,"keyword");
+    // a keyword without a value must not see the value of the previous line
+    arguments[0]='\0';
+    firstargument[0]='\0';
     sscanf(line,"%s%[^\n]",keyword,arguments);
     sscanf(arguments,"%s",firstargument);
 
@@ -2500,31 +2559,31 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("NVE",keyword)==0)
+          if(strcasecmp("NVE",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NVE;
-          if(strcasecmp("NVT",keyword)==0)
+          if(strcasecmp("NVT",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NVT;
-          if(strcasecmp("NPT",keyword)==0)
+          if(strcasecmp("NPT",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPT;
-          if(strcasecmp("NPH",keyword)==0)
+          if(strcasecmp("NPH",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPH;
-          if(strcasecmp("NPTPR",keyword)==0)
+          if(strcasecmp("NPTPR",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR;
-          if(strcasecmp("NPHPR",keyword)==0)
+          if(strcasecmp("NPHPR",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPHPR;
-          if(strcasecmp("MuPT",keyword)==0)
+          if(strcasecmp("MuPT",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=MuPT;
-          if(strcasecmp("MuVT",keyword)==0)
+          if(strcasecmp("MuVT",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=MuVT;
-          if(strcasecmp("MuPTPR",keyword)==0)
+          if(strcasecmp("MuPTPR",word)==0)
             Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=MuPTPR;
-          if(strcasecmp("NPTPR_ISO",keyword)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
-          if(strcasecmp("NPTPR_ANISO",keyword)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
-          if(strcasecmp("NPTPR_MONO",keyword)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
-          if(strcasecmp("NPTPR_UPPER",keyword)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
-          if(strcasecmp("NPTPR_MONO_UPPER",keyword)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
+          if(strcasecmp("NPTPR_ISO",word)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
+          if(strcasecmp("NPTPR_ANISO",word)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
+          if(strcasecmp("NPTPR_MONO",word)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
+          if(strcasecmp("NPTPR_UPPER",word)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
+          if(strcasecmp("NPTPR_MONO_UPPER",word)==0) {Ensemble[index]=InitEnsemble[index]=RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
 
           index++;
         }
@@ -2535,22 +2594,22 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("NVE",keyword)==0) InitEnsemble[index]=NVE;
-          if(strcasecmp("NVT",keyword)==0) InitEnsemble[index]=NVT;
-          if(strcasecmp("NPT",keyword)==0) InitEnsemble[index]=NPT;
-          if(strcasecmp("NPH",keyword)==0) InitEnsemble[index]=NPH;
-          if(strcasecmp("NPTPR",keyword)==0) InitEnsemble[index]=NPTPR;
-          if(strcasecmp("NPHPR",keyword)==0) InitEnsemble[index]=NPHPR;
-          if(strcasecmp("MuPT",keyword)==0) InitEnsemble[index]=MuPT;
-          if(strcasecmp("MuVT",keyword)==0) InitEnsemble[index]=MuVT;
-          if(strcasecmp("MuPTPR",keyword)==0) InitEnsemble[index]=MuPTPR;
-          if(strcasecmp("NPTPR_ISO",keyword)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
-          if(strcasecmp("NPTPR_ANISO",keyword)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
-          if(strcasecmp("NPTPR_MONO",keyword)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
-          if(strcasecmp("NPTPR_UPPER",keyword)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
-          if(strcasecmp("NPTPR_MONO_UPPER",keyword)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
+          if(strcasecmp("NVE",word)==0) InitEnsemble[index]=NVE;
+          if(strcasecmp("NVT",word)==0) InitEnsemble[index]=NVT;
+          if(strcasecmp("NPT",word)==0) InitEnsemble[index]=NPT;
+          if(strcasecmp("NPH",word)==0) InitEnsemble[index]=NPH;
+          if(strcasecmp("NPTPR",word)==0) InitEnsemble[index]=NPTPR;
+          if(strcasecmp("NPHPR",word)==0) InitEnsemble[index]=NPHPR;
+          if(strcasecmp("MuPT",word)==0) InitEnsemble[index]=MuPT;
+          if(strcasecmp("MuVT",word)==0) InitEnsemble[index]=MuVT;
+          if(strcasecmp("MuPTPR",word)==0) InitEnsemble[index]=MuPTPR;
+          if(strcasecmp("NPTPR_ISO",word)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
+          if(strcasecmp("NPTPR_ANISO",word)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
+          if(strcasecmp("NPTPR_MONO",word)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
+          if(strcasecmp("NPTPR_UPPER",word)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
+          if(strcasecmp("NPTPR_MONO_UPPER",word)==0) {InitEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2560,22 +2619,22 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("NVE",keyword)==0) RunEnsemble[index]=NVE;
-          if(strcasecmp("NVT",keyword)==0) RunEnsemble[index]=NVT;
-          if(strcasecmp("NPT",keyword)==0) RunEnsemble[index]=NPT;
-          if(strcasecmp("NPH",keyword)==0) RunEnsemble[index]=NPH;
-          if(strcasecmp("NPTPR",keyword)==0) RunEnsemble[index]=NPTPR;
-          if(strcasecmp("NPHPR",keyword)==0) RunEnsemble[index]=NPHPR;
-          if(strcasecmp("MuPT",keyword)==0) RunEnsemble[index]=MuPT;
-          if(strcasecmp("MuVT",keyword)==0) RunEnsemble[index]=MuVT;
-          if(strcasecmp("MuPTPR",keyword)==0) RunEnsemble[index]=MuPTPR;
-          if(strcasecmp("NPTPR_ISO",keyword)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
-          if(strcasecmp("NPTPR_ANISO",keyword)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
-          if(strcasecmp("NPTPR_MONO",keyword)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
-          if(strcasecmp("NPTPR_UPPER",keyword)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
-          if(strcasecmp("NPTPR_MONO_UPPER",keyword)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
+          if(strcasecmp("NVE",word)==0) RunEnsemble[index]=NVE;
+          if(strcasecmp("NVT",word)==0) RunEnsemble[index]=NVT;
+          if(strcasecmp("NPT",word)==0) RunEnsemble[index]=NPT;
+          if(strcasecmp("NPH",word)==0) RunEnsemble[index]=NPH;
+          if(strcasecmp("NPTPR",word)==0) RunEnsemble[index]=NPTPR;
+          if(strcasecmp("NPHPR",word)==0) RunEnsemble[index]=NPHPR;
+          if(strcasecmp("MuPT",word)==0) RunEnsemble[index]=MuPT;
+          if(strcasecmp("MuVT",word)==0) RunEnsemble[index]=MuVT;
+          if(strcasecmp("MuPTPR",word)==0) RunEnsemble[index]=MuPTPR;
+          if(strcasecmp("NPTPR_ISO",word)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ISOTROPIC;}
+          if(strcasecmp("NPTPR_ANISO",word)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=ANISOTROPIC;}
+          if(strcasecmp("NPTPR_MONO",word)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC;}
+          if(strcasecmp("NPTPR_UPPER",word)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;}
+          if(strcasecmp("NPTPR_MONO_UPPER",word)==0) {RunEnsemble[index]=NPTPR; NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;}
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2585,14 +2644,14 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("Regular",keyword)==0) NPTPRCellType[index]=REGULAR;
-          if(strcasecmp("Monoclinic",keyword)==0) NPTPRCellType[index]=MONOCLINIC;
-          if(strcasecmp("RegularUpperTriangle",keyword)==0) NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;
-          if(strcasecmp("MonoclinicUpperTriangle",keyword)==0) NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;
-          if(strcasecmp("Isotropic",keyword)==0) NPTPRCellType[index]=ISOTROPIC;
-          if(strcasecmp("Anisotropic",keyword)==0) NPTPRCellType[index]=ANISOTROPIC;
+          if(strcasecmp("Regular",word)==0) NPTPRCellType[index]=REGULAR;
+          if(strcasecmp("Monoclinic",word)==0) NPTPRCellType[index]=MONOCLINIC;
+          if(strcasecmp("RegularUpperTriangle",word)==0) NPTPRCellType[index]=REGULAR_UPPER_TRIANGLE;
+          if(strcasecmp("MonoclinicUpperTriangle",word)==0) NPTPRCellType[index]=MONOCLINIC_UPPER_TRIANGLE;
+          if(strcasecmp("Isotropic",word)==0) NPTPRCellType[index]=ISOTROPIC;
+          if(strcasecmp("Anisotropic",word)==0) NPTPRCellType[index]=ANISOTROPIC;
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2603,11 +2662,11 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("Alpha",keyword)==0) MonoclinicAngleType[index]=MONOCLINIC_ALPHA_ANGLE;
-          if(strcasecmp("Beta",keyword)==0) MonoclinicAngleType[index]=MONOCLINIC_BETA_ANGLE;
-          if(strcasecmp("Gamma",keyword)==0) MonoclinicAngleType[index]=MONOCLINIC_GAMMA_ANGLE;
+          if(strcasecmp("Alpha",word)==0) MonoclinicAngleType[index]=MONOCLINIC_ALPHA_ANGLE;
+          if(strcasecmp("Beta",word)==0) MonoclinicAngleType[index]=MONOCLINIC_BETA_ANGLE;
+          if(strcasecmp("Gamma",word)==0) MonoclinicAngleType[index]=MONOCLINIC_GAMMA_ANGLE;
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2639,6 +2698,18 @@ int ReadInput(char *input)
     {
       if(sscanf(arguments,"%d",&CurrentSystem))
       {
+        if((CurrentSystem<0)||(CurrentSystem>=NumberOfSystems))
+        {
+          fprintf(stderr, "Input error in 'BoxMatrix'-command: the number of the system is incorrect (%d given, 0 <= system-number < %d)\n",CurrentSystem,NumberOfSystems);
+          exit(0);
+        }
+
+        if(strlen(Framework[CurrentSystem].Name[0])>0)
+        {
+          fprintf(stderr, "Input error in 'BoxMatrix'-command: the number of the system %d is already taken\n",CurrentSystem);
+          exit(0);
+        }
+
         strcpy(arguments, strtok_r(NULL, "\n", &tokptr));
         sscanf(arguments,"%lf %lf %lf\n",&Box[CurrentSystem].ax,&Box[CurrentSystem].bx,&Box[CurrentSystem].cx);
         strcpy(arguments, strtok_r(NULL, "\n", &tokptr));
@@ -2662,7 +2733,7 @@ int ReadInput(char *input)
 
         InitializeBox[CurrentSystem]=FALSE;
 
-        sprintf(Framework[CurrentSystem].Name[CurrentFramework],"Box");
+        sprintf(Framework[CurrentSystem].Name[0],"Box");
       }
     }
     if((strcasecmp("BoxLengths",keyword)==0)||(strcasecmp("CellLengths",keyword)==0))
@@ -2718,6 +2789,7 @@ int ReadInput(char *input)
     if(strcasecmp("FrameworkName",keyword)==0)
     {
       CurrentFramework++;
+      CheckCurrentFrameworkInput(keyword,FALSE);
       sscanf(arguments,"%s",Framework[CurrentSystem].Name[CurrentFramework]);
     }
     if(strcasecmp("FrameworkDefinitions",keyword)==0) sscanf(arguments,"%s",Framework[CurrentSystem].FrameworkDefinitions);
@@ -2733,17 +2805,17 @@ int ReadInput(char *input)
     if(strcasecmp("FrameworkIntra14VDWScalingValue",keyword)==0) sscanf(arguments,"%lf",&Framework[CurrentSystem].Intra14VDWScalingValue);
     if(strcasecmp("FrameworkIntra14ChargeChargeScalingValue",keyword)==0) sscanf(arguments,"%lf",&Framework[CurrentSystem].Intra14ChargeChargeScalingValue);
 
-    if(strcasecmp("CalculateSpaceGroup",keyword)==0)
+    if((strcasecmp("CalculateSpaceGroup",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].CalculateSpaceGroup[CurrentFramework]=TRUE;
       if(strcasecmp("no",firstargument)==0) Framework[CurrentSystem].CalculateSpaceGroup[CurrentFramework]=FALSE;
     }
-    if(strcasecmp("RemoveAtomNumberCodeFromLabel",keyword)==0)
+    if((strcasecmp("RemoveAtomNumberCodeFromLabel",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].RemoveAtomNumberCodeFromLabel[CurrentFramework]=TRUE;
       if(strcasecmp("no",firstargument)==0) Framework[CurrentSystem].RemoveAtomNumberCodeFromLabel[CurrentFramework]=FALSE;
     }
-    if(strcasecmp("AddAtomNumberCodeToLabel",keyword)==0)
+    if((strcasecmp("AddAtomNumberCodeToLabel",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].AddAtomNumberCodeToLabel[CurrentFramework]=TRUE;
       if(strcasecmp("no",firstargument)==0) Framework[CurrentSystem].AddAtomNumberCodeToLabel[CurrentFramework]=FALSE;
@@ -2760,7 +2832,7 @@ int ReadInput(char *input)
    }
     // Added by Ambroise de Izarra
     //-------------------------------------------------------------------
-    if(strcasecmp("PrintInteractionIndexAtoms",keyword)==0)
+    if((strcasecmp("PrintInteractionIndexAtoms",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].PrintInteractionIndex[CurrentFramework]=TRUE;
       if(strcasecmp("no",firstargument)==0) Framework[CurrentSystem].PrintInteractionIndex[CurrentFramework]=FALSE;
@@ -2771,7 +2843,7 @@ int ReadInput(char *input)
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].RestrictFrameworkAtomsToBox=TRUE;
       if(strcasecmp("no",firstargument)==0) Framework[CurrentSystem].RestrictFrameworkAtomsToBox=FALSE;
     }
-    if(strcasecmp("InputFileType",keyword)==0)
+    if((strcasecmp("InputFileType",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("xyz",firstargument)==0) Framework[CurrentSystem].InputFileType[CurrentFramework]=XYZ_FORMAT;
       if(strcasecmp("mol",firstargument)==0) Framework[CurrentSystem].InputFileType[CurrentFramework]=MOL_FORMAT;
@@ -2784,11 +2856,11 @@ int ReadInput(char *input)
          &NumberOfUnitCells[CurrentSystem].y,&NumberOfUnitCells[CurrentSystem].z);
     if(strcasecmp("ReplicaUnitCells",keyword)==0) sscanf(arguments,"%d %d %d\n",&NumberOfReplicaCells[CurrentSystem].x,
          &NumberOfReplicaCells[CurrentSystem].y,&NumberOfReplicaCells[CurrentSystem].z);
-    if(strcasecmp("ShiftUnitCells",keyword)==0) sscanf(arguments,"%lf %lf %lf",
+    if((strcasecmp("ShiftUnitCells",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE)) sscanf(arguments,"%lf %lf %lf",
          &Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].x,
          &Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].y,
          &Framework[CurrentSystem].ShiftUnitCell[CurrentFramework].z);
-    if(strcasecmp("FlexibleFramework",keyword)==0)
+    if((strcasecmp("FlexibleFramework",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE))
     {
       if(strcasecmp("yes",firstargument)==0)
       {
@@ -2828,10 +2900,10 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("yes",keyword)==0) Components[CurrentComponent].BlockPockets[index]=TRUE;
-          if(strcasecmp("no",keyword)==0) Components[CurrentComponent].BlockPockets[index]=FALSE;
+          if(strcasecmp("yes",word)==0) Components[CurrentComponent].BlockPockets[index]=TRUE;
+          if(strcasecmp("no",word)==0) Components[CurrentComponent].BlockPockets[index]=FALSE;
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2846,9 +2918,9 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          strcpy(Components[CurrentComponent].BlockPocketsFilename[index],keyword);
+          strcpy(Components[CurrentComponent].BlockPocketsFilename[index],word);
           index++;
         }
       }while(index<NumberOfSystems);
@@ -2858,10 +2930,10 @@ int ReadInput(char *input)
       index=0;
       do
       {
-        if(ScanWordShift(arguments,keyword)>0)
+        if(ScanInputWordShift(arguments,word,keyword)>0)
         {
-          if(strcasecmp("yes",keyword)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=ComputeFreeEnergyProfile[index]=TRUE;
-          if(strcasecmp("no",keyword)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=FALSE;
+          if(strcasecmp("yes",word)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=ComputeFreeEnergyProfile[index]=TRUE;
+          if(strcasecmp("no",word)==0) Components[CurrentComponent].ComputeFreeEnergyProfile[index]=FALSE;
           index++;
         }
       }while(index<NumberOfSystems);
@@ -3866,6 +3938,7 @@ int ReadInput(char *input)
 
     if((strcasecmp("OrientationFrameworkBond",keyword)==0)||(strcasecmp("orientation_framework_bond",keyword)==0))
     {
+      CheckCurrentFrameworkInput(keyword,FALSE);
       // allocate additional memory for this modification rule
       OrientationFrameworkBonds[CurrentSystem][CurrentFramework]=(char(*)[2][256])realloc(
             OrientationFrameworkBonds[CurrentSystem][CurrentFramework],
@@ -6356,7 +6429,7 @@ int ReadInput(char *input)
     }
 
     // create frameworks
-    if(strcasecmp("FrameworkProbability",keyword)==0) sscanf(arguments,"%lf",&Framework[CurrentSystem].FrameworkProbability[CurrentFramework]);
+    if((strcasecmp("FrameworkProbability",keyword)==0)&&CheckCurrentFrameworkInput(keyword,TRUE)) sscanf(arguments,"%lf",&Framework[CurrentSystem].FrameworkProbability[CurrentFramework]);
     if(strcasecmp("FrameworkExclusion",keyword)==0)
     {
       if(strcasecmp("yes",firstargument)==0) Framework[CurrentSystem].FrameworkExclusion=TRUE;
@@ -6731,6 +6804,20 @@ int ReadInput(char *input)
   for(i=0;i<NumberOfComponents;i++)
   {
     ReadComponentDefinition(i);
+
+    // no reaction fractional molecules yet (-1): the ones not read from a restart-file are created at start-up
+    {
+      int sys,rx,s1;
+      for(sys=0;sys<NumberOfSystems;sys++)
+        for(rx=0;rx<NumberOfReactions;rx++)
+        {
+          for(s1=0;s1<ReactantsStoichiometry[rx][i];s1++)
+            Components[i].ReactantFractionalMolecules[sys][rx][s1]=-1;
+          for(s1=0;s1<ProductsStoichiometry[rx][i];s1++)
+            Components[i].ProductFractionalMolecules[sys][rx][s1]=-1;
+        }
+    }
+
     if(Components[i].StartingBead>=Components[i].NumberOfAtoms)
     {
       fprintf(stderr, "Starting bead (%d) not within number of atoms: %d\n",
@@ -8619,88 +8706,38 @@ int ReadInput(char *input)
     NumberOfReactionAdsorbateMolecules[CurrentSystem]=0;
     NumberOfReactionCationMolecules[CurrentSystem]=0;
 
+    // reactions for which reaction fractional molecules were created (they start at lambda 0.5)
+    int *ReactionMoleculesCreated=(int*)calloc(MAX2(NumberOfReactions,1),sizeof(int));
+
     for(j=0;j<NumberOfComponents;j++)
     {
-      // the are no molecules present from a restart-file -> create reaction fractional molecules
-      if(Components[j].NumberOfMolecules[CurrentSystem]==0)
+      // create the reaction fractional molecules that are not present from a restart-file (an index that was not read
+      // is -1: a new run, or a restart-file of a run without these reactions); the ones read are counted
+      for(k=0;k<NumberOfReactions;k++)
       {
-        for(k=0;k<NumberOfReactions;k++)
+        for(l=0;l<ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];l++)
         {
-          // only reactions in which this component takes part (a spectator component with zero molecules
-          // must not reset the lambda of a reaction read from the restart-file)
-          if((ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j])>0)
-            CFCRXMCLambda[CurrentSystem][k]=0.5;
-          for(l=0;l<ReactantsStoichiometry[k][j];l++)
+          int *slot=(l<ReactantsStoichiometry[k][j])?&Components[j].ReactantFractionalMolecules[CurrentSystem][k][l]:
+                                                     &Components[j].ProductFractionalMolecules[CurrentSystem][k][l-ReactantsStoichiometry[k][j]];
+          if((*slot)<0)
           {
             if(Components[j].ExtraFrameworkMolecule)
             {
               MakeInitialCations(1,j);
-              Components[j].ReactantFractionalMolecules[CurrentSystem][k][l]=NumberOfCationMolecules[CurrentSystem]-1;
-              NumberOfReactionMolecules[CurrentSystem]++;
-              NumberOfReactionCationMolecules[CurrentSystem]++;
-
-              for(m=0;m<Components[j].NumberOfAtoms;m++)
-              {
-                Cations[CurrentSystem][NumberOfCationMolecules[CurrentSystem]-1].Atoms[m].CFVDWScalingParameter=0.999999;
-                Cations[CurrentSystem][NumberOfCationMolecules[CurrentSystem]-1].Atoms[m].CFChargeScalingParameter=pow(0.999999,5);
-              }
+              *slot=NumberOfCationMolecules[CurrentSystem]-1;
             }
             else
             {
               MakeInitialAdsorbates(1,j);
-              Components[j].ReactantFractionalMolecules[CurrentSystem][k][l]=NumberOfAdsorbateMolecules[CurrentSystem]-1;
-              NumberOfReactionMolecules[CurrentSystem]++;
-              NumberOfReactionAdsorbateMolecules[CurrentSystem]++;
-
-              for(m=0;m<Components[j].NumberOfAtoms;m++)
-              {
-                Adsorbates[CurrentSystem][NumberOfAdsorbateMolecules[CurrentSystem]-1].Atoms[m].CFVDWScalingParameter=0.999999;
-                Adsorbates[CurrentSystem][NumberOfAdsorbateMolecules[CurrentSystem]-1].Atoms[m].CFChargeScalingParameter=pow(0.999999,5);
-              }
+              *slot=NumberOfAdsorbateMolecules[CurrentSystem]-1;
             }
+            ReactionMoleculesCreated[k]=TRUE;
           }
-
-          for(l=0;l<ProductsStoichiometry[k][j];l++)
-          {
-            if(Components[j].ExtraFrameworkMolecule)
-            {
-              MakeInitialCations(1,j);
-              Components[j].ProductFractionalMolecules[CurrentSystem][k][l]=NumberOfCationMolecules[CurrentSystem]-1;
-              NumberOfReactionMolecules[CurrentSystem]++;
-              NumberOfReactionCationMolecules[CurrentSystem]++;
-
-              for(m=0;m<Components[j].NumberOfAtoms;m++)
-              {
-                Cations[CurrentSystem][NumberOfCationMolecules[CurrentSystem]-1].Atoms[m].CFVDWScalingParameter=0.999999;
-                Cations[CurrentSystem][NumberOfCationMolecules[CurrentSystem]-1].Atoms[m].CFChargeScalingParameter=pow(0.999999,5);
-              }
-            }
-            else
-            {
-              MakeInitialAdsorbates(1,j);
-              Components[j].ProductFractionalMolecules[CurrentSystem][k][l]=NumberOfAdsorbateMolecules[CurrentSystem]-1;
-              NumberOfReactionMolecules[CurrentSystem]++;
-              NumberOfReactionAdsorbateMolecules[CurrentSystem]++;
-
-              for(m=0;m<Components[j].NumberOfAtoms;m++)
-              {
-                Adsorbates[CurrentSystem][NumberOfAdsorbateMolecules[CurrentSystem]-1].Atoms[m].CFVDWScalingParameter=0.999999;
-                Adsorbates[CurrentSystem][NumberOfAdsorbateMolecules[CurrentSystem]-1].Atoms[m].CFChargeScalingParameter=pow(0.999999,5);
-              }
-            }
-          }
-        }
-      }
-      else if(Restart)
-      {
-        // the reaction fractional molecules are read from the restart-file
-        for(k=0;k<NumberOfReactions;k++)
-        {
-          NumberOfReactionMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
+          NumberOfReactionMolecules[CurrentSystem]++;
           if(Components[j].ExtraFrameworkMolecule)
-            NumberOfReactionCationMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
+            NumberOfReactionCationMolecules[CurrentSystem]++;
           else
-            NumberOfReactionAdsorbateMolecules[CurrentSystem]+=ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];
+            NumberOfReactionAdsorbateMolecules[CurrentSystem]++;
         }
       }
 
@@ -8711,6 +8748,43 @@ int ReadInput(char *input)
           for(m=0;m<Components[j].NumberOfAtoms;m++)
             NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[j].Type[m]]++;
     }
+
+    // a reaction with created fractional molecules starts at lambda 0.5; the scalings of its reactant molecules are
+    // 1-lambda and of its product molecules lambda (as in the CFC-RXMC lambda move)
+    for(k=0;k<NumberOfReactions;k++)
+    {
+      if(!ReactionMoleculesCreated[k]) continue;
+      CFCRXMCLambda[CurrentSystem][k]=0.5;
+      for(j=0;j<NumberOfComponents;j++)
+      {
+        for(l=0;l<ReactantsStoichiometry[k][j]+ProductsStoichiometry[k][j];l++)
+        {
+          REAL scaling;
+          ATOM *atoms;
+
+          if(l<ReactantsStoichiometry[k][j])
+          {
+            index=Components[j].ReactantFractionalMolecules[CurrentSystem][k][l];
+            scaling=1.0-CFCRXMCLambda[CurrentSystem][k];
+          }
+          else
+          {
+            index=Components[j].ProductFractionalMolecules[CurrentSystem][k][l-ReactantsStoichiometry[k][j]];
+            scaling=CFCRXMCLambda[CurrentSystem][k];
+          }
+          if(Components[j].ExtraFrameworkMolecule)
+            atoms=Cations[CurrentSystem][index].Atoms;
+          else
+            atoms=Adsorbates[CurrentSystem][index].Atoms;
+          for(m=0;m<Components[j].NumberOfAtoms;m++)
+          {
+            atoms[m].CFVDWScalingParameter=scaling;
+            atoms[m].CFChargeScalingParameter=pow(scaling,5);
+          }
+        }
+      }
+    }
+    free(ReactionMoleculesCreated);
   }
 
 
@@ -10419,6 +10493,78 @@ void ReadRestartFile(void)
         }
       }
 
+      if(strcasecmp(keyword,"Maximum-rotation-change")==0)
+      {
+        int_temp1=0;
+        temp1=temp2=temp3=0.0;
+        if(sscanf(arguments,"component %d: %lf%*[ ,]%lf%*[ ,]%lf",&int_temp1,&temp1,&temp2,&temp3)==4)
+        {
+          CheckRestartIndex(int_temp1,NumberOfComponents,"component",keyword);
+          SetRestartStepSize(&MaximumRotation[CurrentSystem][int_temp1].x,temp1);
+          SetRestartStepSize(&MaximumRotation[CurrentSystem][int_temp1].y,temp2);
+          SetRestartStepSize(&MaximumRotation[CurrentSystem][int_temp1].z,temp3);
+        }
+      }
+
+      // the tuned maximum changes of the system moves (written by the restart-file, they replace the input and the defaults)
+      if(strcasecmp(keyword,"Maximum-volume-change:")==0)
+      {
+        temp1=0.0;
+        if((sscanf(arguments,"%lf",&temp1)==1)&&(temp1>0.0))
+          SetRestartStepSize(&MaximumVolumeChange[CurrentSystem],temp1);
+      }
+      if(strcasecmp(keyword,"Maximum-Gibbs-volume-change:")==0)
+      {
+        temp1=0.0;
+        if((sscanf(arguments,"%lf",&temp1)==1)&&(temp1>0.0))
+          SetRestartStepSize(&MaximumGibbsVolumeChange[CurrentSystem],temp1);
+      }
+      if(strcasecmp(keyword,"Maximum-box-shape-change:")==0)
+      {
+        double m[9];
+        if(sscanf(arguments,"%lf %lf %lf%*[ ,]%lf %lf %lf%*[ ,]%lf %lf %lf",&m[0],&m[1],&m[2],&m[3],&m[4],&m[5],&m[6],&m[7],&m[8])==9)
+        {
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].ax,m[0]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].bx,m[1]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].cx,m[2]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].ay,m[3]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].by,m[4]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].cy,m[5]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].az,m[6]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].bz,m[7]);
+          SetRestartStepSize(&MaximumBoxShapeChange[CurrentSystem].cz,m[8]);
+        }
+      }
+      // the framework-change step sizes are per pseudo-atom type (matched by name; types not in this force field are skipped)
+      // (older restart-files wrote 'Maximum-translation-change framework <n>' with the values of the types 0..NumberOfFrameworks-1:
+      // these lines are not read, the 'component' parse of that keyword above does not match them)
+      if(strcasecmp(keyword,"Maximum-framework-change")==0)
+      {
+        char TypeName[256];
+        temp1=0.0;
+        if(sscanf(arguments,"pseudo-atom %*d (%255[^)]): %lf",TypeName,&temp1)==2)
+        {
+          int_temp1=ReturnPossiblePseudoAtomNumber(TypeName);
+          if((int_temp1>=0)&&(int_temp1<NumberOfPseudoAtoms)&&(temp1>0.0))
+            SetRestartStepSize(&FrameworkMaximumTranslation[CurrentSystem][int_temp1],temp1);
+        }
+      }
+      if(strcasecmp(keyword,"Maximum-translation-shift-change")==0)
+      {
+        int_temp1=0;
+        temp1=temp2=temp3=0.0;
+        if(sscanf(arguments,"framework %d: %lf %lf %lf",&int_temp1,&temp1,&temp2,&temp3)==4)
+        {
+          CheckRestartIndex(int_temp1,Framework[CurrentSystem].NumberOfFrameworks,"framework",keyword);
+          if((temp1>0.0)&&(temp2>0.0)&&(temp3>0.0))
+          {
+            SetRestartStepSize(&FrameworkMaximumShiftTranslation[CurrentSystem][int_temp1].x,temp1);
+            SetRestartStepSize(&FrameworkMaximumShiftTranslation[CurrentSystem][int_temp1].y,temp2);
+            SetRestartStepSize(&FrameworkMaximumShiftTranslation[CurrentSystem][int_temp1].z,temp3);
+          }
+        }
+      }
+
       // Read CFRXMC settings
       //------------------------------------------------------------------------------
       if(strcasecmp(keyword,"Number-of-biasing-factors-reaction:")==0)
@@ -10715,9 +10861,12 @@ void ReadRestartFile(void)
     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
 
     // the unit cell can be read from the restart-file as well (used e.g. by the grids)
-    if(fabs(UnitCellBox[CurrentSystem].ax*(UnitCellBox[CurrentSystem].by*UnitCellBox[CurrentSystem].cz-UnitCellBox[CurrentSystem].bz*UnitCellBox[CurrentSystem].cy)-
+    // (in 2D the inverse only uses the a- and b-vectors, and c is zero for a box: test the 2D determinant)
+    if(((Dimension==2)&&(fabs(UnitCellBox[CurrentSystem].ax*UnitCellBox[CurrentSystem].by-UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].bx)>0.0))||
+       ((Dimension!=2)&&
+        (fabs(UnitCellBox[CurrentSystem].ax*(UnitCellBox[CurrentSystem].by*UnitCellBox[CurrentSystem].cz-UnitCellBox[CurrentSystem].bz*UnitCellBox[CurrentSystem].cy)-
             UnitCellBox[CurrentSystem].bx*(UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].cz-UnitCellBox[CurrentSystem].az*UnitCellBox[CurrentSystem].cy)+
-            UnitCellBox[CurrentSystem].cx*(UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].bz-UnitCellBox[CurrentSystem].az*UnitCellBox[CurrentSystem].by))>0.0)
+            UnitCellBox[CurrentSystem].cx*(UnitCellBox[CurrentSystem].ay*UnitCellBox[CurrentSystem].bz-UnitCellBox[CurrentSystem].az*UnitCellBox[CurrentSystem].by))>0.0)))
       InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);

@@ -5957,13 +5957,13 @@ void PrintAdsorbateBendTorsionEnergyStatus(void)
       dr.x=Dab.x-dot_ab*Dbc.x;
       dr.y=Dab.y-dot_ab*Dbc.y;
       dr.z=Dab.z-dot_ab*Dbc.z;
-      r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+      r=MAX2((REAL)1.0e-8,sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z)));
       dr.x/=r; dr.y/=r; dr.z/=r;
 
       ds.x=Dcd.x-dot_cd*Dbc.x;
       ds.y=Dcd.y-dot_cd*Dbc.y;
       ds.z=Dcd.z-dot_cd*Dbc.z;
-      s=sqrt(SQR(ds.x)+SQR(ds.y)+SQR(ds.z));
+      s=MAX2((REAL)1.0e-8,sqrt(SQR(ds.x)+SQR(ds.y)+SQR(ds.z)));
       ds.x/=s; ds.y/=s; ds.z/=s;
 
       CosPhi=dr.x*ds.x+dr.y*ds.y+dr.z*ds.z;
@@ -7198,13 +7198,13 @@ void PrintCationBendTorsionEnergyStatus(void)
       dr.x=Dab.x-dot_ab*Dbc.x;
       dr.y=Dab.y-dot_ab*Dbc.y;
       dr.z=Dab.z-dot_ab*Dbc.z;
-      r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
+      r=MAX2((REAL)1.0e-8,sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z)));
       dr.x/=r; dr.y/=r; dr.z/=r;
 
       ds.x=Dcd.x-dot_cd*Dbc.x;
       ds.y=Dcd.y-dot_cd*Dbc.y;
       ds.z=Dcd.z-dot_cd*Dbc.z;
-      s=sqrt(SQR(ds.x)+SQR(ds.y)+SQR(ds.z));
+      s=MAX2((REAL)1.0e-8,sqrt(SQR(ds.x)+SQR(ds.y)+SQR(ds.z)));
       ds.x/=s; ds.y/=s; ds.z/=s;
 
       CosPhi=dr.x*ds.x+dr.y*ds.y+dr.z*ds.z;

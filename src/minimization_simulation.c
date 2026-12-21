@@ -60,6 +60,7 @@
 #include "recrossing.h"
 #include "minimization.h"
 #include "numerical.h"
+#include "equations_of_state.h"
 
 void MinimalizationSimulation(void)
 {
@@ -73,6 +74,12 @@ void MinimalizationSimulation(void)
   CurrentSystem=0;
 
   fprintf(stderr, "Starting minimization\n");
+
+  // compute gas properties (as in 'MonteCarloSimulation' and 'MolecularDynamicsSimulation'):
+  // the pressure is converted to fugacities (needed by swap moves in the initialization cycles),
+  // and the framework mass/density and the loading conversion factors are set
+  ComputeGasPropertiesForAllSystems();
+  CurrentSystem=0;
 
   OpenOutputFile();
 

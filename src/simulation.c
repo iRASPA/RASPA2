@@ -772,17 +772,20 @@ void InitializeReplicaBox(void)
   int k1,k2,k3,ncell,imap;
 
   // 'ReplicaUnitCells' is the number of copies of the simulation box (which itself contains 'UnitCells' unit cells)
-  // in each direction: at least 1 (the box itself)
-  if((NumberOfReplicaCells[CurrentSystem].x<1)||(NumberOfReplicaCells[CurrentSystem].y<1)||(NumberOfReplicaCells[CurrentSystem].z<1))
+  // in each direction: at least 1 (the box itself); in 2D exactly 1 along c (there is no periodicity along z: the box vector c
+  // is zero for a 2D box, and copies along c would put every atom on top of itself)
+  if((NumberOfReplicaCells[CurrentSystem].x<1)||(NumberOfReplicaCells[CurrentSystem].y<1)||(NumberOfReplicaCells[CurrentSystem].z<1)||
+     ((Dimension==2)&&(NumberOfReplicaCells[CurrentSystem].z!=1)))
   {
     INT_VECTOR3 input=NumberOfReplicaCells[CurrentSystem];
 
     if(NumberOfReplicaCells[CurrentSystem].x<1) NumberOfReplicaCells[CurrentSystem].x=1;
     if(NumberOfReplicaCells[CurrentSystem].y<1) NumberOfReplicaCells[CurrentSystem].y=1;
     if(NumberOfReplicaCells[CurrentSystem].z<1) NumberOfReplicaCells[CurrentSystem].z=1;
+    if(Dimension==2) NumberOfReplicaCells[CurrentSystem].z=1;
 
     fprintf(stderr,"WARNING: 'ReplicaUnitCells %d %d %d' of system %d changed to %d %d %d (the number of copies of the simulation\n"
-                   "         box has to be at least 1 in each direction)\n",input.x,input.y,input.z,CurrentSystem,
+                   "         box has to be at least 1 in each direction, and 1 along c in 2D)\n",input.x,input.y,input.z,CurrentSystem,
                    NumberOfReplicaCells[CurrentSystem].x,NumberOfReplicaCells[CurrentSystem].y,NumberOfReplicaCells[CurrentSystem].z);
 
     // the warning (with the input and the used values) is printed in the output-file by 'PrintWarningStatus'

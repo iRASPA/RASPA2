@@ -2819,7 +2819,7 @@ void AllocateTransientComponentMemory(void)
       
       Components[comp].HasCharges=Components[SolventIndex].HasCharges;
       for(j=0;j<Components[comp].NumberOfAtoms;j++)
-        Components[comp].HasCharges|=PseudoAtoms[Components[SolventIndex].Type[j]].HasCharges;
+        Components[comp].HasCharges|=PseudoAtoms[Components[comp].Type[j]].HasCharges;
       
       Components[comp].NumberOfCharges=0;
       for(j=0;j<Components[comp].NumberOfAtoms;j++)

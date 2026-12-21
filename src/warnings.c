@@ -59,14 +59,19 @@ int (*NumberOfWarningValues)[MAX_NUMBER_OF_WARNINGS];
 char (*WarningValues)[MAX_NUMBER_OF_WARNINGS][MAX_NUMBER_OF_WARNING_ARGUMENTS][32];
 
 
-// an atom of a RATTLE constraint that RATTLE can not handle: fixed in only one or two directions, or an atom of a rigid
-// framework (the integrator never moves those, while RATTLE would)
+static int ConstraintAtomInRigidGroup(int sys,ATOM *atom);
+
+// an atom of a RATTLE constraint that RATTLE can not handle: fixed in only one or two directions, an atom of a rigid
+// framework (the integrator never moves those, while RATTLE would), or an atom of a rigid group of an adsorbate or cation
+// (RATTLE moves the atom as a free point mass, but the integrator rebuilds the atom positions and velocities of a rigid
+// group from its center of mass and orientation, 'CreateCartesianPositions'/'CreateCartesianVelocities')
 static int ConstraintAtomNotSupported(int sys,ATOM *atom)
 {
   int f1,n;
 
   n=atom->Fixed.x+atom->Fixed.y+atom->Fixed.z;
   if((n>0)&&(n<3)) return TRUE;
+  if(ConstraintAtomInRigidGroup(sys,atom)) return TRUE;
   for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
     if((Framework[sys].FrameworkModels[f1]!=FLEXIBLE)&&(Framework[sys].Atoms[f1]!=NULL)&&
        (atom>=Framework[sys].Atoms[f1])&&(atom<Framework[sys].Atoms[f1]+Framework[sys].NumberOfAtoms[f1])) return TRUE;
@@ -630,6 +635,57 @@ void CheckForErrors(void)
     }
   }
 
+  // fractional molecules (CFCMC, CB/CFCMC, CF-Gibbs, CF-Widom, CFC-RXMC): only the Lennard-Jones potentials (plain, smoothed3,
+  // smoothed5) and the zero potential have a continuous-fractional (lambda-scaled) version ('ChangeVDWtoCFVDW', potentials.c).
+  // Any other VDW potential of a pseudo-atom type of such a component would act at full strength at every lambda.
+  // (the charges are scaled with lambda separately, for every charge method)
+  {
+    int f1,sys,k,*used;
+
+    used=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    for(i=0;i<NumberOfComponents;i++)
+      for(k=0;k<Components[i].NumberOfAtoms;k++)
+        used[Components[i].Type[k]]=TRUE;
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        for(k=0;k<Framework[sys].NumberOfAtoms[f1];k++)
+          used[Framework[sys].Atoms[f1][k].Type]=TRUE;
+    for(i=0;i<NumberOfPseudoAtoms;i++)
+      for(j=0;j<NumberOfPseudoAtoms;j++)
+      {
+        // the WCA potential is defined as the Lennard-Jones potential shifted up by epsilon and truncated at its minimum
+        // 2^(1/6) sigma ('PotentialValue'); unshifted ('truncated' in force_field_mixing_rules.def/force_field.def) it jumps
+        // by epsilon at the minimum, which the energy-based (impulsive) pressure correction does not describe
+        if((PotentialType[i][j]==WCA)&&(!ShiftPotential[i][j])&&used[i]&&used[j])
+        {
+          fprintf(stderr,"ERROR: the WCA potential of the pair %s-%s is truncated (not shifted): the WCA potential is defined as\n"
+                         "       the shifted Lennard-Jones potential; use 'shifted' for this pair in 'force_field_mixing_rules.def' or\n"
+                         "       'force_field.def'.\n",PseudoAtoms[i].Name,PseudoAtoms[j].Name);
+          exit(1);
+        }
+        if((PseudoAtoms[i].CF||PseudoAtoms[j].CF)&&used[i]&&used[j])
+        {
+          switch(PotentialType[i][j])
+          {
+            case UNDEFINED_POTENTIAL:
+            case ZERO_POTENTIAL:
+            case ZERO_POTENTIAL_CONTINUOUS_FRACTIONAL:
+            case LENNARD_JONES_CONTINUOUS_FRACTIONAL:
+            case LENNARD_JONES_CONTINUOUS_FRACTIONAL_SMOOTHED3:
+            case LENNARD_JONES_CONTINUOUS_FRACTIONAL_SMOOTHED5:
+              break;
+            default:
+              fprintf(stderr,"ERROR: the VDW potential of the pair %s-%s is not supported for fractional molecules (CFCMC, CB/CFCMC,\n"
+                             "       CFCMC-Gibbs, CFCMC-Widom, CFC-RXMC): only 'LENNARD_JONES', 'LENNARD_JONES_SMOOTHED3', 'LENNARD_JONES_SMOOTHED5'\n"
+                             "       and 'NONE' have a version that is scaled with lambda; this potential would act at full strength.\n",
+                             PseudoAtoms[i].Name,PseudoAtoms[j].Name);
+              exit(1);
+          }
+        }
+      }
+    free(used);
+  }
+
   // the minimizer ('EvaluateDerivatives', also used for the vibrational spectra) has no bond-dipole interactions
   // (neither the real-space part nor the Fourier part of the Ewald summation)
   if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==SPECTRA))
@@ -825,10 +881,10 @@ void CheckForErrors(void)
            (Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0))
           MoleculesChange=TRUE;
     }
-    // the reaction, alchemical and osmostat moves are only run in Monte Carlo
+    // the reaction move is run wherever the Monte Carlo moves are run; the alchemical and osmostat moves only in Monte Carlo
+    if(MonteCarloMovesAreRun()&&(NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)) MoleculesChange=TRUE;
     if(SimulationType==MONTE_CARLO)
     {
-      if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)) MoleculesChange=TRUE;
       if((NumberAlchemicalReactions>0)&&((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
         MoleculesChange=TRUE;
     }
@@ -946,6 +1002,60 @@ void CheckForErrors(void)
                   Components[i].Name);
           exit(1);
         }
+    }
+  }
+
+  // the chiral-inversion move ('ChiralInversionMove') changes the type of the molecules of components A and B
+  // ('ParallelMolFractionComponentA/B') and swaps their fractional molecules: it is rejected whenever only one of the two components
+  // has a fractional molecule in the system. That is always the case for the Gibbs CFCMC moves with a single fractional molecule
+  // (CFGibbsSwapFractionalMoleculeToOtherBox, CFGibbsLambdaChange, CFGibbsFractionalToInteger; each fractional molecule is in one box
+  // only), and when only one of the two components has CFCMC moves. The move also inverts the positions with the space group of the
+  // framework ('ChiralInversionCartesian'), which does not exist without a framework.
+  if(MonteCarloMovesAreRun()&&(ProbabilityChiralInversionMove>0.0))
+  {
+    if(SimulationSubType==GIBBS_CFCMC_SINGLE_FRACTIONAL_PARTICLE)
+    {
+      fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') is not supported with the Gibbs CFCMC moves with a\n");
+      fprintf(stderr, "       single fractional molecule ('CFGibbsSwapFractionalMoleculeToOtherBoxMoveProbability', 'CFGibbsLambdaChangeMoveProbability',\n");
+      fprintf(stderr, "       'CFGibbsFractionalToIntegerMoveProbability'): the fractional molecules of the two components are in different boxes.\n");
+      exit(1);
+    }
+    if((ParallelMolFractionComponentA>=0)&&(ParallelMolFractionComponentA<NumberOfComponents)&&
+       (ParallelMolFractionComponentB>=0)&&(ParallelMolFractionComponentB<NumberOfComponents))
+    {
+      for(j=0;j<NumberOfSystems;j++)
+        if((Components[ParallelMolFractionComponentA].CFMoleculePresent[j]?1:0)!=(Components[ParallelMolFractionComponentB].CFMoleculePresent[j]?1:0))
+        {
+          fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs CFCMC moves on both or on neither of the two\n");
+          fprintf(stderr, "       components '%s' and '%s' ('ParallelMolFractionComponentA/B', system %d): otherwise the move is always rejected.\n",
+                  Components[ParallelMolFractionComponentA].Name,Components[ParallelMolFractionComponentB].Name,j);
+          exit(1);
+        }
+    }
+    for(j=0;j<NumberOfSystems;j++)
+      if(Framework[j].FrameworkModel==NONE)
+      {
+        fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs a framework with an inversion centre (space\n");
+        fprintf(stderr, "       group); system %d has no framework.\n",j);
+        exit(1);
+      }
+  }
+
+  // the in-plane reinsertion ('ReinsertionInPlaneAdsorbateMove/CationMove') only implements the Cartesian translation directions
+  // (XYZ, XY, XZ, YZ, X, Y, Z): for the other directions the displacement is zero
+  if(MonteCarloMovesAreRun())
+  {
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      int dir=Components[i].TranslationDirection;
+      if((Components[i].FractionOfReinsertionInPlaneMove>0.0)&&
+         (dir!=XYZ_DIR)&&(dir!=XY_DIR)&&(dir!=XZ_DIR)&&(dir!=YZ_DIR)&&(dir!=X_DIR)&&(dir!=Y_DIR)&&(dir!=Z_DIR))
+      {
+        fprintf(stderr, "ERROR: component '%s': the in-plane reinsertion move ('ReinsertionInPlaneProbability') only supports the Cartesian\n",
+                Components[i].Name);
+        fprintf(stderr, "       'TranslationDirection' values XYZ, XY, XZ, YZ, X, Y and Z (for the others the molecule is not displaced).\n");
+        exit(1);
+      }
     }
   }
 
@@ -1262,8 +1372,8 @@ void CheckForErrors(void)
       if(bad)
       {
         fprintf(stderr, "ERROR: system %d: a distance/angle/dihedral constraint (RATTLE) involves an atom that is fixed in only one or two\n",j);
-        fprintf(stderr, "       directions, or an atom of a rigid framework; this is not supported in molecular dynamics (including the\n");
-        fprintf(stderr, "       hybrid MC/MD and alchemical moves and barrier recrossing).\n");
+        fprintf(stderr, "       directions, an atom of a rigid framework, or an atom of a rigid group of an adsorbate or cation; this is not\n");
+        fprintf(stderr, "       supported in molecular dynamics (including the hybrid MC/MD and alchemical moves and barrier recrossing).\n");
         exit(1);
       }
     }
@@ -1524,7 +1634,7 @@ void CheckForErrors(void)
            (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
            (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)))||
          (MuEnsemble&&(Components[i].FractionOfSwapMove>0.0))||
-         ((SimulationType==MONTE_CARLO)&&InReaction&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)))
+         (MonteCarloMovesAreRun()&&InReaction&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)))
       {
         fprintf(stderr,"ERROR: component '%s': restricted moves ('RestrictMovesToBox', 'RestrictMovesToPrism', 'RestrictMovesToCylinder',\n"
                        "       'RestrictMovesToSphere') are not supported with the insertion moves (swap, CFCMC/CB-CFCMC swap, Widom,\n"
@@ -1554,6 +1664,20 @@ void CheckForErrors(void)
                          Components[c].Name);
           exit(1);
         }
+      }
+
+      // the Widom-osmostat move integrates all molecules with NVE molecular dynamics (no hard walls) and uses the work
+      // without a test of the restricted regions: no component may have a restriction
+      if(ProbabilityWidomOsmostatCalculationMove>0.0)
+      {
+        for(c=0;c<NumberOfComponents;c++)
+          if(Components[c].RestrictMoves)
+          {
+            fprintf(stderr,"ERROR: component '%s': restricted moves ('RestrictMovesToBox', 'RestrictMovesToPrism', 'RestrictMovesToCylinder',\n"
+                           "       'RestrictMovesToSphere') are not supported with the Widom-osmostat move: its molecular-dynamics part\n"
+                           "       moves all molecules without the restriction.\n",Components[c].Name);
+            exit(1);
+          }
       }
     }
   }
@@ -1656,8 +1780,9 @@ void CheckForErrors(void)
         if((Components[i].CreateNumberOfMolecules&&(Components[i].CreateNumberOfMolecules[sys]>0))||
            Components[i].CFMoleculePresent[sys]||Components[i].RXMCMoleculesPresent[sys]) grown=TRUE;
 
-      // the moves that grow the molecule with CBMC (insertion, regrowth, identity change, Widom)
-      if(MonteCarloMovesAreRun()||(SimulationType==MOLECULAR_DYNAMICS))
+      // the moves that grow the molecule with CBMC (insertion, regrowth, identity change, Widom), when the Monte Carlo moves
+      // are run (Monte Carlo, and the Monte Carlo initialization cycles of molecular dynamics and minimization)
+      if(MonteCarloMovesAreRun())
       {
         if(ComponentIsInsertedAndDeleted(i)||
            (Components[i].FractionOfReinsertionMove>0.0)||(Components[i].FractionOfReinsertionInPlaceMove>0.0)||
@@ -1671,7 +1796,12 @@ void CheckForErrors(void)
             for(l=0;l<Components[k].NumberOfGibbsIdentityChanges;l++)
               if(Components[k].GibbsIdentityChanges[l]==i) grown=TRUE;
       }
-      if((SimulationType==MONTE_CARLO)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+      // molecular dynamics in the MuVT, MuPT and MuPTPR ensembles runs the swap move during the integration as well
+      if((SimulationType==MOLECULAR_DYNAMICS)&&(Components[i].FractionOfSwapMove>0.0))
+        for(sys=0;sys<NumberOfSystems;sys++)
+          if((InitEnsemble[sys]==MuVT)||(InitEnsemble[sys]==MuPT)||(InitEnsemble[sys]==MuPTPR)||
+             (RunEnsemble[sys]==MuVT)||(RunEnsemble[sys]==MuPT)||(RunEnsemble[sys]==MuPTPR)) grown=TRUE;
+      if(MonteCarloMovesAreRun()&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
         for(r=0;r<NumberOfReactions;r++)
           if((ReactantsStoichiometry[r][i]>0)||(ProductsStoichiometry[r][i]>0)) grown=TRUE;
 
@@ -1747,6 +1877,30 @@ void CheckForErrors(void)
                      "       consist of a single rigid group.\n",Components[SolventIndex].Name);
       exit(1);
     }
+
+    // the transient molecules take the polarizabilities, bond dipoles and anisotropic displacements of the solvent at every
+    // stage of the transformation: only the charges, masses and VDW parameters are interpolated between solvent and ions
+    if(ComputePolarization)
+    {
+      fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves can not be combined with polarization\n"
+                     "       ('ComputePolarization'): the polarizabilities are not interpolated between the solvent and the ions.\n");
+      exit(1);
+    }
+    if(Components[SolventIndex].NumberOfBondDipoles>0)
+    {
+      fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves do not support bond dipoles in the solvent\n"
+                     "       component '%s': the bond dipoles are not interpolated between the solvent and the ions.\n",
+                     Components[SolventIndex].Name);
+      exit(1);
+    }
+    for(j=0;j<Components[SolventIndex].NumberOfAtoms;j++)
+      if(PseudoAtoms[Components[SolventIndex].Type[j]].AnisotropicCorrection)
+      {
+        fprintf(stderr,"ERROR: the alchemical transformation and Widom-osmostat moves do not support anisotropic pseudo atoms in the\n"
+                       "       solvent component '%s': the anisotropic displacement is not interpolated between the solvent and the ions.\n",
+                       Components[SolventIndex].Name);
+        exit(1);
+      }
 
     // the solvent and salt molecules are selected, deleted and inserted in the list of adsorbates
     if(Components[SolventIndex].ExtraFrameworkMolecule)
@@ -2006,7 +2160,7 @@ void PrintWarningStatus(void)
         break;
       case REPLICA_UNIT_CELLS_CHANGED:
         if(NumberOfWarningValues[CurrentSystem][i]==6)
-          fprintf(FilePtr,"WARNING: REPLICAUNITCELLS %s %s %s CHANGED TO %s %s %s (THE NUMBER OF COPIES OF THE SIMULATION BOX IS AT LEAST 1)\n",
+          fprintf(FilePtr,"WARNING: REPLICAUNITCELLS %s %s %s CHANGED TO %s %s %s (THE NUMBER OF COPIES OF THE SIMULATION BOX IS AT LEAST 1, AND 1 ALONG C IN 2D)\n",
             WarningValues[CurrentSystem][i][0],WarningValues[CurrentSystem][i][1],WarningValues[CurrentSystem][i][2],
             WarningValues[CurrentSystem][i][3],WarningValues[CurrentSystem][i][4],WarningValues[CurrentSystem][i][5]);
         break;

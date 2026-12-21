@@ -1549,10 +1549,20 @@ void ReadComponentDefinition(int comp)
 
       for(j=0;j<NumberOfReactions;j++)
       {
+        // -1: no reaction fractional molecule yet (calloc would give 0 = alias of molecule 0); the missing ones are
+        // created at start-up, also when the restart-file has no reaction fractional molecules
         if(ReactantsStoichiometry[j][comp]>0)
+        {
           Components[comp].ReactantFractionalMolecules[i][j]=(int*)calloc(ReactantsStoichiometry[j][comp],sizeof(int));
+          for(k=0;k<ReactantsStoichiometry[j][comp];k++)
+            Components[comp].ReactantFractionalMolecules[i][j][k]=-1;
+        }
         if(ProductsStoichiometry[j][comp]>0)
+        {
           Components[comp].ProductFractionalMolecules[i][j]=(int*)calloc(ProductsStoichiometry[j][comp],sizeof(int));
+          for(k=0;k<ProductsStoichiometry[j][comp];k++)
+            Components[comp].ProductFractionalMolecules[i][j][k]=-1;
+        }
       }
     }
   }

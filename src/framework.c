@@ -6435,8 +6435,8 @@ void CellProperties(REAL_MATRIX3x3 *in,REAL_MATRIX3x3 *out,REAL *Volume)
       out->by=0.0;
       out->bz=(in->ax*in->bx+in->ay*in->by+in->az*in->bz)/(out->ax*out->ay);
 
-      // calculate volume of cell
-      *Volume=in->ax*in->by-in->ay*in->bx;
+      // calculate volume (area) of cell (positive also for a left-handed box, as in 3D)
+      *Volume=fabs(in->ax*in->by-in->ay*in->bx);
 
       // calculate cell perpendicular widths
       out->cx=*Volume/out->ay;

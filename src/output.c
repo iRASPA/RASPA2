@@ -7389,10 +7389,20 @@ void PrintRestartFile(void)
     fprintf(FilePtrOut,"========================================================================\n");
     fprintf(FilePtrOut,"Initial-framework-center-of-mass: %18.12f %18.12f %18.12f\n",(double)Framework[CurrentSystem].IntialCenterOfMassPosition.x,
       (double)Framework[CurrentSystem].IntialCenterOfMassPosition.y,(double)Framework[CurrentSystem].IntialCenterOfMassPosition.z);
+    // the maximum displacements of the framework-change move are per pseudo-atom type (written for the types of the framework)
+    {
+      int f,a,*present=(int*)calloc(MAX2(NumberOfPseudoAtoms,1),sizeof(int));
+      for(f=0;f<Framework[CurrentSystem].NumberOfFrameworks;f++)
+        for(a=0;a<Framework[CurrentSystem].NumberOfAtoms[f];a++)
+          present[Framework[CurrentSystem].Atoms[f][a].Type]=TRUE;
+      for(j=0;j<NumberOfPseudoAtoms;j++)
+        if(present[j])
+          fprintf(FilePtrOut,"Maximum-framework-change pseudo-atom %d (%s): %lf\n",j,PseudoAtoms[j].Name,
+             (double)FrameworkMaximumTranslation[CurrentSystem][j]);
+      free(present);
+    }
     for(j=0;j<Framework[CurrentSystem].NumberOfFrameworks;j++)
     {
-      fprintf(FilePtrOut,"Maximum-translation-change framework %d: %lf\n", j,
-         (double)FrameworkMaximumTranslation[CurrentSystem][j]);
       fprintf(FilePtrOut,"Maximum-translation-shift-change framework %d: %lf %lf %lf\n", j,
          (double)FrameworkMaximumShiftTranslation[CurrentSystem][j].x,(double)FrameworkMaximumShiftTranslation[CurrentSystem][j].y,(double)FrameworkMaximumShiftTranslation[CurrentSystem][j].z);
     }
@@ -7763,10 +7773,20 @@ void PrintRestartFile(void)
       fprintf(FilePtrOut,"========================================================================\n");
       fprintf(FilePtrOut,"Initial-framework-center-of-mass: %18.12f %18.12f %18.12f\n",(double)Framework[CurrentSystem].IntialCenterOfMassPosition.x,
         (double)Framework[CurrentSystem].IntialCenterOfMassPosition.y,(double)Framework[CurrentSystem].IntialCenterOfMassPosition.z);
+      // the maximum displacements of the framework-change move are per pseudo-atom type (written for the types of the framework)
+      {
+        int f,a,*present=(int*)calloc(MAX2(NumberOfPseudoAtoms,1),sizeof(int));
+        for(f=0;f<Framework[CurrentSystem].NumberOfFrameworks;f++)
+          for(a=0;a<Framework[CurrentSystem].NumberOfAtoms[f];a++)
+            present[Framework[CurrentSystem].Atoms[f][a].Type]=TRUE;
+        for(j=0;j<NumberOfPseudoAtoms;j++)
+          if(present[j])
+            fprintf(FilePtrOut,"Maximum-framework-change pseudo-atom %d (%s): %lf\n",j,PseudoAtoms[j].Name,
+               (double)FrameworkMaximumTranslation[CurrentSystem][j]);
+        free(present);
+      }
       for(j=0;j<Framework[CurrentSystem].NumberOfFrameworks;j++)
       {
-        fprintf(FilePtrOut,"Maximum-translation-change framework %d: %lf\n", j,
-           (double)FrameworkMaximumTranslation[CurrentSystem][j]);
         fprintf(FilePtrOut,"Maximum-translation-shift-change framework %d: %lf %lf %lf\n", j,
            (double)FrameworkMaximumShiftTranslation[CurrentSystem][j].x,(double)FrameworkMaximumShiftTranslation[CurrentSystem][j].y,(double)FrameworkMaximumShiftTranslation[CurrentSystem][j].z);
       }

@@ -11411,7 +11411,16 @@ REAL PotentialCorrection(int typeA,int typeB,REAL r)
       term4=SQR(term3);
       return (4.0/3.0)*arg1*CUBE(arg2)*(term2/3.0-term1)+arg3*24.0*arg1*r*(2.0*term4-term3);
     case WCA:
-      return 0.0;
+      // zero beyond its own cutoff rw=2^(1/6) p_1: the tail is the integral from r to rw (with the shift p_2 applied at rw)
+      // of 4*p_0*((p_1/r)^12-(p_1/r)^6)-p_2, zero when rw<=r
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=pow(2.0,1.0/6.0)*arg2;
+      if(arg4<=r) return 0.0;
+      term1=CUBE(arg2/r);
+      term2=CUBE(arg2/arg4);
+      return (4.0/3.0)*arg1*CUBE(arg2)*(((1.0/3.0)*CUBE(term1)-term1)-((1.0/3.0)*CUBE(term2)-term2))-arg3*(CUBE(arg4)-CUBE(r))/3.0;
     case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3:
     case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5:
       return 0.0;
@@ -11658,8 +11667,19 @@ REAL PotentialCorrection(int typeA,int typeB,REAL r)
     case MIE_SMOOTHED5:
       return 0.0;
     case MIE_CUTOFF:
+      // zero beyond its own cutoff p_4: the tail is the integral from r to p_4 of p_0/r^p_1-p_2/r^p_3, zero when p_4<=r
+      // (a shift p_5 is only applied at min(p_4,CutOffVDW), like the other shifted potentials the tail is unshifted)
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=PotentialParms[typeA][typeB][3];
+      arg5=PotentialParms[typeA][typeB][4];
+      if(arg5<=r) return 0.0;
+      return (arg1*pow(r,3.0-arg2)/(arg2-3.0)-arg3*pow(r,3.0-arg4)/(arg4-3.0))-
+             (arg1*pow(arg5,3.0-arg2)/(arg2-3.0)-arg3*pow(arg5,3.0-arg4)/(arg4-3.0));
     case MIE_SMOOTHED3_CUTOFF:
     case MIE_SMOOTHED5_CUTOFF:
+      // smoothed to zero at CutOffVDW
       return 0.0;
     case BORN_HUGGINS_MEYER:
       // p_0*exp(p_1*(p_2-r))-p_3/r^6-p_4/r^8
@@ -11739,7 +11759,17 @@ REAL PotentialCorrectionPressure(int typeA,int typeB,REAL r)
     case LENNARD_JONES_CONTINUOUS_FRACTIONAL_SMOOTHED5:
       return 0.0;
     case WCA:
-      return 0.0;
+      // zero beyond its own cutoff rw=2^(1/6) p_1: the integral of r^3 du/dr from r to rw, plus the jump at rw (zero when
+      // shifted there), zero when rw<=r
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=pow(2.0,1.0/6.0)*arg2;
+      if(arg4<=r) return 0.0;
+      term1=CUBE(arg2/r);
+      term2=CUBE(arg2/arg4);
+      return 8.0*arg1*CUBE(arg2)*((term1-(2.0/3.0)*CUBE(term1))-(term2-(2.0/3.0)*CUBE(term2)))
+             -CUBE(arg4)*(4.0*arg1*(SQR(SQR(term2))-SQR(term2))-arg3);
     case FEYNMAN_HIBBS_LENNARD_JONES:
       // 4*p_0*((p_1/r)^12-(p_1/r)^6)+(h_bar^2/(24 p_2 K_B T))*4*p_0*(132*(p_1/r)^12-30*(p_1/r)^6)/r^2
       // =============================================================================================
@@ -12007,8 +12037,20 @@ REAL PotentialCorrectionPressure(int typeA,int typeB,REAL r)
     case MIE_SMOOTHED5:
       return 0.0;
     case MIE_CUTOFF:
+      // zero beyond its own cutoff p_4: the integral of r^3 du/dr from r to p_4, plus the jump -p_4^3 u(p_4) at p_4,
+      // zero when p_4<=r
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=PotentialParms[typeA][typeB][1];
+      arg3=PotentialParms[typeA][typeB][2];
+      arg4=PotentialParms[typeA][typeB][3];
+      arg5=PotentialParms[typeA][typeB][4];
+      if(arg5<=r) return 0.0;
+      return ((arg3*arg4*pow(r,3.0-arg4))/(arg4-3.0)-(arg1*arg2*pow(r,3.0-arg2))/(arg2-3.0))-
+             ((arg3*arg4*pow(arg5,3.0-arg4))/(arg4-3.0)-(arg1*arg2*pow(arg5,3.0-arg2))/(arg2-3.0))-
+             CUBE(arg5)*(arg1/pow(arg5,arg2)-arg3/pow(arg5,arg4));
     case MIE_SMOOTHED3_CUTOFF:
     case MIE_SMOOTHED5_CUTOFF:
+      // smoothed to zero at CutOffVDW
       return 0.0;
     case BORN_HUGGINS_MEYER:
       // p_0*exp(p_1*(p_2-r))-p_3/r^6-p_4/r^8
@@ -12202,25 +12244,67 @@ REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractF
   return count;
 }
 
-// the impulsive correction to the strain derivative (-P*V) of truncated (not shifted, no tail-corrected) potentials:
+// the distance rc where the pair potential (i,j) jumps to zero and the energy u just inside it (the left limit), for the
+// impulsive cut-off correction; returns FALSE when there is no jump.
+// Potentials with their own cutoff (WCA at 2^(1/6) p_1, MIE_CUTOFF and MIE_SMOOTHED3/5_CUTOFF at p_4) are exactly zero
+// beyond it, so their tail correction is zero. When that cutoff lies inside CutOffVDW the jump is there, whatever the
+// tail-correction keyword: u is then 0 only if the potential is shifted there (WCA, MIE_CUTOFF), the smoothing of
+// MIE_SMOOTHED3/5_CUTOFF acts at CutOffVDW and does not remove the jump at p_4.
+// Otherwise the jump is at CutOffVDW for truncated (not shifted, not tail-corrected) potentials.
+static int ImpulsiveCutOff(int i,int j,REAL *rc,REAL *u)
+{
+  REAL rc_own;
+
+  switch(PotentialType[i][j])
+  {
+    case WCA:
+      rc_own=pow(2.0,1.0/6.0)*PotentialParms[i][j][1];
+      break;
+    case MIE_CUTOFF:
+    case MIE_SMOOTHED3_CUTOFF:
+    case MIE_SMOOTHED5_CUTOFF:
+      rc_own=PotentialParms[i][j][4];
+      break;
+    default:
+      rc_own=CutOffVDW;
+      break;
+  }
+
+  if(rc_own<CutOffVDW)
+  {
+    *rc=rc_own;
+    *u=PotentialValue(i,j,SQR(rc_own),1.0);
+    return TRUE;
+  }
+  if((!TailCorrection[i][j])&&(!ShiftPotential[i][j]))
+  {
+    *rc=CutOffVDW;
+    *u=PotentialValue(i,j,CutOffVDWSquared,1.0);
+    return TRUE;
+  }
+  return FALSE;
+}
+
+// the impulsive correction to the strain derivative (-P*V) of truncated potentials (see 'ImpulsiveCutOff'):
 // an ensemble-average correction for the discontinuity at the cutoff, it is not the derivative of the energy
 REAL ImpulsiveCutOffStrainDerivative(void)
 {
   int i,j;
   REAL pressure=0.0,*FrameworkCount;
+  REAL rc,u;
 
   FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
   FrameworkPseudoAtomCounts(FrameworkCount);
   for(i=0;i<NumberOfPseudoAtoms;i++)
     for(j=0;j<NumberOfPseudoAtoms;j++)
-      if((!TailCorrection[i][j])&&(!ShiftPotential[i][j]))
+      if(ImpulsiveCutOff(i,j,&rc,&u))
       {
         // in 2D ('Volume' is the area): P*A = (1/2) pi (N^2/A) rc^2 u(rc), the delta-function term of the 2D virial
         // -(1/2)<sum r u'(r)>; in 3D P*V = (2/3) pi (N^2/V) rc^3 u(rc)
         if(Dimension==2)
-          pressure+=0.5*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*SQR(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+          pressure+=0.5*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*SQR(rc)*u;
         else
-          pressure+=(2.0/3.0)*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+          pressure+=(2.0/3.0)*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*CUBE(rc)*u;
       }
   free(FrameworkCount);
   return pressure/Volume[CurrentSystem];
@@ -12230,6 +12314,7 @@ void CalculateTailCorrection(void)
 {
   int i,j;
   REAL energy,pressure,count;
+  REAL rc,u;
   REAL *FrameworkCount;
 
   FrameworkCount=(REAL*)calloc(NumberOfPseudoAtoms,sizeof(REAL));
@@ -12246,13 +12331,13 @@ void CalculateTailCorrection(void)
         energy+=2.0*M_PI*count*PotentialCorrection(i,j,CutOffVDW);
         pressure-=(2.0/3.0)*M_PI*count*PotentialCorrectionPressure(i,j,CutOffVDW);
       }
-      else if(!ShiftPotential[i][j])
+      if(ImpulsiveCutOff(i,j,&rc,&u))
       {
         // impulsive correction (in 2D, where 'Volume' is the area: (1/2) pi count rc^2 u(rc), see 'ImpulsiveCutOffStrainDerivative')
         if(Dimension==2)
-          pressure+=0.5*M_PI*count*SQR(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+          pressure+=0.5*M_PI*count*SQR(rc)*u;
         else
-          pressure+=(2.0/3.0)*M_PI*count*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+          pressure+=(2.0/3.0)*M_PI*count*CUBE(rc)*u;
       }
     }
   }

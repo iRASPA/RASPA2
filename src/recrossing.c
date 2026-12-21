@@ -146,18 +146,25 @@ int ReadMoleculePosition(FILE *fileptr)
   if(fscanf(FilePtr,"#NumberOfFrameworkAtoms:%d\n",&NumberOfFrameworkAtoms)!=1) return EOF;
   if(fscanf(FilePtr,"#Barrier:%lf %lf %lf\n",&s.x,&s.y,&s.z)!=3) return EOF;
 
-  // the positions are read into the molecules of the current system: the configuration can not contain more molecules
+  // the positions are read into the molecules of the current system: the configuration must contain exactly the molecules
+  // of the system (the molecule counts, degrees of freedom, and atom-type counts are not changed when reading)
   // (the first adsorbate is the tagged molecule that crosses the barrier: it has to be present)
-  if((NumberOfAdsorbates<1)||(NumberOfAdsorbates>NumberOfAdsorbateMolecules[CurrentSystem])||
-     (NumberOfCations<0)||(NumberOfCations>NumberOfCationMolecules[CurrentSystem]))
+  if((NumberOfAdsorbates<1)||(NumberOfAdsorbates!=NumberOfAdsorbateMolecules[CurrentSystem])||
+     (NumberOfCations!=NumberOfCationMolecules[CurrentSystem]))
   {
-    fprintf(stderr, "Error: the number of molecules of the dcTST-configuration (%d adsorbates, %d cations) does not fit the system (%d adsorbates, %d cations)\n",
+    fprintf(stderr, "Error: the number of molecules of the dcTST-configuration (%d adsorbates, %d cations) must be equal to the number of\n"
+                    "       molecules of the system (%d adsorbates, %d cations; at least 1 adsorbate, the tagged molecule)\n",
             NumberOfAdsorbates,NumberOfCations,NumberOfAdsorbateMolecules[CurrentSystem],NumberOfCationMolecules[CurrentSystem]);
     exit(1);
   }
-  NumberOfAdsorbateMolecules[CurrentSystem]=NumberOfAdsorbates;
-  NumberOfCationMolecules[CurrentSystem]=NumberOfCations;
-  Framework[CurrentSystem].TotalNumberOfAtoms=NumberOfFrameworkAtoms;
+  // the framework atoms are read per framework with the numbers of the current system: the total has to match
+  // (previously the total of the file was copied into the system)
+  if(NumberOfFrameworkAtoms!=Framework[CurrentSystem].TotalNumberOfAtoms)
+  {
+    fprintf(stderr, "Error: the number of framework atoms of the dcTST-configuration (%d) does not match the system (%d)\n",
+            NumberOfFrameworkAtoms,Framework[CurrentSystem].TotalNumberOfAtoms);
+    exit(1);
+  }
 
   // barrier position in Cartesian coordinates
   BarrierPosition[CurrentSystem].x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
@@ -611,6 +618,29 @@ int BarrierRecrossing(void)
   // as for the production run of molecular dynamics: NVE, unless another ensemble is specified in the input
   for(i=0;i<NumberOfSystems;i++)
     Ensemble[i]=RunEnsemble[i];
+
+  // core-shell frameworks: as in the production run of molecular dynamics ('MolecularDynamicsSimulation'), the shells move
+  // freely with their own mass, so their (free) degrees of freedom are counted ('ComputeDegreesOfFreedom' excludes them);
+  // this makes the temperature and the thermostat consistent with the kinetic energy, which includes the shells
+  for(CurrentSystem=0;CurrentSystem<NumberOfSystems;CurrentSystem++)
+  {
+    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+    {
+      int f1,nr_shell_free=0;
+
+      for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+      {
+        if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+        for(k=0;k<Framework[CurrentSystem].NumberOfAtoms[f1];k++)
+          if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][k].Type].CoreShell==SHELL)
+            nr_shell_free+=(Framework[CurrentSystem].Atoms[f1][k].Fixed.x?0:1)+(Framework[CurrentSystem].Atoms[f1][k].Fixed.y?0:1)+
+                           (Framework[CurrentSystem].Atoms[f1][k].Fixed.z?0:1);
+      }
+      DegreesOfFreedom[CurrentSystem]+=nr_shell_free;
+      DegreesOfFreedomTranslation[CurrentSystem]+=nr_shell_free;
+      DegreesOfFreedomFramework[CurrentSystem]+=nr_shell_free;
+    }
+  }
 
   BarrierStartBox=(REAL_MATRIX3x3*)calloc(NumberOfSystems,sizeof(REAL_MATRIX3x3));
   for(i=0;i<NumberOfSystems;i++)

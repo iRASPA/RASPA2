@@ -2906,6 +2906,7 @@ void SampleFreeEnergyProfile(int Switch)
   REAL q;
   int StoredNumberOfTrialPositions;
   int StoredNumberOfTrialPositionsFirstBead;
+  int attempts,blocked;
 
   switch(Switch)
   {
@@ -2971,16 +2972,26 @@ void SampleFreeEnergyProfile(int Switch)
             // the fractional position is used for the 'a','b','c'-mapping
             // the Cartesian position is used for the 'diagonal'-mappings
 
+            // the restricted region ('RestrictMoves') is tested at the Cartesian point 'C' where the molecule is grown
+            // (with more than one unit cell, 'A' is a fractional position of the unit cell, not of the box)
+            attempts=0;
             do
             {
               // generate random fractional point between 0.0 and 1.0 and try again when it is not inside the specified range
               A=GenerateRandomPointInCartesianUnitCellSpace();
-            }while(!ValidFractionalPoint(CurrentComponent,A));
 
-            // compute the Cartesian position 'C' in the first unit cell
-            C.x=UnitCellBox[CurrentSystem].ax*A.x+UnitCellBox[CurrentSystem].bx*A.y+UnitCellBox[CurrentSystem].cx*A.z;
-            C.y=UnitCellBox[CurrentSystem].ay*A.x+UnitCellBox[CurrentSystem].by*A.y+UnitCellBox[CurrentSystem].cy*A.z;
-            C.z=UnitCellBox[CurrentSystem].az*A.x+UnitCellBox[CurrentSystem].bz*A.y+UnitCellBox[CurrentSystem].cz*A.z;
+              // compute the Cartesian position 'C' in the first unit cell
+              C.x=UnitCellBox[CurrentSystem].ax*A.x+UnitCellBox[CurrentSystem].bx*A.y+UnitCellBox[CurrentSystem].cx*A.z;
+              C.y=UnitCellBox[CurrentSystem].ay*A.x+UnitCellBox[CurrentSystem].by*A.y+UnitCellBox[CurrentSystem].cy*A.z;
+              C.z=UnitCellBox[CurrentSystem].az*A.x+UnitCellBox[CurrentSystem].bz*A.y+UnitCellBox[CurrentSystem].cz*A.z;
+
+              if(++attempts>10000000)
+              {
+                fprintf(stderr,"ERROR: 'ComputeFreeEnergyProfile' of component '%s': no point of the first unit cell lies inside the\n"
+                               "       region of 'RestrictMoves' (the profile is sampled in the first unit cell)\n",Components[CurrentComponent].Name);
+                exit(1);
+              }
+            }while(!ValidCartesianPoint(CurrentComponent,C));
 
             // grow a trial molecule at position 'C' from scratch, the new Rosenbluth weight is stored in variable 'value'
             NewPosition[CurrentSystem][StartingBead]=C;
@@ -2998,7 +3009,13 @@ void SampleFreeEnergyProfile(int Switch)
             NumberOfTrialPositions=StoredNumberOfTrialPositions;
             NumberOfTrialPositionsForTheFirstBead=StoredNumberOfTrialPositionsFirstBead;
 
-            if(OVERLAP||BlockedPocket(NewPosition[CurrentSystem][StartingBead]))
+            // a molecule is 'blocked' when any of its atoms is inside a blocked pocket (as in 'WidomAdsorbateMove')
+            blocked=FALSE;
+            if(!OVERLAP)
+              for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
+                if(BlockedPocket(NewPosition[CurrentSystem][k])) blocked=TRUE;
+
+            if(OVERLAP||blocked)
               value=0.0; // set the Rosenbluth weight at zero if an overlap occurs or when the position is 'blocked'
             else
             {

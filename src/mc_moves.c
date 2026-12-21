@@ -149,7 +149,9 @@ static void ProjectInitialVelocitiesOnConstraints(void)
 // TRUE when the starting beads of all molecules of components with restricted moves ('RestrictMovesTo...') in 'system'
 // are inside their allowed regions; the moves that move all molecules (volume, box-shape, Gibbs-volume, hybrid MC/MD, and
 // chiral-inversion moves) reject a new state that has a molecule outside its region (the region acts as a hard wall)
-static int RestrictedMoleculesInsideRegions(int system)
+// 'SwapA' and 'SwapB' (or -1): molecules of component 'SwapA' are checked as component 'SwapB' and vice versa, i.e. with the
+// component they have after a move that exchanges the two types (chiral inversion)
+static int RestrictedMoleculesInsideRegionsSwapped(int system,int SwapA,int SwapB)
 {
   int m,comp,valid,StoredCurrentSystem;
 
@@ -159,17 +161,26 @@ static int RestrictedMoleculesInsideRegions(int system)
   for(m=0;(m<NumberOfAdsorbateMolecules[system])&&valid;m++)
   {
     comp=Adsorbates[system][m].Type;
+    if((SwapA>=0)&&(comp==SwapA)) comp=SwapB;
+    else if((SwapB>=0)&&(comp==SwapB)) comp=SwapA;
     if(Components[comp].RestrictMoves&&
        (!ValidCartesianPoint(comp,Adsorbates[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
   }
   for(m=0;(m<NumberOfCationMolecules[system])&&valid;m++)
   {
     comp=Cations[system][m].Type;
+    if((SwapA>=0)&&(comp==SwapA)) comp=SwapB;
+    else if((SwapB>=0)&&(comp==SwapB)) comp=SwapA;
     if(Components[comp].RestrictMoves&&
        (!ValidCartesianPoint(comp,Cations[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
   }
   CurrentSystem=StoredCurrentSystem;
   return valid;
+}
+
+static int RestrictedMoleculesInsideRegions(int system)
+{
+  return RestrictedMoleculesInsideRegionsSwapped(system,-1,-1);
 }
 
 // Modified by Ambroise de Izarra
@@ -1555,6 +1566,31 @@ VECTOR GetDisplacementVector(REAL vNew)
         s.y=0.0;
         s.z=vNew*MaximumTranslation[CurrentSystem][CurrentComponent].z;
       }
+      displacement.x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
+      displacement.y=UnitCellBox[CurrentSystem].ay*s.x+UnitCellBox[CurrentSystem].by*s.y+UnitCellBox[CurrentSystem].cy*s.z;
+      displacement.z=UnitCellBox[CurrentSystem].az*s.x+UnitCellBox[CurrentSystem].bz*s.y+UnitCellBox[CurrentSystem].cz*s.z;
+      break;
+    // displacements along a single unit-cell vector (fractional step, as for AB, AC and BC)
+    case A_DIR:
+      s.x=vNew*MaximumTranslation[CurrentSystem][CurrentComponent].x;
+      s.y=0.0;
+      s.z=0.0;
+      displacement.x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
+      displacement.y=UnitCellBox[CurrentSystem].ay*s.x+UnitCellBox[CurrentSystem].by*s.y+UnitCellBox[CurrentSystem].cy*s.z;
+      displacement.z=UnitCellBox[CurrentSystem].az*s.x+UnitCellBox[CurrentSystem].bz*s.y+UnitCellBox[CurrentSystem].cz*s.z;
+      break;
+    case B_DIR:
+      s.x=0.0;
+      s.y=vNew*MaximumTranslation[CurrentSystem][CurrentComponent].y;
+      s.z=0.0;
+      displacement.x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
+      displacement.y=UnitCellBox[CurrentSystem].ay*s.x+UnitCellBox[CurrentSystem].by*s.y+UnitCellBox[CurrentSystem].cy*s.z;
+      displacement.z=UnitCellBox[CurrentSystem].az*s.x+UnitCellBox[CurrentSystem].bz*s.y+UnitCellBox[CurrentSystem].cz*s.z;
+      break;
+    case C_DIR:
+      s.x=0.0;
+      s.y=0.0;
+      s.z=vNew*MaximumTranslation[CurrentSystem][CurrentComponent].z;
       displacement.x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
       displacement.y=UnitCellBox[CurrentSystem].ay*s.x+UnitCellBox[CurrentSystem].by*s.y+UnitCellBox[CurrentSystem].cy*s.z;
       displacement.z=UnitCellBox[CurrentSystem].az*s.x+UnitCellBox[CurrentSystem].bz*s.y+UnitCellBox[CurrentSystem].cz*s.z;
@@ -4080,9 +4116,9 @@ void PrintRandomRotationStatistics(FILE *FilePtr)
 
 int PartialReinsertionAdsorbateMove(void)
 {
-  int i,d,nr_atoms;
+  int i,d,nr_atoms,StartingBead;
   REAL RosenbluthOld,RosenbluthNew;
-  REAL PreFactor;
+  REAL PreFactor,BiasingWeight;
   REAL DeltaU;
   int UseGrids;
   int StoredNumberOfTrialPositions;
@@ -4194,7 +4230,25 @@ int PartialReinsertionAdsorbateMove(void)
     PreFactor*=exp(-Beta[CurrentSystem]*UDeltaPolarization);
   }
 
-  if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
+  // the biasing of the starting bead (which is regrown when it is not one of the unchanged atoms)
+  StartingBead=Components[CurrentComponent].StartingBead;
+  BiasingWeight=1.0;
+  switch(Components[CurrentComponent].Biased)
+  {
+    case UMBRELLA:
+      BiasingWeight=BiasingPotentialUmbrella(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialUmbrella(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[StartingBead].Position);
+      break;
+    case RUIZ_MONTERO:
+      BiasingWeight=BiasingPotentialRuizMontero(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialRuizMontero(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[StartingBead].Position);
+      break;
+    case NO_BIASING:
+      BiasingWeight=1.0;
+      break;
+  }
+
+  if(RandomNumber()<BiasingWeight*PreFactor*RosenbluthNew/RosenbluthOld)
   {
     PartialReinsertionAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -4345,9 +4399,9 @@ int PartialReinsertionAdsorbateMove(void)
 
 int PartialReinsertionCationMove(void)
 {
-  int i,d,nr_atoms;
+  int i,d,nr_atoms,StartingBead;
   REAL RosenbluthOld,RosenbluthNew;
-  REAL PreFactor;
+  REAL PreFactor,BiasingWeight;
   REAL DeltaU;
   int UseGrids;
   int StoredNumberOfTrialPositions;
@@ -4462,7 +4516,25 @@ int PartialReinsertionCationMove(void)
   }
 
 
-  if(RandomNumber()<PreFactor*RosenbluthNew/RosenbluthOld)
+  // the biasing of the starting bead (which is regrown when it is not one of the unchanged atoms)
+  StartingBead=Components[CurrentComponent].StartingBead;
+  BiasingWeight=1.0;
+  switch(Components[CurrentComponent].Biased)
+  {
+    case UMBRELLA:
+      BiasingWeight=BiasingPotentialUmbrella(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialUmbrella(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case RUIZ_MONTERO:
+      BiasingWeight=BiasingPotentialRuizMontero(CurrentComponent,TrialPosition[CurrentSystem][StartingBead])/
+                    BiasingPotentialRuizMontero(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBead].Position);
+      break;
+    case NO_BIASING:
+      BiasingWeight=1.0;
+      break;
+  }
+
+  if(RandomNumber()<BiasingWeight*PreFactor*RosenbluthNew/RosenbluthOld)
   {
     PartialReinsertionAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -7251,8 +7323,9 @@ int AlchemicalChangeAdsorbateMove(void)
   }
 
   //Manage acceptation or rejection of the step.
-  // (an integration that failed is rejected)
-  if((!TransientBlocked)&&(isfinite(Drift))&&(RandomNumber() < Acceptance))
+  // (an integration that failed is rejected, and so is a final state with a molecule outside its 'RestrictMovesTo' region:
+  // the region is a hard wall, as in the hybrid MC/MD moves)
+  if((!TransientBlocked)&&(isfinite(Drift))&&RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber() < Acceptance))
   {  
 	   if(NumberOldComponent==1)
 			AlchemicalChangeAccepted[CurrentSystem][CurrentAlchemicalReaction][0]+=1.0;
@@ -10933,7 +11006,7 @@ void PrintCFWidomLambdaStatistics(FILE *FilePtr)
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             (-log(exp(-Components[i].CFBiasingFactors[CurrentSystem][k])*CFLambdaHistogram[CurrentSystem][i][k]/
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN
-             -(log(GetAverageInverseDensity())/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
+             -(log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             Components[i].CFBiasingFactors[CurrentSystem][k]);
         }
         fprintf(FilePtr,"\n");
@@ -10957,7 +11030,7 @@ void PrintCFWidomLambdaStatistics(FILE *FilePtr)
         extrapolatedValue=a*SQR(y)+b*y+c;
         extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageInverseDensity())/Beta[CurrentSystem];
+        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
         fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
                 extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
@@ -12807,9 +12880,15 @@ static REAL TemperingBiasTerm(int SystemA,int SystemB)
   sum=0.0;
   for(i=0;i<NumberOfComponents;i++)
   {
-    if((Components[i].CFMoleculePresent[SystemA])&&(Components[i].CFMoleculePresent[SystemB]))
+    // only systems that hold a fractional molecule of component 'i' contribute (in single fractional molecule Gibbs CFCMC
+    // the fractional molecule is in one of the two systems only, and moves along with its configuration)
+    if((Components[i].FractionalMolecule[SystemA]>=0)&&(Components[i].FractionalMolecule[SystemB]>=0))
       sum+=FractionalMoleculeBias(SystemA,i,SystemB,i)+FractionalMoleculeBias(SystemB,i,SystemA,i)
           -FractionalMoleculeBias(SystemA,i,SystemA,i)-FractionalMoleculeBias(SystemB,i,SystemB,i);
+    else if(Components[i].FractionalMolecule[SystemA]>=0)
+      sum+=FractionalMoleculeBias(SystemB,i,SystemA,i)-FractionalMoleculeBias(SystemA,i,SystemA,i);
+    else if(Components[i].FractionalMolecule[SystemB]>=0)
+      sum+=FractionalMoleculeBias(SystemA,i,SystemB,i)-FractionalMoleculeBias(SystemB,i,SystemB,i);
   }
   return sum;
 }
@@ -13709,6 +13788,13 @@ int ChiralInversionMove(void)
 
   ChiralInversionAttempts[CurrentSystem]+=1.0;
 
+  // the fractional molecules change type too: when only one of the two components has a fractional molecule in this
+  // system (single fractional molecule Gibbs CFCMC, or CFCMC for only one of the two components), the inversion would
+  // give the other component a second (or an unbiased) fractional molecule; such a state is never generated (rejected)
+  if((Components[ParallelMolFractionComponentA].FractionalMolecule[CurrentSystem]>=0)!=
+     (Components[ParallelMolFractionComponentB].FractionalMolecule[CurrentSystem]>=0))
+    return 0;
+
   StoredUTotal=UTotal[CurrentSystem];
   StoredUTailCorrection=UTailCorrection[CurrentSystem];
 
@@ -13883,14 +13969,17 @@ int ChiralInversionMove(void)
 
   // the fractional molecules change type too
   bias=0.0;
-  if((Components[ParallelMolFractionComponentA].CFMoleculePresent[CurrentSystem])&&(Components[ParallelMolFractionComponentB].CFMoleculePresent[CurrentSystem]))
+  if((Components[ParallelMolFractionComponentA].FractionalMolecule[CurrentSystem]>=0)&&
+     (Components[ParallelMolFractionComponentB].FractionalMolecule[CurrentSystem]>=0))
     bias=FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentA,CurrentSystem,ParallelMolFractionComponentB)
         +FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentB,CurrentSystem,ParallelMolFractionComponentA)
         -FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentA,CurrentSystem,ParallelMolFractionComponentA)
         -FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentB,CurrentSystem,ParallelMolFractionComponentB);
 
   // use logarithms, the powers themselves become too small for large numbers of molecules
-  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&RandomNumber()<exp(LogPower(QS,NR-NS)+LogPower(QR,NS-NR)+bias))
+  // the region of a molecule is that of the component it has after the move (A and B are exchanged on acceptance)
+  if(RestrictedMoleculesInsideRegionsSwapped(CurrentSystem,ParallelMolFractionComponentA,ParallelMolFractionComponentB)&&
+     RandomNumber()<exp(LogPower(QS,NR-NS)+LogPower(QR,NS-NR)+bias))
   {
     ChiralInversionAccepted[CurrentSystem]+=1.0;
 
@@ -21574,7 +21663,7 @@ void PrintCFSwapLambdaStatistics(FILE *FilePtr)
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             (-log(exp(-Components[i].CFBiasingFactors[CurrentSystem][k])*CFLambdaHistogram[CurrentSystem][i][k]/
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN
-             -(log(GetAverageInverseDensity())/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
+             -(log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             Components[i].CFBiasingFactors[CurrentSystem][k]);
         }
         fprintf(FilePtr,"\n");
@@ -21598,7 +21687,7 @@ void PrintCFSwapLambdaStatistics(FILE *FilePtr)
         extrapolatedValue=a*SQR(y)+b*y+c;
         extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageInverseDensity())/Beta[CurrentSystem];
+        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
         fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
                 extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
@@ -23754,7 +23843,7 @@ void PrintCBCFSwapLambdaStatistics(FILE *FilePtr)
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             (-log(exp(-Components[i].CFBiasingFactors[CurrentSystem][k])*CFLambdaHistogram[CurrentSystem][i][k]/
                  (exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN
-             -(log(GetAverageInverseDensity())/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
+             -(log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             Components[i].CFBiasingFactors[CurrentSystem][k]);
         }
         fprintf(FilePtr,"\n");
@@ -23778,7 +23867,7 @@ void PrintCBCFSwapLambdaStatistics(FILE *FilePtr)
         extrapolatedValue=a*SQR(y)+b*y+c;
         extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageInverseDensity())/Beta[CurrentSystem];
+        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
         fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
                 extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
