@@ -532,6 +532,20 @@ static inline int RDFBin(REAL r,REAL deltaR)
 // have a fixed cell and shape), so it is computed once and added at every sample (the pairs are part of the normalization)
 static REAL **RigidFrameworkRDF=NULL;
 
+// the volume of the k-th shell of the rdf is RDFShellPrefactor(deltaR)*RDFShellFactor(k): (4 pi/3)[(k+1)^3-k^3] deltaR^3 in 3D,
+// and in 2D (where 'Volume' is an area) the area of the ring pi[(k+1)^2-k^2] deltaR^2
+static REAL RDFShellPrefactor(REAL deltaR)
+{
+  if(Dimension==2) return M_PI*SQR(deltaR);
+  return (4.0*M_PI/3.0)*pow(deltaR,(REAL)3.0);
+}
+
+static REAL RDFShellFactor(int k)
+{
+  if(Dimension==2) return SQR(k+1.0)-SQR((REAL)k);
+  return CUBE(k+1.0)-CUBE((REAL)k);
+}
+
 void SampleRadialDistributionFunction(int Switch)
 {
   int f1,f2;
@@ -926,9 +940,10 @@ void SampleRadialDistributionFunction(int Switch)
           // the expected number is the exact volume of the shell (4 pi/3)[(k+1)^3-k^3] deltaR^3 times the accumulated
           // (number of pairs)/volume of the samples. For a constant volume and number of atoms this is the previous
           // normalization, except that the shell volume was approximated by 4 pi (k+1/2)^2 deltaR^3.
+          // In 2D 'Volume' is the area and the shell is a ring of area pi[(k+1)^2-k^2] deltaR^2.
           // no pairs (e.g. no framework atoms): avoid 0*inf=nan in the output
           if(RDFNormalizationFramework[CurrentSystem][i]>0.0)
-            normalization=1.0/((4.0*M_PI/3.0)*pow(deltaR,(REAL)3.0)*RDFNormalizationFramework[CurrentSystem][i]);
+            normalization=1.0/(RDFShellPrefactor(deltaR)*RDFNormalizationFramework[CurrentSystem][i]);
           else
             normalization=0.0;
 
@@ -945,7 +960,7 @@ void SampleRadialDistributionFunction(int Switch)
             {
               // the number of samples is CountRDF/2
               fprintf(FilePtr,"%d %lf %lf %lf\n",
-                k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunctionWithFramework[CurrentSystem][i][k]*normalization/(CUBE(k+1.0)-CUBE((REAL)k))),
+                k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunctionWithFramework[CurrentSystem][i][k]*normalization/RDFShellFactor(k)),
                                            (double)((CountRDF[CurrentSystem]>0.0)?RadialDistributionFunctionWithFramework[CurrentSystem][i][k]/(0.5*CountRDF[CurrentSystem]):0.0));
             }
             fclose(FilePtr);
@@ -958,7 +973,7 @@ void SampleRadialDistributionFunction(int Switch)
             {
               // no pairs (e.g. a single atom of this type): avoid 0*inf=nan in the output
               if(RDFNormalization[CurrentSystem][i][j]>0.0)
-                normalization=1.0/((4.0*M_PI/3.0)*pow(deltaR,(REAL)3.0)*RDFNormalization[CurrentSystem][i][j]);
+                normalization=1.0/(RDFShellPrefactor(deltaR)*RDFNormalization[CurrentSystem][i][j]);
               else
                 normalization=0.0;
 
@@ -976,7 +991,7 @@ void SampleRadialDistributionFunction(int Switch)
                 {
                   // a pair of atoms of the same type is stored twice in the histogram, the number of samples is CountRDF/2
                   fprintf(FilePtr,"%d %lf %lf %lf\n",
-                    k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunction[CurrentSystem][i][j][k]*normalization/(CUBE(k+1.0)-CUBE((REAL)k))),
+                    k,(double)((k+0.5)*deltaR),(double)(RadialDistributionFunction[CurrentSystem][i][j][k]*normalization/RDFShellFactor(k)),
                                                (double)((CountRDF[CurrentSystem]>0.0)?RadialDistributionFunction[CurrentSystem][i][j][k]/((i==j?1.0:0.5)*CountRDF[CurrentSystem]):0.0));
                 }
                 fclose(FilePtr);

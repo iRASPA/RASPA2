@@ -65,6 +65,7 @@
 void MolecularDynamicsSimulation(void)
 {
   int i,j,k;
+  int SelectedSystem;
   int NumberOfMoleculesBeforeSwap;
   REAL ran;
 
@@ -149,10 +150,13 @@ void MolecularDynamicsSimulation(void)
     for(j=0;j<NumberOfSystems*NumberOfComponents;j++)
     {
       // choose a random system
-      CurrentSystem=(int)(RandomNumber()*(REAL)NumberOfSystems);
+      SelectedSystem=(int)(RandomNumber()*(REAL)NumberOfSystems);
 
-      for(k=0;k<MAX2(MinimumInnerCycles,NumberOfAdsorbateMolecules[CurrentSystem]);k++)
+      for(k=0;k<MAX2(MinimumInnerCycles,NumberOfAdsorbateMolecules[SelectedSystem]);k++)
       {
+        // set the selected system (a move involving two systems can leave 'CurrentSystem' changed, see 'monte_carlo.c')
+        CurrentSystem=SelectedSystem;
+
         // choose a random component
         CurrentComponent=(int)(RandomNumber()*(REAL)NumberOfComponents);
 
@@ -165,6 +169,8 @@ void MolecularDynamicsSimulation(void)
           RandomTranslationMove();
         else if(ran<Components[CurrentComponent].ProbabilityRotationMove)
           RotationMove();
+        else if(ran<Components[CurrentComponent].ProbabilityRandomRotationMove)
+          RandomRotationMove();
         else if(ran<Components[CurrentComponent].ProbabilityPartialReinsertionMove)
           PartialReinsertionMove();
         else if(ran<Components[CurrentComponent].ProbabilityReinsertionMove)
@@ -186,6 +192,10 @@ void MolecularDynamicsSimulation(void)
           CBCFSwapLambaMove();
         else if(ran<Components[CurrentComponent].ProbabilityWidomMove)
           ;
+        else if(ran<Components[CurrentComponent].ProbabilityCFWidomLambdaMove)
+          CFWidomLambaMove();
+        else if(ran<Components[CurrentComponent].ProbabilityGibbsWidomMove)
+          ;
         else if(ran<Components[CurrentComponent].ProbabilitySurfaceAreaMove)
           ;
         else if(ran<Components[CurrentComponent].ProbabilityGibbsChangeMove)
@@ -196,6 +206,14 @@ void MolecularDynamicsSimulation(void)
           CFGibbsParticleTransferMove();
         else if(ran<Components[CurrentComponent].ProbabilityCBCFGibbsChangeMove)
           CBCFGibbsParticleTransferMove();
+        else if(ran<Components[CurrentComponent].ProbabilityExchangeFractionalParticleMove)
+          ExchangeFractionalParticleMove();
+        else if(ran<Components[CurrentComponent].ProbabilityCFGibbsSwapFractionalMoleculeToOtherBoxMove)
+          CFGibbsSwapFractionalMoleculeToOtherBoxMove();
+        else if(ran<Components[CurrentComponent].ProbabilityCFGibbsLambdaChangeMove)
+          CFGibbsLambdaChangeMove();
+        else if(ran<Components[CurrentComponent].ProbabilityCFGibbsFractionalToIntegerMove)
+          CFGibbsFractionalToIntegerMove();
         else if(ran<Components[CurrentComponent].ProbabilityParallelTemperingMove)
           ParallelTemperingMove();
         else if(ran<Components[CurrentComponent].ProbabilityHyperParallelTemperingMove)
@@ -222,6 +240,8 @@ void MolecularDynamicsSimulation(void)
           FrameworkChangeMove();
         else if(ran<Components[CurrentComponent].ProbabilityFrameworkShiftMove)
           FrameworkShiftMove();
+        else if(ran<Components[CurrentComponent].ProbabilityCFCRXMCLambdaChangeMove)
+          CFCRXMCLambdaChangeMove();
       }
     }
 

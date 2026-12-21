@@ -5400,7 +5400,6 @@ REAL CalculateIntraChargeBondDipoleEnergyAdsorbate(int m)
     dr.x=posB.x-posA.x;
     dr.y=posB.y-posA.y;
     dr.z=posB.z-posA.z;
-    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5463,7 +5462,6 @@ REAL CalculateIntraChargeBondDipoleEnergyCation(int m)
     dr.x=posB.x-posA.x;
     dr.y=posB.y-posA.y;
     dr.z=posB.z-posA.z;
-    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5539,7 +5537,6 @@ REAL CalculateIntraBondDipoleBondDipoleEnergyAdsorbate(int m)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
-    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5621,7 +5618,6 @@ REAL CalculateIntraBondDipoleBondDipoleEnergyCation(int m)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
-    dr=ApplyBoundaryCondition(dr);
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 

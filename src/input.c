@@ -215,6 +215,32 @@ static void CheckRestartIndex(int index,int size,const char *what,const char *ke
 // Reads at most 'length-1' characters from a file into a buffer
 // The character sequence is zero-terminated
 // more characters then the line are discarded
+// reads a per-system value given as "system <n>: <value>" (system <n>) or as "<value>" (the current system) into
+// 'values[system]'; the arrays of the MC moves are not allocated yet during the input pass, so the values are stored in
+// temporary arrays and applied after the defaults have been set
+static void ReadPerSystemInputValue(char *arguments,const char *keyword,REAL *values)
+{
+  int sys;
+  double value;
+
+  if(sscanf(arguments," system %d : %lf",&sys,&value)!=2)
+  {
+    sys=CurrentSystem;
+    if(sscanf(arguments,"%lf",&value)!=1)
+    {
+      fprintf(stderr,"Input error in '%s'-command: expected 'system <number>: <value>' or '<value>'\n",keyword);
+      exit(1);
+    }
+  }
+  if((sys<0)||(sys>=NumberOfSystems))
+  {
+    fprintf(stderr,"Input error in '%s'-command: the number of the system is incorrect (%d given, 0 <= system-number < %d)\n",
+            keyword,sys,NumberOfSystems);
+    exit(1);
+  }
+  values[sys]=(REAL)value;
+}
+
 char *ReadLine(char *buffer, size_t length, FILE *file)
 {
 	
@@ -296,7 +322,6 @@ int ReadInput(char *input)
   REAL det,r;
   REAL A,B,C,tempd;
   int temp_int;
-  REAL temp_real;
   double Wavelength;
   int f1,f2;
   VECTOR posf1,posf2,dr,s;
@@ -317,6 +342,7 @@ int ReadInput(char *input)
   int CFMoleculePresent=FALSE;
   int NumberOfFiniteSystems;
   int ExternalPressureLineRead=FALSE;
+  REAL *InputMaximumVolumeChange,*InputMaximumGibbsVolumeChange,*InputMaximumReactionLambdaChange;
 
   CurrentReaction=0;
   // Added by Ambroise de Izarra
@@ -1649,6 +1675,17 @@ int ReadInput(char *input)
   // allocate memory
   AllocateStatisticsMemory();
 
+  // values of the input for arrays that are allocated after the final pass (negative: not given)
+  InputMaximumVolumeChange=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  InputMaximumGibbsVolumeChange=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  InputMaximumReactionLambdaChange=(REAL*)calloc(NumberOfSystems,sizeof(REAL));
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    InputMaximumVolumeChange[i]=-1.0;
+    InputMaximumGibbsVolumeChange[i]=-1.0;
+    InputMaximumReactionLambdaChange[i]=-1.0;
+  }
+
   // final pass, most memory is now already allocated
   CurrentComponent=0;
   CurrentReaction=0;
@@ -2418,14 +2455,19 @@ int ReadInput(char *input)
 	
       arg_pointer=arguments;
       
-      for(i=0;i<NumberOfComponents;i++)
+      // a missing number would leave 'n' unchanged and move 'arg_pointer' past the end of the line
+      for(i=0;i<2*NumberOfComponents;i++)
       {
-        sscanf(arg_pointer,"%d%n",&ReactantsStoichiometry[CurrentReaction][i],&n);
-        arg_pointer+=n;
-      }
-      for(i=0;i<NumberOfComponents;i++)
-      {
-        sscanf(arg_pointer,"%d%n",&ProductsStoichiometry[CurrentReaction][i],&n);
+        if((sscanf(arg_pointer,"%d%n",&temp_int,&n)!=1)||(temp_int<0))
+        {
+          fprintf(stderr,"Input error in 'Reaction'-command (reaction %d): %d non-negative integers are needed "
+                         "(the stoichiometry of the reactants and the products of all %d components)\n",CurrentReaction,2*NumberOfComponents,NumberOfComponents);
+          exit(1);
+        }
+        if(i<NumberOfComponents)
+          ReactantsStoichiometry[CurrentReaction][i]=temp_int;
+        else
+          ProductsStoichiometry[CurrentReaction][i-NumberOfComponents]=temp_int;
         arg_pointer+=n;
       }
       CurrentReaction++;
@@ -2862,12 +2904,8 @@ int ReadInput(char *input)
       sscanf(arguments,"%lf",&partition_function);
       Components[CurrentComponent].PartitionFunction=log(partition_function);
     }
-    if(strcasecmp("MaximumReactionLambdaChange",keyword)==0) 
-    {
-       sscanf(arguments,"%lf",&temp_real);
-       for(i=0;i<NumberOfReactions;i++)
-         MaximumReactionLambdaChange[CurrentSystem][i]=temp_real;
-    }
+    if(strcasecmp("MaximumReactionLambdaChange",keyword)==0)
+      ReadPerSystemInputValue(arguments,keyword,InputMaximumReactionLambdaChange);
     if(strcasecmp("MeasureLambdaBelow",keyword)==0) sscanf(arguments,"%lf",&MeasureLambdaBelow);
 
 
@@ -2895,7 +2933,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("ChiralInversionProbability",keyword)==0) sscanf(arguments,"%lf",&ProbabilityChiralInversionMove);
     if(strcasecmp("MaximumVolumeChange",keyword)==0)
-      sscanf(arguments,"system %d: %lf",&CurrentSystem,&MaximumVolumeChange[CurrentSystem]);
+      ReadPerSystemInputValue(arguments,keyword,InputMaximumVolumeChange);
     if(strcasecmp("BoxShapeChangeProbability",keyword)==0)
     {
        sscanf(arguments,"%lf",&ProbabilityBoxShapeChangeMove);
@@ -2911,7 +2949,7 @@ int ReadInput(char *input)
     }
     if(strcasecmp("GibbsVolumeChangeProbability",keyword)==0) sscanf(arguments,"%lf",&ProbabilityGibbsVolumeChangeMove);
     if(strcasecmp("MaximumGibbsVolumeChange",keyword)==0)
-      sscanf(arguments,"system %d: %lf",&CurrentSystem,&MaximumGibbsVolumeChange[CurrentSystem]);
+      ReadPerSystemInputValue(arguments,keyword,InputMaximumGibbsVolumeChange);
     if(strcasecmp("GibbsSwapProbability",keyword)==0)
     {
       sscanf(arguments,"%lf",&Components[CurrentComponent].ProbabilityGibbsChangeMove);
@@ -3050,15 +3088,32 @@ int ReadInput(char *input)
           Swapable=TRUE;
         }
       }
+    // component keywords apply to all systems (the component section follows the system sections, so 'CurrentSystem'
+    // is the last system there; e.g. the Gibbs fractional molecule can be in any of the boxes)
     if(strcasecmp("CFWangLandauScalingFactor",keyword)==0)
-      sscanf(arguments,"%lf",&Components[CurrentComponent].CFWangLandauScalingFactor[CurrentSystem]);
+    {
+      double value;
+      if(sscanf(arguments,"%lf",&value)==1)
+        for(i=0;i<NumberOfSystems;i++)
+          Components[CurrentComponent].CFWangLandauScalingFactor[i]=(REAL)value;
+    }
     if(strcasecmp("TargetAccRatioLambdaChange",keyword)==0) sscanf(arguments,"%lf",&TargetAccRatioLambdaChange);
     if(strcasecmp("CFBiasingFactors",keyword)==0)
     {
+      double value;
+
       arg_pointer=arguments;
       NumberOfCFBiasingFactors=0;
-      while(sscanf(arg_pointer,"%lf%n",&Components[CurrentComponent].CFBiasingFactors[CurrentSystem][NumberOfCFBiasingFactors],&n)==1)
+      while(sscanf(arg_pointer,"%lf%n",&value,&n)==1)
       {
+        if(NumberOfCFBiasingFactors>=Components[CurrentComponent].CFLambdaHistogramSize)
+        {
+          fprintf(stderr,"Input error in 'CFBiasingFactors'-command: more values than 'CFLambdaHistogramSize' (%d) for component %d\n",
+                  Components[CurrentComponent].CFLambdaHistogramSize,CurrentComponent);
+          exit(1);
+        }
+        for(i=0;i<NumberOfSystems;i++)
+          Components[CurrentComponent].CFBiasingFactors[i][NumberOfCFBiasingFactors]=(REAL)value;
         arg_pointer+=n;
         NumberOfCFBiasingFactors++;
       }
@@ -6792,6 +6847,19 @@ int ReadInput(char *input)
     }
   }
 
+  // the values given in the input replace the defaults (a restart-file can still replace them)
+  for(i=0;i<NumberOfSystems;i++)
+  {
+    if(InputMaximumVolumeChange[i]>=0.0) MaximumVolumeChange[i]=InputMaximumVolumeChange[i];
+    if(InputMaximumGibbsVolumeChange[i]>=0.0) MaximumGibbsVolumeChange[i]=InputMaximumGibbsVolumeChange[i];
+    if(InputMaximumReactionLambdaChange[i]>=0.0)
+      for(j=0;j<NumberOfReactions;j++)
+        MaximumReactionLambdaChange[i][j]=InputMaximumReactionLambdaChange[i];
+  }
+  free(InputMaximumVolumeChange);
+  free(InputMaximumGibbsVolumeChange);
+  free(InputMaximumReactionLambdaChange);
+
 
   // components have been read and the maximum amount of molecules has been determined for NVT
   if(!Swapable)
@@ -9952,6 +10020,24 @@ static int ComponentHasFractionalMolecules(int comp)
   return FALSE;
 }
 
+// whether the component uses CFCMC (a CF fractional molecule) in any of the systems
+static int ComponentUsesCF(int comp)
+{
+  int i;
+
+  for(i=0;i<NumberOfSystems;i++)
+    if(Components[comp].CFMoleculePresent[i]) return TRUE;
+  return FALSE;
+}
+
+// whether 'molecule' of the restart-file is the CF fractional molecule of a component that still has fractional molecules
+// (RXMC), but no longer uses CFCMC: it becomes a normal, integer molecule (its scaling is not read), like the fractional
+// molecules of components that use neither CFCMC nor RXMC anymore
+static int IsFormerCFFractionalMolecule(int comp,int molecule)
+{
+  return (!ComponentUsesCF(comp))&&(molecule>=0)&&(Components[comp].FractionalMolecule[CurrentSystem]==molecule);
+}
+
 void ReadRestartFile(void)
 {
   int i,j,k;
@@ -10538,7 +10624,7 @@ void ReadRestartFile(void)
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
         CheckRestartIndex(int_temp1,NumberOfAdsorbateMolecules[CurrentSystem],"adsorbate molecule",keyword);
         CheckRestartIndex(int_temp2,Adsorbates[CurrentSystem][int_temp1].NumberOfAtoms,"adsorbate atom",keyword);
-        if(ComponentHasFractionalMolecules(CurrentComponent))
+        if(ComponentHasFractionalMolecules(CurrentComponent)&&(!IsFormerCFFractionalMolecule(CurrentComponent,int_temp1)))
         {
           Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
           Adsorbates[CurrentSystem][int_temp1].Atoms[int_temp2].CFChargeScalingParameter=pow(temp1,5);
@@ -10607,7 +10693,7 @@ void ReadRestartFile(void)
         sscanf(arguments,"%d %d %lf\n",&int_temp1,&int_temp2,&temp1);
         CheckRestartIndex(int_temp1,NumberOfCationMolecules[CurrentSystem],"cation molecule",keyword);
         CheckRestartIndex(int_temp2,Cations[CurrentSystem][int_temp1].NumberOfAtoms,"cation atom",keyword);
-        if(ComponentHasFractionalMolecules(CurrentComponent))
+        if(ComponentHasFractionalMolecules(CurrentComponent)&&(!IsFormerCFFractionalMolecule(CurrentComponent,int_temp1)))
         {
           Cations[CurrentSystem][int_temp1].Atoms[int_temp2].CFVDWScalingParameter=temp1;
           Cations[CurrentSystem][int_temp1].Atoms[int_temp2].CFChargeScalingParameter=pow(temp1,5);
@@ -10703,7 +10789,8 @@ void ReadRestartFile(void)
     NumberOfFractionalCationMolecules[CurrentSystem]=0;
     for(i=0;i<NumberOfComponents;i++)
     {
-      if(ComponentHasFractionalMolecules(i)&&(FractionalMolecules[i]>=0))
+      // (only CF fractional molecules are counted here; 'FractionalMolecules' are the CF fractional molecules)
+      if(ComponentUsesCF(i)&&(FractionalMolecules[i]>=0))
       {
         NumberOfFractionalMolecules[CurrentSystem]++;
         if(Components[i].ExtraFrameworkMolecule)
@@ -10713,9 +10800,9 @@ void ReadRestartFile(void)
         for(j=0;j<Components[i].NumberOfAtoms;j++)
           NumberOfFractionalPseudoAtomsType[CurrentSystem][Components[i].Type[j]]++;
       }
-      else if(!ComponentHasFractionalMolecules(i))
+      else if(!ComponentUsesCF(i))
       {
-        // a fractional molecule of the restart-file of a component that no longer uses CFMC/RXMC (and is not removed)
+        // a CF fractional molecule of the restart-file of a component that no longer uses CFMC (and is not removed)
         // is a normal, integer molecule (its scaling is not read)
         FractionalMolecules[i]=-1;
         Components[i].FractionalMolecule[CurrentSystem]=-1;

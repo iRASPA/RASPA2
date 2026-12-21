@@ -64,6 +64,14 @@
 #include "equations_of_state.h"
 #include "mc_moves.h"
 
+// the trace of the stress tensor used for the scalar pressure: in 2D (cell in the xy-plane) the zz-component has no virial
+// part (only the ideal-gas and tail terms), so the pressure is (xx+yy)/2 (divide by 'Dimension')
+static REAL StressTrace(REAL xx,REAL yy,REAL zz)
+{
+  if(Dimension==2) return xx+yy;
+  return xx+yy+zz;
+}
+
 long long *BlockCycle;
 REAL **BlockWeightedCount;
 REAL **BlockCount;
@@ -1451,8 +1459,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
       ComputeMolecularPressureTensor(&MolecularStressTensor[CurrentSystem],&PressureIdealGas,&PressureTail);
 
       PressureIdealGasPartAccumulated[CurrentSystem][Block]+=weight*PressureIdealGas;
-      PressureExcessPartAccumulated[CurrentSystem][Block]-=weight*((MolecularStressTensor[CurrentSystem].ax+MolecularStressTensor[CurrentSystem].by+
-                  MolecularStressTensor[CurrentSystem].cz)/(3.0*Volume[CurrentSystem]));
+      PressureExcessPartAccumulated[CurrentSystem][Block]-=weight*(StressTrace(MolecularStressTensor[CurrentSystem].ax,MolecularStressTensor[CurrentSystem].by,MolecularStressTensor[CurrentSystem].cz)/((REAL)Dimension*Volume[CurrentSystem]));
       PressureTailCorrectionAccumulated[CurrentSystem][Block]+=weight*PressureTail;
 
       MolecularStressTensor[CurrentSystem].ax=(PressureIdealGas+PressureTail-MolecularStressTensor[CurrentSystem].ax/Volume[CurrentSystem]);
@@ -1539,7 +1546,7 @@ void UpdateEnergyAveragesCurrentSystem(void)
 
     // undefined for an empty system
     if(NumberOfMolecules>0)
-      CompressibilityAccumulated[CurrentSystem][Block]+=weight*(((MolecularStressTensor[CurrentSystem].ax+MolecularStressTensor[CurrentSystem].by+MolecularStressTensor[CurrentSystem].cz)/3.0)*
+      CompressibilityAccumulated[CurrentSystem][Block]+=weight*((StressTrace(MolecularStressTensor[CurrentSystem].ax,MolecularStressTensor[CurrentSystem].by,MolecularStressTensor[CurrentSystem].cz)/(REAL)Dimension)*
              Volume[CurrentSystem]*Beta[CurrentSystem]/NumberOfMolecules);
 
   }
@@ -3178,9 +3185,9 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
                 (double)fac*MolecularStressTensor[CurrentSystem].az,(double)fac*MolecularStressTensor[CurrentSystem].bz,(double)fac*MolecularStressTensor[CurrentSystem].cz,
                 (double)fac2*Stress.az,(double)fac2*Stress.bz,(double)fac2*Stress.cz);
         fprintf(FilePtr,"Average pressure: %18.10lf [kPa] %18.10lf [atm] %18.10lf [bar]\n",
-           (double)(fac2*(Stress.ax+Stress.by+Stress.cz)/3.0),
-           (double)(fac2*(Stress.ax+Stress.by+Stress.cz)*KPA_TO_ATM/3.0),
-           (double)(fac2*(Stress.ax+Stress.by+Stress.cz)*KPA_TO_BAR/3.0));
+           (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)/(REAL)Dimension),
+           (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)*KPA_TO_ATM/(REAL)Dimension),
+           (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)*KPA_TO_BAR/(REAL)Dimension));
         temp=GetAverageIdealGasPartPressure();
         fprintf(FilePtr,"\tIdeal gas part:   %18.10lf [kPa] %18.10lf [atm] %18.10lf [bar]\n",
                 temp*fac2,temp*fac2*KPA_TO_ATM,temp*fac2*KPA_TO_BAR);
@@ -3213,9 +3220,9 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
               (double)fac*StressTensor[CurrentSystem].az,(double)fac*StressTensor[CurrentSystem].bz,(double)fac*StressTensor[CurrentSystem].cz,
               (double)fac2*Stress.az,(double)fac2*Stress.bz,(double)fac2*Stress.cz);
       fprintf(FilePtr,"Average pressure: %18.10lf [kPa] %18.10lf [atm] %18.10lf [bar]\n",
-         (double)(fac2*(Stress.ax+Stress.by+Stress.cz)/3.0),
-         (double)(fac2*(Stress.ax+Stress.by+Stress.cz)*KPA_TO_ATM/3.0),
-         (double)(fac2*(Stress.ax+Stress.by+Stress.cz)*KPA_TO_BAR/3.0));
+         (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)/(REAL)Dimension),
+         (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)*KPA_TO_ATM/(REAL)Dimension),
+         (double)(fac2*StressTrace(Stress.ax,Stress.by,Stress.cz)*KPA_TO_BAR/(REAL)Dimension));
       fprintf(FilePtr,"\n");
       break;
     default:
@@ -3702,8 +3709,8 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       {
         if(BlockWeightedCount[CurrentSystem][i]>0.0)
         {
-          REAL tmp=((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+MolecularStressTensorAccumulated[CurrentSystem][i].cz)/
-               (3.0*BlockWeightedCount[CurrentSystem][i]))*PRESSURE_CONVERSION_FACTOR;
+          REAL tmp=(StressTrace(MolecularStressTensorAccumulated[CurrentSystem][i].ax,MolecularStressTensorAccumulated[CurrentSystem][i].by,MolecularStressTensorAccumulated[CurrentSystem][i].cz)/
+               ((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*PRESSURE_CONVERSION_FACTOR;
 
           sum+=tmp;
           sum_squared+=SQR(tmp);
@@ -3730,8 +3737,8 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       {
         if(BlockWeightedCount[CurrentSystem][i]>0.0)
         {
-          REAL tmp=((StressTensorAccumulated[CurrentSystem][i].ax+StressTensorAccumulated[CurrentSystem][i].by+StressTensorAccumulated[CurrentSystem][i].cz)/
-               (3.0*BlockWeightedCount[CurrentSystem][i]))*PRESSURE_CONVERSION_FACTOR;
+          REAL tmp=(StressTrace(StressTensorAccumulated[CurrentSystem][i].ax,StressTensorAccumulated[CurrentSystem][i].by,StressTensorAccumulated[CurrentSystem][i].cz)/
+               ((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*PRESSURE_CONVERSION_FACTOR;
           sum+=tmp;
           sum_squared+=SQR(tmp);
           NumberOfFilledBlocks++;
@@ -4027,8 +4034,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
       {
         REAL tmp=ENERGY_TO_KELVIN*(fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]))
-                 +((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
-                 MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
+                 +(StressTrace(MolecularStressTensorAccumulated[CurrentSystem][i].ax,MolecularStressTensorAccumulated[CurrentSystem][i].by,MolecularStressTensorAccumulated[CurrentSystem][i].cz)/((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*
                  fabs((VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i])));
         sum+=tmp;
         sum_squared+=SQR(tmp);
@@ -4085,8 +4091,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     {
       if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
       {
-        REAL tmp=ENERGY_TO_KELVIN*fabs(((MolecularStressTensorAccumulated[CurrentSystem][i].ax+MolecularStressTensorAccumulated[CurrentSystem][i].by+
-                 MolecularStressTensorAccumulated[CurrentSystem][i].cz)/(3.0*BlockWeightedCount[CurrentSystem][i]))*
+        REAL tmp=ENERGY_TO_KELVIN*fabs((StressTrace(MolecularStressTensorAccumulated[CurrentSystem][i].ax,MolecularStressTensorAccumulated[CurrentSystem][i].by,MolecularStressTensorAccumulated[CurrentSystem][i].cz)/((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*
                  (VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]));
         sum+=tmp;
         sum_squared+=SQR(tmp);
@@ -5030,16 +5035,18 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
    
   if((NumberAlchemicalReactions>0)&&(WidomOsmostat[CurrentSystem][0]>0.0))
   {
+	    // the osmostat move stores the work of the first reaction only ('WidomOsmostatCalculation' sets reaction 0);
+	    // 'CurrentAlchemicalReaction' is the reaction of the last alchemical move
 	    REAL RatioSpecies=1.00;
   
-		for(int i=0;i<=(MultiplicitySalt[CurrentAlchemicalReaction][0]+MultiplicitySalt[CurrentAlchemicalReaction][1]-1);i++)
+		for(int i=0;i<=(MultiplicitySalt[0][0]+MultiplicitySalt[0][1]-1);i++)
 			RatioSpecies *= ((Components[SolventIndex].NumberOfMolecules[CurrentSystem]-i));
 
-		for(int i=1;i<=MultiplicitySalt[CurrentAlchemicalReaction] [0];i++)	  
-			RatioSpecies *= 1.0/(Components[SaltIndex[CurrentAlchemicalReaction][0]].NumberOfMolecules[CurrentSystem]+i);
+		for(int i=1;i<=MultiplicitySalt[0] [0];i++)	  
+			RatioSpecies *= 1.0/(Components[SaltIndex[0][0]].NumberOfMolecules[CurrentSystem]+i);
 	
-		for(int i=1;i<=MultiplicitySalt[CurrentAlchemicalReaction][1];i++)
-			RatioSpecies *= 1.0/(Components[SaltIndex[CurrentAlchemicalReaction][1]].NumberOfMolecules[CurrentSystem]+i);
+		for(int i=1;i<=MultiplicitySalt[0][1];i++)
+			RatioSpecies *= 1.0/(Components[SaltIndex[0][1]].NumberOfMolecules[CurrentSystem]+i);
 		
 		REAL increase;
 		sum=sum_squared=0.0;

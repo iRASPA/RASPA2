@@ -5805,14 +5805,17 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
           {
             if((Framework[CurrentSystem].Connectivity[f1][A]>=4)&&(Framework[CurrentSystem].Atoms[f1][A].Type==ModifyFrameworkAtomTypes[l][0]))
             {
+              // assign each neighbour to the first unfilled slot k whose type ModifyFrameworkAtomTypes[l][k+1] it matches
+              // (the neighbours can be listed in any order); the rule applies only if all four slots are filled
               nr_found=0;
+              for(k=0;k<4;k++)
+                found[k]=-1;
               for(j=0;j<Framework[CurrentSystem].Connectivity[f1][A];j++)
               {
-                for(k=nr_found;k<4;k++)
+                B=GetNeighbour(CurrentSystem,f1,A,j);
+                for(k=0;k<4;k++)
                 {
-                  found[k]=-1;
-                  B=GetNeighbour(CurrentSystem,f1,A,j);
-                  if(Framework[CurrentSystem].Atoms[f1][B].Type==ModifyFrameworkAtomTypes[l][k+1])
+                  if((found[k]<0)&&(Framework[CurrentSystem].Atoms[f1][B].Type==ModifyFrameworkAtomTypes[l][k+1]))
                   {
                     found[k]=B;
                     nr_found++;
@@ -5820,7 +5823,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                   }
                 }
               }
-              fprintf(stderr, "found: %d\n",nr_found);
+              if(nr_found<4) continue;
 
               Angle1=ReturnConstraintBendAngle(Framework[CurrentSystem].Atoms[f1][found[0]].Position,Framework[CurrentSystem].Atoms[f1][A].Position,
                      Framework[CurrentSystem].Atoms[f1][found[1]].Position);
@@ -5845,35 +5848,35 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][5]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][5]]++;
 
+              NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[0]].Type]--;
+              NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[0]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[0]].Type=ModifyFrameworkAtomTypes[l][6];
               if(!UseChargesFromCIFFile)
                 Framework[CurrentSystem].Atoms[f1][found[0]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][6]].Charge1;
-              NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]--;
-              NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]--;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][6]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][6]]++;
 
+              NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[1]].Type]--;
+              NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[1]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[1]].Type=ModifyFrameworkAtomTypes[l][7];
               if(!UseChargesFromCIFFile)
                 Framework[CurrentSystem].Atoms[f1][found[1]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][7]].Charge1;
-              NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][2]]--;
-              NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][2]]--;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][7]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][7]]++;
 
+              NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[2]].Type]--;
+              NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[2]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[2]].Type=ModifyFrameworkAtomTypes[l][8];
               if(!UseChargesFromCIFFile)
                 Framework[CurrentSystem].Atoms[f1][found[2]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][8]].Charge1;
-              NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]--;
-              NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]--;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][8]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][8]]++;
 
+              NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[3]].Type]--;
+              NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[3]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[3]].Type=ModifyFrameworkAtomTypes[l][9];
               if(!UseChargesFromCIFFile)
                 Framework[CurrentSystem].Atoms[f1][found[3]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][9]].Charge1;
-              NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][4]]--;
-              NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][4]]--;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][9]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][9]]++;
             }

@@ -262,7 +262,8 @@ void CheckNumberOfMolecules()
 
   for(k=0;k<NumberOfSystems;k++)
   {
-    total=NumberOfAdsorbateMolecules[k];
+    // 'Components[].NumberOfMolecules' counts the cations of extra-framework components
+    total=NumberOfAdsorbateMolecules[k]+NumberOfCationMolecules[k];
 
     measuredNumber=0;
     for(l=0;l<NumberOfComponents;l++)
@@ -291,9 +292,15 @@ void CheckTypeOfMolecules()
       total=Components[l].NumberOfMolecules[k];
 
       measuredNumber=0;
-      for(i=0;i<NumberOfAdsorbateMolecules[k];i++)
+      if(Components[l].ExtraFrameworkMolecule)
       {
-        if(Adsorbates[k][i].Type==l) measuredNumber++;
+        for(i=0;i<NumberOfCationMolecules[k];i++)
+          if(Cations[k][i].Type==l) measuredNumber++;
+      }
+      else
+      {
+        for(i=0;i<NumberOfAdsorbateMolecules[k];i++)
+          if(Adsorbates[k][i].Type==l) measuredNumber++;
       }
       if(measuredNumber!=total)
       {
@@ -6116,9 +6123,25 @@ VECTOR MapToBox(VECTOR pos)
       if(Dimension==3) pos.z-=Box[CurrentSystem].cz*NINT(pos.z/Box[CurrentSystem].cz);
       if(pos.x<0.0) pos.x+=Box[CurrentSystem].ax;
       if(pos.y<0.0) pos.y+=Box[CurrentSystem].by;
-      if(pos.z<0.0) pos.z+=Box[CurrentSystem].cz;
+      if((Dimension==3)&&(pos.z<0.0)) pos.z+=Box[CurrentSystem].cz;
       break;
     case TRICLINIC:
+      if(Dimension!=3)
+      {
+        // in 2D the inverse box has a zero z-row: only the a and b lattice translations are applied, z is kept
+        REAL na,nb;
+
+        s.x=InverseBox[CurrentSystem].ax*pos.x+InverseBox[CurrentSystem].bx*pos.y+InverseBox[CurrentSystem].cx*pos.z;
+        s.y=InverseBox[CurrentSystem].ay*pos.x+InverseBox[CurrentSystem].by*pos.y+InverseBox[CurrentSystem].cy*pos.z;
+        na=(REAL)NINT(s.x);
+        nb=(REAL)NINT(s.y);
+        if((s.x-na)<0.0) na-=1.0;
+        if((s.y-nb)<0.0) nb-=1.0;
+        pos.x-=Box[CurrentSystem].ax*na+Box[CurrentSystem].bx*nb;
+        pos.y-=Box[CurrentSystem].ay*na+Box[CurrentSystem].by*nb;
+        pos.z-=Box[CurrentSystem].az*na+Box[CurrentSystem].bz*nb;
+        break;
+      }
       s.x=InverseBox[CurrentSystem].ax*pos.x+InverseBox[CurrentSystem].bx*pos.y+InverseBox[CurrentSystem].cx*pos.z;
       s.y=InverseBox[CurrentSystem].ay*pos.x+InverseBox[CurrentSystem].by*pos.y+InverseBox[CurrentSystem].cy*pos.z;
       s.z=InverseBox[CurrentSystem].az*pos.x+InverseBox[CurrentSystem].bz*pos.y+InverseBox[CurrentSystem].cz*pos.z;
@@ -6935,17 +6958,35 @@ int ValidCartesianPoint(int i, POINT pos)
   s.x=InverseBox[CurrentSystem].ax*pos.x+InverseBox[CurrentSystem].bx*pos.y+InverseBox[CurrentSystem].cx*pos.z;
   s.y=InverseBox[CurrentSystem].ay*pos.x+InverseBox[CurrentSystem].by*pos.y+InverseBox[CurrentSystem].cy*pos.z;
   s.z=InverseBox[CurrentSystem].az*pos.x+InverseBox[CurrentSystem].bz*pos.y+InverseBox[CurrentSystem].cz*pos.z;
-  s.x-=(REAL)NINT(s.x);
-  s.y-=(REAL)NINT(s.y);
-  s.z-=(REAL)NINT(s.z);
-  if(s.x<0.0) s.x+=1.0;
-  if(s.y<0.0) s.y+=1.0;
-  if(s.z<0.0) s.z+=1.0;
+  if(Dimension!=3)
+  {
+    // in 2D the inverse box has a zero z-row (s.z=0): apply only the a and b lattice translations and keep z
+    REAL na,nb;
 
-  // compute Cartesian Position in box
-  pos.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z;
-  pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
-  pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
+    na=(REAL)NINT(s.x);
+    nb=(REAL)NINT(s.y);
+    if((s.x-na)<0.0) na-=1.0;
+    if((s.y-nb)<0.0) nb-=1.0;
+    s.x-=na;
+    s.y-=nb;
+    pos.x-=Box[CurrentSystem].ax*na+Box[CurrentSystem].bx*nb;
+    pos.y-=Box[CurrentSystem].ay*na+Box[CurrentSystem].by*nb;
+    pos.z-=Box[CurrentSystem].az*na+Box[CurrentSystem].bz*nb;
+  }
+  else
+  {
+    s.x-=(REAL)NINT(s.x);
+    s.y-=(REAL)NINT(s.y);
+    s.z-=(REAL)NINT(s.z);
+    if(s.x<0.0) s.x+=1.0;
+    if(s.y<0.0) s.y+=1.0;
+    if(s.z<0.0) s.z+=1.0;
+
+    // compute Cartesian Position in box
+    pos.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z;
+    pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
+    pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
+  }
 
   if(Components[i].RestrictMovesToBox)
   {

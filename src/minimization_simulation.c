@@ -110,6 +110,9 @@ void MinimalizationSimulation(void)
 
         for(j=0;j<NumberOfSteps;j++)
         {
+          // a move involving two systems can leave 'CurrentSystem' changed
+          CurrentSystem=system;
+
           ran_int=(int)(RandomNumber()*NumberOfSteps);
           switch(ran_int)
           {
@@ -162,6 +165,8 @@ void MinimalizationSimulation(void)
                 RandomTranslationMove();
               else if(ran<Components[CurrentComponent].ProbabilityRotationMove)
                 RotationMove();
+              else if(ran<Components[CurrentComponent].ProbabilityRandomRotationMove)
+                RandomRotationMove();
               else if(ran<Components[CurrentComponent].ProbabilityPartialReinsertionMove)
                 PartialReinsertionMove();
               else if(ran<Components[CurrentComponent].ProbabilityReinsertionMove)
@@ -177,7 +182,15 @@ void MinimalizationSimulation(void)
                 if(RandomNumber()<0.5) SwapAddMove();
                 else SwapRemoveMove();
               }
+              else if(ran<Components[CurrentComponent].ProbabilityCFSwapLambdaMove)
+                CFSwapLambaMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCBCFSwapLambdaMove)
+                CBCFSwapLambaMove();
               else if(ran<Components[CurrentComponent].ProbabilityWidomMove)
+               ;
+              else if(ran<Components[CurrentComponent].ProbabilityCFWidomLambdaMove)
+                CFWidomLambaMove();
+              else if(ran<Components[CurrentComponent].ProbabilityGibbsWidomMove)
                ;
               else if(ran<Components[CurrentComponent].ProbabilitySurfaceAreaMove)
                ;
@@ -185,8 +198,25 @@ void MinimalizationSimulation(void)
                 GibbsParticleTransferMove();
               else if(ran<Components[CurrentComponent].ProbabilityGibbsIdentityChangeMove)
                GibbsIdentityChangeMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCFGibbsChangeMove)
+                CFGibbsParticleTransferMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCBCFGibbsChangeMove)
+                CBCFGibbsParticleTransferMove();
+              else if(ran<Components[CurrentComponent].ProbabilityExchangeFractionalParticleMove)
+                ExchangeFractionalParticleMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCFGibbsSwapFractionalMoleculeToOtherBoxMove)
+                CFGibbsSwapFractionalMoleculeToOtherBoxMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCFGibbsLambdaChangeMove)
+                CFGibbsLambdaChangeMove();
+              else if(ran<Components[CurrentComponent].ProbabilityCFGibbsFractionalToIntegerMove)
+                CFGibbsFractionalToIntegerMove();
+              else if(ran<Components[CurrentComponent].ProbabilityFrameworkShiftMove)
+                ; // the parallel-tempering ... framework-shift moves (same order as in 'monte_carlo.c') are selected in the cases 0-11
+              else if(ran<Components[CurrentComponent].ProbabilityCFCRXMCLambdaChangeMove)
+                CFCRXMCLambdaChangeMove();
           }
         }
+        CurrentSystem=system;
 
         if(CurrentCycle%1000==0)
           OptimizeTranslationAcceptence();

@@ -108,6 +108,42 @@ static int HasRattleConstraints(int sys)
           (NumberOfImproperDihedralConstraints[sys]>0)||(NumberOfInversionBendConstraints[sys]>0));
 }
 
+// whether a molecule of component 'i' with fixed bonds/bends/dihedrals (RATTLE constraints) can be present in system 'sys':
+// molecules present at the start, or molecules that can be inserted (swap, identity change, Gibbs transfer)
+static int ComponentWithRattleConstraintsInSystem(int i,int sys)
+{
+  if(!((Components[i].NumberOfConstraintBonds>0)||(Components[i].NumberOfConstraintBends>0)||
+       (Components[i].NumberOfConstraintInversionBends>0)||(Components[i].NumberOfConstraintTorsions>0)||
+       (Components[i].NumberOfConstraintImproperTorsions>0))) return FALSE;
+  if(Components[i].NumberOfMolecules[sys]>0) return TRUE;
+  if(ComponentIsInsertedAndDeleted(i)) return TRUE;
+  if((Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+     (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+     (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)) return TRUE;
+  return FALSE;
+}
+
+// whether a constraint atom belongs to a rigid group of an adsorbate or cation molecule (the generalized coordinates of such an
+// atom in the minimizer/Hessian are the center of mass and orientation of the group, its atomic Hessian index is -1)
+static int ConstraintAtomInRigidGroup(int sys,ATOM *atom)
+{
+  int m,Type;
+
+  for(m=0;m<NumberOfAdsorbateMolecules[sys];m++)
+    if((atom>=Adsorbates[sys][m].Atoms)&&(atom<Adsorbates[sys][m].Atoms+Adsorbates[sys][m].NumberOfAtoms))
+    {
+      Type=Adsorbates[sys][m].Type;
+      return Components[Type].Groups[Components[Type].group[atom-Adsorbates[sys][m].Atoms]].Rigid;
+    }
+  for(m=0;m<NumberOfCationMolecules[sys];m++)
+    if((atom>=Cations[sys][m].Atoms)&&(atom<Cations[sys][m].Atoms+Cations[sys][m].NumberOfAtoms))
+    {
+      Type=Cations[sys][m].Type;
+      return Components[Type].Groups[Components[Type].group[atom-Cations[sys][m].Atoms]].Rigid;
+    }
+  return FALSE;
+}
+
 // the distance/angle/dihedral/inversion-bend/out-of-plane constraints (RATTLE, 'hard') and the harmonic constraints are not
 // part of the Monte Carlo moves: the moves neither keep a hard constraint nor include the harmonic constraint energy in
 // the acceptance rule (only the volume, box-shape and hybrid MC/MD moves compute the total energy, and only the hybrid
@@ -1353,6 +1389,305 @@ void CheckForErrors(void)
     }
   }
 
+  // the Gibbs moves use a single temperature for both boxes (e.g. 'GibbsVolumeMove' weighs the energy change of both boxes
+  // with Beta of box A, and the particle-transfer moves use the Beta of one box): box 0 and box 1 must have the same temperature
+  if(NumberOfSystems>=2)
+  {
+    int gibbs=(ProbabilityGibbsVolumeChangeMove>0.0);
+    for(i=0;i<NumberOfComponents;i++)
+      if((Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0)||
+         (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+         (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+         (Components[i].FractionOfCFGibbsLambdaChangeMove>0.0)||(Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0))
+        gibbs=TRUE;
+    if(gibbs&&(fabs(therm_baro_stats.ExternalTemperature[0]-therm_baro_stats.ExternalTemperature[1])>1e-10))
+    {
+      fprintf(stderr,"ERROR: Gibbs moves (Gibbs volume-change, Gibbs swap/identity-change, and the CFCMC/CB-CFCMC Gibbs moves) are not\n"
+                     "       supported for different 'ExternalTemperature' of box 0 (%g K) and box 1 (%g K): the acceptance rules\n"
+                     "       use a single temperature for both boxes.\n",
+                     (double)therm_baro_stats.ExternalTemperature[0],(double)therm_baro_stats.ExternalTemperature[1]);
+      exit(1);
+    }
+  }
+
+  // the hybrid NPH and NPHPR moves integrate with the isobaric integrators ('Integration', cases NPH and NPHPR), which have no
+  // RATTLE steps: fixed bonds/bends/dihedrals and distance/angle/dihedral constraints would be ignored (the hybrid NVE move
+  // integrates with RATTLE)
+  if(MonteCarloMovesAreRun()&&((ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))
+  {
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      for(i=0;i<NumberOfComponents;i++)
+        if(ComponentWithRattleConstraintsInSystem(i,j))
+        {
+          fprintf(stderr,"ERROR: the hybrid NPH/NPHPR moves ('HybridNPHMoveProbability', 'HybridNPHPRMoveProbability') are not supported\n"
+                         "       for component '%s' with fixed bonds/bends/dihedrals (RATTLE constraints, system %d): the isobaric\n"
+                         "       integrators have no RATTLE steps. Use the hybrid NVE move ('HybridNVEMoveProbability') instead.\n",
+                         Components[i].Name,j);
+          exit(1);
+        }
+      if((NumberOfDistanceConstraints[j]>0)||(NumberOfAngleConstraints[j]>0)||(NumberOfDihedralConstraints[j]>0)||
+         (NumberOfImproperDihedralConstraints[j]>0)||(NumberOfInversionBendConstraints[j]>0))
+      {
+        fprintf(stderr,"ERROR: the hybrid NPH/NPHPR moves ('HybridNPHMoveProbability', 'HybridNPHPRMoveProbability') are not supported\n"
+                       "       with distance/angle/dihedral constraints (RATTLE constraints, system %d): the isobaric integrators\n"
+                       "       have no RATTLE steps. Use the hybrid NVE move ('HybridNVEMoveProbability') instead.\n",j);
+        exit(1);
+      }
+    }
+  }
+
+  // the Widom-osmostat move stores the alchemical work of all systems in one global list ('AlchemicalWorkStore'), and the
+  // osmostat average of each system is computed from that list
+  if((NumberOfSystems>1)&&(NumberAlchemicalReactions>0)&&(ProbabilityWidomOsmostatCalculationMove>0.0)&&
+     (SimulationType==MONTE_CARLO))
+  {
+    fprintf(stderr,"ERROR: the Widom-osmostat move ('ProbabilityWidomOsmostatCalculationMove') is not supported with more than one\n"
+                   "       system: the alchemical work of all systems is collected in a single list.\n");
+    exit(1);
+  }
+
+  // rigid groups with an orientation fixed about only one or two axes ('FixedAdsorbateGroupOrientationX/Y/Z'; for cations
+  // there are no such keywords, but the flags can come from a binary restart file): the integrator (molecular dynamics, barrier recrossing, and the hybrid MC/MD and
+  // alchemical moves) only knows fully fixed or fully free orientations, and treats such a group as free
+  // (the minimizer handles the axes separately; the Monte Carlo moves do not use the fixed flags of the rigid groups)
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)||
+     (MonteCarloMovesAreRun()&&((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
+     ((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+      ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))))
+  {
+    int m,l,n,type;
+    INT_VECTOR3 fixed;
+
+    for(j=0;j<NumberOfSystems;j++)
+    {
+      for(m=0;m<NumberOfAdsorbateMolecules[j];m++)
+      {
+        type=Adsorbates[j][m].Type;
+        for(l=0;l<Components[type].NumberOfGroups;l++)
+        {
+          if(!Components[type].Groups[l].Rigid) continue;
+          fixed=Adsorbates[j][m].Groups[l].FixedOrientation;
+          n=(fixed.x?1:0)+(fixed.y?1:0)+(fixed.z?1:0);
+          if((n>0)&&(n<3))
+          {
+            fprintf(stderr,"ERROR: system %d: adsorbate molecule %d, group %d has its orientation fixed about only one or two axes\n"
+                           "       ('FixedAdsorbateGroupOrientationX/Y/Z'): this is not supported in molecular dynamics (including the\n"
+                           "       hybrid MC/MD and alchemical moves and barrier recrossing), which treats the orientation as free.\n"
+                           "       Fix all three axes ('FixedAdsorbateGroupOrientation') or none.\n",j,m,l);
+            exit(1);
+          }
+        }
+      }
+      for(m=0;m<NumberOfCationMolecules[j];m++)
+      {
+        type=Cations[j][m].Type;
+        for(l=0;l<Components[type].NumberOfGroups;l++)
+        {
+          if(!Components[type].Groups[l].Rigid) continue;
+          fixed=Cations[j][m].Groups[l].FixedOrientation;
+          n=(fixed.x?1:0)+(fixed.y?1:0)+(fixed.z?1:0);
+          if((n>0)&&(n<3))
+          {
+            fprintf(stderr,"ERROR: system %d: cation molecule %d, group %d has its orientation fixed about only one or two axes\n"
+                           "       (e.g. from a binary restart file): this is not supported in molecular dynamics (including the\n"
+                           "       hybrid MC/MD and alchemical moves and barrier recrossing), which treats the orientation as free.\n"
+                           "       Fix all three axes ('FixedCationGroupOrientation') or none.\n",j,m,l);
+            exit(1);
+          }
+        }
+      }
+    }
+  }
+
+  // 'RestrictMovesToBox/Prism/Cylinder/Sphere': the insertion moves place the first bead only inside the allowed region (CBMC
+  // 'HandleFirstBead', 'CFGibbsSwapFractionalMoleculeToOtherBoxMove'), while their acceptance rules (and the Widom averages)
+  // use the volume of the whole box: the effective fugacity is too high by the ratio of the box volume to the allowed volume
+  {
+    int r,MuEnsemble=FALSE,InReaction;
+
+    if(SimulationType==MOLECULAR_DYNAMICS)
+      for(j=0;j<NumberOfSystems;j++)
+        if((InitEnsemble[j]==MuVT)||(InitEnsemble[j]==MuPT)||(InitEnsemble[j]==MuPTPR)||
+           (RunEnsemble[j]==MuVT)||(RunEnsemble[j]==MuPT)||(RunEnsemble[j]==MuPTPR)) MuEnsemble=TRUE;
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      if(!Components[i].RestrictMoves) continue;
+      InReaction=FALSE;
+      for(r=0;r<NumberOfReactions;r++)
+        if((ReactantsStoichiometry[r][i]>0)||(ProductsStoichiometry[r][i]>0)) InReaction=TRUE;
+      if((MonteCarloMovesAreRun()&&
+          ((Components[i].FractionOfSwapMove>0.0)||(Components[i].FractionOfCFSwapLambdaMove>0.0)||
+           (Components[i].FractionOfCBCFSwapLambdaMove>0.0)||(Components[i].FractionOfWidomMove>0.0)||
+           (Components[i].FractionOfGibbsWidomMove>0.0)||(Components[i].FractionOfGibbsChangeMove>0.0)||
+           (Components[i].FractionOfCFWidomLambdaMove>0.0)||
+           (Components[i].FractionOfCFGibbsChangeMove>0.0)||(Components[i].FractionOfCBCFGibbsChangeMove>0.0)||
+           (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)))||
+         (MuEnsemble&&(Components[i].FractionOfSwapMove>0.0))||
+         ((SimulationType==MONTE_CARLO)&&InReaction&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)))
+      {
+        fprintf(stderr,"ERROR: component '%s': restricted moves ('RestrictMovesToBox', 'RestrictMovesToPrism', 'RestrictMovesToCylinder',\n"
+                       "       'RestrictMovesToSphere') are not supported with the insertion moves (swap, CFCMC/CB-CFCMC swap, Widom,\n"
+                       "       CFCMC-Widom, Gibbs-Widom, Gibbs particle transfer, CFCMC/CB-CFCMC Gibbs transfer, reaction moves): the molecules are\n"
+                       "       inserted in the allowed region only, while the acceptance rules use the volume of the whole box.\n",
+                       Components[i].Name);
+        exit(1);
+      }
+    }
+
+    // the alchemical transformation and Widom-osmostat moves build transient components from the solvent and the salt without
+    // the restriction ('alchemical_transformation.c': RestrictMoves=FALSE for the transient component), and insert and delete
+    // the solvent and salt molecules with the volume of the whole box
+    if((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+       ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+    {
+      int n,c;
+
+      for(n=-1;n<2*NumberAlchemicalReactions;n++)
+      {
+        c=(n<0)?SolventIndex:SaltIndex[n/2][n%2];
+        if((c>=0)&&(c<NumberOfComponents)&&Components[c].RestrictMoves)
+        {
+          fprintf(stderr,"ERROR: component '%s': restricted moves ('RestrictMovesToBox', 'RestrictMovesToPrism', 'RestrictMovesToCylinder',\n"
+                         "       'RestrictMovesToSphere') are not supported for the solvent or salt of the alchemical transformation and\n"
+                         "       Widom-osmostat moves: the transient molecules are not restricted and the moves use the whole box.\n",
+                         Components[c].Name);
+          exit(1);
+        }
+      }
+    }
+  }
+
+  // the tail corrections are the 3D integrals 2 pi N_i N_j/V int r^2 u(r) dr ('CalculateTailCorrection'): in 2D the integral
+  // has to be 2 pi N_i N_j/A int r u(r) dr, which is not implemented
+  if(Dimension!=3)
+  {
+    int f1,sys,k,FlexibleFramework=FALSE,*used;
+
+    // 1: atom type of a component, 2: atom type of a framework
+    used=(int*)calloc(NumberOfPseudoAtoms,sizeof(int));
+    for(i=0;i<NumberOfComponents;i++)
+      for(k=0;k<Components[i].NumberOfAtoms;k++)
+        used[Components[i].Type[k]]|=1;
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+      {
+        if(Framework[sys].FrameworkModels[f1]==FLEXIBLE) FlexibleFramework=TRUE;
+        for(k=0;k<Framework[sys].NumberOfAtoms[f1];k++)
+          used[Framework[sys].Atoms[f1][k].Type]|=2;
+      }
+    for(i=0;i<NumberOfPseudoAtoms;i++)
+      for(j=0;j<NumberOfPseudoAtoms;j++)
+        if(TailCorrection[i][j]&&used[i]&&used[j]&&((used[i]&1)||(used[j]&1)||FlexibleFramework))
+        {
+          fprintf(stderr,"ERROR: tail corrections ('tail' in 'force_field_mixing_rules.def' or 'force_field.def', pair %s-%s) are not\n"
+                         "       supported for 'Dimension %d': the tail correction is the 3D integral; switch the tail correction off.\n",
+                         PseudoAtoms[i].Name,PseudoAtoms[j].Name,Dimension);
+          exit(1);
+        }
+    free(used);
+
+    // the translation directions with a component along z or along c ('GetDisplacementVector', and the in-plane reinsertion)
+    // move the molecules out of the plane; the default (XYZ, ABC) uses 'Dimension' directions
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      int dir=Components[i].TranslationDirection;
+      if(MonteCarloMovesAreRun()&&
+         ((Components[i].FractionOfTranslationMove>0.0)||(Components[i].FractionOfReinsertionInPlaneMove>0.0))&&
+         (dir!=XYZ_DIR)&&(dir!=XY_DIR)&&(dir!=X_DIR)&&(dir!=Y_DIR)&&(dir!=ABC_DIR)&&(dir!=AB_DIR)&&(dir!=A_DIR)&&(dir!=B_DIR))
+      {
+        fprintf(stderr,"ERROR: component '%s': 'TranslationDirection' with a z- or c-component (XZ, YZ, Z, AC, BC, C, ORTHOGONAL_TO_...)\n"
+                       "       is not supported for 'Dimension %d': the molecules would move out of the plane (use XY, X, Y, AB, A or B).\n",
+                       Components[i].Name,Dimension);
+        exit(1);
+      }
+    }
+  }
+
+  // the constraint terms of the minimizer and the Hessian (minimization, numerical derivatives, spectra, phonon dispersion, and the
+  // elastic constants of a minimization) use the atomic Hessian indices only: for an atom of a rigid group (index -1) the
+  // gradient on the center of mass and orientation of the group is dropped
+  if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||
+     (SimulationType==SPECTRA)||(SimulationType==PHONON_DISPERSION))
+  {
+    int sys,m,k,bad;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      bad=FALSE;
+      #define CHECK_RIGID_CONSTRAINT(number,constraints,n) \
+        for(m=0;m<number[sys];m++) \
+          for(k=0;k<n;k++) \
+            if(ConstraintAtomInRigidGroup(sys,constraints[sys][m][k])) bad=TRUE;
+      CHECK_RIGID_CONSTRAINT(NumberOfDistanceConstraints,DistanceConstraints,2)
+      CHECK_RIGID_CONSTRAINT(NumberOfAngleConstraints,AngleConstraints,3)
+      CHECK_RIGID_CONSTRAINT(NumberOfDihedralConstraints,DihedralConstraints,4)
+      CHECK_RIGID_CONSTRAINT(NumberOfImproperDihedralConstraints,ImproperDihedralConstraints,4)
+      CHECK_RIGID_CONSTRAINT(NumberOfInversionBendConstraints,InversionBendConstraints,4)
+      CHECK_RIGID_CONSTRAINT(NumberOfHarmonicDistanceConstraints,HarmonicDistanceConstraints,2)
+      CHECK_RIGID_CONSTRAINT(NumberOfHarmonicAngleConstraints,HarmonicAngleConstraints,3)
+      CHECK_RIGID_CONSTRAINT(NumberOfHarmonicDihedralConstraints,HarmonicDihedralConstraints,4)
+      #undef CHECK_RIGID_CONSTRAINT
+      if(bad)
+      {
+        fprintf(stderr,"ERROR: system %d: distance/angle/dihedral/improper-dihedral/inversion-bend constraints (hard or harmonic, e.g.\n"
+                       "       'DistanceConstraint', 'HarmonicDistanceConstraint') on atoms of a rigid group of an adsorbate or cation are not\n"
+                       "       supported in minimization, numerical derivatives, spectra and phonon dispersion: the constraint derivatives\n"
+                       "       are not mapped onto the center of mass and orientation of the rigid group.\n",sys);
+        exit(1);
+      }
+    }
+  }
+
+  // the CBMC growth ('GenerateTrialOrientationsMCScheme') keeps the fixed bond lengths (FIXED_BOND), but samples fixed bend angles,
+  // torsions, improper torsions and inversion bends (FIXED_BEND, FIXED_DIHEDRAL, ...) as if they were free: molecules that are
+  // created or (re)grown by CBMC do not satisfy these constraints (and RATTLE in the hybrid MC/MD moves and MD then fails)
+  {
+    int r,k,l,sys,grown;
+
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      if(!((Components[i].NumberOfConstraintBends>0)||(Components[i].NumberOfConstraintTorsions>0)||
+           (Components[i].NumberOfConstraintImproperTorsions>0)||(Components[i].NumberOfConstraintInversionBends>0))) continue;
+
+      // molecules created at the start (also the fractional molecules of CFCMC and CFC-RXMC)
+      grown=FALSE;
+      for(sys=0;sys<NumberOfSystems;sys++)
+        if((Components[i].CreateNumberOfMolecules&&(Components[i].CreateNumberOfMolecules[sys]>0))||
+           Components[i].CFMoleculePresent[sys]||Components[i].RXMCMoleculesPresent[sys]) grown=TRUE;
+
+      // the moves that grow the molecule with CBMC (insertion, regrowth, identity change, Widom)
+      if(MonteCarloMovesAreRun()||(SimulationType==MOLECULAR_DYNAMICS))
+      {
+        if(ComponentIsInsertedAndDeleted(i)||
+           (Components[i].FractionOfReinsertionMove>0.0)||(Components[i].FractionOfReinsertionInPlaceMove>0.0)||
+           (Components[i].FractionOfReinsertionInPlaneMove>0.0)||(Components[i].FractionOfPartialReinsertionMove>0.0)||
+           (Components[i].FractionOfWidomMove>0.0)||(Components[i].FractionOfGibbsWidomMove>0.0)||
+           (Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfCFGibbsChangeMove>0.0)||
+           (Components[i].FractionOfCBCFGibbsChangeMove>0.0)||(Components[i].FractionOfGibbsIdentityChangeMove>0.0))
+          grown=TRUE;
+        for(k=0;k<NumberOfComponents;k++)
+          if(Components[k].FractionOfGibbsIdentityChangeMove>0.0)
+            for(l=0;l<Components[k].NumberOfGibbsIdentityChanges;l++)
+              if(Components[k].GibbsIdentityChanges[l]==i) grown=TRUE;
+      }
+      if((SimulationType==MONTE_CARLO)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+        for(r=0;r<NumberOfReactions;r++)
+          if((ReactantsStoichiometry[r][i]>0)||(ProductsStoichiometry[r][i]>0)) grown=TRUE;
+
+      if(grown)
+      {
+        fprintf(stderr,"ERROR: component '%s' has fixed bends/torsions/improper torsions/inversion bends (FIXED_BEND, FIXED_DIHEDRAL,\n"
+                       "       FIXED_IMPROPER_DIHEDRAL, FIXED_INVERSION_BEND): this is not supported for molecules that are created or grown\n"
+                       "       by CBMC ('CreateNumberOfMolecules', fractional molecules, swap/CFCMC/CB-CFCMC, reinsertion, partial reinsertion,\n"
+                       "       identity change, Widom, Gibbs transfer/identity change, reaction moves): the CBMC growth does not keep\n"
+                       "       these constraints (fixed bonds are kept). Read the molecules from a restart file and use translation,\n"
+                       "       rotation, hybrid MC/MD or molecular dynamics only.\n",Components[i].Name);
+        exit(1);
+      }
+    }
+  }
+
   // check moves that are only implemented for adsorbates
   for(i=0;i<NumberOfComponents;i++)
   {
@@ -1491,7 +1826,7 @@ void CreateWarnings(void)
     // check for appropriate use of unit cells
     if((double)CutOffVDW*2 > NumberOfReplicaCells[k].x*(double)BoxProperties[k].cx || 
        (double)CutOffVDW*2 > NumberOfReplicaCells[k].y*(double)BoxProperties[k].cy || 
-       (double)CutOffVDW*2 > NumberOfReplicaCells[k].z*(double)BoxProperties[k].cz)
+       ((Dimension==3)&&((double)CutOffVDW*2 > NumberOfReplicaCells[k].z*(double)BoxProperties[k].cz)))
     {
       if(NumberOfWarnings[k]<MAX_NUMBER_OF_WARNINGS)
       {

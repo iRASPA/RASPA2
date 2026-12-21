@@ -1989,7 +1989,7 @@ void CalculateAdsorbateInversionBendForce(int m)
         // p_0/k_B [K]
         // p_1     [degrees]
         energy=0.5*parms[0]*SQR(Chi-parms[1]);
-        dedcos=-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case HARMONIC_COSINE_INVERSION:
       case HARMONIC_COSINE_INVERSION2:
@@ -1999,7 +1999,7 @@ void CalculateAdsorbateInversionBendForce(int m)
         // p_1     [degrees]
         temp=(SinChi<1.0e-3)?(1.0-parms[1])-OneMinusCosChi:CosChi-parms[1];
         energy=0.5*parms[0]*SQR(temp);
-        dedcos=SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case PLANAR_INVERSION:
       case PLANAR_INVERSION2:
@@ -2007,7 +2007,7 @@ void CalculateAdsorbateInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         energy=parms[0]*OneMinusCosChi;
-        dedcos=-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case MM3_INVERSION:
         // p_0*(chi-p_1)^2(1-0.014*(chi-p_1)+5.6e-5*(chi-p_1)^2-7e-7*(chi-p_1)^3+2.2e-8(chi-p_1)^4)
@@ -2017,7 +2017,7 @@ void CalculateAdsorbateInversionBendForce(int m)
         temp=RAD2DEG*(Chi-parms[1]);
         temp2=SQR(temp);
         energy=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
-        dedcos=-SIGN(1.0,e)*parms[0]*temp*RAD2DEG*(2.0-3.0*0.014*temp+4.0*5.6e-5*temp2-5.0*7.0e-7*temp*temp2+6.0*2.2e-8*SQR(temp2))/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*parms[0]*temp*RAD2DEG*(2.0-3.0*0.014*temp+4.0*5.6e-5*temp2-5.0*7.0e-7*temp*temp2+6.0*2.2e-8*SQR(temp2))/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       default:
         fprintf(stderr, "Undefined Inversion-Bend potential in routine 'CalculateFrameworkInversionBendEnergy' ('framework_energy.c')\n");
@@ -2239,7 +2239,7 @@ void CalculateCationInversionBendForce(int m)
         // p_0/k_B [K]
         // p_1     [degrees]
         energy=0.5*parms[0]*SQR(Chi-parms[1]);
-        dedcos=-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*(parms[0]*(Chi-parms[1])/sqrt(c*(rab2-e*e/c)))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case HARMONIC_COSINE_INVERSION:
       case HARMONIC_COSINE_INVERSION2:
@@ -2249,7 +2249,7 @@ void CalculateCationInversionBendForce(int m)
         // p_1     [degrees]
         temp=(SinChi<1.0e-3)?(1.0-parms[1])-OneMinusCosChi:CosChi-parms[1];
         energy=0.5*parms[0]*SQR(temp);
-        dedcos=SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(SIGN(1.0,e)*parms[0]*temp*SinChi/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case PLANAR_INVERSION:
       case PLANAR_INVERSION2:
@@ -2257,7 +2257,7 @@ void CalculateCationInversionBendForce(int m)
         // ===============================================
         // p_0/k_B [K]
         energy=parms[0]*OneMinusCosChi;
-        dedcos=-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*parms[0]*SinChi/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       case MM3_INVERSION:
         // p_0*(chi-p_1)^2(1-0.014*(chi-p_1)+5.6e-5*(chi-p_1)^2-7e-7*(chi-p_1)^3+2.2e-8(chi-p_1)^4)
@@ -2267,7 +2267,7 @@ void CalculateCationInversionBendForce(int m)
         temp=RAD2DEG*(Chi-parms[1]);
         temp2=SQR(temp);
         energy=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
-        dedcos=-SIGN(1.0,e)*parms[0]*temp*RAD2DEG*(2.0-3.0*0.014*temp+4.0*5.6e-5*temp2-5.0*7.0e-7*temp*temp2+6.0*2.2e-8*SQR(temp2))/sqrt(c*(rab2-e*e/c));
+        dedcos=((rab2-e*e/c)>0.0)?(-SIGN(1.0,e)*parms[0]*temp*RAD2DEG*(2.0-3.0*0.014*temp+4.0*5.6e-5*temp2-5.0*7.0e-7*temp*temp2+6.0*2.2e-8*SQR(temp2))/sqrt(c*(rab2-e*e/c))):0.0; // chi=pi/2: gradient undefined (cone point), take 0
         break;
       default:
         fprintf(stderr, "Undefined Inversion-Bend potential in routine 'CalculateFrameworkInversionBendEnergy' ('framework_energy.c')\n");
@@ -5841,7 +5841,7 @@ void CalculateAdsorbateIntraChargeBondDipoleForce(int m)
     dr.x=posB.x-posA.x;
     dr.y=posB.y-posA.y;
     dr.z=posB.z-posA.z;
-    dr=ApplyBoundaryCondition(dr);
+    // intra-molecular: molecules are whole (unwrapped), as in CBMC and the intra VDW/charge terms, so no minimum image
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -5963,7 +5963,7 @@ void CalculateCationIntraChargeBondDipoleForce(int m)
     dr.x=posB.x-posA.x;
     dr.y=posB.y-posA.y;
     dr.z=posB.z-posA.z;
-    dr=ApplyBoundaryCondition(dr);
+    // intra-molecular: molecules are whole (unwrapped), as in CBMC and the intra VDW/charge terms, so no minimum image
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -6097,7 +6097,7 @@ void CalculateAdsorbateIntraBondDipoleBondDipoleForce(int m)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
-    dr=ApplyBoundaryCondition(dr);
+    // intra-molecular: molecules are whole (unwrapped), as in CBMC and the intra VDW/charge terms, so no minimum image
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 
@@ -6277,7 +6277,7 @@ void CalculateCationIntraBondDipoleBondDipoleForce(int m)
     dr.x=posA.x-posB.x;
     dr.y=posA.y-posB.y;
     dr.z=posA.z-posB.z;
-    dr=ApplyBoundaryCondition(dr);
+    // intra-molecular: molecules are whole (unwrapped), as in CBMC and the intra VDW/charge terms, so no minimum image
     rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
     r=sqrt(rr);
 

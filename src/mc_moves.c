@@ -59,6 +59,7 @@
 #include "thermo_baro_stats.h"
 #include "spacegroup.h"
 #include "rigid.h"
+#include "minimization.h"
 #include "numerical.h"
 #include "internal_energy.h"
 #include "sample.h"
@@ -120,6 +121,55 @@ static REAL RelativeEnergyDrift(REAL Energy,REAL ReferenceEnergy)
 {
   if(ReferenceEnergy==0.0) return fabs(Energy-ReferenceEnergy);
   return fabs((Energy-ReferenceEnergy)/ReferenceEnergy);
+}
+
+// the initial velocities of the hybrid MC/MD and alchemical/osmostat NVE integrations are only made consistent with the fixed
+// bonds ('InitializeVelocityAdsorbate/Cation'): remove the velocity components along all constraints (fixed bonds, bends,
+// dihedrals, inversion bends and the global constraints) with the second stage of RATTLE, as in 'MolecularDynamicsSimulation'
+// and the barrier recrossing, before the kinetic energy is stored (called before 'InitializeForces', which recomputes the
+// strain derivative to which 'RattleStageTwo' adds)
+static void ProjectInitialVelocitiesOnConstraints(void)
+{
+  int c,constrained=FALSE;
+
+  for(c=0;c<NumberOfComponents;c++)
+    if((Components[c].NumberOfMolecules[CurrentSystem]>0)&&
+       ((Components[c].NumberOfConstraintBonds>0)||(Components[c].NumberOfConstraintBends>0)||
+        (Components[c].NumberOfConstraintInversionBends>0)||
+        (Components[c].NumberOfConstraintTorsions>0)||(Components[c].NumberOfConstraintImproperTorsions>0)))
+      constrained=TRUE;
+  if((NumberOfDistanceConstraints[CurrentSystem]>0)||(NumberOfAngleConstraints[CurrentSystem]>0)||
+     (NumberOfDihedralConstraints[CurrentSystem]>0)||(NumberOfImproperDihedralConstraints[CurrentSystem]>0)||
+     (NumberOfInversionBendConstraints[CurrentSystem]>0))
+    constrained=TRUE;
+  if(constrained)
+    RattleStageTwo();
+}
+
+// TRUE when the starting beads of all molecules of components with restricted moves ('RestrictMovesTo...') in 'system'
+// are inside their allowed regions; the moves that move all molecules (volume, box-shape, Gibbs-volume, hybrid MC/MD, and
+// chiral-inversion moves) reject a new state that has a molecule outside its region (the region acts as a hard wall)
+static int RestrictedMoleculesInsideRegions(int system)
+{
+  int m,comp,valid,StoredCurrentSystem;
+
+  StoredCurrentSystem=CurrentSystem;
+  CurrentSystem=system;
+  valid=TRUE;
+  for(m=0;(m<NumberOfAdsorbateMolecules[system])&&valid;m++)
+  {
+    comp=Adsorbates[system][m].Type;
+    if(Components[comp].RestrictMoves&&
+       (!ValidCartesianPoint(comp,Adsorbates[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
+  }
+  for(m=0;(m<NumberOfCationMolecules[system])&&valid;m++)
+  {
+    comp=Cations[system][m].Type;
+    if(Components[comp].RestrictMoves&&
+       (!ValidCartesianPoint(comp,Cations[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
+  }
+  CurrentSystem=StoredCurrentSystem;
+  return valid;
 }
 
 // Modified by Ambroise de Izarra
@@ -1691,6 +1741,9 @@ VECTOR GetDisplacementVector(REAL vNew)
       break;
   }
 
+  // in 2D the molecules are kept in the plane (the non-periodic z-coordinate is not changed)
+  if(Dimension==2) displacement.z=0.0;
+
   return displacement;
 }
 
@@ -2340,6 +2393,7 @@ int RandomTranslationMoveAdsorbate(void)
   displacement.x=(RandomNumber()-0.5)*Box[CurrentSystem].ax;
   displacement.y=(RandomNumber()-0.5)*Box[CurrentSystem].by;
   displacement.z=(RandomNumber()-0.5)*Box[CurrentSystem].cz;
+  if(Dimension==2) displacement.z=0.0;  // in 2D the non-periodic z-coordinate is not changed
 
   // calculate the energy of the current configuration translated
   nr_atoms=Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].NumberOfAtoms;
@@ -2570,6 +2624,7 @@ int RandomTranslationMoveCation(void)
   displacement.x=(RandomNumber()-0.5)*Box[CurrentSystem].ax;
   displacement.y=(RandomNumber()-0.5)*Box[CurrentSystem].by;
   displacement.z=(RandomNumber()-0.5)*Box[CurrentSystem].cz;
+  if(Dimension==2) displacement.z=0.0;  // in 2D the non-periodic z-coordinate is not changed
 
   // calculate the energy of the current configuration translated
   nr_atoms=Cations[CurrentSystem][CurrentCationMolecule].NumberOfAtoms;
@@ -4089,6 +4144,9 @@ int PartialReinsertionAdsorbateMove(void)
       return 0;
   }
 
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
+
   // if a fractional molecule is selected make sure that no grids are used
   UseGrids=Framework[CurrentSystem].FrameworkModel;
   if(IsFractionalAdsorbateMolecule(CurrentAdsorbateMolecule)) Framework[CurrentSystem].FrameworkModel=FULL;
@@ -4349,6 +4407,9 @@ int PartialReinsertionCationMove(void)
     if(BlockedPocket(TrialPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   // if a fractional molecule is selected make sure that no grids are used
   UseGrids=Framework[CurrentSystem].FrameworkModel;
@@ -5806,7 +5867,7 @@ int ReinsertionInPlaneAdsorbateMove(void)
   switch(Components[CurrentComponent].TranslationDirection)
   {
     case XYZ_DIR:
-      choice=3.0*RandomNumber();
+      choice=Dimension*RandomNumber();
       if(choice<1.0)
         displacement.x=vNew*MaximumTranslationInPlane[CurrentSystem][CurrentComponent].x;
       else if(choice<2.0)
@@ -5856,6 +5917,7 @@ int ReinsertionInPlaneAdsorbateMove(void)
   rotated_displacement=RotateVectorAboutX(displacement,BarrierAngle[CurrentSystem].x);
   rotated_displacement=RotateVectorAboutY(rotated_displacement,BarrierAngle[CurrentSystem].y);
   rotated_displacement=RotateVectorAboutZ(rotated_displacement,BarrierAngle[CurrentSystem].z);
+  if(Dimension==2) rotated_displacement.z=0.0;  // in 2D the non-periodic z-coordinate is not changed
 
   // if a fractional molecule is selected make sure that no grids are used
   UseGrids=Framework[CurrentSystem].FrameworkModel;
@@ -5882,6 +5944,9 @@ int ReinsertionInPlaneAdsorbateMove(void)
     if(BlockedPocket(TrialPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   ReinsertionInPlaneAccepted[CurrentSystem][CurrentComponent][0]+=1.0;
 
@@ -6148,7 +6213,7 @@ int ReinsertionInPlaneCationMove(void)
   switch(Components[CurrentComponent].TranslationDirection)
   {
     case XYZ_DIR:
-      choice=3.0*RandomNumber();
+      choice=Dimension*RandomNumber();
       if(choice<1.0)
         displacement.x=vNew*MaximumTranslationInPlane[CurrentSystem][CurrentComponent].x;
       else if(choice<2.0)
@@ -6198,6 +6263,7 @@ int ReinsertionInPlaneCationMove(void)
   rotated_displacement=RotateVectorAboutX(displacement,BarrierAngle[CurrentSystem].x);
   rotated_displacement=RotateVectorAboutY(rotated_displacement,BarrierAngle[CurrentSystem].y);
   rotated_displacement=RotateVectorAboutZ(rotated_displacement,BarrierAngle[CurrentSystem].z);
+  if(Dimension==2) rotated_displacement.z=0.0;  // in 2D the non-periodic z-coordinate is not changed
 
   // if a fractional molecule is selected make sure that no grids are used
   UseGrids=Framework[CurrentSystem].FrameworkModel;
@@ -6224,6 +6290,9 @@ int ReinsertionInPlaneCationMove(void)
     if(BlockedPocket(TrialPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   ReinsertionInPlaneAccepted[CurrentSystem][CurrentComponent][0]+=1.0;
 
@@ -7050,6 +7119,8 @@ int AlchemicalChangeAdsorbateMove(void)
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
 		InitializeFrameworkVelocities();
 
+	ProjectInitialVelocitiesOnConstraints();
+
 	InitializeForces();
 
 	// Catch energy after interpolation
@@ -7860,6 +7931,8 @@ int WidomOsmostatCalculation(void)
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
 		InitializeFrameworkVelocities();
 
+	ProjectInitialVelocitiesOnConstraints();
+
 	InitializeForces();
 	
 	// get the energy after perturbation at i^th step.
@@ -8323,6 +8396,9 @@ int IdentityChangeAdsorbateMove(void)
       return 0;
   }
 
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
+
   // retrace the 'Old'-component
   NumberOfBeadsAlreadyPlaced=0;
   CurrentComponent=OldComponent;
@@ -8625,6 +8701,9 @@ int IdentityChangeCationMove(void)
     if(BlockedPocket(NewPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   // compute the tail-correction difference
   // the difference for removing the old and adding the new molecule (as in the adsorbate version)
@@ -11642,7 +11721,7 @@ int VolumeMove(void)
 
   CalculateEnergy();
 
-  if(RandomNumber()<exp(((REAL)NumberOfMolecules+(REAL)1.0)*log(Volume[CurrentSystem]/StoredVolume)
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&RandomNumber()<exp(((REAL)NumberOfMolecules+(REAL)1.0)*log(Volume[CurrentSystem]/StoredVolume)
         -(Pressure*(Volume[CurrentSystem]-StoredVolume)+
           (UTotal[CurrentSystem]-StoredUTotal))*Beta[CurrentSystem]))
   {
@@ -12215,10 +12294,10 @@ int BoxShapeChangeMove(void)
           s.y=StoredInverseBox.ay*pos.x+StoredInverseBox.by*pos.y+StoredInverseBox.cy*pos.z;
           s.z=StoredInverseBox.az*pos.x+StoredInverseBox.bz*pos.y+StoredInverseBox.cz*pos.z;
 
-          // convert from abc to xyz
+          // convert from abc to xyz (in 2D the non-periodic z-coordinate is kept)
           pos.x=Box[CurrentSystem].ax*s.x+Box[CurrentSystem].bx*s.y+Box[CurrentSystem].cx*s.z;
           pos.y=Box[CurrentSystem].ay*s.x+Box[CurrentSystem].by*s.y+Box[CurrentSystem].cy*s.z;
-          pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
+          if(Dimension==3) pos.z=Box[CurrentSystem].az*s.x+Box[CurrentSystem].bz*s.y+Box[CurrentSystem].cz*s.z;
 
           Framework[CurrentSystem].Atoms[f1][i].Position=pos;
         }
@@ -12354,7 +12433,7 @@ int BoxShapeChangeMove(void)
   else
     NumberOfMolecules+=Framework[CurrentSystem].NumberOfFrameworks;
 
-  if(RandomNumber()<exp(((REAL)NumberOfMolecules+(REAL)1.0)*log(Volume[CurrentSystem]/StoredVolume)
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&RandomNumber()<exp(((REAL)NumberOfMolecules+(REAL)1.0)*log(Volume[CurrentSystem]/StoredVolume)
         -(Pressure*(Volume[CurrentSystem]-StoredVolume)+
           (UTotal[CurrentSystem]-StoredUTotal))*Beta[CurrentSystem]))
 
@@ -13811,7 +13890,7 @@ int ChiralInversionMove(void)
         -FractionalMoleculeBias(CurrentSystem,ParallelMolFractionComponentB,CurrentSystem,ParallelMolFractionComponentB);
 
   // use logarithms, the powers themselves become too small for large numbers of molecules
-  if(RandomNumber()<exp(LogPower(QS,NR-NS)+LogPower(QR,NS-NR)+bias))
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&RandomNumber()<exp(LogPower(QS,NR-NS)+LogPower(QR,NS-NR)+bias))
   {
     ChiralInversionAccepted[CurrentSystem]+=1.0;
 
@@ -14167,7 +14246,8 @@ int FrameworkChangeMove(void)
     temp=FrameworkMaximumTranslation[CurrentSystem][Type]*(2.0*RandomNumber()-1.0);
     if(!Framework[CurrentSystem].Atoms[CurrentFramework][index].Fixed.y) Framework[CurrentSystem].Atoms[CurrentFramework][index].Position.y+=temp;
     temp=FrameworkMaximumTranslation[CurrentSystem][Type]*(2.0*RandomNumber()-1.0);
-    if(!Framework[CurrentSystem].Atoms[CurrentFramework][index].Fixed.z) Framework[CurrentSystem].Atoms[CurrentFramework][index].Position.z+=temp;
+    // (in 2D the non-periodic z-coordinate is not changed)
+    if((Dimension==3)&&(!Framework[CurrentSystem].Atoms[CurrentFramework][index].Fixed.z)) Framework[CurrentSystem].Atoms[CurrentFramework][index].Position.z+=temp;
 
     CalculateAnisotropicSites();
 
@@ -14529,7 +14609,7 @@ int FrameworkShiftMove(void)
   {
     default:
     case XYZ_DIR:
-      choice=3.0*RandomNumber();
+      choice=Dimension*RandomNumber();
       if(choice<1.0)
         displacement.x=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentFramework].x;
       else if(choice<2.0)
@@ -14568,6 +14648,9 @@ int FrameworkShiftMove(void)
       displacement.z=vNew*FrameworkMaximumShiftTranslation[CurrentSystem][CurrentFramework].z;
       break;
   }
+
+  // in 2D the non-periodic z-coordinate is not changed
+  if(Dimension==2) displacement.z=0.0;
 
   // update statistics and register a translation move
   if(fabs(displacement.x)>0.0)
@@ -15996,7 +16079,7 @@ int GibbsVolumeMove(void)
   NumberOfMoleculesA-=NumberOfNonIntegerMolecules(A);
   NumberOfMoleculesB-=NumberOfNonIntegerMolecules(B);
 
-  if(RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
+  if(RestrictedMoleculesInsideRegions(A)&&RestrictedMoleculesInsideRegions(B)&&RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
         ((NumberOfMoleculesA+1.0)*log(Volume[A]/StoredVolume[A]))+
         ((NumberOfMoleculesB+1.0)*log(Volume[B]/StoredVolume[B]))))
   {
@@ -16362,6 +16445,9 @@ int GibbsIdentityChangeAdsorbateMove(void)
       return 0;
   }
 
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentAdsorbateMolecule=AdsorbateMoleculeB;
@@ -16395,6 +16481,9 @@ int GibbsIdentityChangeAdsorbateMove(void)
     if(BlockedPocket(TrialPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   // in box A an attempt is made to change a molecule of type A into B
   CurrentSystem=BoxI;
@@ -16841,6 +16930,29 @@ int GibbsIdentityChangeAdsorbateMove(void)
     }
 
 
+    // constraints remove degrees of freedom (as in 'InsertAdsorbateMolecule'/'RemoveAdsorbateMolecule'): box I gains a 'B'
+    // and loses an 'A' molecule, box II gains an 'A' and loses a 'B' molecule
+    {
+      int nr_constraints_A,nr_constraints_B;
+
+      nr_constraints_A=Components[ComponentA].NumberOfConstraintBonds+Components[ComponentA].NumberOfConstraintBends+
+                       Components[ComponentA].NumberOfConstraintInversionBends+Components[ComponentA].NumberOfConstraintTorsions+
+                       Components[ComponentA].NumberOfConstraintImproperTorsions;
+      nr_constraints_B=Components[ComponentB].NumberOfConstraintBonds+Components[ComponentB].NumberOfConstraintBends+
+                       Components[ComponentB].NumberOfConstraintInversionBends+Components[ComponentB].NumberOfConstraintTorsions+
+                       Components[ComponentB].NumberOfConstraintImproperTorsions;
+
+      DegreesOfFreedomAdsorbates[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedomTranslation[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedomTranslationalAdsorbates[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedom[BoxI]+=nr_constraints_A-nr_constraints_B;
+
+      DegreesOfFreedomAdsorbates[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedomTranslation[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedomTranslationalAdsorbates[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedom[BoxII]+=nr_constraints_B-nr_constraints_A;
+    }
+
     // register the changes in the amount of molecules of each type
     Components[ComponentA].NumberOfMolecules[BoxI]--;
     Components[ComponentB].NumberOfMolecules[BoxI]++;
@@ -17058,6 +17170,9 @@ int GibbsIdentityChangeCationMove(void)
       return 0;
   }
 
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
+
   // in box B an attempt is made to change a molecule of type B into A
   CurrentSystem=BoxII;
   CurrentCationMolecule=CationMoleculeB;
@@ -17091,6 +17206,9 @@ int GibbsIdentityChangeCationMove(void)
     if(BlockedPocket(TrialPosition[CurrentSystem][i]))
       return 0;
   }
+
+  // a molecule of a component with restricted moves must keep its starting bead inside the allowed region
+  if(!ValidCartesianPoint(CurrentComponent,TrialPosition[CurrentSystem][Components[CurrentComponent].StartingBead])) return 0;
 
   // in box A an attempt is made to change a molecule of type A into B
   CurrentSystem=BoxI;
@@ -17527,6 +17645,29 @@ int GibbsIdentityChangeCationMove(void)
         DegreesOfFreedomTranslationalCations[BoxII]+=3*Components[ComponentA].Groups[i].NumberOfGroupAtoms;
         DegreesOfFreedom[BoxII]+=3*Components[ComponentA].Groups[i].NumberOfGroupAtoms;
       }
+    }
+
+    // constraints remove degrees of freedom (as in 'InsertAdsorbateMolecule'/'RemoveAdsorbateMolecule'): box I gains a 'B'
+    // and loses an 'A' molecule, box II gains an 'A' and loses a 'B' molecule
+    {
+      int nr_constraints_A,nr_constraints_B;
+
+      nr_constraints_A=Components[ComponentA].NumberOfConstraintBonds+Components[ComponentA].NumberOfConstraintBends+
+                       Components[ComponentA].NumberOfConstraintInversionBends+Components[ComponentA].NumberOfConstraintTorsions+
+                       Components[ComponentA].NumberOfConstraintImproperTorsions;
+      nr_constraints_B=Components[ComponentB].NumberOfConstraintBonds+Components[ComponentB].NumberOfConstraintBends+
+                       Components[ComponentB].NumberOfConstraintInversionBends+Components[ComponentB].NumberOfConstraintTorsions+
+                       Components[ComponentB].NumberOfConstraintImproperTorsions;
+
+      DegreesOfFreedomCations[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedomTranslation[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedomTranslationalCations[BoxI]+=nr_constraints_A-nr_constraints_B;
+      DegreesOfFreedom[BoxI]+=nr_constraints_A-nr_constraints_B;
+
+      DegreesOfFreedomCations[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedomTranslation[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedomTranslationalCations[BoxII]+=nr_constraints_B-nr_constraints_A;
+      DegreesOfFreedom[BoxII]+=nr_constraints_B-nr_constraints_A;
     }
 
     // register the changes in the amount of molecules of each type
@@ -17989,6 +18130,7 @@ void HybridNVEMove(void)
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
     InitializeFrameworkVelocities();
 
+  ProjectInitialVelocitiesOnConstraints();
 
   InitializeForces();
 
@@ -18054,7 +18196,7 @@ void HybridNVEMove(void)
 		Drift+=RelativeEnergyDrift(ConservedEnergy[CurrentSystem],ReferenceEnergy);
   }
 
-  if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNVEAccepted[CurrentSystem]+=1.0;
 
@@ -18582,7 +18724,7 @@ void HybridNPHMove(void)
   }
 
   //if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy))*SQR(Volume[CurrentSystem]/StoredVolume))&&(finite(Drift)))
-  if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHAccepted[CurrentSystem]+=1.0;
 
@@ -19200,7 +19342,7 @@ void HybridNPHPRMove(void)
       break;
   }
 
-  if((RandomNumber()<CellFactor*exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
+  if(RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber()<CellFactor*exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHPRAccepted[CurrentSystem]+=1.0;
 

@@ -5700,7 +5700,7 @@ VECTOR ApplyBoundaryCondition(VECTOR dr)
 
 VECTOR ApplyReplicaBoundaryCondition(VECTOR dr)
 {
-  VECTOR s,t;
+  VECTOR s,t,n;
 
   switch(BoundaryCondition[CurrentSystem])
   {
@@ -5717,6 +5717,18 @@ VECTOR ApplyReplicaBoundaryCondition(VECTOR dr)
       s.x=InverseReplicaBox[CurrentSystem].ax*dr.x+InverseReplicaBox[CurrentSystem].bx*dr.y+InverseReplicaBox[CurrentSystem].cx*dr.z;
       s.y=InverseReplicaBox[CurrentSystem].ay*dr.x+InverseReplicaBox[CurrentSystem].by*dr.y+InverseReplicaBox[CurrentSystem].cy*dr.z;
       s.z=InverseReplicaBox[CurrentSystem].az*dr.x+InverseReplicaBox[CurrentSystem].bz*dr.y+InverseReplicaBox[CurrentSystem].cz*dr.z;
+
+      // in 2D the inverse box has no third row (s.z=0) and z is not periodic: subtract the lattice translations
+      // along a and b only and keep the z-component of the distance (atoms do not need to be in the plane z=0)
+      if(Dimension==2)
+      {
+        n.x=(REAL)NINT(s.x);
+        n.y=(REAL)NINT(s.y);
+        dr.x-=ReplicaBox[CurrentSystem].ax*n.x+ReplicaBox[CurrentSystem].bx*n.y;
+        dr.y-=ReplicaBox[CurrentSystem].ay*n.x+ReplicaBox[CurrentSystem].by*n.y;
+        dr.z-=ReplicaBox[CurrentSystem].az*n.x+ReplicaBox[CurrentSystem].bz*n.y;
+        break;
+      }
 
       // apply boundary condition
       t.x=s.x-(REAL)NINT(s.x);
@@ -5746,7 +5758,7 @@ VECTOR ApplyReplicaBoundaryCondition(VECTOR dr)
 
 VECTOR ApplyBoundaryConditionUnitCell(VECTOR dr)
 {
-  VECTOR s,t;
+  VECTOR s,t,n;
 
   switch(BoundaryCondition[CurrentSystem])
   {
@@ -5755,18 +5767,30 @@ VECTOR ApplyBoundaryConditionUnitCell(VECTOR dr)
     case CUBIC:
       dr.x-=UnitCellSize[CurrentSystem].x*NINT(dr.x/UnitCellSize[CurrentSystem].x);
       dr.y-=UnitCellSize[CurrentSystem].y*NINT(dr.y/UnitCellSize[CurrentSystem].y);
-      dr.z-=UnitCellSize[CurrentSystem].z*NINT(dr.z/UnitCellSize[CurrentSystem].z);
+      if(Dimension==3) dr.z-=UnitCellSize[CurrentSystem].z*NINT(dr.z/UnitCellSize[CurrentSystem].z);  // z is not periodic in 2D
       break;
     case RECTANGULAR:
       dr.x-=UnitCellSize[CurrentSystem].x*NINT(dr.x/UnitCellSize[CurrentSystem].x);
       dr.y-=UnitCellSize[CurrentSystem].y*NINT(dr.y/UnitCellSize[CurrentSystem].y);
-      dr.z-=UnitCellSize[CurrentSystem].z*NINT(dr.z/UnitCellSize[CurrentSystem].z);
+      if(Dimension==3) dr.z-=UnitCellSize[CurrentSystem].z*NINT(dr.z/UnitCellSize[CurrentSystem].z);  // z is not periodic in 2D
       break;
     case TRICLINIC:
       // convert from xyz to abc
       s.x=InverseUnitCellBox[CurrentSystem].ax*dr.x+InverseUnitCellBox[CurrentSystem].bx*dr.y+InverseUnitCellBox[CurrentSystem].cx*dr.z;
       s.y=InverseUnitCellBox[CurrentSystem].ay*dr.x+InverseUnitCellBox[CurrentSystem].by*dr.y+InverseUnitCellBox[CurrentSystem].cy*dr.z;
       s.z=InverseUnitCellBox[CurrentSystem].az*dr.x+InverseUnitCellBox[CurrentSystem].bz*dr.y+InverseUnitCellBox[CurrentSystem].cz*dr.z;
+
+      // in 2D the inverse box has no third row (s.z=0) and z is not periodic: subtract the lattice translations
+      // along a and b only and keep the z-component of the distance (atoms do not need to be in the plane z=0)
+      if(Dimension==2)
+      {
+        n.x=(REAL)NINT(s.x);
+        n.y=(REAL)NINT(s.y);
+        dr.x-=UnitCellBox[CurrentSystem].ax*n.x+UnitCellBox[CurrentSystem].bx*n.y;
+        dr.y-=UnitCellBox[CurrentSystem].ay*n.x+UnitCellBox[CurrentSystem].by*n.y;
+        dr.z-=UnitCellBox[CurrentSystem].az*n.x+UnitCellBox[CurrentSystem].bz*n.y;
+        break;
+      }
 
       // apply boundary condition
       t.x=s.x-NINT(s.x);
@@ -12190,7 +12214,14 @@ REAL ImpulsiveCutOffStrainDerivative(void)
   for(i=0;i<NumberOfPseudoAtoms;i++)
     for(j=0;j<NumberOfPseudoAtoms;j++)
       if((!TailCorrection[i][j])&&(!ShiftPotential[i][j]))
-        pressure+=(2.0/3.0)*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+      {
+        // in 2D ('Volume' is the area): P*A = (1/2) pi (N^2/A) rc^2 u(rc), the delta-function term of the 2D virial
+        // -(1/2)<sum r u'(r)>; in 3D P*V = (2/3) pi (N^2/V) rc^3 u(rc)
+        if(Dimension==2)
+          pressure+=0.5*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*SQR(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+        else
+          pressure+=(2.0/3.0)*M_PI*LongRangeCorrectionPairCount(i,j,FrameworkCount,TRUE)*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+      }
   free(FrameworkCount);
   return pressure/Volume[CurrentSystem];
 }
@@ -12217,8 +12248,11 @@ void CalculateTailCorrection(void)
       }
       else if(!ShiftPotential[i][j])
       {
-        // impulsive correction
-        pressure+=(2.0/3.0)*M_PI*count*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+        // impulsive correction (in 2D, where 'Volume' is the area: (1/2) pi count rc^2 u(rc), see 'ImpulsiveCutOffStrainDerivative')
+        if(Dimension==2)
+          pressure+=0.5*M_PI*count*SQR(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
+        else
+          pressure+=(2.0/3.0)*M_PI*count*CUBE(CutOffVDW)*PotentialValue(i,j,CutOffVDWSquared,1.0);
       }
     }
   }

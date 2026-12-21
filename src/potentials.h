@@ -231,7 +231,7 @@ VECTOR ConvertFromXYZtoABCUnitCell(VECTOR t);
 
 static inline VECTOR ApplyBoundaryCondition(VECTOR dr)
 {
-  VECTOR s,t;
+  VECTOR s,t,n;
 
   switch(BoundaryCondition[CurrentSystem])
   {
@@ -248,6 +248,18 @@ static inline VECTOR ApplyBoundaryCondition(VECTOR dr)
       s.x=InverseBox[CurrentSystem].ax*dr.x+InverseBox[CurrentSystem].bx*dr.y+InverseBox[CurrentSystem].cx*dr.z;
       s.y=InverseBox[CurrentSystem].ay*dr.x+InverseBox[CurrentSystem].by*dr.y+InverseBox[CurrentSystem].cy*dr.z;
       s.z=InverseBox[CurrentSystem].az*dr.x+InverseBox[CurrentSystem].bz*dr.y+InverseBox[CurrentSystem].cz*dr.z;
+
+      // in 2D the inverse box has no third row (s.z=0) and z is not periodic: subtract the lattice translations
+      // along a and b only and keep the z-component of the distance (atoms do not need to be in the plane z=0)
+      if(Dimension==2)
+      {
+        n.x=(REAL)NINT(s.x);
+        n.y=(REAL)NINT(s.y);
+        dr.x-=Box[CurrentSystem].ax*n.x+Box[CurrentSystem].bx*n.y;
+        dr.y-=Box[CurrentSystem].ay*n.x+Box[CurrentSystem].by*n.y;
+        dr.z-=Box[CurrentSystem].az*n.x+Box[CurrentSystem].bz*n.y;
+        break;
+      }
 
       // apply boundary condition
       t.x=s.x-(REAL)NINT(s.x);

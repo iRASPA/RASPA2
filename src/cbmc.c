@@ -1528,6 +1528,14 @@ int ComputeExternalEnergies(void)
   return 0;
 }
 
+// the group of the current bead is a rigid unit with other atoms: growing from the first bead places the whole unit
+// (a rigid group of a single atom has no other atoms to place, and is grown like a flexible atom)
+static int CurrentGroupIsRigidUnit(void)
+{
+  return (Components[CurrentComponent].Groups[CurrentGroup].Rigid)&&
+         (Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms>1);
+}
+
 int GenerateTrialOrientationsSimpleSphere(int Old)
 {
   int j,iu;
@@ -1563,7 +1571,7 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
       bond_length[j]=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
     }
 
-    if(Components[CurrentComponent].Groups[CurrentGroup].Rigid)
+    if(CurrentGroupIsRigidUnit())
     {
       for(j=0;j<Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;j++)
       {
@@ -1587,7 +1595,7 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
     {
       vec=RandomNumberOnUnitSphere();
 
-      if(Components[CurrentComponent].Groups[CurrentGroup].Rigid)
+      if(CurrentGroupIsRigidUnit())
       {
         // case 1: a rigid part of the molecule has to be grown after the first bead.
         //         As a bias random orientations of the rigid part are generated
@@ -1624,7 +1632,7 @@ int GenerateTrialOrientationsSimpleSphere(int Old)
 
   // compute the bond-stretching energies for non-rigid units,
   // (for rigid-units this energy is zero)
-  if(!Components[CurrentComponent].Groups[CurrentGroup].Rigid)
+  if(!CurrentGroupIsRigidUnit())
   {
     for(iu=0;iu<NumberOfTrialPositions;iu++)
       UBondTrial[iu]=CalculateBondEnergy(Bonds[0],iu);
@@ -2999,7 +3007,7 @@ void SetGrowingStatus(void)
 
   if(NumberOfPreviousBeads==0)
   {
-    if(Components[CurrentComponent].Groups[CurrentGroup].Rigid)
+    if(CurrentGroupIsRigidUnit())
     {
       NumberOfBeadsToBePlaced=0;
       for(i=0;i<Components[CurrentComponent].Groups[CurrentGroup].NumberOfGroupAtoms;i++)

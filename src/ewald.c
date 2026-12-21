@@ -3147,7 +3147,6 @@ int EwaldFourierEnergy(void)
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -3209,7 +3208,6 @@ int EwaldFourierEnergy(void)
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -3304,7 +3302,6 @@ int EwaldFourierEnergy(void)
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -3366,7 +3363,6 @@ int EwaldFourierEnergy(void)
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -4921,7 +4917,6 @@ int EwaldFourierForce(void)
         dr.x=posB.x-posA.x;
         dr.y=posB.y-posA.y;
         dr.z=posB.z-posA.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -5043,7 +5038,6 @@ int EwaldFourierForce(void)
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -5250,7 +5244,6 @@ int EwaldFourierForce(void)
         dr.x=posB.x-posA.x;
         dr.y=posB.y-posA.y;
         dr.z=posB.z-posA.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -5376,7 +5369,6 @@ int EwaldFourierForce(void)
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -7941,7 +7933,6 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         dr.x=posB.x-posA.x;
         dr.y=posB.y-posA.y;
         dr.z=posB.z-posA.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -8063,7 +8054,6 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -8284,7 +8274,6 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         dr.x=posB.x-posA.x;
         dr.y=posB.y-posA.y;
         dr.z=posB.z-posA.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -8410,7 +8399,6 @@ COULOMBIC_CONVERSION_FACTOR*(4.0*M_PI/volume)*exp((-0.25/SQR(alpha))*rksqr)/rksq
         dr.x=posA.x-posB.x;
         dr.y=posA.y-posB.y;
         dr.z=posA.z-posB.z;
-        dr=ApplyBoundaryCondition(dr);
         rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
         r=sqrt(rr);
 
@@ -9118,7 +9106,6 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -9173,7 +9160,6 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -9253,7 +9239,6 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -9307,7 +9292,6 @@ int CalculateEwaldFourierAdsorbate(int NewMolecule,int OldMolecule,int mol,int s
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -9997,7 +9981,6 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10052,7 +10035,6 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10134,7 +10116,6 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10188,7 +10169,6 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10280,7 +10260,6 @@ int CalculateEwaldFourierAdsorbateRXMC(int reaction,REAL Lambda1,REAL Lambda2,RE
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10890,7 +10869,6 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -10945,7 +10923,6 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -11026,7 +11003,6 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -11080,7 +11056,6 @@ int CalculateEwaldFourierAdsorbateRXMC2(int reaction,REAL LambdaNew,int directio
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -11731,7 +11706,6 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -11797,7 +11771,6 @@ int CalculateEwaldFourierAdsorbateTupleLambda(int numberOfEwaldMolecules, int Mo
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -12362,7 +12335,6 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -12417,7 +12389,6 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -12497,7 +12468,6 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -12551,7 +12521,6 @@ int CalculateEwaldFourierAdsorbateCF(int NewMolecule,int OldMolecule,int mol,int
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13117,7 +13086,6 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13172,7 +13140,6 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13252,7 +13219,6 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13306,7 +13272,6 @@ int CalculateEwaldFourierCation(int NewMolecule,int OldMolecule,int mol,int stor
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13871,7 +13836,6 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -13926,7 +13890,6 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -14006,7 +13969,6 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.x=posB.x-posA.x;
       dr.y=posB.y-posA.y;
       dr.z=posB.z-posA.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -14060,7 +14022,6 @@ int CalculateEwaldFourierCationCF(int NewMolecule,int OldMolecule,int mol,int st
       dr.x=posA.x-posB.x;
       dr.y=posA.y-posB.y;
       dr.z=posA.z-posB.z;
-      dr=ApplyBoundaryCondition(dr);
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
@@ -15392,8 +15353,17 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt1=Bs[1];
+      }
+      else
+      {
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+      }
 
       cosB=dipoleB.x*dr.x+dipoleB.y*dr.y+dipoleB.z*dr.z;
       EwaldIntraCorrectionChargeBondDipoleOld-=COULOMBIC_CONVERSION_FACTOR*(Bt1*ChargeA*cosB);
@@ -15503,11 +15473,21 @@ int CalculateEwaldFourierFrameworkAtomTranslate(int atom_id)
       rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
       r=sqrt(rr);
 
-      Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -erf(Alpha[CurrentSystem]*r)/(rr*r);
-      Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
-          4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
-          -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      if(SQR(Alpha[CurrentSystem])*rr<EWALD_EXCLUSION_SERIES_LIMIT)
+      {
+        // small alpha r: the closed form loses precision (NaN at r=0), use the series
+        EwaldExclusionSeries(rr,Alpha[CurrentSystem],1.0,Bs);
+        Bt1=Bs[1];
+        Bt2=Bs[2];
+      }
+      else
+      {
+        Bt1=2.0*Alpha[CurrentSystem]*exp(-SQR(-Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -erf(Alpha[CurrentSystem]*r)/(rr*r);
+        Bt2=6.0*Alpha[CurrentSystem]*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr*rr)+
+            4.0*Alpha[CurrentSystem]*SQR(Alpha[CurrentSystem])*exp(-SQR(Alpha[CurrentSystem]*r))/(sqrt(M_PI)*rr)+
+            -3.0*erf(Alpha[CurrentSystem]*r)/(rr*rr*r);
+      }
 
       cosAB=dipoleA.x*dipoleB.x+dipoleA.y*dipoleB.y+dipoleA.z*dipoleB.z;
       cosA=dipoleA.x*dr.x+dipoleA.y*dr.y+dipoleA.z*dr.z;

@@ -826,6 +826,9 @@ static void CheckAlchemicalPotentialTypes(void)
 {
   int i,j,k,r,s,f,a,c,type,solvent_type,ion_type;
   static int warned=FALSE;
+  static int checked_pairs=FALSE;
+  int *used,*active,mismatch;
+  REAL epsilon,sigma;
 
   for(c=0;c<NumberOfComponents;c++)
   {
@@ -881,6 +884,65 @@ static void CheckAlchemicalPotentialTypes(void)
         }
       }
     }
+
+  // The transient atoms interact with every atom type through the general mixing rule of their (interpolated)
+  // diagonal parameters ('InitializeVDWTransientMoities', 'UpdateMixingRuleVDWInterpolationAlchemicalTransformation').
+  // At the end points of the transformation this must be the interaction of the real solvent and ion atoms, so a pair
+  // of an alchemically active type (any solvent atom, the ions) with an atom type in use must follow the mixing rule:
+  // no off-diagonal override in 'force_field.def' (other potential, 'none', or other parameters).
+  if(!checked_pairs)
+  {
+    checked_pairs=TRUE;
+    used=(int*)calloc(InitialPseudoAtoms,sizeof(int));
+    active=(int*)calloc(InitialPseudoAtoms,sizeof(int));
+    for(c=0;c<NumberOfComponents;c++)
+    {
+      if((c==IndexExtraComponent[0])||(c==IndexExtraComponent[1])) continue;
+      for(i=0;i<Components[c].NumberOfAtoms;i++)
+        if(Components[c].Type[i]<InitialPseudoAtoms) used[Components[c].Type[i]]=TRUE;
+    }
+    for(s=0;s<NumberOfSystems;s++)
+      for(f=0;f<Framework[s].NumberOfFrameworks;f++)
+        for(a=0;a<Framework[s].NumberOfAtoms[f];a++)
+          if(Framework[s].Atoms[f][a].Type<InitialPseudoAtoms) used[Framework[s].Atoms[f][a].Type]=TRUE;
+    for(i=0;i<Components[SolventIndex].NumberOfAtoms;i++)
+      if(Components[SolventIndex].Type[i]<InitialPseudoAtoms) active[Components[SolventIndex].Type[i]]=TRUE;
+    for(r=0;r<NumberAlchemicalReactions;r++)
+      for(k=0;k<2;k++)
+        if(Components[SaltIndex[r][k]].Type[0]<InitialPseudoAtoms) active[Components[SaltIndex[r][k]].Type[0]]=TRUE;
+
+    for(i=0;i<InitialPseudoAtoms;i++)
+    {
+      if(!active[i]) continue;
+      for(j=0;j<InitialPseudoAtoms;j++)
+      {
+        if((!used[j])||(i==j)) continue;
+        mismatch=FALSE;
+        if((PotentialType[i][i]==LENNARD_JONES)&&(PotentialType[j][j]==LENNARD_JONES))
+        {
+          epsilon=sqrt(PotentialParms[i][i][0]*PotentialParms[j][j][0]);
+          if(GeneralMixingRule==JORGENSEN)
+            sigma=sqrt(PotentialParms[i][i][1]*PotentialParms[j][j][1]);
+          else
+            sigma=0.5*(PotentialParms[i][i][1]+PotentialParms[j][j][1]);
+          if((PotentialType[i][j]!=LENNARD_JONES)||(PotentialType[j][i]!=LENNARD_JONES)||
+             (fabs(PotentialParms[i][j][0]-epsilon)>1e-8*MAX2(fabs(epsilon),1e-30))||
+             (fabs(PotentialParms[i][j][1]-sigma)>1e-8*MAX2(fabs(sigma),1e-30))) mismatch=TRUE;
+        }
+        else if((PotentialType[i][j]!=ZERO_POTENTIAL)||(PotentialType[j][i]!=ZERO_POTENTIAL)) mismatch=TRUE;
+        if(mismatch)
+        {
+          fprintf(stderr,"Error: Alchemical transformation: the interaction of the pair '%s'-'%s' differs from the general mixing rule (an override in\n"
+                         "       'force_field.def'?). The transient atoms use the mixing rule of the self-interactions, so this pair would change at the\n"
+                         "       end points of the transformation. Remove the override or define it through the self-interactions.\n",
+                  PseudoAtoms[i].Name,PseudoAtoms[j].Name);
+          exit(1);
+        }
+      }
+    }
+    free(used);
+    free(active);
+  }
 }
 
 void ReallocateMemoryParameterTab(void)
