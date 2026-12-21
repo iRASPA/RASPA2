@@ -327,6 +327,8 @@ char* run(char *inputData, char *inputCrystal, char *raspaDir, bool stream)
     // Added by Ambroise de Izarra
     // Free memory
     //-------------------------------------------------------------------
+    // (only allocated when 'AllocateList14atomsVDWandEwald' is called, which it is not at present)
+    if(Framework[i].pair14VDW_size)
     for (j = 0; j < Framework[i].NumberOfFrameworks; j++)
     {
 		for(k = 0; k < Framework[i].pair14VDW_size[j]; k++)

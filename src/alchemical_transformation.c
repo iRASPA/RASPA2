@@ -176,30 +176,61 @@ void InitializeFileAlchemicalWork(int Size)
 		// (the routine is called for every pressure of an isotherm: close the previous file)
 		if(OutputOsmostatFilePtr) fclose(OutputOsmostatFilePtr);
 		OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","w");
+		if(!OutputOsmostatFilePtr)
+		{
+		  fprintf(stderr,"Error: cannot open 'AlchemicalWork.txt' for writing\n");
+		  exit(-1);
+		}
 		fprintf(OutputOsmostatFilePtr,"Widom_step\t\tAlchemical_work(k)\t\tAlchemical_work(kJ/mol)\n");	
 		fflush(OutputOsmostatFilePtr);
 	}
 	else
 	{
 		// Read the osmostat file.
-		FILE * BufferOutputOsmostatFilePtr = fopen("AlchemicalWorkbuffer.txt","w");
-		OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","r");
-		
 		char line[1024];
+		FILE *ReadOutputOsmostatFilePtr=fopen("AlchemicalWork.txt","r");
+
+		if(!ReadOutputOsmostatFilePtr)
+		{
+		  // the file of the crashed run is absent: start a new file (the works of the crashed run are not in it)
+		  fprintf(stderr,"Warning: 'AlchemicalWork.txt' of the crashed run not found: a new file is started\n");
+		  OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","w");
+		  if(!OutputOsmostatFilePtr)
+		  {
+		    fprintf(stderr,"Error: cannot open 'AlchemicalWork.txt' for writing\n");
+		    exit(-1);
+		  }
+		  fprintf(OutputOsmostatFilePtr,"Widom_step\t\tAlchemical_work(k)\t\tAlchemical_work(kJ/mol)\n");
+		  fflush(OutputOsmostatFilePtr);
+		  return;
+		}
+
+		FILE * BufferOutputOsmostatFilePtr = fopen("AlchemicalWorkbuffer.txt","w");
+		if(!BufferOutputOsmostatFilePtr)
+		{
+		  fprintf(stderr,"Error: cannot open 'AlchemicalWorkbuffer.txt' for writing\n");
+		  exit(-1);
+		}
 		
+		// keep the header and the first 'Size' works (the ones up to the crash-restart point); stop at the end of the file
 		for(i=0;i<=Size;i++)
 		{
-		  fgets(line,1024,OutputOsmostatFilePtr);
+		  if(!fgets(line,1024,ReadOutputOsmostatFilePtr)) break;
 		  fprintf(BufferOutputOsmostatFilePtr,"%s",line);
 		}	
 		
 		fclose(BufferOutputOsmostatFilePtr);
-		fclose(OutputOsmostatFilePtr);
+		fclose(ReadOutputOsmostatFilePtr);
 		
 		remove("AlchemicalWork.txt");
 		rename("AlchemicalWorkbuffer.txt","AlchemicalWork.txt");
 		
 		OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","a");
+		if(!OutputOsmostatFilePtr)
+		{
+		  fprintf(stderr,"Error: cannot open 'AlchemicalWork.txt' for appending\n");
+		  exit(-1);
+		}
 	}		
 }
 
@@ -4329,11 +4360,12 @@ void InitializeLambda(void)
   
   // (the routine is called for every pressure of an isotherm: release the previous array)
   free(Lambda);
-  Lambda    = (REAL*)calloc(AlchReacLambda+1,sizeof(REAL));
+  // (a number of lambda steps <= 0 is refused at start-up in 'CheckForErrors'; guard the allocation and the division)
+  Lambda    = (REAL*)calloc(MAX2(AlchReacLambda,0)+1,sizeof(REAL));
   
   for(i=0;i<=AlchReacLambda;i++)
   {
-	Lambda[i]    = ((REAL)i)/AlchReacLambda;
+	Lambda[i]    = (AlchReacLambda>0)?((REAL)i)/AlchReacLambda:0.0;
   }
 }
 

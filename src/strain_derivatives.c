@@ -595,8 +595,10 @@ void AddBendTorsionBornTerm(STRAIN_CONTEXT *ctx,int type,REAL *parms,int A,int B
         Pc.x=Dbc.y*Dcd.z-Dbc.z*Dcd.y; Pc.y=Dbc.z*Dcd.x-Dbc.x*Dcd.z; Pc.z=Dbc.x*Dcd.y-Dbc.y*Dcd.x;
         sign=(Dbc.x*(Pc.z*Pb.y-Pc.y*Pb.z)+Dbc.y*(Pb.z*Pc.x-Pb.x*Pc.z)+Dbc.z*(Pc.y*Pb.x-Pc.x*Pb.y));
         {
-          int n=(int)rint(parms[1]);
-          if((n>=0)&&(fabs(parms[1]-(REAL)n)<1.0e-8)&&(fabs(sin(parms[2]))<1.0e-8))
+          // (a negative multiplicity gives the same energy: cos(-n phi-p_2)=cos(n phi+p_2)=cos(p_2)cos(n phi) for sin(p_2)=0,
+          // as in 'CVFFDihedralNearPlanar' of the force and Hessian routines)
+          int n=(int)rint(fabs(parms[1]));
+          if((fabs(fabs(parms[1])-(REAL)n)<1.0e-8)&&(fabs(sin(parms[2]))<1.0e-8))
           {
             // integer multiplicity, phase 0 or 180 degrees: cos(n phi-p_2)=cos(p_2) T_n(cos(phi)) (Chebyshev),
             // smooth at the planar geometry where acos is singular

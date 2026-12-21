@@ -272,6 +272,78 @@ static int CellCanChange(int sys)
   return FALSE;
 }
 
+// whether the molecules of components 'a' and 'b' can change type in place (chiral-inversion move, 'ChiralInversionMove'): the
+// move keeps the atoms (pseudo-atom types, charges) and the group array of every molecule and only switches 'Type', so the
+// two components need the same atoms, groups and intra-molecular interaction lists and parameters (enantiomers differ only
+// in the body-fixed positions and the chirality definitions, which are not compared)
+static int ComponentsHaveSameTopology(int a,int b)
+{
+  COMPONENT *A=&Components[a],*B=&Components[b];
+  int i,n;
+
+  #define SAME_INT(x) if(A->x!=B->x) return FALSE;
+  #define SAME_ARRAY(x,count) if(((count)>0)&&(memcmp(A->x,B->x,(size_t)(count)*sizeof(A->x[0]))!=0)) return FALSE;
+  #define SAME_LIST(count,list,type,args) \
+    SAME_INT(count) SAME_ARRAY(list,A->count) SAME_ARRAY(type,A->count) SAME_ARRAY(args,A->count)
+
+  SAME_INT(NumberOfAtoms)
+  SAME_INT(ExtraFrameworkMolecule)
+  n=A->NumberOfAtoms;
+  SAME_ARRAY(Type,n)
+  SAME_ARRAY(Charge,n)
+  SAME_ARRAY(Connectivity,n)
+  for(i=0;i<n;i++)
+    if(memcmp(A->ConnectivityMatrix[i],B->ConnectivityMatrix[i],(size_t)n*sizeof(int))!=0) return FALSE;
+
+  SAME_INT(NumberOfGroups)
+  for(i=0;i<A->NumberOfGroups;i++)
+  {
+    if((A->Groups[i].Rigid!=B->Groups[i].Rigid)||(A->Groups[i].Type!=B->Groups[i].Type)||
+       (A->Groups[i].NumberOfGroupAtoms!=B->Groups[i].NumberOfGroupAtoms)) return FALSE;
+    if((A->Groups[i].NumberOfGroupAtoms>0)&&
+       (memcmp(A->Groups[i].Atoms,B->Groups[i].Atoms,(size_t)A->Groups[i].NumberOfGroupAtoms*sizeof(int))!=0)) return FALSE;
+  }
+
+  SAME_LIST(NumberOfBonds,Bonds,BondType,BondArguments)
+  SAME_LIST(NumberOfUreyBradleys,UreyBradleys,UreyBradleyType,UreyBradleyArguments)
+  SAME_LIST(NumberOfBends,Bends,BendType,BendArguments)
+  SAME_LIST(NumberOfInversionBends,InversionBends,InversionBendType,InversionBendArguments)
+  SAME_LIST(NumberOfTorsions,Torsions,TorsionType,TorsionArguments)
+  SAME_LIST(NumberOfImproperTorsions,ImproperTorsions,ImproperTorsionType,ImproperTorsionArguments)
+  SAME_LIST(NumberOfOutOfPlanes,OutOfPlanes,OutOfPlaneType,OutOfPlaneArguments)
+  SAME_LIST(NumberOfBondBonds,BondBonds,BondBondType,BondBondArguments)
+  SAME_LIST(NumberOfBondBends,BondBends,BondBendType,BondBendArguments)
+  SAME_LIST(NumberOfBendBends,BendBends,BendBendType,BendBendArguments)
+  SAME_LIST(NumberOfBondTorsions,BondTorsions,BondTorsionType,BondTorsionArguments)
+  SAME_LIST(NumberOfBendTorsions,BendTorsions,BendTorsionType,BendTorsionArguments)
+
+  SAME_INT(NumberOfBondDipoles)
+  SAME_ARRAY(BondDipoles,A->NumberOfBondDipoles)
+  SAME_ARRAY(BondDipoleMagnitude,A->NumberOfBondDipoles)
+
+  SAME_INT(NumberOfIntraVDW)
+  SAME_ARRAY(IntraVDW,A->NumberOfIntraVDW)
+  SAME_ARRAY(IntraVDWScaling,A->NumberOfIntraVDW)
+  SAME_INT(NumberOfIntraChargeCharge)
+  SAME_ARRAY(IntraChargeCharge,A->NumberOfIntraChargeCharge)
+  SAME_ARRAY(IntraChargeChargeScaling,A->NumberOfIntraChargeCharge)
+  SAME_INT(NumberOfIntraChargeBondDipole)
+  SAME_ARRAY(IntraChargeBondDipole,A->NumberOfIntraChargeBondDipole)
+  SAME_INT(NumberOfIntraBondDipoleBondDipole)
+  SAME_ARRAY(IntraBondDipoleBondDipole,A->NumberOfIntraBondDipoleBondDipole)
+  SAME_INT(NumberOfExcludedIntraChargeCharge)
+  SAME_ARRAY(ExcludedIntraChargeCharge,A->NumberOfExcludedIntraChargeCharge)
+  SAME_INT(NumberOfExcludedIntraChargeBondDipole)
+  SAME_ARRAY(ExcludedIntraChargeBondDipole,A->NumberOfExcludedIntraChargeBondDipole)
+  SAME_INT(NumberOfExcludedIntraBondDipoleBondDipole)
+  SAME_ARRAY(ExcludedIntraBondDipoleBondDipole,A->NumberOfExcludedIntraBondDipoleBondDipole)
+
+  #undef SAME_LIST
+  #undef SAME_ARRAY
+  #undef SAME_INT
+  return TRUE;
+}
+
 // whether an atom is 'fixed' for the Ewald summation (same definition as 'EWALD_MOLECULE_ATOM_FIXED' in ewald.c): an atom of
 // a rigid group when the group is fixed (center of mass and orientation), an atom of a flexible group when it is fixed itself
 static int EwaldGroupFixed(GROUP *g)
@@ -485,6 +557,71 @@ void CheckForErrors(void)
     }
   }
 
+  // the CFCMC moves bin lambda in 'CFLambdaHistogramSize' bins (index=(int)(size*lambda), and the biasing factors are
+  // allocated with this size): a size < 1 gives a zero-sized array and the index -1 or 0 into it. The value of the input is
+  // used here; a restart file can only change it to a value >= 1 ('ReadRestartFile')
+  for(i=0;i<NumberOfComponents;i++)
+  {
+    int cf=(Components[i].FractionOfCFSwapLambdaMove>0.0)||(Components[i].FractionOfCBCFSwapLambdaMove>0.0)||
+           (Components[i].FractionOfCFWidomLambdaMove>0.0)||(Components[i].FractionOfCFGibbsChangeMove>0.0)||
+           (Components[i].FractionOfCBCFGibbsChangeMove>0.0)||(Components[i].FractionOfExchangeFractionalParticleMove>0.0)||
+           (Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+           (Components[i].FractionOfCFGibbsLambdaChangeMove>0.0)||(Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
+           (Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0);
+    for(j=0;j<NumberOfSystems;j++)
+      if(Components[i].CFMoleculePresent[j]||Components[i].RXMCMoleculesPresent[j]) cf=TRUE;
+    if(cf&&(Components[i].CFLambdaHistogramSize<1))
+    {
+      fprintf(stderr, "ERROR: 'CFLambdaHistogramSize' of component %d must be at least 1\n",i);
+      exit(1);
+    }
+  }
+
+  // the framework 1-4 scaling ('FrameworkIntra14VDWScalingValue', 'FrameworkIntra14ChargeChargeScalingValue') is not used by any
+  // energy, force or Hessian routine: the framework 1-4 pairs are either fully included or fully excluded
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if((Framework[j].FrameworkModel!=NONE)&&
+       ((Framework[j].Intra14VDWScalingValue!=1.0)||(Framework[j].Intra14ChargeChargeScalingValue!=1.0)))
+    {
+      fprintf(stderr, "ERROR: system %d: 'FrameworkIntra14VDWScalingValue' (%g) and 'FrameworkIntra14ChargeChargeScalingValue' (%g): the\n",
+              j,(double)Framework[j].Intra14VDWScalingValue,(double)Framework[j].Intra14ChargeChargeScalingValue);
+      fprintf(stderr, "       scaling of the framework 1-4 interactions is not implemented (only 1.0 is supported). To exclude the 1-4 pairs\n");
+      fprintf(stderr, "       completely use 'Remove14NeighboursFromVDWInteraction' / 'Remove14NeighboursFromChargeChargeInteraction' (or\n");
+      fprintf(stderr, "       'RemoveTorsionNeighboursFromLongRangeInteraction').\n");
+      exit(1);
+    }
+  }
+
+  // the molecular-orientation autocorrelation function with 'MolecularOrientationType MolecularVector' rotates the vector
+  // 'MolecularOrientationVector' with the orientation (quaternion) of group 'MolecularOrientationGroup' of every adsorbate
+  // and cation ('GetOrientationalVectorAdsorbates/Cations'): the group has to exist and be rigid (only rigid groups have an
+  // orientation) in every component, and the vector must not be zero
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if(ComputeMolecularOrientationOrderN[j]&&(MolecularOrientationType==MOLECULAR_VECTOR))
+    {
+      if((SQR(MolecularOrientationVector.x)+SQR(MolecularOrientationVector.y)+SQR(MolecularOrientationVector.z))<=0.0)
+      {
+        fprintf(stderr, "ERROR: 'MolecularOrientationType MolecularVector' needs a nonzero 'MolecularOrientationVector'.\n");
+        exit(1);
+      }
+      for(i=0;i<NumberOfComponents;i++)
+      {
+        if((MolecularOrientationGroup<0)||(MolecularOrientationGroup>=Components[i].NumberOfGroups)||
+           (!Components[i].Groups[MolecularOrientationGroup].Rigid))
+        {
+          fprintf(stderr, "ERROR: 'MolecularOrientationType MolecularVector' (MOACF, system %d) uses the orientation of group %d\n",
+                  j,MolecularOrientationGroup);
+          fprintf(stderr, "       ('MolecularOrientationGroup') of every molecule, but component '%s' has no rigid group %d (it has %d\n",
+                  Components[i].Name,MolecularOrientationGroup,Components[i].NumberOfGroups);
+          fprintf(stderr, "       group(s)); only rigid groups have an orientation.\n");
+          exit(1);
+        }
+      }
+    }
+  }
+
   // the reaction-ensemble (CFC-RXMC) energy routines do not contain bond-dipole interactions
   for(i=0;i<NumberOfComponents;i++)
   {
@@ -496,6 +633,31 @@ void CheckForErrors(void)
         fprintf(stderr, "       bond dipoles are not supported in the reaction ensemble.\n");
         exit(1);
       }
+    }
+  }
+
+  // the lambda-change move of the reaction ensemble ('CFCRXMCLambdaChangeMove') computes only the VDW and charge-charge (and
+  // charge Ewald Fourier) energy differences of the reacting molecules: their charge-bond-dipole interactions with the bond
+  // dipoles of the framework and of the other molecules are left out
+  if(MonteCarloMovesAreRun()&&(NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0)&&(ChargeMethod!=NONE))
+  {
+    int f1,l,charged=FALSE,dipoles=FALSE;
+
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      for(l=0;l<NumberOfReactions;l++)
+        if(((ReactantsStoichiometry[l][i]>0)||(ProductsStoichiometry[l][i]>0))&&Components[i].HasCharges) charged=TRUE;
+      if(Components[i].NumberOfBondDipoles>0) dipoles=TRUE;
+    }
+    for(j=0;j<NumberOfSystems;j++)
+      for(f1=0;f1<Framework[j].NumberOfFrameworks;f1++)
+        if(Framework[j].NumberOfBondDipoles[f1]>0) dipoles=TRUE;
+    if(charged&&dipoles)
+    {
+      fprintf(stderr, "ERROR: the reaction-ensemble lambda move ('ProbabilityCFCRXMCLambdaChangeMove') does not compute the interactions of\n");
+      fprintf(stderr, "       the charges of the reacting molecules with bond dipoles (of the framework or of other components): bond\n");
+      fprintf(stderr, "       dipoles are not supported together with charged reacting components.\n");
+      exit(1);
     }
   }
 
@@ -1039,6 +1201,18 @@ void CheckForErrors(void)
       fprintf(stderr, "       to be both adsorbates or both cations, with the same number of atoms (the two are enantiomers).\n");
       exit(1);
     }
+    // the accepted move switches only the 'Type' of the molecules: atoms (pseudo-atom types, charges), groups (the per-molecule
+    // group array is allocated for the old component) and the intra-molecular interactions must be the same for A and B
+    if(!ComponentsHaveSameTopology(ParallelMolFractionComponentA,ParallelMolFractionComponentB))
+    {
+      fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') changes the type of the molecules of components '%s'\n",
+              Components[ParallelMolFractionComponentA].Name);
+      fprintf(stderr, "       and '%s' ('ParallelMolFractionComponentA/B') in place: the two components need identical pseudo atoms, charges,\n",
+              Components[ParallelMolFractionComponentB].Name);
+      fprintf(stderr, "       groups (rigid/flexible, group atoms), and intra-molecular interactions (lists and parameters); only the\n");
+      fprintf(stderr, "       positions and the chirality definitions may differ (the two are enantiomers).\n");
+      exit(1);
+    }
     for(j=0;j<NumberOfSystems;j++)
       if((Components[ParallelMolFractionComponentA].CFMoleculePresent[j]?1:0)!=(Components[ParallelMolFractionComponentB].CFMoleculePresent[j]?1:0))
       {
@@ -1181,22 +1355,142 @@ void CheckForErrors(void)
                (Components[type].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
                (Components[type].FractionOfCFGibbsLambdaChangeMove>0.0)||(Components[type].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
                (Components[type].FractionOfCFCRXMCLambdaChangeMove>0.0)||
-               ((ProbabilityChiralInversionMove>0.0)&&((type==ParallelMolFractionComponentA)||(type==ParallelMolFractionComponentB)))||
+               // the chiral inversion inverts the positions of all adsorbates and cations (not only those of A and B)
+               (ProbabilityChiralInversionMove>0.0)||
+               // the volume, box-shape and Gibbs-volume moves scale the positions of all adsorbates and cations
+               (ProbabilityGibbsVolumeChangeMove>0.0)||
+               (((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0))&&
+                (!((Framework[sys].FrameworkModel!=NONE)&&(Framework[sys].FrameworkModel!=FLEXIBLE))))||
                ((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
                 ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))));
         if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
           for(l=0;l<NumberOfReactions;l++)
             if((ReactantsStoichiometry[l][type]>0)||(ProductsStoichiometry[l][type]>0)) moved=TRUE;
+        // the (Gibbs) identity-change moves of another component convert molecules in both directions: the molecules of this
+        // component are converted when it is in the identity-change list of a component with that move
+        for(l=0;l<NumberOfComponents;l++)
+        {
+          if(Components[l].FractionOfIdentityChangeMove>0.0)
+            for(k=0;k<Components[l].NumberOfIdentityChanges;k++)
+              if(Components[l].IdentityChanges[k]==type) moved=TRUE;
+          if(Components[l].FractionOfGibbsIdentityChangeMove>0.0)
+            for(k=0;k<Components[l].NumberOfGibbsIdentityChanges;k++)
+              if(Components[l].GibbsIdentityChanges[k]==type) moved=TRUE;
+        }
         if(moved)
         {
           fprintf(stderr, "ERROR: system %d: %s molecule %d of component '%s' has fixed atoms or groups ('Fixed%s...'/'Active%s...',\n",
                   sys,cation?"cation":"adsorbate",mol,Components[type].Name,cation?"Cation":"Adsorbate",cation?"Cation":"Adsorbate");
           fprintf(stderr, "       '%sFixedInitialization', or the restart file), but Monte Carlo moves act on this component and do not honour\n",
                   cation?"Cation":"Adsorbate");
-          fprintf(stderr, "       the fixed flags (with Ewald the structure factors of the fixed sites are moreover pre-computed). Set the Monte\n");
-          fprintf(stderr, "       Carlo move probabilities of this component to zero, or remove the fixed keywords.\n");
+          fprintf(stderr, "       the fixed flags (with Ewald the structure factors of the fixed sites are moreover pre-computed). Switch off the\n");
+          fprintf(stderr, "       moves that act on this component (its own moves, identity changes of other components into it, reactions,\n");
+          fprintf(stderr, "       chiral inversion, volume/box-shape/Gibbs-volume moves), or remove the fixed keywords.\n");
           exit(1);
         }
+      }
+    }
+  }
+
+  // the integrators (molecular dynamics, barrier recrossing, the hybrid MC/MD moves, and the NVE relaxation of the alchemical
+  // and Widom-osmostat moves) divide by the mass of every free atom of a flexible framework or a flexible group, and by the mass
+  // of every rigid group (Maxwell-Boltzmann velocities sqrt(kT/m), and dt/m in the velocity updates); core-shell shells are
+  // integrated with their own mass as well. A free (not fully fixed) site with a mass <= 0 gives an infinite velocity.
+  if((SimulationType==MOLECULAR_DYNAMICS)||(SimulationType==BARRIER_RECROSSING)||
+     (MonteCarloMovesAreRun()&&((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)))||
+     ((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+      ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))))
+  {
+    int sys,f1,m,k,l,type;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        if(Framework[sys].FrameworkModels[f1]==FLEXIBLE)
+          for(k=0;k<Framework[sys].NumberOfAtoms[f1];k++)
+          {
+            ATOM *at=&Framework[sys].Atoms[f1][k];
+            if((!(at->Fixed.x&&at->Fixed.y&&at->Fixed.z))&&(PseudoAtoms[at->Type].Mass<=0.0))
+            {
+              fprintf(stderr, "ERROR: system %d: atom %d of the flexible framework %d has pseudo atom '%s' with mass %g, but it is\n",
+                      sys,k,f1,PseudoAtoms[at->Type].Name,(double)PseudoAtoms[at->Type].Mass);
+              fprintf(stderr, "       integrated in the equations of motion (molecular dynamics, barrier recrossing or hybrid MC/MD moves):\n");
+              fprintf(stderr, "       give the pseudo atom a positive mass, or fix the atom.\n");
+              exit(1);
+            }
+          }
+
+      // the molecules present
+      for(m=0;m<NumberOfAdsorbateMolecules[sys]+NumberOfCationMolecules[sys];m++)
+      {
+        int cation=(m>=NumberOfAdsorbateMolecules[sys]);
+        int mol=cation?m-NumberOfAdsorbateMolecules[sys]:m;
+        ATOM *atoms=cation?Cations[sys][mol].Atoms:Adsorbates[sys][mol].Atoms;
+        GROUP *groups=cation?Cations[sys][mol].Groups:Adsorbates[sys][mol].Groups;
+
+        type=cation?Cations[sys][mol].Type:Adsorbates[sys][mol].Type;
+        for(l=0;l<Components[type].NumberOfGroups;l++)
+        {
+          if(Components[type].Groups[l].Rigid)
+          {
+            if((Components[type].Groups[l].Mass<=0.0)&&
+               (!(groups[l].FixedCenterOfMass.x&&groups[l].FixedCenterOfMass.y&&groups[l].FixedCenterOfMass.z)))
+            {
+              fprintf(stderr, "ERROR: component '%s': rigid group %d has mass %g, but it is integrated in the equations of motion\n",
+                      Components[type].Name,l,(double)Components[type].Groups[l].Mass);
+              fprintf(stderr, "       (molecular dynamics, barrier recrossing or hybrid MC/MD moves): give its pseudo atoms a positive mass.\n");
+              exit(1);
+            }
+          }
+          else
+            for(k=0;k<Components[type].Groups[l].NumberOfGroupAtoms;k++)
+            {
+              ATOM *at=&atoms[Components[type].Groups[l].Atoms[k]];
+              if((!(at->Fixed.x&&at->Fixed.y&&at->Fixed.z))&&(PseudoAtoms[at->Type].Mass<=0.0))
+              {
+                fprintf(stderr, "ERROR: component '%s': atom %d (flexible) has pseudo atom '%s' with mass %g, but it is integrated in the\n",
+                        Components[type].Name,Components[type].Groups[l].Atoms[k],PseudoAtoms[at->Type].Name,(double)PseudoAtoms[at->Type].Mass);
+                fprintf(stderr, "       equations of motion (molecular dynamics, barrier recrossing or hybrid MC/MD moves): give the pseudo atom\n");
+                fprintf(stderr, "       a positive mass, put it in a rigid group, or fix the atom.\n");
+                exit(1);
+              }
+            }
+        }
+      }
+    }
+
+    // the molecules that are created or inserted later (free, unless fixed in the component definition)
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      int present=Components[i].Swapable;
+      for(sys=0;sys<NumberOfSystems;sys++)
+        if(Components[i].CreateNumberOfMolecules[sys]>0) present=TRUE;
+      if(!present) continue;
+      for(l=0;l<Components[i].NumberOfGroups;l++)
+      {
+        if(Components[i].Groups[l].Rigid)
+        {
+          if(Components[i].Groups[l].Mass<=0.0)
+          {
+            fprintf(stderr, "ERROR: component '%s': rigid group %d has mass %g, but it is integrated in the equations of motion\n",
+                    Components[i].Name,l,(double)Components[i].Groups[l].Mass);
+            fprintf(stderr, "       (molecular dynamics, barrier recrossing or hybrid MC/MD moves): give its pseudo atoms a positive mass.\n");
+            exit(1);
+          }
+        }
+        else
+          for(k=0;k<Components[i].Groups[l].NumberOfGroupAtoms;k++)
+          {
+            int a=Components[i].Groups[l].Atoms[k];
+            if((!Components[i].Fixed[a])&&(PseudoAtoms[Components[i].Type[a]].Mass<=0.0))
+            {
+              fprintf(stderr, "ERROR: component '%s': atom %d (flexible) has pseudo atom '%s' with mass %g, but it is integrated in the\n",
+                      Components[i].Name,a,PseudoAtoms[Components[i].Type[a]].Name,(double)PseudoAtoms[Components[i].Type[a]].Mass);
+              fprintf(stderr, "       equations of motion (molecular dynamics, barrier recrossing or hybrid MC/MD moves): give the pseudo atom\n");
+              fprintf(stderr, "       a positive mass, put it in a rigid group, or fix the atom.\n");
+              exit(1);
+            }
+          }
       }
     }
   }
@@ -2048,6 +2342,16 @@ void CheckForErrors(void)
 				exit(0);					
 		}	
 	} 
+  }
+
+  // the alchemical and Widom-osmostat moves switch lambda in 'LambdaStepsAlchemicalTransformationMove' steps (Lambda[i]=i/n,
+  // 'InitializeLambda'): n has to be positive (n=0 gives 0/0, a negative n a negative allocation size)
+  if((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+     ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))&&(AlchReacLambda<=0))
+  {
+    fprintf(stderr,"ERROR: the alchemical and Widom-osmostat moves need a positive number of lambda steps\n"
+                   "       ('LambdaStepsAlchemicalTransformationMove', now %d).\n",AlchReacLambda);
+    exit(1);
   }
 
   // the transient molecules of the alchemical move (and of the Widom-osmostat move) are built as a rigid copy of the

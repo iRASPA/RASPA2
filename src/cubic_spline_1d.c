@@ -835,6 +835,9 @@ int glsppe(int n,REAL *xn,REAL *fn,REAL *w,int rep,
     // the weights enter as 6/w[i]: they must be positive
     for(i=0;i<=n-1;++i)
       if(!(w[i]>0.0)) return 5;
+    // the knots must be strictly increasing (h[i] enters as 1/h[i], and 'Interval' uses a bisection search)
+    for(i=0;i<=n-1;++i)
+      if(!(xn[i+1]>xn[i])) return 6;
 
     for(i=0;i<=n-1;++i)                         /*  aux variables  */
     {
@@ -1000,6 +1003,8 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
       fprintf(stderr,"ERROR: the periodic fitting spline needs at least 7 points (%d given)\n",n+1);
     else if((marg_cond==PERIODIC_SPLINE)&&(error==5))
       fprintf(stderr,"ERROR: the periodic fitting spline needs positive weights\n");
+    else if((marg_cond==PERIODIC_SPLINE)&&(error==6))
+      fprintf(stderr,"ERROR: the periodic fitting spline needs strictly increasing x-values (no duplicate points)\n");
     else
       fprintf(stderr,"ERROR: the cubic fitting spline could not be computed (error code %d)\n",error);
     exit(1);

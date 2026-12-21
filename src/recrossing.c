@@ -774,7 +774,8 @@ int BarrierRecrossing(void)
                 {
                   if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].CoreShell!=SHELL) continue;
                   ShellMass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].Mass;
-                  sigma=sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ShellMass);
+                  // massless shells are refused at start-up ('CheckForErrors'); guard the division anyway
+                  sigma=(ShellMass>0.0)?sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ShellMass):0.0;
                   Framework[CurrentSystem].Atoms[f1][m].Velocity.x=Framework[CurrentSystem].Atoms[f1][m].Fixed.x?0.0:RandomGaussianNumber()*sigma;
                   Framework[CurrentSystem].Atoms[f1][m].Velocity.y=Framework[CurrentSystem].Atoms[f1][m].Fixed.y?0.0:RandomGaussianNumber()*sigma;
                   Framework[CurrentSystem].Atoms[f1][m].Velocity.z=Framework[CurrentSystem].Atoms[f1][m].Fixed.z?0.0:RandomGaussianNumber()*sigma;

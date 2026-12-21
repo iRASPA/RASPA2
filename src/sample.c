@@ -9160,9 +9160,14 @@ VECTOR GetOrientationalVectorAdsorbates(int i)
       orientation.y=M.ay*MolecularOrientationVector.x+M.by*MolecularOrientationVector.y+M.cy*MolecularOrientationVector.z;
       orientation.z=M.az*MolecularOrientationVector.x+M.bz*MolecularOrientationVector.y+M.cz*MolecularOrientationVector.z;
       r=sqrt(SQR(orientation.x)+SQR(orientation.y)+SQR(orientation.z));
-      orientation.x/=r;
-      orientation.y/=r;
-      orientation.z/=r;
+      // a zero vector (or a group without orientation, i.e. a zero quaternion) has no orientation (avoids 0/0)
+      // (the group index, rigidity of the group and a nonzero vector are checked at start-up)
+      if(r>0.0)
+      {
+        orientation.x/=r;
+        orientation.y/=r;
+        orientation.z/=r;
+      }
       return orientation;
   }
   return orientation;
@@ -9201,9 +9206,14 @@ VECTOR GetOrientationalVectorCations(int i)
       orientation.y=M.ay*MolecularOrientationVector.x+M.by*MolecularOrientationVector.y+M.cy*MolecularOrientationVector.z;
       orientation.z=M.az*MolecularOrientationVector.x+M.bz*MolecularOrientationVector.y+M.cz*MolecularOrientationVector.z;
       r=sqrt(SQR(orientation.x)+SQR(orientation.y)+SQR(orientation.z));
-      orientation.x/=r;
-      orientation.y/=r;
-      orientation.z/=r;
+      // a zero vector (or a group without orientation, i.e. a zero quaternion) has no orientation (avoids 0/0)
+      // (the group index, rigidity of the group and a nonzero vector are checked at start-up)
+      if(r>0.0)
+      {
+        orientation.x/=r;
+        orientation.y/=r;
+        orientation.z/=r;
+      }
       return orientation;
   }
   return orientation;
@@ -9464,9 +9474,13 @@ VECTOR BondOrientation(int system,int f1,int i,int j)
   rr=SQR(orientation.x)+SQR(orientation.y)+SQR(orientation.z);
   r=sqrt(rr);
 
-  orientation.x/=r;
-  orientation.y/=r;
-  orientation.z/=r;
+  // a pair of coinciding atoms (e.g. an unset pair A=B=0) has no orientation: avoids 0/0 and a NaN histogram index
+  if(r>0.0)
+  {
+    orientation.x/=r;
+    orientation.y/=r;
+    orientation.z/=r;
+  }
 
   return orientation;
 }

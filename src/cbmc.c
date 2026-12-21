@@ -3214,6 +3214,16 @@ int RosenOld(void)
   return 0;
 }
 
+// whether the anisotropic-site correction can be nonzero for the current component
+static int CurrentComponentHasAnisotropicSites(void)
+{
+  int k;
+
+  for(k=0;k<Components[CurrentComponent].NumberOfAtoms;k++)
+    if(PseudoAtoms[Components[CurrentComponent].Type[k]].AnisotropicCorrection) return TRUE;
+  return FALSE;
+}
+
 REAL RetraceMolecule(int Iicode)
 {
   int start,k,j;
@@ -3313,6 +3323,16 @@ REAL RetraceMolecule(int Iicode)
     UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPositions[0],TrialAnisotropicPositionRetrace,CurrentCationMolecule);
 
   RosenbluthOld*=exp(-Beta[CurrentSystem]*(UVDWCorrectionFramework+UVDWCorrectionAdsorbate+UVDWCorrectionCation));
+
+  // an overlap of the anisotropic sites is handled as an overlap of the beads during the growth: no valid energies
+  if(CurrentComponentHasAnisotropicSites()&&
+     ((!(UVDWCorrectionFramework<EnergyOverlapCriteria))||(!(UVDWCorrectionAdsorbate<EnergyOverlapCriteria))||
+      (!(UVDWCorrectionCation<EnergyOverlapCriteria))||(!(RosenbluthOld>0.0))||(!isfinite(RosenbluthOld))))
+  {
+    OVERLAP=TRUE;
+    return 0;
+  }
+
   UHostVDWOld[CurrentSystem]+=UVDWCorrectionFramework;
   UAdsorbateVDWOld[CurrentSystem]+=UVDWCorrectionAdsorbate;
   UCationVDWOld[CurrentSystem]+=UVDWCorrectionCation;
@@ -3490,6 +3510,15 @@ REAL GrowMolecule(int Iicode)
   if(Components[CurrentComponent].ExtraFrameworkMolecule?(!OmitCationCationVDWInteractions):(!OmitAdsorbateCationVDWInteractions))
     UVDWCorrectionCation=CalculateInterVDWEnergyCorrectionCation(TrialPosition[CurrentSystem],TrialAnisotropicPosition[CurrentSystem],CurrentCationMolecule);
   RosenbluthNew*=exp(-Beta[CurrentSystem]*(UVDWCorrectionFramework+UVDWCorrectionAdsorbate+UVDWCorrectionCation));
+
+  // an overlap of the anisotropic sites is handled as an overlap of the beads during the growth (see 'Rosen')
+  if(CurrentComponentHasAnisotropicSites()&&
+     ((!(UVDWCorrectionFramework<EnergyOverlapCriteria))||(!(UVDWCorrectionAdsorbate<EnergyOverlapCriteria))||
+      (!(UVDWCorrectionCation<EnergyOverlapCriteria))||(!(RosenbluthNew>=MinimumRosenbluthFactor))||(!isfinite(RosenbluthNew))))
+  {
+    OVERLAP=TRUE;
+    return 0;
+  }
 
   UHostVDWNew[CurrentSystem]+=UVDWCorrectionFramework;
   UAdsorbateVDWNew[CurrentSystem]+=UVDWCorrectionAdsorbate;

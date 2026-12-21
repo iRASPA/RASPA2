@@ -3122,10 +3122,11 @@ REAL_MATRIX9x9 ComputeStrainSecondDerivativeNumerically(void)
   StoredBoundaryCondition=BoundaryCondition[CurrentSystem];
   BoundaryCondition[CurrentSystem]=TRICLINIC;
 
-  // the energy evaluations at the strained boxes overwrite the (analytical) Born term of the unstrained box: store it
+  // only the strain derivatives are needed at the strained boxes: no Born term (the analytical Born term of the unstrained
+  // box is kept)
   StoredComputeBornTerm=ComputeBornTerm;
   StoredBornTerm=BornTerm[CurrentSystem];
-  ComputeBornTerm=TRUE;
+  ComputeBornTerm=FALSE;
 
   InitializeMatrix9x9(&StrainSecondDerivative);
 
@@ -4064,12 +4065,45 @@ void TestStressTensorNumerically(void)
   fclose(FilePtr);
 }
 
+// the analytical Born term lacks some contributions; outside NUMERICAL these cases are refused at start-up when
+// 'ComputeBornTerm' is set (warnings.c), here the analytical Born term is computed regardless of that flag
+static const char *BornTermNotAvailable(void)
+{
+  int f1,HasRigid,HasFlexible;
+
+  // the harmonic constraints contribute to the strain derivative ('CalculateForce'), but not to the Born term (the RATTLE
+  // constraints are not part of 'CalculateForce' and are absent on both sides)
+  if((NumberOfHarmonicDistanceConstraints[CurrentSystem]>0)||(NumberOfHarmonicAngleConstraints[CurrentSystem]>0)||
+     (NumberOfHarmonicDihedralConstraints[CurrentSystem]>0))
+    return "the harmonic-constraint contributions to the Born term are not computed";
+
+  // Ewald: the Fourier Born term of rigid bond dipoles, and the intra-rigid Fourier part of mixed rigid and flexible frameworks
+  if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
+  {
+    HasRigid=HasFlexible=FALSE;
+    for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+    {
+      if(Framework[CurrentSystem].FrameworkModels[f1]==FLEXIBLE) HasFlexible=TRUE;
+      else
+      {
+        HasRigid=TRUE;
+        if(Framework[CurrentSystem].NumberOfBondDipoles[f1]>0)
+          return "the Fourier Born term of the bond dipoles of a rigid framework is not computed";
+      }
+    }
+    if(HasRigid&&HasFlexible)
+      return "the analytical Born term contains the Fourier part of the rigid frameworks themselves";
+  }
+  return NULL;
+}
+
 void TestStrainSecondDerivativeNumerically(void)
 {
   REAL_MATRIX9x9 strain_second_derivative;
   int StoredComputeBornTerm;
   char buffer[256];
   FILE *FilePtr;
+  const char *NotAvailable;
 
   if (STREAM)
   {
@@ -4089,7 +4123,8 @@ void TestStrainSecondDerivativeNumerically(void)
   sprintf(buffer,"Numerical/System_%d/StrainSecondDerivativeTensor.dat",CurrentSystem);
   FilePtr=fopen(buffer,"w");
 
-  ComputeBornTerm=TRUE;
+  NotAvailable=BornTermNotAvailable();
+  ComputeBornTerm=(NotAvailable==NULL);
   CalculateForce();
   fprintf(FilePtr,"# energy: %g [K] %g [kj/mol] %g [eV]\n\n",UTotal[CurrentSystem]*ENERGY_TO_KELVIN,
         UTotal[CurrentSystem]*ENERGY_TO_KJ_PER_MOL,UTotal[CurrentSystem]*ENERGY_TO_EV);
@@ -4118,6 +4153,14 @@ void TestStrainSecondDerivativeNumerically(void)
     (double)strain_second_derivative.xyxx,(double)strain_second_derivative.xyyy,(double)strain_second_derivative.xyzz,
     (double)strain_second_derivative.xyyz,(double)strain_second_derivative.xyzx,(double)strain_second_derivative.xyxy);
   fprintf(FilePtr,"\n");
+
+  if(NotAvailable)
+  {
+    fprintf(FilePtr,"# no comparison with the analytical strain second derivative (Born term): %s\n",NotAvailable);
+    fclose(FilePtr);
+    ComputeBornTerm=StoredComputeBornTerm;
+    return;
+  }
 
   fprintf(FilePtr,"# strain second derivative tensor (analytically)\n");
   fprintf(FilePtr,"% 18.4f % 18.4f % 18.4f % 18.4f % 18.4f % 18.4f\n",

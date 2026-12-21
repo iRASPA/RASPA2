@@ -2893,6 +2893,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   REAL ThetaA,SinThetaA,CosThetaA,ChiA,CosChiA,SinChiA,TanChiA;
   REAL ThetaC,SinThetaC,CosThetaC,ChiC,CosChiC,SinChiC,TanChiC;
   REAL ThetaD,SinThetaD,CosThetaD,ChiD,CosChiD,SinChiD,TanChiD;
+  REAL ArgA,ArgC,ArgD;
   VECTOR Rba,Rbc,Rbd;
 
   Rba.x=posA.x-posB.x;
@@ -2938,7 +2939,8 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_dc.y=Rbd.z*Rbc.x-Rbd.x*Rbc.z;
   cross_product_dc.z=Rbd.x*Rbc.y-Rbd.y*Rbc.x;
   dot_product=cross_product_dc.x*Rba.x+cross_product_dc.y*Rba.y+cross_product_dc.z*Rba.z;
-  ChiA=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA)));
+  ArgA=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA));
+  ChiA=asin(ArgA);
   CosChiA=cos(ChiA);
   SinChiA=sin(ChiA);
   TanChiA=tan(ChiA);
@@ -2947,7 +2949,8 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ad.y=Rba.z*Rbd.x-Rba.x*Rbd.z;
   cross_product_ad.z=Rba.x*Rbd.y-Rba.y*Rbd.x;
   dot_product=cross_product_ad.x*Rbc.x+cross_product_ad.y*Rbc.y+cross_product_ad.z*Rbc.z;
-  ChiC=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posD)))));
+  ArgC=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posD))));
+  ChiC=asin(ArgC);
   CosChiC=cos(ChiC);
   SinChiC=sin(ChiC);
   TanChiC=tan(ChiC);
@@ -2956,10 +2959,19 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ca.y=Rbc.z*Rba.x-Rbc.x*Rba.z;
   cross_product_ca.z=Rbc.x*Rba.y-Rbc.y*Rba.x;
   dot_product=cross_product_ca.x*Rbd.x+cross_product_ca.y*Rbd.y+cross_product_ca.z*Rbd.z;
-  ChiD=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posC)))));
+  ArgD=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posC))));
+  ChiD=asin(ArgD);
   CosChiD=cos(ChiD);
   SinChiD=sin(ChiD);
   TanChiD=tan(ChiD);
+
+  // chi=+-pi/2 (the clamped argument of asin is +-1): the angle chi has a cone point there (a maximum of |chi|), its
+  // gradient has no defined direction and the PHI-formula below is 0/0 (rounding noise divided by cos(chi)~6e-17); that
+  // angle contributes exactly 0 to the Wilson vectors of PHI (as in 'ReturnWilsonVectorsInversionBend'): with
+  // 1/cos(chi) -> 0 (CosChi=HUGE_VAL) and TanChi=0 each of its terms is 0 (only the PHI branch uses CosChi and TanChi)
+  if(fabs(ArgA)>=1.0) { CosChiA=HUGE_VAL; TanChiA=0.0; }
+  if(fabs(ArgC)>=1.0) { CosChiC=HUGE_VAL; TanChiC=0.0; }
+  if(fabs(ArgD)>=1.0) { CosChiD=HUGE_VAL; TanChiD=0.0; }
 
   switch(InversionBendConstraintType)
   {

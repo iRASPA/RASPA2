@@ -147,15 +147,18 @@ static void ProjectInitialVelocitiesOnConstraints(void)
 }
 
 // TRUE when the starting beads of all molecules of components with restricted moves ('RestrictMovesTo...') in 'system'
-// are inside their allowed regions; the moves that move all molecules (volume, box-shape, Gibbs-volume, hybrid MC/MD, and
-// chiral-inversion moves) reject a new state that has a molecule outside its region (the region acts as a hard wall)
+// are inside their allowed regions, and no atom of a molecule of a component with blocked pockets ('BlockPockets') is
+// inside a blocked pocket (the same per-atom test as the other moves); the moves that move all molecules (volume,
+// box-shape, Gibbs-volume, hybrid MC/MD, alchemical, and chiral-inversion moves) reject a new state that has a molecule
+// outside its region or in a blocked pocket (the region and the pockets act as hard walls)
 // 'SwapA' and 'SwapB' (or -1): molecules of component 'SwapA' are checked as component 'SwapB' and vice versa, i.e. with the
 // component they have after a move that exchanges the two types (chiral inversion)
 static int RestrictedMoleculesInsideRegionsSwapped(int system,int SwapA,int SwapB)
 {
-  int m,comp,valid,StoredCurrentSystem;
+  int m,i,comp,valid,StoredCurrentSystem,StoredCurrentComponent;
 
   StoredCurrentSystem=CurrentSystem;
+  StoredCurrentComponent=CurrentComponent;
   CurrentSystem=system;
   valid=TRUE;
   for(m=0;(m<NumberOfAdsorbateMolecules[system])&&valid;m++)
@@ -165,6 +168,12 @@ static int RestrictedMoleculesInsideRegionsSwapped(int system,int SwapA,int Swap
     else if((SwapB>=0)&&(comp==SwapB)) comp=SwapA;
     if(Components[comp].RestrictMoves&&
        (!ValidCartesianPoint(comp,Adsorbates[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
+    if(Components[comp].BlockPockets[system])
+    {
+      CurrentComponent=comp;
+      for(i=0;(i<Adsorbates[system][m].NumberOfAtoms)&&valid;i++)
+        if(BlockedPocket(Adsorbates[system][m].Atoms[i].Position)) valid=FALSE;
+    }
   }
   for(m=0;(m<NumberOfCationMolecules[system])&&valid;m++)
   {
@@ -173,7 +182,14 @@ static int RestrictedMoleculesInsideRegionsSwapped(int system,int SwapA,int Swap
     else if((SwapB>=0)&&(comp==SwapB)) comp=SwapA;
     if(Components[comp].RestrictMoves&&
        (!ValidCartesianPoint(comp,Cations[system][m].Atoms[Components[comp].StartingBead].Position))) valid=FALSE;
+    if(Components[comp].BlockPockets[system])
+    {
+      CurrentComponent=comp;
+      for(i=0;(i<Cations[system][m].NumberOfAtoms)&&valid;i++)
+        if(BlockedPocket(Cations[system][m].Atoms[i].Position)) valid=FALSE;
+    }
   }
+  CurrentComponent=StoredCurrentComponent;
   CurrentSystem=StoredCurrentSystem;
   return valid;
 }
@@ -11043,34 +11059,38 @@ void PrintCFWidomLambdaStatistics(FILE *FilePtr)
         }
         fprintf(FilePtr,"\n");
 
-        lastIndex=Components[i].CFLambdaHistogramSize-1;
-        preLastindex=Components[i].CFLambdaHistogramSize-2;
-        prePreLastindex=Components[i].CFLambdaHistogramSize-3;
+        // the extrapolation uses the last three bins of the histogram
+        if(Components[i].CFLambdaHistogramSize>=3)
+        {
+          lastIndex=Components[i].CFLambdaHistogramSize-1;
+          preLastindex=Components[i].CFLambdaHistogramSize-2;
+          prePreLastindex=Components[i].CFLambdaHistogramSize-3;
 
-        referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
-        valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
-        valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
-        valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
-        extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
-        extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
+          valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
+          valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
+          valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
+          extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
+          extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        B=Components[i].CFLambdaHistogramSize-1;
-        a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
-        b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
-        c=valueLast-a*SQR(B)-b*B;
-        y=B+0.5;
-        extrapolatedValue=a*SQR(y)+b*y+c;
-        extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          B=Components[i].CFLambdaHistogramSize-1;
+          a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
+          b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
+          c=valueLast-a*SQR(B)-b*B;
+          y=B+0.5;
+          extrapolatedValue=a*SQR(y)+b*y+c;
+          extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
+          idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
-        fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
-        fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
 
 
-        fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+        }
       }
       fprintf(FilePtr,"\n");
     }
@@ -12940,16 +12960,17 @@ static REAL LogPower(REAL x,int n)
 }
 
 // the contribution of the mol-fractions to the acceptance-rule of exchanging the configurations of system A and B in the
-// (hyper) parallel-tempering moves: the chiral-inversion move samples the two components 'ParallelMolFractionComponentA/B'
-// of each system with the weight MolFraction_A^N_A MolFraction_B^N_B (when their numbers of molecules are not imposed by
-// the fugacities), as in 'ParallelMolFractionMove'; the term vanishes for equal mol-fractions in the two systems
+// (hyper) parallel-tempering moves: the chiral-inversion move and the parallel mol-fraction move sample the two components
+// 'ParallelMolFractionComponentA/B' of each system with the weight MolFraction_A^N_A MolFraction_B^N_B (when their numbers
+// of molecules are not imposed by the fugacities), as in 'ParallelMolFractionMove'; all moves that exchange configurations
+// must then use this weight; the term vanishes for equal mol-fractions in the two systems
 static REAL TemperingMolFractionTerm(int SystemA,int SystemB)
 {
   int k,comp;
   REAL sum;
 
   sum=0.0;
-  if(ProbabilityChiralInversionMove>0.0)
+  if((ProbabilityChiralInversionMove>0.0)||(ProbabilityParallelMolFractionMove>0.0))
   {
     for(k=0;k<2;k++)
     {
@@ -18036,6 +18057,60 @@ static void CheckBoxSizeForCutOff(void)
   }
 }
 
+// core-shell frameworks in the hybrid MC/MD moves: the integration moves the shells as free particles with their own mass
+// (as in the production run of molecular dynamics, 'MolecularDynamicsSimulation'). A hybrid move is only exact when the
+// momenta of all integrated degrees of freedom are drawn from the Maxwell-Boltzmann distribution, and when the barostat
+// (the factor 1+3/N_f of the MTK equations) uses the number of integrated degrees of freedom. 'InitializeFrameworkVelocities'
+// gives a shell the velocity of its core (the adiabatic start of the equilibration of molecular dynamics), and
+// 'ComputeDegreesOfFreedom' excludes the shells. During a hybrid move the free directions of the shells are therefore
+// counted, and the shell velocities are drawn from the Maxwell-Boltzmann distribution (as in 'BarrierRecrossing')
+static int NumberOfFreeShellDegreesOfFreedom(int system)
+{
+  int f1,k,nr_shell_free;
+
+  nr_shell_free=0;
+  if(Framework[system].FrameworkModel!=FLEXIBLE) return 0;
+  for(f1=0;f1<Framework[system].NumberOfFrameworks;f1++)
+  {
+    if(Framework[system].FrameworkModels[f1]!=FLEXIBLE) continue;
+    if(Framework[system].NumberOfCoreShells[f1]<=0) continue;
+    for(k=0;k<Framework[system].NumberOfAtoms[f1];k++)
+      if(PseudoAtoms[Framework[system].Atoms[f1][k].Type].CoreShell==SHELL)
+        nr_shell_free+=(Framework[system].Atoms[f1][k].Fixed.x?0:1)+(Framework[system].Atoms[f1][k].Fixed.y?0:1)+
+                       (Framework[system].Atoms[f1][k].Fixed.z?0:1);
+  }
+  return nr_shell_free;
+}
+
+static void AddShellDegreesOfFreedom(int system,int nr_shell_free)
+{
+  DegreesOfFreedom[system]+=nr_shell_free;
+  DegreesOfFreedomTranslation[system]+=nr_shell_free;
+  DegreesOfFreedomFramework[system]+=nr_shell_free;
+}
+
+static void InitializeShellVelocitiesMaxwellBoltzmann(void)
+{
+  int f1,m;
+  REAL ShellMass,sigma;
+
+  if(Framework[CurrentSystem].FrameworkModel!=FLEXIBLE) return;
+  for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+  {
+    if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+    if(Framework[CurrentSystem].NumberOfCoreShells[f1]<=0) continue;
+    for(m=0;m<Framework[CurrentSystem].NumberOfAtoms[f1];m++)
+    {
+      if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].CoreShell!=SHELL) continue;
+      ShellMass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].Mass;
+      sigma=(ShellMass>0.0)?sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ShellMass):0.0;
+      Framework[CurrentSystem].Atoms[f1][m].Velocity.x=Framework[CurrentSystem].Atoms[f1][m].Fixed.x?0.0:RandomGaussianNumber()*sigma;
+      Framework[CurrentSystem].Atoms[f1][m].Velocity.y=Framework[CurrentSystem].Atoms[f1][m].Fixed.y?0.0:RandomGaussianNumber()*sigma;
+      Framework[CurrentSystem].Atoms[f1][m].Velocity.z=Framework[CurrentSystem].Atoms[f1][m].Fixed.z?0.0:RandomGaussianNumber()*sigma;
+    }
+  }
+}
+
 /*********************************************************************************************************
  * Name       | HybrideNVEMove                                                                           *
  * ----------------------------------------------------------------------------------------------------- *
@@ -18059,6 +18134,7 @@ static void CheckBoxSizeForCutOff(void)
 
 void HybridNVEMove(void)
 {
+  int NumberOfShellDegreesOfFreedom;
   int StoredEnsemble;
   int i,f1,m;
   int Type;
@@ -18294,7 +18370,14 @@ void HybridNVEMove(void)
     InitializeVelocityCation(i);
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
     InitializeFrameworkVelocities();
+    InitializeShellVelocitiesMaxwellBoltzmann();
+  }
+
+  // the shells are integrated as free particles during the move: count their degrees of freedom (removed at the end)
+  NumberOfShellDegreesOfFreedom=NumberOfFreeShellDegreesOfFreedom(CurrentSystem);
+  AddShellDegreesOfFreedom(CurrentSystem,NumberOfShellDegreesOfFreedom);
 
   ProjectInitialVelocitiesOnConstraints();
 
@@ -18568,6 +18651,8 @@ void HybridNVEMove(void)
     CalculateAnisotropicSites();
   }
 
+  AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
+
   Ensemble[CurrentSystem]=StoredEnsemble;
 }
 
@@ -18642,6 +18727,7 @@ void PrintHybridNVEStatistics(FILE *FilePtr)
 
 void HybridNPHMove(void)
 {
+  int NumberOfShellDegreesOfFreedom;
   int StoredEnsemble;
   int i;
   REAL Drift,det;
@@ -18860,7 +18946,14 @@ void HybridNPHMove(void)
     InitializeVelocityCation(i);
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
     InitializeFrameworkVelocities();
+    InitializeShellVelocitiesMaxwellBoltzmann();
+  }
+
+  // the shells are integrated as free particles during the move: count their degrees of freedom (removed at the end)
+  NumberOfShellDegreesOfFreedom=NumberOfFreeShellDegreesOfFreedom(CurrentSystem);
+  AddShellDegreesOfFreedom(CurrentSystem,NumberOfShellDegreesOfFreedom);
 
   // draws the velocity of the cell, needed before the reference energy is computed in 'InitializeForces'
   InitializeNoseHooverCurrentSystem();
@@ -19152,6 +19245,8 @@ void HybridNPHMove(void)
     CalculateAnisotropicSites();
   }
 
+  AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
+
   Ensemble[CurrentSystem]=StoredEnsemble;
 }
 
@@ -19230,6 +19325,7 @@ void PrintHybridNPHStatistics(FILE *FilePtr)
 
 void HybridNPHPRMove(void)
 {
+  int NumberOfShellDegreesOfFreedom;
   int StoredEnsemble;
   int i;
   REAL Drift,det;
@@ -19450,7 +19546,14 @@ void HybridNPHPRMove(void)
     InitializeVelocityCation(i);
 
   if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+  {
     InitializeFrameworkVelocities();
+    InitializeShellVelocitiesMaxwellBoltzmann();
+  }
+
+  // the shells are integrated as free particles during the move: count their degrees of freedom (removed at the end)
+  NumberOfShellDegreesOfFreedom=NumberOfFreeShellDegreesOfFreedom(CurrentSystem);
+  AddShellDegreesOfFreedom(CurrentSystem,NumberOfShellDegreesOfFreedom);
 
   InitializeNoseHooverCurrentSystem();
   InitializeForces();
@@ -19773,6 +19876,8 @@ void HybridNPHPRMove(void)
     // the anisotropic sites were overwritten with the atomic positions
     CalculateAnisotropicSites();
   }
+
+  AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
 
   Ensemble[CurrentSystem]=StoredEnsemble;
 }
@@ -21745,34 +21850,38 @@ void PrintCFSwapLambdaStatistics(FILE *FilePtr)
         }
         fprintf(FilePtr,"\n");
 
-        lastIndex=Components[i].CFLambdaHistogramSize-1;
-        preLastindex=Components[i].CFLambdaHistogramSize-2;
-        prePreLastindex=Components[i].CFLambdaHistogramSize-3;
+        // the extrapolation uses the last three bins of the histogram
+        if(Components[i].CFLambdaHistogramSize>=3)
+        {
+          lastIndex=Components[i].CFLambdaHistogramSize-1;
+          preLastindex=Components[i].CFLambdaHistogramSize-2;
+          prePreLastindex=Components[i].CFLambdaHistogramSize-3;
 
-        referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
-        valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
-        valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
-        valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
-        extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
-        extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
+          valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
+          valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
+          valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
+          extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
+          extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        B=Components[i].CFLambdaHistogramSize-1;
-        a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
-        b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
-        c=valueLast-a*SQR(B)-b*B;
-        y=B+0.5;
-        extrapolatedValue=a*SQR(y)+b*y+c;
-        extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          B=Components[i].CFLambdaHistogramSize-1;
+          a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
+          b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
+          c=valueLast-a*SQR(B)-b*B;
+          y=B+0.5;
+          extrapolatedValue=a*SQR(y)+b*y+c;
+          extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
+          idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
-        fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
-        fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
 
 
-        fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+        }
       }
       fprintf(FilePtr,"\n");
     }
@@ -23925,34 +24034,38 @@ void PrintCBCFSwapLambdaStatistics(FILE *FilePtr)
         }
         fprintf(FilePtr,"\n");
 
-        lastIndex=Components[i].CFLambdaHistogramSize-1;
-        preLastindex=Components[i].CFLambdaHistogramSize-2;
-        prePreLastindex=Components[i].CFLambdaHistogramSize-3;
+        // the extrapolation uses the last three bins of the histogram
+        if(Components[i].CFLambdaHistogramSize>=3)
+        {
+          lastIndex=Components[i].CFLambdaHistogramSize-1;
+          preLastindex=Components[i].CFLambdaHistogramSize-2;
+          prePreLastindex=Components[i].CFLambdaHistogramSize-3;
 
-        referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
-        valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
-        valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
-        valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
-        extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
-        extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
+          valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
+          valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
+          valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
+          extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
+          extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        B=Components[i].CFLambdaHistogramSize-1;
-        a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
-        b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
-        c=valueLast-a*SQR(B)-b*B;
-        y=B+0.5;
-        extrapolatedValue=a*SQR(y)+b*y+c;
-        extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          B=Components[i].CFLambdaHistogramSize-1;
+          a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
+          b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
+          c=valueLast-a*SQR(B)-b*B;
+          y=B+0.5;
+          extrapolatedValue=a*SQR(y)+b*y+c;
+          extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
+          idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
-        fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
-        fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-                (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated excess chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  extrapolatedValueFirstOrder*ENERGY_TO_KELVIN,extrapolatedValueSecondOrder*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                  (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
 
 
-        fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+        }
       }
       fprintf(FilePtr,"\n");
     }
@@ -33300,30 +33413,34 @@ void PrintCFGibbsLambdaChangeStatistics(FILE *FilePtr)
         }
         fprintf(FilePtr,"\n");
 
-        lastIndex=Components[i].CFLambdaHistogramSize-1;
-        preLastindex=Components[i].CFLambdaHistogramSize-2;
-        prePreLastindex=Components[i].CFLambdaHistogramSize-3;
+        // the extrapolation uses the last three bins of the histogram
+        if(Components[i].CFLambdaHistogramSize>=3)
+        {
+          lastIndex=Components[i].CFLambdaHistogramSize-1;
+          preLastindex=Components[i].CFLambdaHistogramSize-2;
+          prePreLastindex=Components[i].CFLambdaHistogramSize-3;
 
-        referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
-        valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
-        valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
-        valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
-        extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
-        extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          referenceValue=exp(-Components[i].CFBiasingFactors[CurrentSystem][0])*CFLambdaHistogram[CurrentSystem][i][0];
+          valueLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][lastIndex])*CFLambdaHistogram[CurrentSystem][i][lastIndex];
+          valuePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][preLastindex])*CFLambdaHistogram[CurrentSystem][i][preLastindex];
+          valuePrePreLast=exp(-Components[i].CFBiasingFactors[CurrentSystem][prePreLastindex])*CFLambdaHistogram[CurrentSystem][i][prePreLastindex];
+          extrapolatedValue=valueLast+(valueLast-valuePreLast)*0.5;
+          extrapolatedValueFirstOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        B=Components[i].CFLambdaHistogramSize-1;
-        a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
-        b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
-        c=valueLast-a*SQR(B)-b*B;
-        y=B+0.5;
-        extrapolatedValue=a*SQR(y)+b*y+c;
-        extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
+          B=Components[i].CFLambdaHistogramSize-1;
+          a=0.5*(valueLast-2.0*valuePreLast+valuePrePreLast);
+          b=0.5*(valueLast-valuePrePreLast)-2.0*a*(B-1.0);
+          c=valueLast-a*SQR(B)-b*B;
+          y=B+0.5;
+          extrapolatedValue=a*SQR(y)+b*y+c;
+          extrapolatedValueSecondOrder=-log(extrapolatedValue/referenceValue)/Beta[CurrentSystem];
 
-        idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
+          idealGasValue=-log(GetAverageGibbsInverseDensityForComponent(i))/Beta[CurrentSystem];
 
-        fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
-              (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
-        fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Extrapolated chemical potential, linear: %18.10f [K], quadratic: %18.10f\n",
+                (extrapolatedValueFirstOrder+idealGasValue)*ENERGY_TO_KELVIN,(extrapolatedValueSecondOrder+idealGasValue)*ENERGY_TO_KELVIN);
+          fprintf(FilePtr,"Ideal gas value: %18.10f [K]\n",idealGasValue*ENERGY_TO_KELVIN);
+        }
       }
     }
     fprintf(FilePtr,"\n");

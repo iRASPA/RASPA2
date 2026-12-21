@@ -1945,8 +1945,21 @@ void FreeEnergyProfile3D(void)
   REAL_MATRIX3x3 InverseCell;
   REAL_MATRIX3x3 cellProperties;
   REAL det;
+  int j,blocked;
+  int StoredChargeMethod;
+  REAL StoredEnergyOverlapCriteria;
+
+  // the profile is computed for the first component (the probe molecule)
+  if(NumberOfComponents<1)
+  {
+    fprintf(stderr,"Error: 'SimulationType Visualization' needs a component (the probe molecule)\n");
+    exit(-1);
+  }
 
   // Modify overlap criteria to remove artifacts in the VTK pictures
+  // (the overlap criteria and the charge method are restored at the end)
+  StoredEnergyOverlapCriteria=EnergyOverlapCriteria;
+  StoredChargeMethod=ChargeMethod;
   EnergyOverlapCriteria=5e4;
 
   Histogram_3D=(REAL*)calloc(SIZE_X*SIZE_Y*SIZE_Z,sizeof(REAL));
@@ -1956,6 +1969,16 @@ void FreeEnergyProfile3D(void)
   CurrentComponent=0;
   typeA=Components[0].Type[0];
   ChargeMethod=NONE;
+
+  // the probe is a new molecule (as in the insertion moves): no existing molecule is excluded from its interactions, and
+  // the Continuous Fraction (CF) scaling-factors of its atoms are unity
+  CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[CurrentSystem];
+  CurrentCationMolecule=NumberOfCationMolecules[CurrentSystem];
+  for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
+  {
+    CFVDWScaling[j]=1.0;
+    CFChargeScaling[j]=1.0;
+  }
 
   switch(FreeEnergyAveragingTypeVTK)
   {
@@ -2006,7 +2029,15 @@ void FreeEnergyProfile3D(void)
     NewPosition[CurrentSystem][start]=FirstBeadPosition;
 
     if(!BlockedPocket(FirstBeadPosition))
+    {
        value=GrowMolecule(CBMC_PARTIAL_INSERTION);
+
+       // as in the insertion moves: a molecule with any atom in a blocked pocket counts as an overlap
+       blocked=FALSE;
+       for(j=0;j<Components[CurrentComponent].NumberOfAtoms;j++)
+         if(BlockedPocket(NewPosition[CurrentSystem][j])) blocked=TRUE;
+       if(blocked) value=0.0;
+    }
     else
        value=0.0;
 
@@ -2081,6 +2112,9 @@ void FreeEnergyProfile3D(void)
   }
   free(Histogram_3D);
   free(Histogram_Count_3D);
+
+  ChargeMethod=StoredChargeMethod;
+  EnergyOverlapCriteria=StoredEnergyOverlapCriteria;
 }
 
 static int versionNumber=2;

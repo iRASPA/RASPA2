@@ -54,6 +54,8 @@
 #include "grids.h"
 #include "movies.h"
 #include "warnings.h"
+#include "input.h"
+#include "thermo_baro_stats.h"
 
 // For a framework that is kept rigid it is effecient to precompute the energy and forces.
 // The amount of points is compute from
@@ -535,6 +537,103 @@ static REAL FiniteGridDerivative(REAL d)
   return (isfinite(d)&&(fabs(d)<=FLT_MAX))?d:0.0;
 }
 
+// Grid-file header (version 2): a marker, the version, the grid geometry, and the settings the grid values depend on
+// (unit-cell matrix, cutoffs, Ewald alpha, temperature for Feynman-Hibbs). Grid files are reused across runs, so these
+// settings are checked against every system that uses the grid when the grid is read; a mismatch is an error.
+// Grid files of earlier versions (no marker) do not record these settings and are refused (remake them with 'MakeGrid').
+static const char GridFileMarker[8]={'R','A','S','P','A','G','R','D'};
+static const int GridFileVersion=2;
+
+static void ReadGridHeaderItem(void *ptr,size_t size,FILE *FilePtr,char *filename)
+{
+  if(fread(ptr,size,1,FilePtr)!=1)
+  {
+    fprintf(stderr, "ERROR: grid file %s is incomplete, remake the grid (SimulationType MakeGrid)\n",filename);
+    exit(1);
+  }
+}
+
+static void ReadGridFileMarker(FILE *FilePtr,char *filename)
+{
+  char marker[8];
+  int version;
+
+  if((fread(marker,1,sizeof(marker),FilePtr)!=sizeof(marker))||(memcmp(marker,GridFileMarker,sizeof(marker))!=0))
+  {
+    fprintf(stderr, "ERROR: grid file %s was made by an older version of RASPA (or is not a grid file).\n",filename);
+    fprintf(stderr, "       Older grid files do not record the cutoffs, cell shape and temperature they were made with,\n");
+    fprintf(stderr, "       and can not be checked against the current input: remake the grid (SimulationType MakeGrid).\n");
+    exit(1);
+  }
+  ReadGridHeaderItem(&version,sizeof(int),FilePtr,filename);
+  if(version!=GridFileVersion)
+  {
+    fprintf(stderr, "ERROR: grid file %s has version %d, this version of RASPA reads version %d:\n",filename,version,GridFileVersion);
+    fprintf(stderr, "       remake the grid (SimulationType MakeGrid).\n");
+    exit(1);
+  }
+}
+
+static int GridValueDiffers(REAL a,REAL b)
+{
+  return fabs(a-b)>1e-8*MAX2((REAL)1.0,fabs(a));
+}
+
+static void CheckGridUnitCell(REAL_MATRIX3x3 grid_box,int system,char *filename)
+{
+  REAL_MATRIX3x3 box;
+
+  box=UnitCellBox[system];
+  if(GridValueDiffers(grid_box.ax,box.ax)||GridValueDiffers(grid_box.ay,box.ay)||GridValueDiffers(grid_box.az,box.az)||
+     GridValueDiffers(grid_box.bx,box.bx)||GridValueDiffers(grid_box.by,box.by)||GridValueDiffers(grid_box.bz,box.bz)||
+     GridValueDiffers(grid_box.cx,box.cx)||GridValueDiffers(grid_box.cy,box.cy)||GridValueDiffers(grid_box.cz,box.cz))
+  {
+    fprintf(stderr, "ERROR: grid file %s was made for a different unit cell than the one of system %d\n",filename,system);
+    fprintf(stderr, "       grid:     a=(%g %g %g) b=(%g %g %g) c=(%g %g %g)\n",
+            grid_box.ax,grid_box.ay,grid_box.az,grid_box.bx,grid_box.by,grid_box.bz,grid_box.cx,grid_box.cy,grid_box.cz);
+    fprintf(stderr, "       system:   a=(%g %g %g) b=(%g %g %g) c=(%g %g %g)\n",
+            box.ax,box.ay,box.az,box.bx,box.by,box.bz,box.cx,box.cy,box.cz);
+    fprintf(stderr, "       remake the grid (SimulationType MakeGrid).\n");
+    exit(1);
+  }
+}
+
+// whether the VDW interaction of 'typeA' with an atom of the framework of 'system' is a Feynman-Hibbs potential
+// (these depend on the temperature)
+static int FeynmanHibbsWithFramework(int typeA,int system)
+{
+  int f,i;
+
+  for(f=0;f<Framework[system].NumberOfFrameworks;f++)
+    for(i=0;i<Framework[system].NumberOfAtoms[f];i++)
+    {
+      switch(PotentialType[typeA][Framework[system].Atoms[f][i].Type])
+      {
+        case FEYNMAN_HIBBS_LENNARD_JONES:
+        case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3:
+        case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5:
+        case FEYNMAN_HIBBS_LENNARD_JONES2:
+        case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3:
+        case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED5:
+          return TRUE;
+        default:
+          break;
+      }
+    }
+  return FALSE;
+}
+
+// the Ewald alpha that system 'system' will use (the grids are read before 'InitializeEwald' sets 'Alpha'; same formula)
+static REAL GridEwaldAlpha(int system)
+{
+  REAL eps,tol;
+
+  if(!EwaldAutomatic) return Alpha[system];
+  eps=MIN2(fabs(EwaldPrecision),(REAL)0.5);
+  tol=sqrt(fabs(log(eps*CutOffChargeCharge[system])));
+  return sqrt(fabs(log(eps*CutOffChargeCharge[system]*tol)))/CutOffChargeCharge[system];
+}
+
 void MakeGrid(void)
 {
   int i,j,k,l,tel2,typeA,save;
@@ -873,6 +972,8 @@ int WriteVDWGrid(int l)
     exit(1);
   }
 
+  fwrite(GridFileMarker,1,sizeof(GridFileMarker),FilePtr);
+  fwrite(&GridFileVersion,1,sizeof(int),FilePtr);
   fwrite(&SpacingVDWGrid,1,sizeof(REAL),FilePtr);
   fwrite(&NumberOfVDWGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
   fwrite(&SizeGrid,1,sizeof(VECTOR),FilePtr);
@@ -880,6 +981,11 @@ int WriteVDWGrid(int l)
   fwrite(&DeltaVDWGrid,1,sizeof(VECTOR),FilePtr);
   fwrite(&UnitCellSize[CurrentSystem],1,sizeof(VECTOR),FilePtr);
   fwrite(&NumberOfUnitCells[CurrentSystem],1,sizeof(INT_VECTOR3),FilePtr);
+  fwrite(&UnitCellBox[CurrentSystem],1,sizeof(REAL_MATRIX3x3),FilePtr);
+  fwrite(&CutOffVDW,1,sizeof(REAL),FilePtr);
+  fwrite(&CutOffVDWSwitch,1,sizeof(REAL),FilePtr);
+  fwrite(&ShiftPotentials,1,sizeof(int),FilePtr);
+  fwrite(&therm_baro_stats.ExternalTemperature[CurrentSystem],1,sizeof(REAL),FilePtr);
 
   for(m=0;m<8;m++)
     for(i=0;i<=NumberOfVDWGridPoints.x;i++)
@@ -893,9 +999,12 @@ int WriteVDWGrid(int l)
 
 void ReadVDWGrid(void)
 {
-  int i,j,k,l,m;
+  int i,j,k,l,m,s;
   VECTOR unit_cell_size;
   INT_VECTOR3 number_of_unit_cells;
+  REAL_MATRIX3x3 unit_cell_box;
+  REAL cutoff_vdw,cutoff_vdw_switch,temperature;
+  int shift_potentials;
   FILE *FilePtr;
   char buffer[2048];
 
@@ -922,13 +1031,56 @@ void ReadVDWGrid(void)
       exit(1);
     }
 
-    fread(&SpacingVDWGrid,1,sizeof(REAL),FilePtr);
-    fread(&NumberOfVDWGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
-    fread(&SizeGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&ShiftGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&DeltaVDWGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&unit_cell_size,1,sizeof(VECTOR),FilePtr);
-    fread(&number_of_unit_cells,1,sizeof(INT_VECTOR3),FilePtr);
+    ReadGridFileMarker(FilePtr,buffer);
+    ReadGridHeaderItem(&SpacingVDWGrid,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&NumberOfVDWGridPoints,sizeof(INT_VECTOR3),FilePtr,buffer);
+    ReadGridHeaderItem(&SizeGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&ShiftGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&DeltaVDWGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&unit_cell_size,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&number_of_unit_cells,sizeof(INT_VECTOR3),FilePtr,buffer);
+    ReadGridHeaderItem(&unit_cell_box,sizeof(REAL_MATRIX3x3),FilePtr,buffer);
+    ReadGridHeaderItem(&cutoff_vdw,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&cutoff_vdw_switch,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&shift_potentials,sizeof(int),FilePtr,buffer);
+    ReadGridHeaderItem(&temperature,sizeof(REAL),FilePtr,buffer);
+
+    // the grid is shared by all systems that use the grid model: check the settings it was made with against each of them
+    for(s=0;s<NumberOfSystems;s++)
+    {
+      if(Framework[s].FrameworkModel!=GRID) continue;
+
+      CheckGridUnitCell(unit_cell_box,s,buffer);
+
+      if(GridValueDiffers(cutoff_vdw,CutOffVDW)||GridValueDiffers(cutoff_vdw_switch,CutOffVDWSwitch))
+      {
+        fprintf(stderr, "ERROR: grid file %s was made with CutOffVDW %g (switch %g), but the input uses %g (switch %g):\n",
+                buffer,cutoff_vdw,cutoff_vdw_switch,CutOffVDW,CutOffVDWSwitch);
+        fprintf(stderr, "       remake the grid (SimulationType MakeGrid) with the same cutoff.\n");
+        exit(1);
+      }
+
+      if(shift_potentials!=ShiftPotentials)
+      {
+        fprintf(stderr, "ERROR: grid file %s was made with %s potentials, but the input uses %s potentials:\n",
+                buffer,shift_potentials?"shifted":"truncated",ShiftPotentials?"shifted":"truncated");
+        fprintf(stderr, "       remake the grid (SimulationType MakeGrid).\n");
+        exit(1);
+      }
+
+      // Feynman-Hibbs potentials depend on the temperature
+      if(FeynmanHibbsWithFramework(GridTypeList[l],s)&&GridValueDiffers(temperature,therm_baro_stats.ExternalTemperature[s]))
+      {
+        fprintf(stderr, "ERROR: grid file %s ('%s', a Feynman-Hibbs potential with the framework) was made at %g K,\n",
+                buffer,PseudoAtoms[GridTypeList[l]].Name,temperature);
+        fprintf(stderr, "       but system %d runs at %g K: the Feynman-Hibbs correction depends on the temperature.\n",
+                s,therm_baro_stats.ExternalTemperature[s]);
+        fprintf(stderr, "       Remake the grid (SimulationType MakeGrid) at ExternalTemperature %g; systems at different\n",
+                therm_baro_stats.ExternalTemperature[s]);
+        fprintf(stderr, "       temperatures can not share one Feynman-Hibbs grid.\n");
+        exit(1);
+      }
+    }
 
     if((fabs(UnitCellSize[CurrentSystem].x-unit_cell_size.x)>1e-8)||(fabs(UnitCellSize[CurrentSystem].y-unit_cell_size.y)>1e-8)||
        (fabs(UnitCellSize[CurrentSystem].z-unit_cell_size.z)>1e-8))
@@ -1015,6 +1167,8 @@ int WriteCoulombGrid(void)
     exit(1);
   }
 
+  fwrite(GridFileMarker,1,sizeof(GridFileMarker),FilePtr);
+  fwrite(&GridFileVersion,1,sizeof(int),FilePtr);
   fwrite(&SpacingCoulombGrid,1,sizeof(REAL),FilePtr);
   fwrite(&NumberOfCoulombGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
   fwrite(&SizeGrid,1,sizeof(VECTOR),FilePtr);
@@ -1023,6 +1177,10 @@ int WriteCoulombGrid(void)
   fwrite(&UnitCellSize[CurrentSystem],1,sizeof(VECTOR),FilePtr);
   fwrite(&NumberOfUnitCells[CurrentSystem],1,sizeof(INT_VECTOR3),FilePtr);
   fwrite(&EwaldPrecision,1,sizeof(REAL),FilePtr);
+  fwrite(&UnitCellBox[CurrentSystem],1,sizeof(REAL_MATRIX3x3),FilePtr);
+  fwrite(&ChargeMethod,1,sizeof(int),FilePtr);
+  fwrite(&CutOffChargeCharge[CurrentSystem],1,sizeof(REAL),FilePtr);
+  fwrite(&Alpha[CurrentSystem],1,sizeof(REAL),FilePtr);
 
   for(m=0;m<8;m++)
     for(i=0;i<=NumberOfCoulombGridPoints.x;i++)
@@ -1037,10 +1195,13 @@ int WriteCoulombGrid(void)
 
 void ReadCoulombGrid(void)
 {
-  int i,j,k,m;
+  int i,j,k,m,s;
   INT_VECTOR3 number_of_unit_cells;
   VECTOR unit_cell_size;
   REAL ewald_precision;
+  REAL_MATRIX3x3 unit_cell_box;
+  int charge_method;
+  REAL cutoff_charge_charge,alpha;
   FILE *FilePtr;
   char buffer[2048],name[256];
 
@@ -1082,14 +1243,52 @@ void ReadCoulombGrid(void)
   }
   else
   {
-    fread(&SpacingCoulombGrid,1,sizeof(REAL),FilePtr);
-    fread(&NumberOfCoulombGridPoints,1,sizeof(INT_VECTOR3),FilePtr);
-    fread(&SizeGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&ShiftGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&DeltaCoulombGrid,1,sizeof(VECTOR),FilePtr);
-    fread(&unit_cell_size,1,sizeof(VECTOR),FilePtr);
-    fread(&number_of_unit_cells,1,sizeof(INT_VECTOR3),FilePtr);
-    fread(&ewald_precision,1,sizeof(REAL),FilePtr);
+    ReadGridFileMarker(FilePtr,buffer);
+    ReadGridHeaderItem(&SpacingCoulombGrid,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&NumberOfCoulombGridPoints,sizeof(INT_VECTOR3),FilePtr,buffer);
+    ReadGridHeaderItem(&SizeGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&ShiftGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&DeltaCoulombGrid,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&unit_cell_size,sizeof(VECTOR),FilePtr,buffer);
+    ReadGridHeaderItem(&number_of_unit_cells,sizeof(INT_VECTOR3),FilePtr,buffer);
+    ReadGridHeaderItem(&ewald_precision,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&unit_cell_box,sizeof(REAL_MATRIX3x3),FilePtr,buffer);
+    ReadGridHeaderItem(&charge_method,sizeof(int),FilePtr,buffer);
+    ReadGridHeaderItem(&cutoff_charge_charge,sizeof(REAL),FilePtr,buffer);
+    ReadGridHeaderItem(&alpha,sizeof(REAL),FilePtr,buffer);
+
+    if(charge_method!=ChargeMethod)
+    {
+      fprintf(stderr, "ERROR: grid file %s was made with a different charge method: remake the grid (SimulationType MakeGrid).\n",buffer);
+      exit(1);
+    }
+
+    // the grid is shared by all systems that use the grid model: check the settings it was made with against each of them
+    // (the number of unit cells is part of the file name for the system that reads it; it does not change the grid values)
+    for(s=0;s<NumberOfSystems;s++)
+    {
+      if(Framework[s].FrameworkModel!=GRID) continue;
+
+      CheckGridUnitCell(unit_cell_box,s,buffer);
+
+      if(GridValueDiffers(cutoff_charge_charge,CutOffChargeCharge[s]))
+      {
+        fprintf(stderr, "ERROR: grid file %s was made with CutOffChargeCharge %g, but system %d uses %g:\n",
+                buffer,cutoff_charge_charge,s,CutOffChargeCharge[s]);
+        fprintf(stderr, "       remake the grid (SimulationType MakeGrid) with the same cutoff.\n");
+        exit(1);
+      }
+
+      // the Ewald real-space grid depends on alpha (computed from EwaldPrecision and the cutoff, or set by 'EwaldParameters')
+      if((ChargeMethod==EWALD)&&GridValueDiffers(alpha,GridEwaldAlpha(s)))
+      {
+        fprintf(stderr, "ERROR: grid file %s was made with Ewald alpha %.12g (EwaldPrecision %g), but system %d uses\n",
+                buffer,alpha,ewald_precision,s);
+        fprintf(stderr, "       alpha %.12g (EwaldPrecision %g): remake the grid (SimulationType MakeGrid) with the same Ewald settings.\n",
+                GridEwaldAlpha(s),EwaldPrecision);
+        exit(1);
+      }
+    }
 
     if((fabs(UnitCellSize[CurrentSystem].x-unit_cell_size.x)>1e-8)||(fabs(UnitCellSize[CurrentSystem].y-unit_cell_size.y)>1e-8)||
        (fabs(UnitCellSize[CurrentSystem].z-unit_cell_size.z)>1e-8))
@@ -1106,12 +1305,6 @@ void ReadCoulombGrid(void)
           NumberOfUnitCells[CurrentSystem].x,NumberOfUnitCells[CurrentSystem].y,NumberOfUnitCells[CurrentSystem].z,
           number_of_unit_cells.x,number_of_unit_cells.y,number_of_unit_cells.z);
       exit(0);
-    }
-
-    if(fabs(EwaldPrecision-ewald_precision)>1e-8)
-    {
-      fprintf(stderr, "Mismatch of Ewald precision, currently: %g but the grid had been made using %g\n",
-             EwaldPrecision,ewald_precision);
     }
 
     // Allocate the memory for this grid
@@ -1940,11 +2133,29 @@ VECTOR ConvertGridIndexToXYZIndex(INT_VECTOR3 GridIndex)
   return pos;
 }
 
+// the grid spans the Cartesian bounding box of the unit cell: a neighbour outside the index range [0,N] is found through the
+// lattice translations of the unit cell (for a non-orthorhombic cell the bounding box is not periodic, so wrapping the
+// index modulo the grid size would connect points that are not neighbours)
+static INT_VECTOR3 PeriodicGridNeighbour(int x,int y,int z)
+{
+  INT_VECTOR3 t;
+
+  t.x=x; t.y=y; t.z=z;
+  if((x>=0)&&(x<=NumberOfVDWGridPoints.x)&&(y>=0)&&(y<=NumberOfVDWGridPoints.y)&&(z>=0)&&(z<=NumberOfVDWGridPoints.z))
+    return t;
+
+  t=ConvertXYZPositionToGridIndex(ConvertGridIndexToXYZIndex(t));
+  t.x=MAX2(0,MIN2(t.x,NumberOfVDWGridPoints.x));
+  t.y=MAX2(0,MIN2(t.y,NumberOfVDWGridPoints.y));
+  t.z=MAX2(0,MIN2(t.z,NumberOfVDWGridPoints.z));
+  return t;
+}
+
 void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
 {
   int i,j,k;
   int w,e;
-  int index;
+  INT_VECTOR3 t;
 
   QueueSize=0;
   PushQueue(seedx,seedy,seedz);
@@ -1969,64 +2180,26 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
       {
         BlockingGrid[i][j][k]=BlockingValue;
 
-        index=j+1;
-        if(index>NumberOfVDWGridPoints.y) index=0;
-        //if(index<=NumberOfVDWGridPoints.y)
-        {
-          if(BlockingGrid[i][index][k]==0)
-          {
-            PushQueue(i,index,k);
-          }
-        }
-        index=j-1;
-        if(index<0) index=NumberOfVDWGridPoints.y;
-        //if(index>=0)
-        {
-          if(BlockingGrid[i][index][k]==0)
-          {
-            PushQueue(i,index,k);
-          }
-        }
-
-        index=k+1;
-        if(index>NumberOfVDWGridPoints.z) index=0;
-        //if(index<=NumberOfVDWGridPoints.z)
-        {
-          if(BlockingGrid[i][j][index]==0)
-          {
-            PushQueue(i,j,index);
-          }
-        }
-        index=k-1;
-        if(index<0) index=NumberOfVDWGridPoints.z;
-        //if(index>=0)
-        {
-          if(BlockingGrid[i][j][index]==0)
-          {
-            PushQueue(i,j,index);
-          }
-        }
-
+        t=PeriodicGridNeighbour(i,j+1,k);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
+        t=PeriodicGridNeighbour(i,j-1,k);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
+        t=PeriodicGridNeighbour(i,j,k+1);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
+        t=PeriodicGridNeighbour(i,j,k-1);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
       }
 
       // handle periodic boundaries x
-      index=w+1;
       if(e>NumberOfVDWGridPoints.x)
       {
-        index=0;
-        if(BlockingGrid[index][j][k]==0)
-        {
-          PushQueue(index,j,k);
-        }
+        t=PeriodicGridNeighbour(e,j,k);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
       }
-      index=w-1;
       if(w<0)
       {
-        index=NumberOfVDWGridPoints.x;
-        if(BlockingGrid[index][j][k]==0)
-        {
-          PushQueue(index,j,k);
-        }
+        t=PeriodicGridNeighbour(w,j,k);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
       }
     }
   }

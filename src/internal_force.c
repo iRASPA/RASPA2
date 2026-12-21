@@ -463,6 +463,7 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   REAL ThetaA,SinThetaA,CosThetaA,ChiA,CosChiA,TanChiA;
   REAL ThetaC,SinThetaC,CosThetaC,ChiC,CosChiC,TanChiC;
   REAL ThetaD,SinThetaD,CosThetaD,ChiD,CosChiD,TanChiD;
+  REAL SinChiA,SinChiC,SinChiD;
   VECTOR Dab,Dcb,Ddb;
 
   Dab.x=posA.x-posB.x;
@@ -509,7 +510,8 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   cross_product_dc.z=Ddb.x*Dcb.y-Ddb.y*Dcb.x;
   dot_product=cross_product_dc.x*Dab.x+cross_product_dc.y*Dab.y+cross_product_dc.z*Dab.z;
   // clamp: rounding can push the argument just past +-1 (asin returns NaN)
-  ChiA=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA)));
+  SinChiA=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA));
+  ChiA=asin(SinChiA);
   CosChiA=cos(ChiA);
   TanChiA=tan(ChiA);
 
@@ -517,7 +519,8 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   cross_product_ad.y=Dab.z*Ddb.x-Dab.x*Ddb.z;
   cross_product_ad.z=Dab.x*Ddb.y-Dab.y*Ddb.x;
   dot_product=cross_product_ad.x*Dcb.x+cross_product_ad.y*Dcb.y+cross_product_ad.z*Dcb.z;
-  ChiC=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaC)));
+  SinChiC=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaC));
+  ChiC=asin(SinChiC);
   CosChiC=cos(ChiC);
   TanChiC=tan(ChiC);
 
@@ -525,23 +528,35 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   cross_product_ca.y=Dcb.z*Dab.x-Dcb.x*Dab.z;
   cross_product_ca.z=Dcb.x*Dab.y-Dcb.y*Dab.x;
   dot_product=cross_product_ca.x*Ddb.x+cross_product_ca.y*Ddb.y+cross_product_ca.z*Ddb.z;
-  ChiD=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaD)));
+  SinChiD=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaD));
+  ChiD=asin(SinChiD);
   CosChiD=cos(ChiD);
   TanChiD=tan(ChiD);
 
-  wa->x=(cross_product_dc.x/(CosChiA*SinThetaA)-Dab.x*TanChiA)/(3.0*rab);
-  wa->y=(cross_product_dc.y/(CosChiA*SinThetaA)-Dab.y*TanChiA)/(3.0*rab);
-  wa->z=(cross_product_dc.z/(CosChiA*SinThetaA)-Dab.z*TanChiA)/(3.0*rab);
+  // chi=+-pi/2 (|sin(chi)| rounds to 1): the angle has a cone point there (a maximum of |chi|), its gradient has no
+  // defined direction and the formula below is 0/0 (rounding noise divided by cos(chi)~6e-17); take 0 for that
+  // angle, a valid supergradient at the maximum and the same choice as the cone-point guards of the inversion-bend forces
+  wa->x=wa->y=wa->z=0.0;
+  wc->x=wc->y=wc->z=0.0;
+  wd->x=wd->y=wd->z=0.0;
 
-  wc->x=(cross_product_ad.x/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.x-Ddb.x*CosThetaA))/(3.0*rbc);
-  wc->y=(cross_product_ad.y/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.y-Ddb.y*CosThetaA))/(3.0*rbc);
-  wc->z=(cross_product_ad.z/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.z-Ddb.z*CosThetaA))/(3.0*rbc);
+  if(fabs(SinChiA)<1.0)
+  {
+  wa->x+=(cross_product_dc.x/(CosChiA*SinThetaA)-Dab.x*TanChiA)/(3.0*rab);
+  wa->y+=(cross_product_dc.y/(CosChiA*SinThetaA)-Dab.y*TanChiA)/(3.0*rab);
+  wa->z+=(cross_product_dc.z/(CosChiA*SinThetaA)-Dab.z*TanChiA)/(3.0*rab);
 
-  wd->x=(cross_product_ca.x/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.x-Dcb.x*CosThetaA))/(3.0*rbd);
-  wd->y=(cross_product_ca.y/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.y-Dcb.y*CosThetaA))/(3.0*rbd);
-  wd->z=(cross_product_ca.z/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.z-Dcb.z*CosThetaA))/(3.0*rbd);
+  wc->x+=(cross_product_ad.x/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.x-Ddb.x*CosThetaA))/(3.0*rbc);
+  wc->y+=(cross_product_ad.y/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.y-Ddb.y*CosThetaA))/(3.0*rbc);
+  wc->z+=(cross_product_ad.z/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Dcb.z-Ddb.z*CosThetaA))/(3.0*rbc);
 
+  wd->x+=(cross_product_ca.x/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.x-Dcb.x*CosThetaA))/(3.0*rbd);
+  wd->y+=(cross_product_ca.y/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.y-Dcb.y*CosThetaA))/(3.0*rbd);
+  wd->z+=(cross_product_ca.z/(CosChiA*SinThetaA)-(TanChiA/(SQR(SinThetaA)))*(Ddb.z-Dcb.z*CosThetaA))/(3.0*rbd);
+  }
 
+  if(fabs(SinChiC)<1.0)
+  {
   wc->x+=(cross_product_ad.x/(CosChiC*SinThetaC)-Dcb.x*TanChiC)/(3.0*rbc);
   wc->y+=(cross_product_ad.y/(CosChiC*SinThetaC)-Dcb.y*TanChiC)/(3.0*rbc);
   wc->z+=(cross_product_ad.z/(CosChiC*SinThetaC)-Dcb.z*TanChiC)/(3.0*rbc);
@@ -553,8 +568,10 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   wa->x+=(cross_product_dc.x/(CosChiC*SinThetaC)-(TanChiC/(SQR(SinThetaC)))*(Dab.x-Ddb.x*CosThetaC))/(3.0*rab);
   wa->y+=(cross_product_dc.y/(CosChiC*SinThetaC)-(TanChiC/(SQR(SinThetaC)))*(Dab.y-Ddb.y*CosThetaC))/(3.0*rab);
   wa->z+=(cross_product_dc.z/(CosChiC*SinThetaC)-(TanChiC/(SQR(SinThetaC)))*(Dab.z-Ddb.z*CosThetaC))/(3.0*rab);
+  }
 
-
+  if(fabs(SinChiD)<1.0)
+  {
   wd->x+=(cross_product_ca.x/(CosChiD*SinThetaD)-Ddb.x*TanChiD)/(3.0*rbd);
   wd->y+=(cross_product_ca.y/(CosChiD*SinThetaD)-Ddb.y*TanChiD)/(3.0*rbd);
   wd->z+=(cross_product_ca.z/(CosChiD*SinThetaD)-Ddb.z*TanChiD)/(3.0*rbd);
@@ -566,6 +583,7 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   wc->x+=(cross_product_ad.x/(CosChiD*SinThetaD)-(TanChiD/(SQR(SinThetaD)))*(Dcb.x-Dab.x*CosThetaD))/(3.0*rbc);
   wc->y+=(cross_product_ad.y/(CosChiD*SinThetaD)-(TanChiD/(SQR(SinThetaD)))*(Dcb.y-Dab.y*CosThetaD))/(3.0*rbc);
   wc->z+=(cross_product_ad.z/(CosChiD*SinThetaD)-(TanChiD/(SQR(SinThetaD)))*(Dcb.z-Dab.z*CosThetaD))/(3.0*rbc);
+  }
 
 
 

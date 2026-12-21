@@ -337,6 +337,27 @@ void SetBoundaryConditionFromSystem(int system, REAL eps_angle, REAL eps_length)
 }
 
 
+// CIF-files without '_atom_site_charge' (per system and framework): for these frameworks the charges are taken from the
+// pseudo-atoms, also when 'UseChargesFromCIFFile' is set (the global input setting is not changed, so that the charges of
+// later frameworks and systems are still read from their CIF-files)
+static int **CIFFileWithoutCharges=NULL;
+
+static void SetCIFFileWithoutCharges(int system,int f1)
+{
+  if(!CIFFileWithoutCharges)
+    CIFFileWithoutCharges=(int**)calloc(NumberOfSystems,sizeof(int*));
+  if(!CIFFileWithoutCharges[system])
+    CIFFileWithoutCharges[system]=(int*)calloc(MAX2(Framework[system].NumberOfFrameworks,1),sizeof(int));
+  CIFFileWithoutCharges[system][f1]=TRUE;
+}
+
+static int UseChargesFromFrameworkFile(int system,int f1)
+{
+  if(!UseChargesFromCIFFile) return FALSE;
+  if(CIFFileWithoutCharges&&CIFFileWithoutCharges[system]&&CIFFileWithoutCharges[system][f1]) return FALSE;
+  return TRUE;
+}
+
 /*********************************************************************************************************
  * Name       | ReadFrameworkDefinitionCIF                                                               *
  * ----------------------------------------------------------------------------------------------------- *
@@ -2115,9 +2136,11 @@ void ReadFrameworkDefinitionCIF(void)
   CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
   CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
 
-  // no charge definition found in the CIF-file, so UseChargesFromCIFFile must be set to false
+  // no charge definition found in the CIF-file: the charges of this framework are those of the pseudo-atoms (the per-atom
+  // fallback above), also for the modification rules ('ModifyAtomsConnectedToDefinedNeighbours'); the global setting
+  // 'UseChargesFromCIFFile' is kept for the other frameworks and systems
   if(!BoolChargeDefinedInCIFFile)
-    UseChargesFromCIFFile=FALSE;
+    SetCIFFileWithoutCharges(CurrentSystem,CurrentFramework);
 
   // 'ReadCIFAsCartesian': the coordinates in the CIF-file are Cartesian (in the frame of the unit cell, a along x); convert
   // them to fractional coordinates of the unit cell, so that the symmetry operations and the unit-cell expansion apply
@@ -3890,11 +3913,15 @@ void WriteFrameworkDefinitionGulp(char *string)
 
         if(Framework[CurrentSystem].NumberOfCoreShellDefinitions>0)
         {
+          // the springs are the bond definitions of type CORE_SHELL_SPRING (the core-shell definitions are not indexed
+          // like the bond definitions); the species name is that of the core
           fprintf(FilePtr,"spring\n");
-          for(i=0;i<Framework[CurrentSystem].NumberOfCoreShellDefinitions;i++)
+          for(i=0;i<Framework[CurrentSystem].NumberOfBondsDefinitions;i++)
           {
-            TypeA=Framework[CurrentSystem].CoreShellDefinitions[i].A;
-            if((Framework[CurrentSystem].BondDefinitionType[i]==CORE_SHELL_SPRING)&&(NumberOfPseudoAtomsType[CurrentSystem][TypeA]>0))
+            if(Framework[CurrentSystem].BondDefinitionType[i]!=CORE_SHELL_SPRING) continue;
+            TypeA=Framework[CurrentSystem].BondDefinitions[i].A;
+            if(PseudoAtoms[TypeA].CoreShell!=CORE) TypeA=Framework[CurrentSystem].BondDefinitions[i].B;
+            if(NumberOfPseudoAtomsType[CurrentSystem][TypeA]>0)
               fprintf(FilePtr,"%s %g\n",
                    PseudoAtoms[TypeA].PrintToPDBName,
                    Framework[CurrentSystem].BondArgumentDefinitions[i][0]*KELVIN_TO_ENERGY*ENERGY_TO_EV);
@@ -5789,7 +5816,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                    (Framework[CurrentSystem].Atoms[f1][C].Type==ModifyFrameworkAtomTypes[l][2]))
                 {
                   Framework[CurrentSystem].Atoms[f1][A].Type=ModifyFrameworkAtomTypes[l][3];
-                  if(!UseChargesFromCIFFile)
+                  if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                     Framework[CurrentSystem].Atoms[f1][A].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][3]].Charge1;
                   NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]++;
                   NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]++;
@@ -5797,7 +5824,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                   NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][0]]--;
 
                   Framework[CurrentSystem].Atoms[f1][B].Type=ModifyFrameworkAtomTypes[l][4];
-                  if(!UseChargesFromCIFFile)
+                  if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                     Framework[CurrentSystem].Atoms[f1][B].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][4]].Charge1;
                   NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][4]]++;
                   NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][4]]++;
@@ -5805,7 +5832,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                   NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]--;
 
                   Framework[CurrentSystem].Atoms[f1][C].Type=ModifyFrameworkAtomTypes[l][5];
-                  if(!UseChargesFromCIFFile)
+                  if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                     Framework[CurrentSystem].Atoms[f1][C].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][5]].Charge1;
                   NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][5]]++;
                   NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][5]]++;
@@ -5860,7 +5887,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                 SWAP(found[2],found[3],temp_real);
 
               Framework[CurrentSystem].Atoms[f1][A].Type=ModifyFrameworkAtomTypes[l][5];
-              if(!UseChargesFromCIFFile)
+              if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                 Framework[CurrentSystem].Atoms[f1][A].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][5]].Charge1;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][0]]--;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][0]]--;
@@ -5870,7 +5897,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
               NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[0]].Type]--;
               NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[0]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[0]].Type=ModifyFrameworkAtomTypes[l][6];
-              if(!UseChargesFromCIFFile)
+              if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                 Framework[CurrentSystem].Atoms[f1][found[0]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][6]].Charge1;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][6]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][6]]++;
@@ -5878,7 +5905,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
               NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[1]].Type]--;
               NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[1]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[1]].Type=ModifyFrameworkAtomTypes[l][7];
-              if(!UseChargesFromCIFFile)
+              if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                 Framework[CurrentSystem].Atoms[f1][found[1]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][7]].Charge1;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][7]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][7]]++;
@@ -5886,7 +5913,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
               NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[2]].Type]--;
               NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[2]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[2]].Type=ModifyFrameworkAtomTypes[l][8];
-              if(!UseChargesFromCIFFile)
+              if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                 Framework[CurrentSystem].Atoms[f1][found[2]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][8]].Charge1;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][8]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][8]]++;
@@ -5894,7 +5921,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
               NumberOfPseudoAtomsCount[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[3]].Type]--;
               NumberOfPseudoAtomsType[CurrentSystem][Framework[CurrentSystem].Atoms[f1][found[3]].Type]--;
               Framework[CurrentSystem].Atoms[f1][found[3]].Type=ModifyFrameworkAtomTypes[l][9];
-              if(!UseChargesFromCIFFile)
+              if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                 Framework[CurrentSystem].Atoms[f1][found[3]].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][9]].Charge1;
               NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][9]]++;
               NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][9]]++;
@@ -5915,7 +5942,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                  (Framework[CurrentSystem].Atoms[f1][B].Type==ModifyFrameworkAtomTypes[l][1]))
               {
                 Framework[CurrentSystem].Atoms[f1][A].Type=ModifyFrameworkAtomTypes[l][2];
-                if(!UseChargesFromCIFFile)
+                if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                   Framework[CurrentSystem].Atoms[f1][A].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][2]].Charge1;
                 NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][2]]++;
                 NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][2]]++;
@@ -5923,7 +5950,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                 NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][0]]--;
 
                 Framework[CurrentSystem].Atoms[f1][B].Type=ModifyFrameworkAtomTypes[l][3];
-                if(!UseChargesFromCIFFile)
+                if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                   Framework[CurrentSystem].Atoms[f1][B].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][3]].Charge1;
                 NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]++;
                 NumberOfPseudoAtomsType[CurrentSystem][ModifyFrameworkAtomTypes[l][3]]++;
@@ -5947,7 +5974,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                 if(Framework[CurrentSystem].Atoms[f1][i].Type==ModifyFrameworkAtomTypes[l][0])
                 {
                   Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                  if(!UseChargesFromCIFFile)
+                  if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                     Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                   NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -5972,7 +5999,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                    (Framework[CurrentSystem].Atoms[f1][GetNeighbour(CurrentSystem,f1,i,j)].Type==ModifyFrameworkAtomTypes[l][2]))
                 {
                   Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                  if(!UseChargesFromCIFFile)
+                  if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                     Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                   NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -6006,7 +6033,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                       (Framework[CurrentSystem].Atoms[f1][A].Type==ModifyFrameworkAtomTypes[l][3]))))
                   {
                     Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                    if(!UseChargesFromCIFFile)
+                    if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                       Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                     NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -6034,7 +6061,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                        (Framework[CurrentSystem].Atoms[f1][B].Type==ModifyFrameworkAtomTypes[l][3])))))
                   {
                     Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                    if(!UseChargesFromCIFFile)
+                    if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                       Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                     NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -6075,7 +6102,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                        (Framework[CurrentSystem].Atoms[f1][C].Type==ModifyFrameworkAtomTypes[l][3])))))
                   {
                     Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                    if(!UseChargesFromCIFFile)
+                    if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                       Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                     NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -6133,7 +6160,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                        (Framework[CurrentSystem].Atoms[f1][D].Type==ModifyFrameworkAtomTypes[l][3])))))
                   {
                     Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                    if(!UseChargesFromCIFFile)
+                    if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                       Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                     NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -6213,7 +6240,7 @@ void ModifyAtomsConnectedToDefinedNeighbours(void)
                        (Framework[CurrentSystem].Atoms[f1][E].Type==ModifyFrameworkAtomTypes[l][3])))))
                   {
                     Framework[CurrentSystem].Atoms[f1][i].Type=ModifyFrameworkAtomTypes[l][1];
-                    if(!UseChargesFromCIFFile)
+                    if(!UseChargesFromFrameworkFile(CurrentSystem,f1))
                       Framework[CurrentSystem].Atoms[f1][i].Charge=PseudoAtoms[ModifyFrameworkAtomTypes[l][1]].Charge1;
 
                     NumberOfPseudoAtomsCount[CurrentSystem][ModifyFrameworkAtomTypes[l][1]]++;
@@ -14323,7 +14350,7 @@ void ReadRestartFramework(FILE *FilePtr)
       MakeExclusionMatrix(i);
       // Add by Ambroise de Izarra
       //-------------------------------------------------------------------
-      AllocateList14atomsVDWandEwald(i);
+      // (the unused 1-4 scaling lists of 'AllocateList14atomsVDWandEwald' are not allocated, see 'ReadInputFile')
       //printInteractionIndexAtoms(i);
       //-------------------------------------------------------------------
       
@@ -14402,97 +14429,88 @@ void ReadRestartFramework(FILE *FilePtr)
 
 void printInteractionIndexAtoms(int system)
 {
-	int f1,i,j,index;
-	
-	FILE *FilePtr;
-	char buffer[256];
-	
-	
-	for(f1=0;f1<Framework[system].NumberOfFrameworks;f1++)
-    {   
-		
-		
-		if(Framework[system].PrintInteractionIndex[f1]) 
-		{
-			if(f1 == 0) 
-			{
-				mkdir("PrintInteractionIndexAtoms",S_IRWXU);
-				sprintf(buffer,"PrintInteractionIndexAtoms/System_%d",system);
-				mkdir(buffer,S_IRWXU);
-			}
-			
-			  sprintf(buffer,"PrintInteractionIndexAtoms/System_%d/InteractionIndexAtoms_framework_%d.txt",system,f1);
-			  FilePtr=fopen(buffer,"w");
-			  
-			  if(FilePtr)
-			  {
-				  if(Framework[system].FrameworkModel==FLEXIBLE)
-				  {
-					    
-						//Output the bond index atoms.
-						
-						index = 0;
-						
-						fprintf(FilePtr,"[\tBonds\t]\n");
-						for(i=0;i<Framework[system].NumberOfBondsDefinitions;i++) //Nomber of different bond types
-						{
-							fprintf(FilePtr,"\t[\t%s\t%s\t]\n",PseudoAtoms[Framework[system].BondDefinitions[i].A].Name,PseudoAtoms[Framework[system].BondDefinitions[i].B].Name);
-							
-							for(j=0;j<Framework[system].NumberOfBondsPerType[i];j++) // In a given type, give the number of bond
-							{
-								fprintf(FilePtr,"\t\t%i\t%i\n",Framework[system].Bonds[f1][index].A,Framework[system].Bonds[f1][index].B);
-								index++;
-							}
-						}	
-	
-						
-						//Output the angle index atoms.
-						
-						index = 0;
-						
-						fprintf(FilePtr,"[\tangle\t]\n");
-						for(i=0;i<Framework[system].NumberOfBendDefinitions;i++) //Nomber of different bend types
-						{                                 
-							fprintf(FilePtr,"\t[\t%s\t%s\t%s\t]\n",PseudoAtoms[Framework[system].BendDefinitions[i].A].Name,PseudoAtoms[Framework[system].BendDefinitions[i].B].Name,PseudoAtoms[Framework[system].BendDefinitions[i].C].Name);
-							
-							for(j=0;j<Framework[system].NumberOfBendsPerType[i];j++) // In a given type, give the number of bend
-							{
-								fprintf(FilePtr,"\t\t%i\t%i\t%i\n",Framework[system].Bends[f1][index].A,Framework[system].Bends[f1][index].B,Framework[system].Bends[f1][index].C);
-								index++;
-							}
-						}
-						
-		
-						
-						//Output the dihedrals index atoms.
-						
-						index = 0;
-						
-						fprintf(FilePtr,"[\tdihedrals\t]\n");
-						for(i=0;i<Framework[system].NumberOfTorsionDefinitions;i++) //Nomber of different Torsion types
-						{                                   
-							fprintf(FilePtr,"\t[\t%s\t%s\t%s\t%s\t]\n",PseudoAtoms[Framework[system].TorsionDefinitions[i].A].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].B].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].C].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].D].Name);
-							
-							for(j=0;j<Framework[system].NumberOfTorsionsPerType[i];j++) // In a given type, give the number of Torsion 
-							{
-								fprintf(FilePtr,"\t\t%i\t%i\t%i\t%i\n",Framework[system].Torsions[f1][index].A,Framework[system].Torsions[f1][index].B,Framework[system].Torsions[f1][index].C,Framework[system].Torsions[f1][index].D);
-								index++;
-							}
-						}
-						
-					}
-			  }
-			  
-			  else
-			  {
-				fprintf(stderr,"Cannot open %s",buffer);
-				
-			  }
-			  
-			  if(FilePtr) fclose(FilePtr);
-		}
-	}
-	
+  int f1,i,k,tA,tB,tC,tD;
+  FILE *FilePtr;
+  char buffer[256];
+
+  // the bonds, bends and torsions are listed per framework 'f1' (the 'NumberOfBondsPerType' etc. are counted over all
+  // frameworks of the system, and the bonds of a framework are not stored grouped by definition): for each definition
+  // the bonds of framework 'f1' with the pseudo-atom types and the potential type of the definition are printed
+  for(f1=0;f1<Framework[system].NumberOfFrameworks;f1++)
+  {
+    if(!Framework[system].PrintInteractionIndex[f1]) continue;
+
+    mkdir("PrintInteractionIndexAtoms",S_IRWXU);
+    sprintf(buffer,"PrintInteractionIndexAtoms/System_%d",system);
+    mkdir(buffer,S_IRWXU);
+
+    sprintf(buffer,"PrintInteractionIndexAtoms/System_%d/InteractionIndexAtoms_framework_%d.txt",system,f1);
+    FilePtr=fopen(buffer,"w");
+    if(!FilePtr)
+    {
+      fprintf(stderr,"Cannot open %s",buffer);
+      continue;
+    }
+
+    if(Framework[system].FrameworkModel==FLEXIBLE)
+    {
+      // output the bond index atoms
+      fprintf(FilePtr,"[\tBonds\t]\n");
+      for(i=0;i<Framework[system].NumberOfBondsDefinitions;i++)
+      {
+        fprintf(FilePtr,"\t[\t%s\t%s\t]\n",PseudoAtoms[Framework[system].BondDefinitions[i].A].Name,PseudoAtoms[Framework[system].BondDefinitions[i].B].Name);
+        for(k=0;k<Framework[system].NumberOfBonds[f1];k++)
+        {
+          if(Framework[system].BondType[f1][k]!=Framework[system].BondDefinitionType[i]) continue;
+          tA=Framework[system].Atoms[f1][Framework[system].Bonds[f1][k].A].Type;
+          tB=Framework[system].Atoms[f1][Framework[system].Bonds[f1][k].B].Type;
+          if(((tA==Framework[system].BondDefinitions[i].A)&&(tB==Framework[system].BondDefinitions[i].B))||
+             ((tA==Framework[system].BondDefinitions[i].B)&&(tB==Framework[system].BondDefinitions[i].A)))
+            fprintf(FilePtr,"\t\t%i\t%i\n",Framework[system].Bonds[f1][k].A,Framework[system].Bonds[f1][k].B);
+        }
+      }
+
+      // output the angle index atoms
+      fprintf(FilePtr,"[\tangle\t]\n");
+      for(i=0;i<Framework[system].NumberOfBendDefinitions;i++)
+      {
+        fprintf(FilePtr,"\t[\t%s\t%s\t%s\t]\n",PseudoAtoms[Framework[system].BendDefinitions[i].A].Name,PseudoAtoms[Framework[system].BendDefinitions[i].B].Name,PseudoAtoms[Framework[system].BendDefinitions[i].C].Name);
+        for(k=0;k<Framework[system].NumberOfBends[f1];k++)
+        {
+          if(Framework[system].BendType[f1][k]!=Framework[system].BendDefinitionType[i]) continue;
+          tA=Framework[system].Atoms[f1][Framework[system].Bends[f1][k].A].Type;
+          tB=Framework[system].Atoms[f1][Framework[system].Bends[f1][k].B].Type;
+          tC=Framework[system].Atoms[f1][Framework[system].Bends[f1][k].C].Type;
+          if((tB==Framework[system].BendDefinitions[i].B)&&
+             (((tA==Framework[system].BendDefinitions[i].A)&&(tC==Framework[system].BendDefinitions[i].C))||
+              ((tA==Framework[system].BendDefinitions[i].C)&&(tC==Framework[system].BendDefinitions[i].A))))
+            fprintf(FilePtr,"\t\t%i\t%i\t%i\n",Framework[system].Bends[f1][k].A,Framework[system].Bends[f1][k].B,Framework[system].Bends[f1][k].C);
+        }
+      }
+
+      // output the dihedrals index atoms
+      fprintf(FilePtr,"[\tdihedrals\t]\n");
+      for(i=0;i<Framework[system].NumberOfTorsionDefinitions;i++)
+      {
+        fprintf(FilePtr,"\t[\t%s\t%s\t%s\t%s\t]\n",PseudoAtoms[Framework[system].TorsionDefinitions[i].A].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].B].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].C].Name,PseudoAtoms[Framework[system].TorsionDefinitions[i].D].Name);
+        for(k=0;k<Framework[system].NumberOfTorsions[f1];k++)
+        {
+          if(Framework[system].TorsionType[f1][k]!=Framework[system].TorsionDefinitionType[i]) continue;
+          tA=Framework[system].Atoms[f1][Framework[system].Torsions[f1][k].A].Type;
+          tB=Framework[system].Atoms[f1][Framework[system].Torsions[f1][k].B].Type;
+          tC=Framework[system].Atoms[f1][Framework[system].Torsions[f1][k].C].Type;
+          tD=Framework[system].Atoms[f1][Framework[system].Torsions[f1][k].D].Type;
+          if(((tA==Framework[system].TorsionDefinitions[i].A)&&(tB==Framework[system].TorsionDefinitions[i].B)&&
+              (tC==Framework[system].TorsionDefinitions[i].C)&&(tD==Framework[system].TorsionDefinitions[i].D))||
+             ((tA==Framework[system].TorsionDefinitions[i].D)&&(tB==Framework[system].TorsionDefinitions[i].C)&&
+              (tC==Framework[system].TorsionDefinitions[i].B)&&(tD==Framework[system].TorsionDefinitions[i].A)))
+            fprintf(FilePtr,"\t\t%i\t%i\t%i\t%i\n",Framework[system].Torsions[f1][k].A,Framework[system].Torsions[f1][k].B,
+                    Framework[system].Torsions[f1][k].C,Framework[system].Torsions[f1][k].D);
+        }
+      }
+    }
+    fclose(FilePtr);
+  }
 }
 
 	  

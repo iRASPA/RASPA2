@@ -630,6 +630,7 @@ int ReadInput(char *input)
   // Added by Ambroise de Izarra
   //-------------------------------------------------------------------
   RelaxationStepsAlchemicalTransformationMove = 5;
+  AlchReacLambda = 10;   // 'LambdaStepsAlchemicalTransformationMove' (values <= 0 are refused in 'CheckForErrors')
   ChemicalPotentialAlchemical = 0.0;
   //-------------------------------------------------------------------
   NumberOfHybridNVESteps=5;
@@ -6688,7 +6689,9 @@ int ReadInput(char *input)
         MakeExcludedInteractionLists(CurrentSystem);
         // Added by Ambroise de Izarra
         //-------------------------------------------------------------------
-        AllocateList14atomsVDWandEwald(CurrentSystem);
+        // the 1-4 scaling lists of 'AllocateList14atomsVDWandEwald' (FrameworkIntra14*ScalingValue) are not used by any
+        // energy, force or Hessian routine (framework 1-4 pairs are either fully included or excluded by the
+        // Remove14Neighbours* keywords), and the lists take O(N^2) memory: they are not allocated
         printInteractionIndexAtoms(CurrentSystem);
 		//-------------------------------------------------------------------
         ReadBlockingPockets();
@@ -6744,10 +6747,29 @@ int ReadInput(char *input)
         }
       }
 
+      // the pairs are counted in the bond list of framework 'f1' itself ('NumberOfBondsPerType' is summed over the frameworks
+      // and is not allocated for frameworks without a 'framework.def')
       for(k=0;k<NumberOfOrientationFrameworkBonds[i][f1];k++)
       {
-        l=OrientationFrameworkBondTypes[i][f1][k];
-        NumberOfOrientationFrameworkBondPairs[i][f1][k]=Framework[i].NumberOfBondsPerType[l];
+        index=0;
+        for(l=0;l<Framework[i].NumberOfBonds[f1];l++)
+        {
+          typeA=Framework[i].Atoms[f1][Framework[i].Bonds[f1][l].A].Type;
+          typeB=Framework[i].Atoms[f1][Framework[i].Bonds[f1][l].B].Type;
+          if(((strcmp(PseudoAtoms[typeA].Name,OrientationFrameworkBonds[i][f1][k][0])==0)&&
+               (strcmp(PseudoAtoms[typeB].Name,OrientationFrameworkBonds[i][f1][k][1])==0))||
+             ((strcmp(PseudoAtoms[typeB].Name,OrientationFrameworkBonds[i][f1][k][0])==0)&&
+               (strcmp(PseudoAtoms[typeA].Name,OrientationFrameworkBonds[i][f1][k][1])==0)))
+            index++;
+        }
+        if((index==0)&&ComputeBondOrientationOrderN[i])
+        {
+          fprintf(stderr,"Error: 'OrientationFrameworkBond %s %s' (system %d, framework %d): no bonds of this type in the bond list "
+                         "of the framework (the bonds are defined in 'framework.def' of a flexible framework)\n",
+                  OrientationFrameworkBonds[i][f1][k][0],OrientationFrameworkBonds[i][f1][k][1],i,f1);
+          exit(-1);
+        }
+        NumberOfOrientationFrameworkBondPairs[i][f1][k]=index;
         OrientationFrameworkBondPairs[i][f1][k]=(PAIR*)calloc(NumberOfOrientationFrameworkBondPairs[i][f1][k],sizeof(PAIR));
 
         index=0;
@@ -8676,6 +8698,11 @@ int ReadInput(char *input)
 
     if(PutMoleculeOnBarrier[CurrentSystem])
     {
+      if(NumberOfComponents<1)
+      {
+        fprintf(stderr,"Error: 'PutMoleculeOnBarrier' (system %d) needs a component (the molecule put on the barrier is of component 0)\n",CurrentSystem);
+        exit(-1);
+      }
       s=BarrierPosition[CurrentSystem];
 
       // the molecule on the barrier has full interactions
@@ -8688,8 +8715,9 @@ int ReadInput(char *input)
       do
       {
         NumberOfBeadsAlreadyPlaced=0;
-        CurrentAdsorbateMolecule=0;
-        CurrentCationMolecule=0;
+        // a new molecule (as in the insertion moves): no existing molecule (e.g. read from a restart-file) is excluded
+        CurrentAdsorbateMolecule=NumberOfAdsorbateMolecules[CurrentSystem];
+        CurrentCationMolecule=NumberOfCationMolecules[CurrentSystem];
         CurrentComponent=0;
         StartingBead=Components[CurrentComponent].StartingBead;
         NewPosition[CurrentSystem][StartingBead].x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
