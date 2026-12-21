@@ -6643,6 +6643,9 @@ void ReadBiasingProfile(int comp)
         FreeEnergyYdata[i]=(REAL)temp2;
         FreeEnergyWeights[i]=(REAL)temp3;
         FreeEnergyWeights[i]=150000.0*fabs(FreeEnergyYdata[i]/FreeEnergyWeights[i]);
+        // a zero free energy gives a zero weight (and a zero error as well NaN), 'glsppe' divides by the weight:
+        // use the low weight of the points outside the range (an infinite weight, zero error, means interpolation)
+        if(!(FreeEnergyWeights[i]>0.0)) FreeEnergyWeights[i]=1.0;
       }
       else
       {

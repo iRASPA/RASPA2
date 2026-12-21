@@ -1044,7 +1044,7 @@ void CalculateAdsorbateBendBornTerm(void)
           // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
           // which is not implemented here
           fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
-          exit(0);
+          exit(1);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;
@@ -1403,7 +1403,7 @@ void CalculateCationBendBornTerm(void)
           // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
           // which is not implemented here
           fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
-          exit(0);
+          exit(1);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;
@@ -3135,19 +3135,16 @@ void CalculateAdsorbateImproperTorsionBornTerm(void)
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
@@ -3839,19 +3836,16 @@ void CalculateCationImproperTorsionBornTerm(void)
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;

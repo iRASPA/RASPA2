@@ -705,7 +705,7 @@ void CalculateFrameworkBendBornTerm(void)
           // the in-plane angle is defined with the projection on the plane of the fourth atom (see the force routines),
           // which is not implemented here
           fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Born-term routines (elastic constants)\n");
-          exit(0);
+          exit(1);
           break;
         case FIXED_BEND:
           U=DF=DDF=0.0;

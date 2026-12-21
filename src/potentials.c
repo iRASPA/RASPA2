@@ -5287,6 +5287,19 @@ void ReadForceFieldDefinitions(void)
   fclose(FilePtr);
 }
 
+// the shift of a shifted FEYNMAN_HIBBS_LENNARD_JONES/2 potential: its value at CutOffVDW at the temperature of the current
+// system ('arg1' = p_0, 'arg2' = p_1^2, 'arg3' = the temperature-dependent prefactor of the quantum correction).
+// The potential depends on the temperature, so the shift is per system; the value stored in p_3 by 'ComputePotentialShifts'
+// is that of system 0 and is only printed.
+static REAL FeynmanHibbsShift(int typeA,int typeB,REAL arg1,REAL arg2,REAL arg3)
+{
+  REAL rri3;
+
+  if(!ShiftPotential[MIN2(typeA,typeB)][MAX2(typeA,typeB)]) return 0.0;
+  rri3=CUBE(arg2/CutOffVDWSquared);
+  return 4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/CutOffVDWSquared));
+}
+
 void ComputePotentialShifts(void)
 {
   int i,j;
@@ -5329,10 +5342,10 @@ void ComputePotentialShifts(void)
           PotentialParms[i][j][2]=arg3;
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES:
-          if(ShiftPotential[i][j])
-            arg4=PotentialValue(i,j,CutOffVDWSquared,1.0);
-          else
-            arg4=(REAL)0.0;
+          // the shift depends on the temperature and is computed per system ('FeynmanHibbsShift'): this value (system 0)
+          // is only printed
+          arg4=FeynmanHibbsShift(i,j,PotentialParms[i][j][0],SQR(PotentialParms[i][j][1]),
+                 FH_CONVERSION_FACTOR/(PotentialParms[i][j][2]*therm_baro_stats.ExternalTemperature[CurrentSystem]));
           PotentialParms[j][i][3]=arg4;
           PotentialParms[i][j][3]=arg4;
           break;
@@ -5340,10 +5353,10 @@ void ComputePotentialShifts(void)
         case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED5:
           break;
         case FEYNMAN_HIBBS_LENNARD_JONES2:
-          if(ShiftPotential[i][j])
-            arg4=PotentialValue(i,j,CutOffVDWSquared,1.0);
-          else
-            arg4=(REAL)0.0;
+          // the shift depends on the temperature and is computed per system ('FeynmanHibbsShift'): this value (system 0)
+          // is only printed
+          arg4=FeynmanHibbsShift(i,j,PotentialParms[i][j][0],SQR(PotentialParms[i][j][1]),
+                 PotentialParms[i][j][2]/therm_baro_stats.ExternalTemperature[CurrentSystem]);
           PotentialParms[j][i][3]=arg4;
           PotentialParms[i][j][3]=arg4;
           break;
@@ -6138,7 +6151,7 @@ REAL PotentialValue(int typeA,int typeB,REAL rr,REAL scaling)
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=FH_CONVERSION_FACTOR/(PotentialParms[typeA][typeB][2]*therm_baro_stats.ExternalTemperature[CurrentSystem]);
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       return 4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
     case FEYNMAN_HIBBS_LENNARD_JONES_SMOOTHED3:
@@ -6191,7 +6204,7 @@ REAL PotentialValue(int typeA,int typeB,REAL rr,REAL scaling)
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=PotentialParms[typeA][typeB][2]/therm_baro_stats.ExternalTemperature[CurrentSystem];
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       return 4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
     case FEYNMAN_HIBBS_LENNARD_JONES2_SMOOTHED3:
@@ -7576,7 +7589,7 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=FH_CONVERSION_FACTOR/(PotentialParms[typeA][typeB][2]*therm_baro_stats.ExternalTemperature[CurrentSystem]);
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       U=4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
       fcVal=48.0*arg1*(rri3*(0.5-rri3)+arg3*rri3*(20.0-154.0*rri3)/rr)/rr;
@@ -7639,7 +7652,7 @@ void PotentialGradient(int typeA,int typeB,REAL rr,REAL *energy,REAL *force_fact
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=PotentialParms[typeA][typeB][2]/therm_baro_stats.ExternalTemperature[CurrentSystem];
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       U=4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
       fcVal=48.0*arg1*(rri3*(0.5-rri3)+arg3*rri3*(20.0-154.0*rri3)/rr)/rr;
@@ -9349,7 +9362,7 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=FH_CONVERSION_FACTOR/(PotentialParms[typeA][typeB][2]*therm_baro_stats.ExternalTemperature[CurrentSystem]);
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       U=4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
       fcVal1=48.0*arg1*(rri3*(0.5-rri3)+arg3*rri3*(20.0-154.0*rri3)/rr)/rr;
@@ -9426,7 +9439,7 @@ void PotentialSecondDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fa
       arg1=PotentialParms[typeA][typeB][0];
       arg2=SQR(PotentialParms[typeA][typeB][1]);
       arg3=PotentialParms[typeA][typeB][2]/therm_baro_stats.ExternalTemperature[CurrentSystem];
-      arg4=PotentialParms[typeA][typeB][3];
+      arg4=FeynmanHibbsShift(typeA,typeB,arg1,arg2,arg3);
       rri3=CUBE(arg2/rr);
       U=4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
       fcVal1=48.0*arg1*(rri3*(0.5-rri3)+arg3*rri3*(20.0-154.0*rri3)/rr)/rr;
@@ -12247,13 +12260,17 @@ REAL LongRangeCorrectionPairCount(int i,int j,REAL *FrameworkCount,int SubtractF
 // the distance rc where the pair potential (i,j) jumps to zero and the energy u just inside it (the left limit), for the
 // impulsive cut-off correction; returns FALSE when there is no jump.
 // Potentials with their own cutoff (WCA at 2^(1/6) p_1, MIE_CUTOFF and MIE_SMOOTHED3/5_CUTOFF at p_4) are exactly zero
-// beyond it, so their tail correction is zero. When that cutoff lies inside CutOffVDW the jump is there, whatever the
-// tail-correction keyword: u is then 0 only if the potential is shifted there (WCA, MIE_CUTOFF), the smoothing of
-// MIE_SMOOTHED3/5_CUTOFF acts at CutOffVDW and does not remove the jump at p_4.
+// beyond it. When that cutoff lies inside CutOffVDW, or at CutOffVDW, the jump is there, whatever the tail-correction
+// keyword (the tail correction of these types is zero from their own cutoff on): u is then 0 only if the potential is
+// shifted there (WCA, MIE_CUTOFF), the smoothing of MIE_SMOOTHED3/5_CUTOFF acts at CutOffVDW and does not remove the jump at
+// p_4. When it lies beyond CutOffVDW, the tail correction (if used) covers CutOffVDW to the own cutoff including the jump
+// there; otherwise the potential jumps at CutOffVDW unless it is shifted at CutOffVDW (MIE_CUTOFF shifts at
+// min(p_4,CutOffVDW)). WCA is shifted at its own cutoff, not at CutOffVDW, so it still jumps at CutOffVDW.
 // Otherwise the jump is at CutOffVDW for truncated (not shifted, not tail-corrected) potentials.
 static int ImpulsiveCutOff(int i,int j,REAL *rc,REAL *u)
 {
   REAL rc_own;
+  int has_own_cutoff=TRUE;
 
   switch(PotentialType[i][j])
   {
@@ -12267,16 +12284,17 @@ static int ImpulsiveCutOff(int i,int j,REAL *rc,REAL *u)
       break;
     default:
       rc_own=CutOffVDW;
+      has_own_cutoff=FALSE;
       break;
   }
 
-  if(rc_own<CutOffVDW)
+  if(has_own_cutoff&&(rc_own<=CutOffVDW))
   {
     *rc=rc_own;
     *u=PotentialValue(i,j,SQR(rc_own),1.0);
     return TRUE;
   }
-  if((!TailCorrection[i][j])&&(!ShiftPotential[i][j]))
+  if((!TailCorrection[i][j])&&((!ShiftPotential[i][j])||(PotentialType[i][j]==WCA)))
   {
     *rc=CutOffVDW;
     *u=PotentialValue(i,j,CutOffVDWSquared,1.0);

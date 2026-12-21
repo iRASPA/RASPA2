@@ -826,11 +826,16 @@ int glsppe(int n,REAL *xn,REAL *fn,REAL *w,int rep,
 
   // Check periodicity
   //if(fn[n]!=fn[0]||w[n]!=w[0]) return 4;
+  // (not required: the spline is periodic with the values fn[0] and w[0] at both ends, fn[n] and w[n] are not used)
 
   if(!rep)
   // First call : i.e., we must determine the aux variables and the
   // entries of the symmetric almost cyclic five-diagonal system matrix.
   {
+    // the weights enter as 6/w[i]: they must be positive
+    for(i=0;i<=n-1;++i)
+      if(!(w[i]>0.0)) return 5;
+
     for(i=0;i<=n-1;++i)                         /*  aux variables  */
     {
       h[i]=xn[i+1]-xn[i];
@@ -862,7 +867,8 @@ int glsppe(int n,REAL *xn,REAL *fn,REAL *w,int rep,
   h_var_1=(fn[1]-fn[0])*h1[0];
   for(i=1;i<=n-1;++i,h_var_1=h_var_2)
   {
-    h_var_2=(fn[i+1]-fn[i])*h1[i];
+    // periodic: the value at the end point x[n] is fn[0] (as a[n]=a[0] below), also when fn[n] differs from fn[0]
+    h_var_2=((i==n-1?fn[0]:fn[i+1])-fn[i])*h1[i];
     rs[i]=3.*(h_var_2-h_var_1);
   }
   rs[n]=3.*((fn[1]-fn[0])*h1[0]-h_var_1);
@@ -986,6 +992,18 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
   free(ud2);
   free(rs);
   free(hup);
+
+  // a failed fit would leave an all-zero (or partially computed) spline: stop instead of continuing with it
+  if(error!=0)
+  {
+    if((marg_cond==PERIODIC_SPLINE)&&(n<6))
+      fprintf(stderr,"ERROR: the periodic fitting spline needs at least 7 points (%d given)\n",n+1);
+    else if((marg_cond==PERIODIC_SPLINE)&&(error==5))
+      fprintf(stderr,"ERROR: the periodic fitting spline needs positive weights\n");
+    else
+      fprintf(stderr,"ERROR: the cubic fitting spline could not be computed (error code %d)\n",error);
+    exit(1);
+  }
   return spline;
 }
 

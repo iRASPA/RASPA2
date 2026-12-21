@@ -3014,9 +3014,9 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
     {
       fprintf(FilePtr,"Component [%s] average Widom: %18.10f, average chemical potential: %18.10f [K]\n",
         Components[i].Name,GetAverageWidomExcess(i),
-        ((-log(GetAverageWidomExcess(i))-log(GetAverageWidomIdealGas(i)))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
+        ((-log(GetAverageWidomExcess(i)/Components[i].IdealGasRosenbluthWeight[CurrentSystem])-log(GetAverageWidomIdealGas(i)))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
       fprintf(FilePtr,"\t\t(average excess chemical potential: %18.10f [K], ideal-gas contribution: %18.10f [K])\n",
-            (-log(GetAverageWidomExcess(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
+            (-log(GetAverageWidomExcess(i)/Components[i].IdealGasRosenbluthWeight[CurrentSystem])/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             (-log(GetAverageWidomIdealGas(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
             
       /*fprintf(FilePtr,"ideal-gas contribution: %18.10f [K])\n ideal-gas value: %18.10f [K])\n volume: %18.10f [A^3])\n inverse density: %18.10f [])\n Beta: %18.10f [])\n toto: %18.10f [])\n",
@@ -3041,9 +3041,9 @@ void PrintPropertyStatus(long long CurrentCycle,long long NumberOfCycles, FILE *
     {
       fprintf(FilePtr,"Component [%s] average Gibbs Widom: %18.10f, average chemical potential: %18.10f [K]\n",
         Components[i].Name,GetAverageGibbsWidom(i),
-        (-log(GetAverageGibbsWidom(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
+        (-log(GetAverageGibbsWidom(i)/Components[i].IdealGasRosenbluthWeight[CurrentSystem])/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
       fprintf(FilePtr,"\t\t(average excess chemical potential: %18.10f [K], ideal-gas contribution: %18.10f [K])\n",
-             (-log(GetAverageGibbsWidom(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN
+             (-log(GetAverageGibbsWidom(i)/Components[i].IdealGasRosenbluthWeight[CurrentSystem])/Beta[CurrentSystem])*ENERGY_TO_KELVIN
             -(-log(GetAverageGibbsWidomIdealGas(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN,
             (-log(GetAverageGibbsWidomIdealGas(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
     }
@@ -3663,6 +3663,20 @@ static int SolveCovarianceSystem(int n,REAL *C,REAL *b,REAL *x)
   return TRUE;
 }
 
+// the heat of vaporization is only meaningful for a two-box Gibbs vapour-liquid run: molecules are transferred between
+// the boxes and neither box contains a framework
+static int GibbsVaporLiquidEquilibrium(void)
+{
+  int i,transfer=FALSE;
+
+  if((Framework[0].FrameworkModel!=NONE)||(Framework[1].FrameworkModel!=NONE)) return FALSE;
+  for(i=0;i<NumberOfComponents;i++)
+    if((Components[i].FractionOfGibbsChangeMove>0.0)||(Components[i].FractionOfCFGibbsChangeMove>0.0)||
+       (Components[i].FractionOfCBCFGibbsChangeMove>0.0)||(Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0))
+      transfer=TRUE;
+  return transfer;
+}
+
 void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 {
   REAL sum,sum_squared; 
@@ -4018,96 +4032,97 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
   fprintf(FilePtr,"\tAverage   %18.5lf [-] +/- %18.5lf [-]\n", avg, error);
 
-  if(NumberOfSystems==2)
+  if((NumberOfSystems==2)&&GibbsVaporLiquidEquilibrium())
   {
-    // Heat of vaporization
-    fprintf(FilePtr,"\n");
-    fprintf(FilePtr,"Heat of vaporization:\n");
-    fprintf(FilePtr,"=====================\n");
-    sum=sum_squared=0.0;
-    NumberOfFilledBlocks=0;
-    REAL N=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-      N+=Framework[CurrentSystem].TotalNumberOfAtoms;
+    // Heat of vaporization (two-box Gibbs ensemble): dH_vap=(u_v-u_l)+p (v_v-v_l), with the molar energy u=<U>/<N> and the
+    // molar volume v=<V>/<N> as ratios of block averages (not averages of U/N and V/N, which are biased for the vapour box
+    // where N is small and fluctuates). The vapour box is the box with the larger molar volume over the whole run, so the
+    // printed total is the sum of the two printed terms. The pressure is the imposed 'ExternalPressure' when the boxes
+    // change volume at constant pressure (NPT-Gibbs); otherwise the computed pressure of the vapour box (or, when only
+    // the liquid box computes it, of the liquid box) with 'ComputeMolecularPressure yes', else the p dv-term is omitted.
+    int vap=CurrentSystem,liq=1-CurrentSystem;
+    int PressureKnown;
+    REAL NSum[2]={0.0,0.0},VSum[2]={0.0,0.0};
+    for(int k=0;k<2;k++)
+      for(int i=0;i<NR_BLOCKS;i++)
+      {
+        NSum[k]+=NumberOfIntegerMoleculesAccumulated[k][i];
+        VSum[k]+=VolumeAccumulated[k][i];
+      }
+    if((NSum[0]>0.0)&&(NSum[1]>0.0))
+    {
+      if(VSum[1]/NSum[1]>VSum[0]/NSum[0]) {vap=1;liq=0;}
+      else {vap=0;liq=1;}
+    }
+    PressureKnown=((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0)||ComputeMolecularPressure[vap]||ComputeMolecularPressure[liq]);
+
+    REAL du[NR_BLOCKS],pdv[NR_BLOCKS];
+    int filled[NR_BLOCKS];
     for(int i=0;i<NR_BLOCKS;i++)
     {
-      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
+      du[i]=pdv[i]=0.0;
+      filled[i]=(NumberOfIntegerMoleculesAccumulated[vap][i]>0.0)&&(NumberOfIntegerMoleculesAccumulated[liq][i]>0.0);
+      if(filled[i])
       {
-        REAL tmp=ENERGY_TO_KELVIN*(fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]))
-                 +(StressTrace(MolecularStressTensorAccumulated[CurrentSystem][i].ax,MolecularStressTensorAccumulated[CurrentSystem][i].by,MolecularStressTensorAccumulated[CurrentSystem][i].cz)/((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*
-                 fabs((VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i])));
-        sum+=tmp;
-        sum_squared+=SQR(tmp);
-        NumberOfFilledBlocks++;
-
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+        REAL p=0.0;
+        if((ProbabilityVolumeChangeMove>0.0)||(ProbabilityBoxShapeChangeMove>0.0))
+          p=therm_baro_stats.ExternalPressure[vap][CurrentIsothermPressure];
+        else if(ComputeMolecularPressure[vap]&&(BlockWeightedCount[vap][i]>0.0))
+          p=StressTrace(MolecularStressTensorAccumulated[vap][i].ax,MolecularStressTensorAccumulated[vap][i].by,MolecularStressTensorAccumulated[vap][i].cz)/((REAL)Dimension*BlockWeightedCount[vap][i]);
+        else if(ComputeMolecularPressure[liq]&&(BlockWeightedCount[liq][i]>0.0))
+          p=StressTrace(MolecularStressTensorAccumulated[liq][i].ax,MolecularStressTensorAccumulated[liq][i].by,MolecularStressTensorAccumulated[liq][i].cz)/((REAL)Dimension*BlockWeightedCount[liq][i]);
+        du[i]=ENERGY_TO_KELVIN*(UTotalAccumulated[vap][i]/NumberOfIntegerMoleculesAccumulated[vap][i]-
+                                UTotalAccumulated[liq][i]/NumberOfIntegerMoleculesAccumulated[liq][i]);
+        pdv[i]=ENERGY_TO_KELVIN*p*(VolumeAccumulated[vap][i]/NumberOfIntegerMoleculesAccumulated[vap][i]-
+                                   VolumeAccumulated[liq][i]/NumberOfIntegerMoleculesAccumulated[liq][i]);
       }
-      else
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
     }
-    avg=AVERAGE(sum);
-    error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
-    fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kJ/mol]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kcal/mol]\n", avg * KELVIN_TO_KCAL_PER_MOL, error * KELVIN_TO_KCAL_PER_MOL);
 
-
-    fprintf(FilePtr,"\n");
-    fprintf(FilePtr,"Heat of vaporization term (U_v/N_v-U_l/N_l):\n");
-    fprintf(FilePtr,"============================================\n");
-    sum=sum_squared=0.0;
-    NumberOfFilledBlocks=0;
-    for(int i=0;i<NR_BLOCKS;i++)
+    for(int term=0;term<3;term++)
     {
-      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
+      fprintf(FilePtr,"\n");
+      switch(term)
       {
-        REAL tmp=ENERGY_TO_KELVIN*fabs((EnergyPerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-EnergyPerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]));
-        sum+=tmp;
-        sum_squared+=SQR(tmp);
-        NumberOfFilledBlocks++;
-
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+        case 0:
+          fprintf(FilePtr,"Heat of vaporization:\n");
+          fprintf(FilePtr,"=====================\n");
+          if(!PressureKnown)
+            fprintf(FilePtr,"\t(note: the p (V_v-V_l)-term is not included, use 'ComputeMolecularPressure yes')\n");
+          break;
+        case 1:
+          fprintf(FilePtr,"Heat of vaporization term (U_v/N_v-U_l/N_l):\n");
+          fprintf(FilePtr,"============================================\n");
+          break;
+        default:
+          fprintf(FilePtr,"Heat of vaporization term p (V_v-V_l), [is approximately RT]:\n");
+          fprintf(FilePtr,"=============================================================\n");
+          if(!PressureKnown)
+            fprintf(FilePtr,"\t(note: the pressure is not known, use 'ComputeMolecularPressure yes')\n");
+          break;
       }
-      else
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
-    }
-    avg=AVERAGE(sum);
-    error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
-    fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kJ/mol]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kcal/mol]\n", avg * KELVIN_TO_KCAL_PER_MOL, error * KELVIN_TO_KCAL_PER_MOL);
-
-    fprintf(FilePtr,"\n");
-    fprintf(FilePtr,"Heat of vaporization term p (V_v-V_l), [is approximately RT]:\n");
-    fprintf(FilePtr,"=============================================================\n");
-    sum=sum_squared=0.0;
-    NumberOfFilledBlocks=0;
-    N=NumberOfAdsorbateMolecules[CurrentSystem]+NumberOfCationMolecules[CurrentSystem];
-    if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
-      N+=Framework[CurrentSystem].TotalNumberOfAtoms;
-    for(int i=0;i<NR_BLOCKS;i++)
-    {
-      if((BlockWeightedCountNonEmpty[CurrentSystem][i]>0.0)&&(BlockWeightedCountNonEmpty[1-CurrentSystem][i]>0.0))
+      sum=sum_squared=0.0;
+      NumberOfFilledBlocks=0;
+      for(int i=0;i<NR_BLOCKS;i++)
       {
-        REAL tmp=ENERGY_TO_KELVIN*fabs((StressTrace(MolecularStressTensorAccumulated[CurrentSystem][i].ax,MolecularStressTensorAccumulated[CurrentSystem][i].by,MolecularStressTensorAccumulated[CurrentSystem][i].cz)/((REAL)Dimension*BlockWeightedCount[CurrentSystem][i]))*
-                 (VolumePerMolecule[CurrentSystem][i]/BlockWeightedCountNonEmpty[CurrentSystem][i]-VolumePerMolecule[1-CurrentSystem][i]/BlockWeightedCountNonEmpty[1-CurrentSystem][i]));
-        sum+=tmp;
-        sum_squared+=SQR(tmp);
-        NumberOfFilledBlocks++;
+        if(filled[i])
+        {
+          REAL tmp=(term==0)?du[i]+pdv[i]:((term==1)?du[i]:pdv[i]);
+          sum+=tmp;
+          sum_squared+=SQR(tmp);
+          NumberOfFilledBlocks++;
 
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+          fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)tmp);
+        }
+        else
+          fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
       }
-      else
-        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [K]\n",i,(double)0.0);
+      avg=AVERAGE(sum);
+      error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
+      fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
+      fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
+      fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kJ/mol]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
+      fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kcal/mol]\n", avg * KELVIN_TO_KCAL_PER_MOL, error * KELVIN_TO_KCAL_PER_MOL);
     }
-    avg=AVERAGE(sum);
-    error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
-    fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [K]\n", avg, error);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kJ/mol]\n", avg * KELVIN_TO_KJ_PER_MOL, error * KELVIN_TO_KJ_PER_MOL);
-    fprintf(FilePtr,"\tAverage   %18.5lf +/- %18lf [kcal/mol]\n", avg * KELVIN_TO_KCAL_PER_MOL, error * KELVIN_TO_KCAL_PER_MOL);
   }
 
   // heat capacity
@@ -4888,16 +4903,16 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
       {
         REAL tmp=(-log(WidomRosenbluthFactorAccumulated[CurrentSystem][j][i]/
-                      WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN+
+                      (Components[j].IdealGasRosenbluthWeight[CurrentSystem]*WidomRosenbluthFactorCount[CurrentSystem][j][i]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN+
                  (-log(WidomIdealGasAccumulated[CurrentSystem][j][i]/
                        WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
@@ -4923,15 +4938,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\t[%s] Average Widom Ideal-gas chemical potential:   %lg +/- %lf [-]\n",
+    fprintf(FilePtr,"\t[%s] Average Widom Ideal-gas chemical potential:   %lg +/- %lf [K]\n",
       Components[j].Name, avg, error);
   }
 
@@ -4948,19 +4963,19 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if(WidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
       {
         REAL tmp=(-log(WidomRosenbluthFactorAccumulated[CurrentSystem][j][i]/
-                  WidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
+                  (Components[j].IdealGasRosenbluthWeight[CurrentSystem]*WidomRosenbluthFactorCount[CurrentSystem][j][i]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\t[%s] Average Widom excess chemical potential:   %lg +/- %lf [-]\n", Components[j].Name, avg, error);
+    fprintf(FilePtr,"\t[%s] Average Widom excess chemical potential:   %lg +/- %lf [K]\n", Components[j].Name, avg, error);
   }
 
 
@@ -5008,14 +5023,14 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
       {
         REAL tmp=(-log(GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][j][i]/
-                  GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
+                  (Components[j].IdealGasRosenbluthWeight[CurrentSystem]*GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
@@ -5109,15 +5124,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\t[%s] Average Gibbs Ideal-gas chemical potential:   %lg +/- %lf [-]\n",
+    fprintf(FilePtr,"\t[%s] Average Gibbs Ideal-gas chemical potential:   %lg +/- %lf [K]\n",
       Components[j].Name, avg, error);
   }
 
@@ -5134,21 +5149,21 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
       if(GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]>0.0)
       {
         REAL tmp=(-log(GibbsWidomRosenbluthFactorAccumulated[CurrentSystem][j][i]/
-                      GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN
+                      (Components[j].IdealGasRosenbluthWeight[CurrentSystem]*GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i]))/Beta[CurrentSystem])*ENERGY_TO_KELVIN
                  +(log(GibbsWidomIdealGasAccumulated[CurrentSystem][j][i]/
                       GibbsWidomRosenbluthFactorCount[CurrentSystem][j][i])/Beta[CurrentSystem])*ENERGY_TO_KELVIN;
         sum+=tmp;
         sum_squared+=SQR(tmp);
         NumberOfFilledBlocks++;
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)tmp);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)tmp);
       }
       else
-        fprintf(FilePtr,"\tBlock[%2d] %-lg [-]\n",i,(double)0.0);
+        fprintf(FilePtr,"\tBlock[%2d] %-lg [K]\n",i,(double)0.0);
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
-    fprintf(FilePtr,"\t[%s] Average Gibbs excess chemical potential:   %lg +/- %lf [-]\n",
+    fprintf(FilePtr,"\t[%s] Average Gibbs excess chemical potential:   %lg +/- %lf [K]\n",
       Components[j].Name, avg, error);
   }
 

@@ -47,6 +47,70 @@
 #include "minimization.h"
 #include "rigid.h"
 
+// Near-singular limits of DF=dU/dcos(x) for potentials of an angle x (bend angle or dihedral) close to x=0 or x=pi
+// (sin(x)->0), where the expressions in terms of 1/sin(x) are 0/0 (and the acos of a cosine close to +-1 loses precision).
+// The same limits (and their DDF parts) are used in the Hessian and Born-term routines (see the comments there).
+// CVFF dihedral / COSINE_BEND p_0*(1+cos(p_1*x-p_2)) with integer p_1 and p_2=0 or pi: DF=p_0*n*cos(p_2)*U_{n-1}(cos(x)).
+static inline void CVFFDihedralNearPlanarDF(REAL *parms,REAL CosPhi,REAL *DF)
+{
+  int k,n;
+  REAL U0,U1,U2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;
+  U1=2.0*CosPhi;
+  if(n==1) U1=U0;
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    U0=U1;
+    U1=U2;
+  }
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+}
+
+// harmonic (1/2)p_0*(x-p_1)^2 with p_1=0 or pi, d=x-p_1 small: DF=-cos(p_1)*p_0*d/sin(d)
+static inline void HarmonicAngleNearSingularDF(REAL p0,REAL p1,REAL d,REAL *DF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  *DF=-cos(p1)*p0*(1.0+SQR(d)/6.0);
+}
+
+// quartic bends a_2*d^2+a_3*d^3+a_4*d^4 with p_1=0 or pi, d=theta-p_1 small
+static inline void QuarticAngleNearSingularDF(REAL a2,REAL a3,REAL a4,REAL p1,REAL d,REAL *DF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  if(a3!=0.0)
+  {
+    *DF=-cos(p1)*(2.0*a2+3.0*a3*d+4.0*a4*SQR(d))*(1.0+SQR(d)/6.0);
+    return;
+  }
+  *DF=-cos(p1)*(2.0*a2*(1.0+SQR(d)/6.0)+4.0*a4*SQR(d));
+}
+
+// MM3_BEND with p_1=0 or pi, d=theta-p_1 small
+static inline void MM3AngleNearSingularDF(REAL p0,REAL p1,REAL d,REAL *DF)
+{
+  REAL t;
+
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  t=RAD2DEG*d;
+  *DF=-cos(p1)*p0*SQR(RAD2DEG)*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*t)*t)*t)*t)*(1.0+SQR(d)/6.0);
+}
+
+// modified TraPPE dihedral with p_4=0 or pi: U is a cubic polynomial in cos(phi)
+static inline void ModTraPPEDihedralNearPlanarDF(REAL *parms,REAL CosPhi,REAL *DF)
+{
+  REAL sigma;
+
+  if(fabs(sin(parms[4]))>1.0e-8) return;
+  sigma=cos(parms[4]);
+  *DF=sigma*(parms[1]-3.0*parms[3])-4.0*parms[2]*CosPhi+12.0*sigma*parms[3]*SQR(CosPhi);
+}
+
 REAL ReturnBondDistance(VECTOR posA,VECTOR posB)
 {
   VECTOR dr;
@@ -212,19 +276,20 @@ REAL ReturnInversionBendAngle(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR posD)
   cross_product_dc.y=Ddb.z*Dcb.x-Ddb.x*Dcb.z;
   cross_product_dc.z=Ddb.x*Dcb.y-Ddb.y*Dcb.x;
   dot_product=cross_product_dc.x*Dab.x+cross_product_dc.y*Dab.y+cross_product_dc.z*Dab.z;
-  ChiA=asin(dot_product/sin(ReturnBendAngle(posC,posB,posD)));
+  // clamp: rounding can push the argument just past +-1 (asin returns NaN); guard a linear sub-angle
+  ChiA=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posC,posB,posD))))));
 
   cross_product_ad.x=Dab.y*Ddb.z-Dab.z*Ddb.y;
   cross_product_ad.y=Dab.z*Ddb.x-Dab.x*Ddb.z;
   cross_product_ad.z=Dab.x*Ddb.y-Dab.y*Ddb.x;
   dot_product=cross_product_ad.x*Dcb.x+cross_product_ad.y*Dcb.y+cross_product_ad.z*Dcb.z;
-  ChiC=asin(dot_product/sin(ReturnBendAngle(posA,posB,posD)));
+  ChiC=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posD))))));
 
   cross_product_ca.x=Dcb.y*Dab.z-Dcb.z*Dab.y;
   cross_product_ca.y=Dcb.z*Dab.x-Dcb.x*Dab.z;
   cross_product_ca.z=Dcb.x*Dab.y-Dcb.y*Dab.x;
   dot_product=cross_product_ca.x*Ddb.x+cross_product_ca.y*Ddb.y+cross_product_ca.z*Ddb.z;
-  ChiD=asin(dot_product/sin(ReturnBendAngle(posA,posB,posC)));
+  ChiD=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posC))))));
 
   // the average of the three angles: the definition that is differentiated by 'ReturnWilsonVectorsInversionBend'
   // and that is used for the constraint (rigid.c, 'ReturnConstraintInversionBendAngle')
@@ -287,6 +352,8 @@ void ReturnWilsonVectorsBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR *wa,VECT
   e32.z/=r32;
 
   CosTheta=(e12.x*e32.x+e12.y*e32.y+e12.z*e32.z);
+  // rounding can push |CosTheta| just past 1 (sqrt of a negative number is NaN, and MAX2(1e-8,NaN) is NaN)
+  CosTheta=MIN2((REAL)1.0,MAX2((REAL)-1.0,CosTheta));
   SinTheta=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta)));
 
   // Calculate the components of the derivatives.
@@ -357,9 +424,12 @@ void ReturnWilsonVectorsTorsion(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR posD,
   e43.z=-e34.z;
 
   CosTheta1=(e12.x*e32.x+e12.y*e32.y+e12.z*e32.z);
+  // rounding can push |CosTheta| just past 1 (sqrt of a negative number is NaN, and MAX2(1e-8,NaN) is NaN)
+  CosTheta1=MIN2((REAL)1.0,MAX2((REAL)-1.0,CosTheta1));
   SinTheta1=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta1)));
 
   CosTheta2=(e23.x*e43.x+e23.y*e43.y+e23.z*e43.z);
+  CosTheta2=MIN2((REAL)1.0,MAX2((REAL)-1.0,CosTheta2));
   SinTheta2=MAX2((REAL)1.0e-8,sqrt(1.0-SQR(CosTheta2)));
 
   temp1=1.0/(r12*SQR(SinTheta1));
@@ -424,21 +494,22 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
 
   ThetaA=ReturnBendAngle(posC,posB,posD);
   CosThetaA=cos(ReturnBendAngle(posC,posB,posD));
-  SinThetaA=sin(ReturnBendAngle(posC,posB,posD));
+  SinThetaA=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posC,posB,posD)));
 
   ThetaC=ReturnBendAngle(posA,posB,posD);
   CosThetaC=cos(ReturnBendAngle(posA,posB,posD));
-  SinThetaC=sin(ReturnBendAngle(posA,posB,posD));
+  SinThetaC=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posD)));
 
   ThetaD=ReturnBendAngle(posA,posB,posC);
   CosThetaD=cos(ReturnBendAngle(posA,posB,posC));
-  SinThetaD=sin(ReturnBendAngle(posA,posB,posC));
+  SinThetaD=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posC)));
 
   cross_product_dc.x=Ddb.y*Dcb.z-Ddb.z*Dcb.y;
   cross_product_dc.y=Ddb.z*Dcb.x-Ddb.x*Dcb.z;
   cross_product_dc.z=Ddb.x*Dcb.y-Ddb.y*Dcb.x;
   dot_product=cross_product_dc.x*Dab.x+cross_product_dc.y*Dab.y+cross_product_dc.z*Dab.z;
-  ChiA=asin(dot_product/SinThetaA);
+  // clamp: rounding can push the argument just past +-1 (asin returns NaN)
+  ChiA=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaA)));
   CosChiA=cos(ChiA);
   TanChiA=tan(ChiA);
 
@@ -446,7 +517,7 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   cross_product_ad.y=Dab.z*Ddb.x-Dab.x*Ddb.z;
   cross_product_ad.z=Dab.x*Ddb.y-Dab.y*Ddb.x;
   dot_product=cross_product_ad.x*Dcb.x+cross_product_ad.y*Dcb.y+cross_product_ad.z*Dcb.z;
-  ChiC=asin(dot_product/sin(ReturnBendAngle(posA,posB,posD)));
+  ChiC=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaC)));
   CosChiC=cos(ChiC);
   TanChiC=tan(ChiC);
 
@@ -454,7 +525,7 @@ void ReturnWilsonVectorsInversionBend(VECTOR posA,VECTOR posB,VECTOR posC,VECTOR
   cross_product_ca.y=Dcb.z*Dab.x-Dcb.x*Dab.z;
   cross_product_ca.z=Dcb.x*Dab.y-Dcb.y*Dab.x;
   dot_product=cross_product_ca.x*Ddb.x+cross_product_ca.y*Ddb.y+cross_product_ca.z*Ddb.z;
-  ChiD=asin(dot_product/sin(ReturnBendAngle(posA,posB,posC)));
+  ChiD=asin(MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaD)));
   CosChiD=cos(ChiD);
   TanChiD=tan(ChiD);
 
@@ -1245,8 +1316,6 @@ void CalculateAdsorbateBendForce(int m)
         cp.x=posC.x-ip.x;
         cp.y=posC.y-ip.y;
         cp.z=posC.z-ip.z;
-        ap=ApplyBoundaryCondition(ap);
-        cp=ApplyBoundaryCondition(cp);
 
         rap2=ap.x*ap.x+ap.y*ap.y+ap.z*ap.z;
         rcp2=cp.x*cp.x+cp.y*cp.y+cp.z*cp.z;
@@ -1296,6 +1365,7 @@ void CalculateAdsorbateBendForce(int m)
         // p_1     [degrees]
         U=0.5*parms[0]*SQR(Theta-parms[1]);
         DF=parms[0]*(Theta-parms[1])*DTDX;
+        if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case CORE_SHELL_BEND:
         // (1/2)p_0*(theta-p_1)^2
@@ -1304,6 +1374,7 @@ void CalculateAdsorbateBendForce(int m)
         // p_1     [degrees]
         U=0.5*parms[0]*SQR(Theta-parms[1]);
         DF=parms[0]*(Theta-parms[1])*DTDX;
+        if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case QUARTIC_BEND:
         // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -1316,6 +1387,7 @@ void CalculateAdsorbateBendForce(int m)
         temp2=SQR(temp);
         U=0.5*parms[0]*temp2+(1.0/3.0)*parms[2]*temp*temp2+0.25*parms[3]*SQR(temp2);
         DF=(parms[0]*temp+parms[2]*temp2+parms[3]*temp*temp2)*DTDX;
+        if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(0.5*parms[0],parms[2]/3.0,0.25*parms[3],parms[1],Theta-parms[1],&DF);
         break;
       case CFF_QUARTIC_BEND:
         // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -1328,6 +1400,7 @@ void CalculateAdsorbateBendForce(int m)
         temp2=SQR(temp);
         U=parms[0]*temp2+parms[2]*temp*temp2+parms[3]*SQR(temp2);
         DF=(2.0*parms[0]*temp+3.0*parms[2]*temp2+4.0*parms[3]*temp*temp2)*DTDX;
+        if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(parms[0],parms[2],parms[3],parms[1],Theta-parms[1],&DF);
         break;
       case HARMONIC_COSINE_BEND:
         // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -1346,6 +1419,7 @@ void CalculateAdsorbateBendForce(int m)
         temp=parms[1]*Theta-parms[2];
         U=parms[0]*(1.0+cos(temp));
         DF=-(parms[0]*parms[1]*sin(temp))*DTDX;
+        if(SinTheta<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosTheta,&DF);
         break;
       case TAFIPOLSKY_BEND:
         // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -1365,6 +1439,7 @@ void CalculateAdsorbateBendForce(int m)
         temp2=SQR(temp);
         U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
         DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
+        if(SinTheta<1.0e-3) MM3AngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case FIXED_BEND:
         U=DF=0.0;
@@ -1593,8 +1668,6 @@ void CalculateCationBendForce(int m)
         cp.x=posC.x-ip.x;
         cp.y=posC.y-ip.y;
         cp.z=posC.z-ip.z;
-        ap=ApplyBoundaryCondition(ap);
-        cp=ApplyBoundaryCondition(cp);
 
         rap2=ap.x*ap.x+ap.y*ap.y+ap.z*ap.z;
         rcp2=cp.x*cp.x+cp.y*cp.y+cp.z*cp.z;
@@ -1644,6 +1717,7 @@ void CalculateCationBendForce(int m)
         // p_1     [degrees]
         U=0.5*parms[0]*SQR(Theta-parms[1]);
         DF=parms[0]*(Theta-parms[1])*DTDX;
+        if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case CORE_SHELL_BEND:
         // (1/2)p_0*(theta-p_1)^2
@@ -1652,6 +1726,7 @@ void CalculateCationBendForce(int m)
         // p_1     [degrees]
         U=0.5*parms[0]*SQR(Theta-parms[1]);
         DF=parms[0]*(Theta-parms[1])*DTDX;
+        if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case QUARTIC_BEND:
         // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -1664,6 +1739,7 @@ void CalculateCationBendForce(int m)
         temp2=SQR(temp);
         U=0.5*parms[0]*temp2+(1.0/3.0)*parms[2]*temp*temp2+0.25*parms[3]*SQR(temp2);
         DF=(parms[0]*temp+parms[2]*temp2+parms[3]*temp*temp2)*DTDX;
+        if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(0.5*parms[0],parms[2]/3.0,0.25*parms[3],parms[1],Theta-parms[1],&DF);
         break;
       case CFF_QUARTIC_BEND:
         // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -1676,6 +1752,7 @@ void CalculateCationBendForce(int m)
         temp2=SQR(temp);
         U=parms[0]*temp2+parms[2]*temp*temp2+parms[3]*SQR(temp2);
         DF=(2.0*parms[0]*temp+3.0*parms[2]*temp2+4.0*parms[3]*temp*temp2)*DTDX;
+        if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(parms[0],parms[2],parms[3],parms[1],Theta-parms[1],&DF);
         break;
       case HARMONIC_COSINE_BEND:
         // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -1694,6 +1771,7 @@ void CalculateCationBendForce(int m)
         temp=parms[1]*Theta-parms[2];
         U=parms[0]*(1.0+cos(temp));
         DF=-(parms[0]*parms[1]*sin(temp))*DTDX;
+        if(SinTheta<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosTheta,&DF);
         break;
       case TAFIPOLSKY_BEND:
         // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -1713,6 +1791,7 @@ void CalculateCationBendForce(int m)
         temp2=SQR(temp);
         U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
         DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
+        if(SinTheta<1.0e-3) MM3AngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
         break;
       case FIXED_BEND:
         U=DF=0.0;
@@ -2463,6 +2542,7 @@ void CalculateAdsorbateTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
         U=0.5*parms[0]*SQR(Phi);
         DF=-parms[0]*(Phi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
         break;
       case HARMONIC_COSINE_DIHEDRAL:
         // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -2579,6 +2659,7 @@ void CalculateAdsorbateTorsionForce(int m)
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
         U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         DF=((parms[1]-3.0*parms[3])*sin(Phi) -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) ModTraPPEDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case CVFF_DIHEDRAL:
         // p_0*(1+cos(p_1*phi-p_2))
@@ -2602,6 +2683,7 @@ void CalculateAdsorbateTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
         DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case OPLS_DIHEDRAL:
         // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -2817,6 +2899,7 @@ void CalculateCationTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
         U=0.5*parms[0]*SQR(Phi);
         DF=-parms[0]*(Phi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
         break;
       case HARMONIC_COSINE_DIHEDRAL:
         // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -2933,6 +3016,7 @@ void CalculateCationTorsionForce(int m)
         ShiftedCosPhi2=SQR(ShiftedCosPhi);
         U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
         DF=((parms[1]-3.0*parms[3])*sin(Phi) -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) ModTraPPEDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case CVFF_DIHEDRAL:
         // p_0*(1+cos(p_1*phi-p_2))
@@ -2956,6 +3040,7 @@ void CalculateCationTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
         DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case OPLS_DIHEDRAL:
         // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -3174,6 +3259,7 @@ void CalculateAdsorbateImproperTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
         U=0.5*parms[0]*SQR(Phi);
         DF=-parms[0]*(Phi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
         break;
       case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
         // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -3278,6 +3364,7 @@ void CalculateAdsorbateImproperTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
         DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case OPLS_IMPROPER_DIHEDRAL:
         // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -3495,6 +3582,7 @@ void CalculateCationImproperTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
         U=0.5*parms[0]*SQR(Phi);
         DF=-parms[0]*(Phi)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
         break;
       case THREE_COSINE_IMPROPER_DIHEDRAL:
         // (1/2)*p_0*(1+cos(phi))+(1/2)*p_1*(1-cos(2*phi))+(1/2)*p_2*(1+cos(3*phi))
@@ -3591,6 +3679,7 @@ void CalculateCationImproperTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
         DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+        if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
         break;
       case OPLS_IMPROPER_DIHEDRAL:
         // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -4712,6 +4801,14 @@ void CalculateAdsorbateBendTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         energy=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2);
         DCos=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3)
+        {
+          // near-planar: sin(p_1*Phi-p_2)/sin(Phi) is 0/0 (exactly planar: Phi from acos is 0 or pi and the clamped
+          // SinPhi gives DCos=0); for integer p_1 and p_2=0 or pi use the polynomial in CosPhi as for CVFF_DIHEDRAL
+          REAL DFPlanar=parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])/SinPhi;
+          CVFFDihedralNearPlanarDF(parms,CosPhi,&DFPlanar);
+          DCos=DFPlanar*Smoothing(Theta1)*Smoothing(Theta2);
+        }
         DTheta1=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
         DTheta2=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*SmoothingDerivative(Theta2)/SinTheta2;
         break;
@@ -4936,20 +5033,17 @@ void CalculateCationBendTorsionForce(int m)
     Dab.x=posA.x-posB.x;
     Dab.y=posA.y-posB.y;
     Dab.z=posA.z-posB.z;
-    Dab=ApplyBoundaryCondition(Dab);
     rab=sqrt(SQR(Dab.x)+SQR(Dab.y)+SQR(Dab.z));
 
     Dbc.x=posC.x-posB.x;
     Dbc.y=posC.y-posB.y;
     Dbc.z=posC.z-posB.z;
-    Dbc=ApplyBoundaryCondition(Dbc);
     rbc=sqrt(SQR(Dbc.x)+SQR(Dbc.y)+SQR(Dbc.z));
     Dbc.x/=rbc; Dbc.y/=rbc; Dbc.z/=rbc;
 
     Dcd.x=posD.x-posC.x;
     Dcd.y=posD.y-posC.y;
     Dcd.z=posD.z-posC.z;
-    Dcd=ApplyBoundaryCondition(Dcd);
     rcd=sqrt(SQR(Dcd.x)+SQR(Dcd.y)+SQR(Dcd.z));
 
     dot_ab=Dab.x*Dbc.x+Dab.y*Dbc.y+Dab.z*Dbc.z;
@@ -5017,6 +5111,14 @@ void CalculateCationBendTorsionForce(int m)
         SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
         energy=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2);
         DCos=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2)/SinPhi;
+        if(fabs(SinPhi)<1.0e-3)
+        {
+          // near-planar: sin(p_1*Phi-p_2)/sin(Phi) is 0/0 (exactly planar: Phi from acos is 0 or pi and the clamped
+          // SinPhi gives DCos=0); for integer p_1 and p_2=0 or pi use the polynomial in CosPhi as for CVFF_DIHEDRAL
+          REAL DFPlanar=parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])/SinPhi;
+          CVFFDihedralNearPlanarDF(parms,CosPhi,&DFPlanar);
+          DCos=DFPlanar*Smoothing(Theta1)*Smoothing(Theta2);
+        }
         DTheta1=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
         DTheta2=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*SmoothingDerivative(Theta2)/SinTheta2;
         break;
@@ -5401,20 +5503,17 @@ void CalculateCationBondTorsionForce(int m)
     Dab.x=posA.x-posB.x;
     Dab.y=posA.y-posB.y;
     Dab.z=posA.z-posB.z;
-    Dab=ApplyBoundaryCondition(Dab);
     rab=sqrt(SQR(Dab.x)+SQR(Dab.y)+SQR(Dab.z));
 
     Dcb.x=posC.x-posB.x;
     Dcb.y=posC.y-posB.y;
     Dcb.z=posC.z-posB.z;
-    Dcb=ApplyBoundaryCondition(Dcb);
     rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
     Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
     Ddc.x=posD.x-posC.x;
     Ddc.y=posD.y-posC.y;
     Ddc.z=posD.z-posC.z;
-    Ddc=ApplyBoundaryCondition(Ddc);
     rcd=sqrt(SQR(Ddc.x)+SQR(Ddc.y)+SQR(Ddc.z));
 
     dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
@@ -5825,6 +5924,8 @@ void CalculateAdsorbateIntraChargeBondDipoleForce(int m)
     B1=Components[Type].BondDipoles[B].A;
     B2=Components[Type].BondDipoles[B].B;
     DipoleMagnitudeB=Components[Type].BondDipoleMagnitude[B];
+    // a bond-dipole without magnitude does not interact (the force expressions below divide by the magnitude)
+    if(DipoleMagnitudeB==0.0) continue;
     posB1=Adsorbates[CurrentSystem][m].Atoms[B1].Position;
     posB2=Adsorbates[CurrentSystem][m].Atoms[B2].Position;
     dipoleB.x=posB2.x-posB1.x;
@@ -5947,6 +6048,8 @@ void CalculateCationIntraChargeBondDipoleForce(int m)
     B1=Components[Type].BondDipoles[B].A;
     B2=Components[Type].BondDipoles[B].B;
     DipoleMagnitudeB=Components[Type].BondDipoleMagnitude[B];
+    // a bond-dipole without magnitude does not interact (the force expressions below divide by the magnitude)
+    if(DipoleMagnitudeB==0.0) continue;
     posB1=Cations[CurrentSystem][m].Atoms[B1].Position;
     posB2=Cations[CurrentSystem][m].Atoms[B2].Position;
     dipoleB.x=posB2.x-posB1.x;
@@ -6083,6 +6186,8 @@ void CalculateAdsorbateIntraBondDipoleBondDipoleForce(int m)
     posB1=Adsorbates[CurrentSystem][m].Atoms[B1].Position;
     posB2=Adsorbates[CurrentSystem][m].Atoms[B2].Position;
     DipoleMagnitudeB=Components[Type].BondDipoleMagnitude[B];
+    // a bond-dipole without magnitude does not interact (the force expressions below divide by the magnitude)
+    if((DipoleMagnitudeA==0.0)||(DipoleMagnitudeB==0.0)) continue;
     dipoleB.x=posB2.x-posB1.x;
     dipoleB.y=posB2.y-posB1.y;
     dipoleB.z=posB2.z-posB1.z;
@@ -6263,6 +6368,8 @@ void CalculateCationIntraBondDipoleBondDipoleForce(int m)
     posB1=Cations[CurrentSystem][m].Atoms[B1].Position;
     posB2=Cations[CurrentSystem][m].Atoms[B2].Position;
     DipoleMagnitudeB=Components[Type].BondDipoleMagnitude[B];
+    // a bond-dipole without magnitude does not interact (the force expressions below divide by the magnitude)
+    if((DipoleMagnitudeA==0.0)||(DipoleMagnitudeB==0.0)) continue;
     dipoleB.x=posB2.x-posB1.x;
     dipoleB.y=posB2.y-posB1.y;
     dipoleB.z=posB2.z-posB1.z;
@@ -6515,6 +6622,7 @@ void CalculateHarmonicAngleConstraintForce(void)
 
     U=0.5*parms0*SQR(Theta-parms1);
     DF=parms0*(Theta-parms1)*DTDX;
+    if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms0,parms1,Theta-parms1,&DF);
 
     // add contribution to the energy
     UAngleConstraints[CurrentSystem]+=U;
@@ -6654,6 +6762,7 @@ void CalculateHarmonicDihedralConstraintForce(void)
     SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
     U=0.5*parms0*SQR(Phi);
     DF=-parms0*(Phi)/SinPhi;
+    if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms0,parms1,Phi,&DF);
 
     UDihedralConstraints[CurrentSystem]+=U;
 

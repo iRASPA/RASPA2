@@ -314,10 +314,26 @@ void SetBoundaryCondition(int system, REAL eps_angle, REAL eps_length, REAL alph
 
 void SetBoundaryConditionFromSystem(int system, REAL eps_angle, REAL eps_length)
 {
+  REAL eps;
+
   SetBoundaryCondition(system, eps_angle, eps_length,
                        AlphaAngle[system]*RAD2DEG, BetaAngle[system]*RAD2DEG, GammaAngle[system]*RAD2DEG,
                        BoxProperties[system].ax, BoxProperties[system].ay, BoxProperties[system].az
   );
+
+  // the 'CUBIC'/'RECTANGULAR' boundary conditions use only the diagonal of the box (a along x, b along y, c along z):
+  // a box with right angles that is rotated (e.g. from 'BoxMatrix', a DLPOLY-file or a restart-file) or that has a
+  // non-positive diagonal element is 'TRICLINIC' (the tolerance on the off-diagonal elements matches 'eps_angle')
+  if(BoundaryCondition[system]!=TRICLINIC)
+  {
+    eps=sin(eps_angle*DEG2RAD);
+    if((Box[system].ax<=0.0)||(Box[system].by<=0.0)||
+       (sqrt(SQR(Box[system].ay)+SQR(Box[system].az))>eps*BoxProperties[system].ax)||
+       (sqrt(SQR(Box[system].bx)+SQR(Box[system].bz))>eps*BoxProperties[system].ay))
+      BoundaryCondition[system]=TRICLINIC;
+    if((Dimension==3)&&((Box[system].cz<=0.0)||(sqrt(SQR(Box[system].cx)+SQR(Box[system].cy))>eps*BoxProperties[system].az)))
+      BoundaryCondition[system]=TRICLINIC;
+  }
 }
 
 
@@ -2041,9 +2057,11 @@ void ReadFrameworkDefinitionCIF(void)
 
   // convert angles from degrees to radians
   // determine boundary conditions from angles
+  // (the lengths of the box, i.e. of all the unit cells, decide between 'CUBIC' and 'RECTANGULAR')
   if(BoundaryCondition[CurrentSystem]==UNINITIALIZED_BOUNDARY_CONDITION)
   {
-    SetBoundaryCondition(CurrentSystem, 0.001, 0.00001, alpha, beta, gamma, A, B, C);
+    SetBoundaryCondition(CurrentSystem, 0.001, 0.00001, alpha, beta, gamma,
+                         (REAL)NumberOfUnitCells[CurrentSystem].x*A,(REAL)NumberOfUnitCells[CurrentSystem].y*B,(REAL)NumberOfUnitCells[CurrentSystem].z*C);
   }
   AlphaAngle[CurrentSystem]=alpha*DEG2RAD;
   BetaAngle[CurrentSystem]=beta*DEG2RAD;
@@ -3361,7 +3379,8 @@ void ReadFrameworkDefinitionDLPOLY(void)
   BetaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].by);
   GammaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bz);
 
-  SetBoundaryConditionFromSystem(CurrentSystem, 0.001, 0.00001);
+  if(BoundaryCondition[CurrentSystem]==UNINITIALIZED_BOUNDARY_CONDITION)
+    SetBoundaryConditionFromSystem(CurrentSystem, 0.001, 0.00001);
 
   Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework]=int_temp3;
   Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework]=(FRAMEWORK_ASYMMETRIC_ATOM*)calloc(int_temp3,sizeof(FRAMEWORK_ASYMMETRIC_ATOM));

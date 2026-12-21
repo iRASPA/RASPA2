@@ -56,6 +56,70 @@
 #include "spectra.h"
 #include "molecule.h"
 
+// Near-singular limits of DF=dU/dcos(x) for potentials of an angle x (bend angle or dihedral) close to x=0 or x=pi
+// (sin(x)->0), where the expressions in terms of 1/sin(x) are 0/0 (and the acos of a cosine close to +-1 loses precision).
+// The same limits (and their DDF parts) are used in the Hessian and Born-term routines (see the comments there).
+// CVFF dihedral / COSINE_BEND p_0*(1+cos(p_1*x-p_2)) with integer p_1 and p_2=0 or pi: DF=p_0*n*cos(p_2)*U_{n-1}(cos(x)).
+static inline void CVFFDihedralNearPlanarDF(REAL *parms,REAL CosPhi,REAL *DF)
+{
+  int k,n;
+  REAL U0,U1,U2;
+
+  n=(int)rint(fabs(parms[1]));
+  if((n<1)||(fabs(fabs(parms[1])-(REAL)n)>1.0e-8)||(fabs(sin(parms[2]))>1.0e-8)) return;
+
+  // U_0=1, U_1=2x, U_k=2x*U_{k-1}-U_{k-2}
+  U0=1.0;
+  U1=2.0*CosPhi;
+  if(n==1) U1=U0;
+  for(k=2;k<n;k++)
+  {
+    U2=2.0*CosPhi*U1-U0;
+    U0=U1;
+    U1=U2;
+  }
+  *DF=parms[0]*(REAL)n*cos(parms[2])*U1;
+}
+
+// harmonic (1/2)p_0*(x-p_1)^2 with p_1=0 or pi, d=x-p_1 small: DF=-cos(p_1)*p_0*d/sin(d)
+static inline void HarmonicAngleNearSingularDF(REAL p0,REAL p1,REAL d,REAL *DF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  *DF=-cos(p1)*p0*(1.0+SQR(d)/6.0);
+}
+
+// quartic bends a_2*d^2+a_3*d^3+a_4*d^4 with p_1=0 or pi, d=theta-p_1 small
+static inline void QuarticAngleNearSingularDF(REAL a2,REAL a3,REAL a4,REAL p1,REAL d,REAL *DF)
+{
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  if(a3!=0.0)
+  {
+    *DF=-cos(p1)*(2.0*a2+3.0*a3*d+4.0*a4*SQR(d))*(1.0+SQR(d)/6.0);
+    return;
+  }
+  *DF=-cos(p1)*(2.0*a2*(1.0+SQR(d)/6.0)+4.0*a4*SQR(d));
+}
+
+// MM3_BEND with p_1=0 or pi, d=theta-p_1 small
+static inline void MM3AngleNearSingularDF(REAL p0,REAL p1,REAL d,REAL *DF)
+{
+  REAL t;
+
+  if((fabs(sin(p1))>1.0e-8)||(fabs(d)>1.0e-2)) return;
+  t=RAD2DEG*d;
+  *DF=-cos(p1)*p0*SQR(RAD2DEG)*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*t)*t)*t)*t)*(1.0+SQR(d)/6.0);
+}
+
+// modified TraPPE dihedral with p_4=0 or pi: U is a cubic polynomial in cos(phi)
+static inline void ModTraPPEDihedralNearPlanarDF(REAL *parms,REAL CosPhi,REAL *DF)
+{
+  REAL sigma;
+
+  if(fabs(sin(parms[4]))>1.0e-8) return;
+  sigma=cos(parms[4]);
+  *DF=sigma*(parms[1]-3.0*parms[3])-4.0*parms[2]*CosPhi+12.0*sigma*parms[3]*SQR(CosPhi);
+}
+
 // not used
 // Non-affine part of the strain derivative of an anisotropic VDW-site that is displaced by a fixed distance 'd' along
 // the unit vector u/|u| (u is a vector between atoms of the molecule/framework, and strains affinely). Under a strain
@@ -698,6 +762,7 @@ void CalculateFrameworkBendForce(void)
             // p_1     [degrees]
             U=0.5*parms[0]*SQR(Theta-parms[1]);
             DF=parms[0]*(Theta-parms[1])*DTDX;
+            if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
             break;
           case CORE_SHELL_BEND:
             // (1/2)p_0*(theta-p_1)^2
@@ -706,6 +771,7 @@ void CalculateFrameworkBendForce(void)
             // p_1     [degrees]
             U=0.5*parms[0]*SQR(Theta-parms[1]);
             DF=parms[0]*(Theta-parms[1])*DTDX;
+            if(SinTheta<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
             break;
           case QUARTIC_BEND:
             // (1/2)p_0*(theta-p_1)^2+(1/3)*p_2*(theta-p_1)^3+(1/4)*p_2*(theta-p_1)^4
@@ -718,6 +784,7 @@ void CalculateFrameworkBendForce(void)
             temp2=SQR(temp);
             U=0.5*parms[0]*temp2+(1.0/3.0)*parms[2]*temp*temp2+0.25*parms[3]*SQR(temp2);
             DF=(parms[0]*temp+parms[2]*temp2+parms[3]*temp*temp2)*DTDX;
+            if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(0.5*parms[0],parms[2]/3.0,0.25*parms[3],parms[1],Theta-parms[1],&DF);
             break;
           case CFF_QUARTIC_BEND:
             // p_0*(theta-p_1)^2+p_2*(theta-p_1)^3+p_3*(theta-p_1)^4
@@ -730,6 +797,7 @@ void CalculateFrameworkBendForce(void)
             temp2=SQR(temp);
             U=parms[0]*temp2+parms[2]*temp*temp2+parms[3]*SQR(temp2);
             DF=(2.0*parms[0]*temp+3.0*parms[2]*temp2+4.0*parms[3]*temp*temp2)*DTDX;
+            if(SinTheta<1.0e-3) QuarticAngleNearSingularDF(parms[0],parms[2],parms[3],parms[1],Theta-parms[1],&DF);
             break;
           case HARMONIC_COSINE_BEND:
             // (1/2)*p_0*(cos(theta)-cos(p_1))^2
@@ -748,6 +816,7 @@ void CalculateFrameworkBendForce(void)
             temp=parms[1]*Theta-parms[2];
             U=parms[0]*(1.0+cos(temp));
             DF=-(parms[0]*parms[1]*sin(temp))*DTDX;
+            if(SinTheta<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosTheta,&DF);
             break;
           case TAFIPOLSKY_BEND:
             // 0.5*p_0*(1+cos(theta))*(1+cos(2*theta))
@@ -767,6 +836,7 @@ void CalculateFrameworkBendForce(void)
             temp2=SQR(temp);
             U=parms[0]*temp2*(1.0-0.014*temp+5.6e-5*temp2-7.0e-7*temp*temp2+2.2e-8*SQR(temp2));
             DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
+            if(SinTheta<1.0e-3) MM3AngleNearSingularDF(parms[0],parms[1],Theta-parms[1],&DF);
             break;
           case FIXED_BEND:
             U=DF=0.0;
@@ -1284,6 +1354,7 @@ void CalculateFrameworkTorsionForce(void)
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
             U=0.5*parms[0]*SQR(Phi);
             DF=-parms[0]*Phi/SinPhi;
+            if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
             break;
           case HARMONIC_COSINE_DIHEDRAL:
             // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -1400,6 +1471,7 @@ void CalculateFrameworkTorsionForce(void)
             ShiftedCosPhi2=SQR(ShiftedCosPhi);
             U=parms[0]+parms[1]+2.0*parms[2]+parms[3]+(parms[1]-3.0*parms[3])*ShiftedCosPhi -2.0*parms[2]*ShiftedCosPhi2 +4.0*parms[3]*ShiftedCosPhi*ShiftedCosPhi2;
             DF=((parms[1]-3.0*parms[3])*sin(Phi) -4.0*parms[2]*ShiftedCosPhi*ShiftedSinPhi + 12.0*parms[3]*ShiftedCosPhi2*ShiftedSinPhi)/SinPhi;
+            if(fabs(SinPhi)<1.0e-3) ModTraPPEDihedralNearPlanarDF(parms,CosPhi,&DF);
             break;
           case CVFF_DIHEDRAL:
             // p_0*(1+cos(p_1*phi-p_2))
@@ -1423,6 +1495,7 @@ void CalculateFrameworkTorsionForce(void)
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
             U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+            if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
             break;
           case OPLS_DIHEDRAL:
             // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -1648,6 +1721,7 @@ void CalculateFrameworkImproperTorsionForce(void)
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi); // remove singularity
             U=0.5*parms[0]*SQR(Phi);
             DF=-parms[0]*Phi/SinPhi;
+            if(fabs(SinPhi)<1.0e-3) HarmonicAngleNearSingularDF(parms[0],parms[1],Phi,&DF);
             break;
           case HARMONIC_COSINE_IMPROPER_DIHEDRAL:
             // (1/2)*p_0*(cos(phi)-cos(p_1))^2
@@ -1752,6 +1826,7 @@ void CalculateFrameworkImproperTorsionForce(void)
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
             U=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]));
             DF=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))/SinPhi;
+            if(fabs(SinPhi)<1.0e-3) CVFFDihedralNearPlanarDF(parms,CosPhi,&DF);
             break;
           case OPLS_IMPROPER_DIHEDRAL:
             // (1/2)p_0[0]+(1/2)p_1*(1+cos(phi))+(1/2)p_2*(1-cos(2*phi))+(1/2)p_3*(1+cos(3*phi))
@@ -2465,6 +2540,14 @@ void CalculateFrameworkBendTorsionForce(void)
             SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
             energy=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2);
             DCos=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2)/SinPhi;
+            if(fabs(SinPhi)<1.0e-3)
+            {
+              // near-planar: sin(p_1*Phi-p_2)/sin(Phi) is 0/0 (exactly planar: Phi from acos is 0 or pi and the clamped
+              // SinPhi gives DCos=0); for integer p_1 and p_2=0 or pi use the polynomial in CosPhi as for CVFF_DIHEDRAL
+              REAL DFPlanar=parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])/SinPhi;
+              CVFFDihedralNearPlanarDF(parms,CosPhi,&DFPlanar);
+              DCos=DFPlanar*Smoothing(Theta1)*Smoothing(Theta2);
+            }
             DTheta1=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
             DTheta2=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*SmoothingDerivative(Theta2)/SinTheta2;
             break;

@@ -755,7 +755,33 @@ int BarrierRecrossing(void)
           InitializeAdsorbateVelocities();
           InitializeCationVelocities();
           if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+          {
             InitializeFrameworkVelocities();
+
+            // core-shell frameworks: 'InitializeFrameworkVelocities' gives a shell the velocity of its core (the adiabatic start
+            // of the equilibration of molecular dynamics); recrossing has no equilibration and the shells move freely with their
+            // own mass (their degrees of freedom are counted, see above), so the shell velocities are drawn from the
+            // Maxwell-Boltzmann distribution as well (a canonical start for all counted degrees of freedom)
+            {
+              int f1,m;
+              REAL ShellMass,sigma;
+
+              for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
+              {
+                if(Framework[CurrentSystem].FrameworkModels[f1]!=FLEXIBLE) continue;
+                if(Framework[CurrentSystem].NumberOfCoreShells[f1]<=0) continue;
+                for(m=0;m<Framework[CurrentSystem].NumberOfAtoms[f1];m++)
+                {
+                  if(PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].CoreShell!=SHELL) continue;
+                  ShellMass=PseudoAtoms[Framework[CurrentSystem].Atoms[f1][m].Type].Mass;
+                  sigma=sqrt(K_B*therm_baro_stats.ExternalTemperature[CurrentSystem]/ShellMass);
+                  Framework[CurrentSystem].Atoms[f1][m].Velocity.x=Framework[CurrentSystem].Atoms[f1][m].Fixed.x?0.0:RandomGaussianNumber()*sigma;
+                  Framework[CurrentSystem].Atoms[f1][m].Velocity.y=Framework[CurrentSystem].Atoms[f1][m].Fixed.y?0.0:RandomGaussianNumber()*sigma;
+                  Framework[CurrentSystem].Atoms[f1][m].Velocity.z=Framework[CurrentSystem].Atoms[f1][m].Fixed.z?0.0:RandomGaussianNumber()*sigma;
+                }
+              }
+            }
+          }
 
           // for rigid units: create atomic velocities from com-velocity and quaternion-velocity
           CreateCartesianVelocities();

@@ -4043,8 +4043,8 @@ void ComputeFrameworkBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessian
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
           if(Framework[CurrentSystem].BendType[f1][i]==MM3_IN_PLANE_BEND)
           {
-            fprintf(stderr, "TO BE DONE!\n");
-            exit(0);
+            fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Hessian routines\n");
+            exit(1);
           }
           DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           if(SinTheta<1.0e-3) MM3AngleNearSingular(parms[0],parms[1],Theta-parms[1],&DF);
@@ -6623,6 +6623,14 @@ void CalculateFrameworkBendTorsionForces(int f1,int i,VECTOR posA,VECTOR posB,VE
       SinPhi=SIGN(MAX2((REAL)1.0e-8,fabs(SinPhi)),SinPhi);  // remove singularity
       energy=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2);
       DCos=(parms[0]*parms[1]*sin(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*Smoothing(Theta2)/SinPhi;
+      if(fabs(SinPhi)<1.0e-3)
+      {
+        // near-planar: sin(p_1*Phi-p_2)/sin(Phi) is 0/0 (exactly planar: Phi from acos is 0 or pi and the clamped
+        // SinPhi gives DCos=0); for integer p_1 and p_2=0 or pi use the polynomial in CosPhi as for CVFF_DIHEDRAL
+        REAL DFPlanar=parms[0]*parms[1]*sin(parms[1]*Phi-parms[2])/SinPhi,DDFPlanar=0.0;
+        CVFFDihedralNearPlanar(parms,CosPhi,&DFPlanar,&DDFPlanar);
+        DCos=DFPlanar*Smoothing(Theta1)*Smoothing(Theta2);
+      }
       DTheta1=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*SmoothingDerivative(Theta1)*Smoothing(Theta2)/SinTheta1;
       DTheta2=parms[0]*(1.0+cos(parms[1]*Phi-parms[2]))*Smoothing(Theta1)*SmoothingDerivative(Theta2)/SinTheta2;
       break;

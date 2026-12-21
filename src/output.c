@@ -5979,8 +5979,8 @@ void PrintPreSimulationStatusCurrentSystem(int system)
     case 2:
       fprintf(FilePtr,"Unit cell size: %lf %lf\n",
               (double)UnitCellSize[system].x,(double)UnitCellSize[system].y);
-      fprintf(FilePtr,"Cell angles (radians)  alpha: %lf\n",(double)AlphaAngle[system]);
-      fprintf(FilePtr,"Cell angles (degrees)  alpha: %lf\n",(double)AlphaAngle[system]*180.0/M_PI);
+      fprintf(FilePtr,"Cell angles (radians)  gamma: %lf\n",(double)GammaAngle[system]);
+      fprintf(FilePtr,"Cell angles (degrees)  gamma: %lf\n",(double)GammaAngle[system]*180.0/M_PI);
       fprintf(FilePtr,"Number of unitcells [a]: %d\n",NumberOfUnitCells[system].x);
       fprintf(FilePtr,"Number of unitcells [b]: %d\n",NumberOfUnitCells[system].y);
       fprintf(FilePtr,"\n");
@@ -5991,13 +5991,13 @@ void PrintPreSimulationStatusCurrentSystem(int system)
           fprintf(FilePtr,"No periodic boundaries\n");
           break;
         case CUBIC:
-          fprintf(FilePtr,"CUBIC Boundary conditions: alpha=90 degrees, a=b=c\n");
+          fprintf(FilePtr,"CUBIC Boundary conditions: gamma=90 degrees, a=b\n");
           break;
         case RECTANGULAR:
-          fprintf(FilePtr,"RECTANGULAR Boundary conditions: alpha=90 degrees\n");
+          fprintf(FilePtr,"RECTANGULAR Boundary conditions: gamma=90 degrees\n");
           break;
         case TRICLINIC:
-          fprintf(FilePtr,"TRICLINIC Boundary conditions: alpha!=90 or beta!=90 or gamma!=90\n");
+          fprintf(FilePtr,"TRICLINIC Boundary conditions: gamma!=90 (or the box is not aligned with the axes)\n");
       }
       fprintf(FilePtr,"\n");
       fprintf(FilePtr,"Cartesian axis A is collinear with crystallographic axis a\n");
@@ -6006,7 +6006,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"lengths of cell vectors:\n");
       fprintf(FilePtr,"%9.5lf %9.5lf\n",(double)BoxProperties[system].ax,(double)BoxProperties[system].ay);
       fprintf(FilePtr,"cosines of cell angles:\n");
-      fprintf(FilePtr,"%9.5lf\n",(double)BoxProperties[system].bx);
+      fprintf(FilePtr,"%9.5lf\n",(double)BoxProperties[system].bz);
       fprintf(FilePtr,"perpendicular cell widths:\n");
       fprintf(FilePtr,"%9.5lf %9.5lf\n",(double)BoxProperties[system].cx,(double)BoxProperties[system].cy);
       fprintf(FilePtr,"area of the cell: %18.12lf (A^2)\n",(double)Volume[system]);
@@ -6043,7 +6043,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
       fprintf(FilePtr,"lengths of cell vectors (inverse box):\n");
       fprintf(FilePtr,"%9.5lf %9.5lf\n",(double)InverseBoxProperties[system].ax,(double)InverseBoxProperties[system].ay);
       fprintf(FilePtr,"cosine of cell angles (inverse box):\n");
-      fprintf(FilePtr,"%9.5lf\n",(double)InverseBoxProperties[system].bx);
+      fprintf(FilePtr,"%9.5lf\n",(double)InverseBoxProperties[system].bz);
       fprintf(FilePtr,"perpendicular cell widths (inverse):\n");
       fprintf(FilePtr,"%9.5lf %9.5lf\n",(double)InverseBoxProperties[system].cx,(double)InverseBoxProperties[system].cy);
       fprintf(FilePtr,"area of the cell: %18.12lf (A^2)\n",(double)Volume[system]);

@@ -183,6 +183,23 @@ static int RestrictedMoleculesInsideRegions(int system)
   return RestrictedMoleculesInsideRegionsSwapped(system,-1,-1);
 }
 
+// the biasing weight ('BiasingMethod umbrella/ruizmontero') of a molecule of component 'comp' with its starting bead at 'pos'
+// in system 'CurrentSystem' (unity without biasing); the translation and reinsertion moves sample with the product of these
+// weights over all molecules, so the insertion/deletion moves multiply by the weight of the inserted molecule and divide by
+// the weight of the deleted molecule
+static REAL BiasingWeightStartingBead(int comp,VECTOR pos)
+{
+  switch(Components[comp].Biased)
+  {
+    case UMBRELLA:
+      return BiasingPotentialUmbrella(comp,pos);
+    case RUIZ_MONTERO:
+      return BiasingPotentialRuizMontero(comp,pos);
+    default:
+      return 1.0;
+  }
+}
+
 // Modified by Ambroise de Izarra
 //------------------------------------------------------------------- 
 // switched from static to extern for use in alchemical transformation.
@@ -8089,47 +8106,50 @@ int WidomOsmostatCalculation(void)
   // Print in the output file the Alchemical work.
   UpdateFileAlchemicalWork(SizeAlchemicalWorkStore-1, OutputOsmostatFilePtr);
 
-  // register the end temperatures
-  HybridNVEAlchDrift[CurrentSystem]+=Drift;
-  HybridNVEAlchDriftCount[CurrentSystem]+=1.0;
-  
-  if(DegreesOfFreedom[CurrentSystem]>0)
+  // register the drift and the end temperatures (not for a blocked transient: no NVE trajectory was run)
+  if(!TransientBlocked)
   {
-  	HybridNVEAlchEndTemperature[CurrentSystem]+=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureCount[CurrentSystem]+=1.0;
-  }
+    HybridNVEAlchDrift[CurrentSystem]+=Drift;
+    HybridNVEAlchDriftCount[CurrentSystem]+=1.0;
   
-  if(DegreesOfFreedomTranslation[CurrentSystem]>0)
-  {
-  	HybridNVEAlchEndTranslationalTemperature[CurrentSystem]+=2.0*(UHostKinetic[CurrentSystem]+
-  		UAdsorbateTranslationalKinetic[CurrentSystem]+UCationTranslationalKinetic[CurrentSystem])/
-  											(K_B*DegreesOfFreedomTranslation[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureTranslationCount[CurrentSystem]+=1.0;
-  }
+    if(DegreesOfFreedom[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndTemperature[CurrentSystem]+=2.0*UKinetic[CurrentSystem]/(K_B*DegreesOfFreedom[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureCount[CurrentSystem]+=1.0;
+    }
   
-  if(DegreesOfFreedomRotation[CurrentSystem]>0)
-  {
-  	HybridNVEAlchEndRotationalTemperature[CurrentSystem]+=2.0*(UAdsorbateRotationalKinetic[CurrentSystem]+
-  			UCationRotationalKinetic[CurrentSystem])/(K_B*DegreesOfFreedomRotation[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureRotationCount[CurrentSystem]+=1.0;
-  }
+    if(DegreesOfFreedomTranslation[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndTranslationalTemperature[CurrentSystem]+=2.0*(UHostKinetic[CurrentSystem]+
+    		UAdsorbateTranslationalKinetic[CurrentSystem]+UCationTranslationalKinetic[CurrentSystem])/
+    											(K_B*DegreesOfFreedomTranslation[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureTranslationCount[CurrentSystem]+=1.0;
+    }
   
-  if(DegreesOfFreedomFramework[CurrentSystem]>0)
-  {
-  	HybridNVEAlchEndTemperatureFramework[CurrentSystem]+=2.0*UHostKinetic[CurrentSystem]/(K_B*DegreesOfFreedomFramework[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureFrameworkCount[CurrentSystem]+=1.0;
-  }
+    if(DegreesOfFreedomRotation[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndRotationalTemperature[CurrentSystem]+=2.0*(UAdsorbateRotationalKinetic[CurrentSystem]+
+    			UCationRotationalKinetic[CurrentSystem])/(K_B*DegreesOfFreedomRotation[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureRotationCount[CurrentSystem]+=1.0;
+    }
   
-  if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
-  {
-  	HybridNVEAlchEndTemperatureAdsorbate[CurrentSystem]+=2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureAdsorbateCount[CurrentSystem]+=1.0;
-  }
+    if(DegreesOfFreedomFramework[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndTemperatureFramework[CurrentSystem]+=2.0*UHostKinetic[CurrentSystem]/(K_B*DegreesOfFreedomFramework[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureFrameworkCount[CurrentSystem]+=1.0;
+    }
   
-  if(DegreesOfFreedomCations[CurrentSystem]>0)
-  {
-  	HybridNVEAlchEndTemperatureCation[CurrentSystem]+=2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem]);
-  	HybridNVEAlchEndTemperatureCationCount[CurrentSystem]+=1.0;
+    if(DegreesOfFreedomAdsorbates[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndTemperatureAdsorbate[CurrentSystem]+=2.0*UAdsorbateKinetic[CurrentSystem]/(K_B*DegreesOfFreedomAdsorbates[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureAdsorbateCount[CurrentSystem]+=1.0;
+    }
+  
+    if(DegreesOfFreedomCations[CurrentSystem]>0)
+    {
+    	HybridNVEAlchEndTemperatureCation[CurrentSystem]+=2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem]);
+    	HybridNVEAlchEndTemperatureCationCount[CurrentSystem]+=1.0;
+    }
   }
 
   // restore all the energy to the Old state
@@ -8551,6 +8571,10 @@ int IdentityChangeAdsorbateMove(void)
     NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[OldComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
                             ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[NewComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]+(REAL)1.0);
 
+  // the starting bead of the 'New'-component is placed at the starting bead of the 'Old'-component
+  PreFactor*=BiasingWeightStartingBead(NewComponent,NewPosition[CurrentSystem][StartingBeadNew])/
+             BiasingWeightStartingBead(OldComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[StartingBeadOld].Position);
+
   if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
                               ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
   {
@@ -8847,6 +8871,10 @@ int IdentityChangeCationMove(void)
   else
     NumberOfMoleculesFactor=(REAL)(Components[OldComponent].NumberOfMolecules[CurrentSystem]-(Components[OldComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[OldComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
                             ((REAL)Components[NewComponent].NumberOfMolecules[CurrentSystem]-(Components[NewComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[NewComponent].NumberOfRXMCMoleculesPresent[CurrentSystem]+(REAL)1.0);
+
+  // the starting bead of the 'New'-component is placed at the starting bead of the 'Old'-component
+  PreFactor*=BiasingWeightStartingBead(NewComponent,NewPosition[CurrentSystem][StartingBeadNew])/
+             BiasingWeightStartingBead(OldComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[StartingBeadOld].Position);
 
   if(RandomNumber()<PreFactor*((RosenbluthNew/RosenbluthIdealNew)*PartialFugacityNew*NumberOfMoleculesFactor/
                               ((RosenbluthOld/RosenbluthIdealOld)*PartialFugacityOld)))
@@ -9331,7 +9359,8 @@ int SwapAddAdsorbateMove(void)
   
 
   // acceptence rule
-  if(RandomNumber()<((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
+  if(RandomNumber()<BiasingWeightStartingBead(CurrentComponent,NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead])*
+                    ((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
                     (1.0+Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])))
   {
     SwapAddAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
@@ -9544,7 +9573,8 @@ int SwapRemoveAdsorbateMove(void)
 
   // acceptence rule
   if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
-                    ((RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
+                    (BiasingWeightStartingBead(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[Components[CurrentComponent].StartingBead].Position)*
+                     (RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
   {
     SwapRemoveAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -9751,7 +9781,8 @@ int SwapAddCationMove(void)
   RosenbluthIdealNew=Components[CurrentComponent].IdealGasRosenbluthWeight[CurrentSystem];
 
   // acceptence rule
-  if(RandomNumber()<((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
+  if(RandomNumber()<BiasingWeightStartingBead(CurrentComponent,NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead])*
+                    ((RosenbluthNew/RosenbluthIdealNew)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem]/
                     ((REAL)1.0+(REAL)Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])))
   {
     SwapAddAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
@@ -9962,7 +9993,8 @@ int SwapRemoveCationMove(void)
 
   // acceptence rule
   if(RandomNumber()<((REAL)(Components[CurrentComponent].NumberOfMolecules[CurrentSystem]-(Components[CurrentComponent].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[CurrentSystem])/
-                    ((RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
+                    (BiasingWeightStartingBead(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[Components[CurrentComponent].StartingBead].Position)*
+                     (RosenbluthOld/RosenbluthIdealOld)*Beta[CurrentSystem]*PartialFugacity*Volume[CurrentSystem])))
   {
     SwapRemoveAccepted[CurrentSystem][CurrentComponent][1]+=1.0;
 
@@ -11283,10 +11315,17 @@ void PrintCFGibbsWidomStatistics(FILE *FilePtr)
     {
       if(Components[i].FractionOfGibbsWidomMove>0.0)
       {
-        fprintf(FilePtr,"Component [%s] Widom: %18.10f, chemical Potential: %18.10f [K]\n",
-          Components[i].Name,
-          GetAverageGibbsWidom(i),
-          -(log(GetAverageGibbsWidom(i))/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
+        // the accumulated Rosenbluth weights are raw; the chemical potential is relative to the ideal gas (including
+        // its intramolecular Rosenbluth weight), as in the swap moves and the Henry coefficient
+        // no Gibbs Widom samples yet: print zero instead of log(0)
+        if(GetAverageGibbsWidom(i)>0.0)
+          fprintf(FilePtr,"Component [%s] Widom: %18.10f, chemical Potential: %18.10f [K]\n",
+            Components[i].Name,
+            GetAverageGibbsWidom(i),
+            -(log(GetAverageGibbsWidom(i)/Components[i].IdealGasRosenbluthWeight[CurrentSystem])/Beta[CurrentSystem])*ENERGY_TO_KELVIN);
+        else
+          fprintf(FilePtr,"Component [%s] Widom: %18.10f, chemical Potential: %18.10f [K]\n",
+            Components[i].Name,0.0,0.0);
       }
     }
     fprintf(FilePtr,"\n");
@@ -12900,6 +12939,30 @@ static REAL LogPower(REAL x,int n)
   return (REAL)n*log(x);
 }
 
+// the contribution of the mol-fractions to the acceptance-rule of exchanging the configurations of system A and B in the
+// (hyper) parallel-tempering moves: the chiral-inversion move samples the two components 'ParallelMolFractionComponentA/B'
+// of each system with the weight MolFraction_A^N_A MolFraction_B^N_B (when their numbers of molecules are not imposed by
+// the fugacities), as in 'ParallelMolFractionMove'; the term vanishes for equal mol-fractions in the two systems
+static REAL TemperingMolFractionTerm(int SystemA,int SystemB)
+{
+  int k,comp;
+  REAL sum;
+
+  sum=0.0;
+  if(ProbabilityChiralInversionMove>0.0)
+  {
+    for(k=0;k<2;k++)
+    {
+      comp=(k==0)?ParallelMolFractionComponentA:ParallelMolFractionComponentB;
+      if((comp<0)||(comp>=NumberOfComponents)) continue;
+      if(!ComponentIsInsertedAndDeleted(comp))
+        sum+=LogPower(Components[comp].MolFraction[SystemA],Components[comp].NumberOfMolecules[SystemB]-Components[comp].NumberOfMolecules[SystemA])+
+             LogPower(Components[comp].MolFraction[SystemB],Components[comp].NumberOfMolecules[SystemA]-Components[comp].NumberOfMolecules[SystemB]);
+    }
+  }
+  return sum;
+}
+
 /*********************************************************************************************************
  * Name       | ParallelTemperingMove                                                                    *
  * ----------------------------------------------------------------------------------------------------- *
@@ -12935,7 +12998,7 @@ int ParallelTemperingMove(void)
 
   // for an open system the number of molecules differs between the systems
   if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)
-                        +TemperingBiasTerm(SystemA,SystemB)))
+                        +TemperingBiasTerm(SystemA,SystemB)+TemperingMolFractionTerm(SystemA,SystemB)))
   {
     ParallelTemperingAccepted[SystemA][SystemB]+=1.0;
     ParallelTemperingAccepted[SystemB][SystemA]+=1.0;
@@ -13200,7 +13263,7 @@ int HyperParallelTemperingMove(void)
   HyperParallelTemperingAttempts[SystemB][SystemA]+=1.0;
 
   if(RandomNumber()<exp(TemperingEnergyAndVolumeTerm(SystemA,SystemB)-TemperingChemicalPotentialTerm(SystemA,SystemB)
-                        +TemperingBiasTerm(SystemA,SystemB)))
+                        +TemperingBiasTerm(SystemA,SystemB)+TemperingMolFractionTerm(SystemA,SystemB)))
 
   {
     HyperParallelTemperingAccepted[SystemA][SystemB]+=1.0;
@@ -14981,6 +15044,7 @@ int GibbsParticleTransferAdsorbateMove(void)
   REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
   REAL NetChargeDeltaNew=0.0,NetChargeDeltaOld=0.0;
+  REAL BiasingWeight=1.0;
   int CurrentSystemStored;
   REAL DeltaU;
   int StoredNumberOfTrialPositions;
@@ -15068,6 +15132,9 @@ int GibbsParticleTransferAdsorbateMove(void)
     RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarizationNew);
   }
 
+  // the biasing weight of the inserted molecule (computed in box A)
+  BiasingWeight=BiasingWeightStartingBead(CurrentComponent,NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead]);
+
   // second retrace a particle of the chosen type in box B
   CurrentSystem=B;
 
@@ -15129,7 +15196,10 @@ int GibbsParticleTransferAdsorbateMove(void)
 
   // acceptence rule
   // (the molecule is selected from the integer molecules)
-  if(RandomNumber()<((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
+  // divided by the biasing weight of the deleted molecule (computed in box B)
+  BiasingWeight/=BiasingWeightStartingBead(CurrentComponent,Adsorbates[CurrentSystem][CurrentAdsorbateMolecule].Atoms[Components[CurrentComponent].StartingBead].Position);
+
+  if(RandomNumber()<BiasingWeight*((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
                     (RosenbluthOld*(1.0+(Components[CurrentComponent].NumberOfMolecules[A]-(Components[CurrentComponent].FractionalMolecule[A]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]))*Volume[B])))
   {
     GibbsSwapAccepted[CurrentComponent][A]+=1.0;
@@ -15391,6 +15461,7 @@ int GibbsParticleTransferCationMove(void)
   REAL UDeltaPolarizationNew=0.0;
   REAL RosenbluthOld,UTailOld;
   REAL NetChargeDeltaNew=0.0,NetChargeDeltaOld=0.0;
+  REAL BiasingWeight=1.0;
   int CurrentSystemStored;
   REAL DeltaU;
   int StoredNumberOfTrialPositions;
@@ -15479,6 +15550,9 @@ int GibbsParticleTransferCationMove(void)
     RosenbluthNew*=exp(-Beta[CurrentSystem]*UDeltaPolarizationNew);
   }
 
+  // the biasing weight of the inserted molecule (computed in box A)
+  BiasingWeight=BiasingWeightStartingBead(CurrentComponent,NewPosition[CurrentSystem][Components[CurrentComponent].StartingBead]);
+
   // second retrace a particle of the chosen type in box B
   CurrentSystem=B;
 
@@ -15535,7 +15609,10 @@ int GibbsParticleTransferCationMove(void)
 
   // acceptence rule
   // (the molecule is selected from the integer molecules)
-  if(RandomNumber()<((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
+  // divided by the biasing weight of the deleted molecule (computed in box B)
+  BiasingWeight/=BiasingWeightStartingBead(CurrentComponent,Cations[CurrentSystem][CurrentCationMolecule].Atoms[Components[CurrentComponent].StartingBead].Position);
+
+  if(RandomNumber()<BiasingWeight*((RosenbluthNew*(Components[CurrentComponent].NumberOfMolecules[B]-(Components[CurrentComponent].FractionalMolecule[B]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[B])*Volume[A])/
                     (RosenbluthOld*(1.0+(Components[CurrentComponent].NumberOfMolecules[A]-(Components[CurrentComponent].FractionalMolecule[A]>=0?1:0)-Components[CurrentComponent].NumberOfRXMCMoleculesPresent[A]))*Volume[B])))
   {
     GibbsSwapAccepted[CurrentComponent][A]+=1.0;

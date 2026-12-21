@@ -2727,6 +2727,11 @@ int ReadInput(char *input)
         InverseUnitCellBox[CurrentSystem]=InverseBox[CurrentSystem];
         CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det);
 
+        // the unit cell is the box: its lengths are used by e.g. the grids, 'ApplyBoundaryConditionUnitCell' and the restart-file
+        UnitCellSize[CurrentSystem].x=BoxProperties[CurrentSystem].ax;
+        UnitCellSize[CurrentSystem].y=BoxProperties[CurrentSystem].ay;
+        UnitCellSize[CurrentSystem].z=BoxProperties[CurrentSystem].az;
+
         AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
         BetaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].by);
         GammaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bz);
@@ -2756,6 +2761,8 @@ int ReadInput(char *input)
       switch(Dimension)
       {
         case 2:
+          // in 2D only gamma is given: alpha and beta are right angles (the plane is perpendicular to z)
+          AlphaAngle[CurrentSystem]=BetaAngle[CurrentSystem]=90.0;
           sscanf(arguments,"%lf",&GammaAngle[CurrentSystem]);
           break;
         case 3:
@@ -10870,6 +10877,7 @@ void ReadRestartFile(void)
       InverseBoxMatrix(&UnitCellBox[CurrentSystem],&InverseUnitCellBox[CurrentSystem]);
 
     CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
+    { REAL det_inverse; CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det_inverse); }
 
     AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
     BetaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].by);
@@ -11036,6 +11044,7 @@ void ReadRestartFileOld(void)
         //InverseUnitCellBox[CurrentSystem]=InverseBox[CurrentSystem];
 
         CellProperties(&Box[CurrentSystem],&BoxProperties[CurrentSystem],&Volume[CurrentSystem]);
+        { REAL det_inverse; CellProperties(&InverseBox[CurrentSystem],&InverseBoxProperties[CurrentSystem],&det_inverse); }
 
         AlphaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].bx);
         BetaAngle[CurrentSystem]=acos(BoxProperties[CurrentSystem].by);

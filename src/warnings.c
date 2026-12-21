@@ -1020,18 +1020,33 @@ void CheckForErrors(void)
       fprintf(stderr, "       'CFGibbsFractionalToIntegerMoveProbability'): the fractional molecules of the two components are in different boxes.\n");
       exit(1);
     }
-    if((ParallelMolFractionComponentA>=0)&&(ParallelMolFractionComponentA<NumberOfComponents)&&
-       (ParallelMolFractionComponentB>=0)&&(ParallelMolFractionComponentB<NumberOfComponents))
+    // the move exchanges the types of the molecules of components A and B in place: two different, existing components of the
+    // same kind (adsorbate or cation, they are stored in different lists) with the same number of atoms
+    if((ParallelMolFractionComponentA<0)||(ParallelMolFractionComponentA>=NumberOfComponents)||
+       (ParallelMolFractionComponentB<0)||(ParallelMolFractionComponentB>=NumberOfComponents)||
+       (ParallelMolFractionComponentA==ParallelMolFractionComponentB))
     {
-      for(j=0;j<NumberOfSystems;j++)
-        if((Components[ParallelMolFractionComponentA].CFMoleculePresent[j]?1:0)!=(Components[ParallelMolFractionComponentB].CFMoleculePresent[j]?1:0))
-        {
-          fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs CFCMC moves on both or on neither of the two\n");
-          fprintf(stderr, "       components '%s' and '%s' ('ParallelMolFractionComponentA/B', system %d): otherwise the move is always rejected.\n",
-                  Components[ParallelMolFractionComponentA].Name,Components[ParallelMolFractionComponentB].Name,j);
-          exit(1);
-        }
+      fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs two different components 'ParallelMolFractionComponentA'\n");
+      fprintf(stderr, "       and 'ParallelMolFractionComponentB' (now %d and %d; the defaults are 0 and 1) with 0 <= A,B < %d.\n",
+              ParallelMolFractionComponentA,ParallelMolFractionComponentB,NumberOfComponents);
+      exit(1);
     }
+    if((Components[ParallelMolFractionComponentA].ExtraFrameworkMolecule!=Components[ParallelMolFractionComponentB].ExtraFrameworkMolecule)||
+       (Components[ParallelMolFractionComponentA].NumberOfAtoms!=Components[ParallelMolFractionComponentB].NumberOfAtoms))
+    {
+      fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs components '%s' and '%s' ('ParallelMolFractionComponentA/B')\n",
+              Components[ParallelMolFractionComponentA].Name,Components[ParallelMolFractionComponentB].Name);
+      fprintf(stderr, "       to be both adsorbates or both cations, with the same number of atoms (the two are enantiomers).\n");
+      exit(1);
+    }
+    for(j=0;j<NumberOfSystems;j++)
+      if((Components[ParallelMolFractionComponentA].CFMoleculePresent[j]?1:0)!=(Components[ParallelMolFractionComponentB].CFMoleculePresent[j]?1:0))
+      {
+        fprintf(stderr, "ERROR: the chiral-inversion move ('ChiralInversionProbability') needs CFCMC moves on both or on neither of the two\n");
+        fprintf(stderr, "       components '%s' and '%s' ('ParallelMolFractionComponentA/B', system %d): otherwise the move is always rejected.\n",
+                Components[ParallelMolFractionComponentA].Name,Components[ParallelMolFractionComponentB].Name,j);
+        exit(1);
+      }
     for(j=0;j<NumberOfSystems;j++)
       if(Framework[j].FrameworkModel==NONE)
       {
@@ -1039,6 +1054,179 @@ void CheckForErrors(void)
         fprintf(stderr, "       group); system %d has no framework.\n",j);
         exit(1);
       }
+  }
+
+  // the parallel mol-fraction move ('ParallelMolFractionMove') exchanges the configurations of two neighbouring systems, with an
+  // acceptance rule that uses the mol-fractions and numbers of molecules of components A and B ('ParallelMolFractionComponentA/B')
+  if(MonteCarloMovesAreRun()&&(ProbabilityParallelMolFractionMove>0.0))
+  {
+    if(NumberOfSystems<2)
+    {
+      fprintf(stderr, "ERROR: the parallel mol-fraction move ('ParallelMolFractionProbability') needs at least two systems.\n");
+      exit(1);
+    }
+    if((ParallelMolFractionComponentA<0)||(ParallelMolFractionComponentA>=NumberOfComponents)||
+       (ParallelMolFractionComponentB<0)||(ParallelMolFractionComponentB>=NumberOfComponents)||
+       (ParallelMolFractionComponentA==ParallelMolFractionComponentB))
+    {
+      fprintf(stderr, "ERROR: the parallel mol-fraction move ('ParallelMolFractionProbability') needs two different components\n");
+      fprintf(stderr, "       'ParallelMolFractionComponentA' and 'ParallelMolFractionComponentB' (now %d and %d; the defaults are 0 and 1)\n",
+              ParallelMolFractionComponentA,ParallelMolFractionComponentB);
+      fprintf(stderr, "       with 0 <= A,B < %d.\n",NumberOfComponents);
+      exit(1);
+    }
+  }
+
+  // biased sampling ('BiasingMethod umbrella/ruizmontero'): the bias weight of the starting bead is part of the acceptance rules of
+  // the translation, random-translation, (partial) reinsertion, reinsertion-in-place, in-plane reinsertion, swap, identity-change
+  // and Gibbs particle-transfer moves; the rotation moves keep the starting bead in place, and parallel tempering (and its
+  // hyper/mol-fraction variants) exchanges whole configurations (the product of the bias weights is unchanged). The CFCMC, CB/CFCMC
+  // and reaction moves, the Gibbs identity change, the chiral inversion, the hybrid MC/MD and the alchemical moves do not include
+  // the bias weight, nor do the volume, box-shape and Gibbs-volume moves (the scaling of the centers of mass moves the starting
+  // bead of a molecule with more than one atom in fractional coordinates).
+  if(MonteCarloMovesAreRun())
+  {
+    int k,l,sys,CellMoves=FALSE;
+    const char *move;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      if(MonteCarloMovesChangeCell(sys)) CellMoves=TRUE;
+
+    for(i=0;i<NumberOfComponents;i++)
+    {
+      if(Components[i].Biased==NO_BIASING) continue;
+
+      move=NULL;
+      if(Components[i].FractionOfCFSwapLambdaMove>0.0) move="CFCMC swap";
+      else if(Components[i].FractionOfCBCFSwapLambdaMove>0.0) move="CB/CFCMC swap";
+      else if(Components[i].FractionOfCFWidomLambdaMove>0.0) move="CFCMC Widom";
+      else if(Components[i].FractionOfCFGibbsChangeMove>0.0) move="CFCMC Gibbs particle transfer";
+      else if(Components[i].FractionOfCBCFGibbsChangeMove>0.0) move="CB/CFCMC Gibbs particle transfer";
+      else if(Components[i].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0) move="CFCMC Gibbs swap fractional molecule";
+      else if(Components[i].FractionOfCFGibbsLambdaChangeMove>0.0) move="CFCMC Gibbs lambda change";
+      else if(Components[i].FractionOfCFGibbsFractionalToIntegerMove>0.0) move="CFCMC Gibbs fractional-to-integer";
+      else if(Components[i].FractionOfExchangeFractionalParticleMove>0.0) move="exchange fractional particle";
+      else if(Components[i].FractionOfCFCRXMCLambdaChangeMove>0.0) move="reaction (CFC-RXMC)";
+      else if(Components[i].FractionOfGibbsIdentityChangeMove>0.0) move="Gibbs identity change";
+      else if(CellMoves&&(Components[i].NumberOfAtoms>1)) move="volume, box-shape or Gibbs-volume";
+      else if((ProbabilityHybridNVEMove>0.0)||(ProbabilityHybridNPHMove>0.0)||(ProbabilityHybridNPHPRMove>0.0)) move="hybrid MC/MD";
+      else if(ProbabilityChiralInversionMove>0.0) move="chiral inversion";
+      else if((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+              ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+        move="alchemical transformation or Widom-osmostat";
+      else if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+      {
+        for(k=0;k<NumberOfReactions;k++)
+          if((ReactantsStoichiometry[k][i]>0)||(ProductsStoichiometry[k][i]>0)) move="reaction (CFC-RXMC)";
+      }
+      // Gibbs identity changes of other components into this one
+      if(move==NULL)
+      {
+        for(k=0;k<NumberOfComponents;k++)
+          if(Components[k].FractionOfGibbsIdentityChangeMove>0.0)
+            for(l=0;l<Components[k].NumberOfGibbsIdentityChanges;l++)
+              if(Components[k].GibbsIdentityChanges[l]==i) move="Gibbs identity change (from another component)";
+      }
+      if(move!=NULL)
+      {
+        fprintf(stderr, "ERROR: component '%s' uses biased sampling ('BiasingMethod'), and the %s move does not include the bias\n",
+                Components[i].Name,move);
+        fprintf(stderr, "       weight in its acceptance rule. Biased sampling is supported with the translation, random-translation,\n");
+        fprintf(stderr, "       rotation, random-rotation, (partial) reinsertion, reinsertion-in-place, in-plane reinsertion, swap, identity-\n");
+        fprintf(stderr, "       change, Gibbs particle-transfer, Widom and parallel-tempering moves (and volume moves for single atoms).\n");
+        exit(1);
+      }
+    }
+  }
+
+  // fixed adsorbate and cation molecules, atoms and groups ('FixedAdsorbate...'/'FixedCation...', 'Active...',
+  // 'AdsorbateFixedInitialization'/'CationFixedInitialization', or the restart file): the Monte Carlo moves do not look at the fixed
+  // flags and move, regrow, delete or convert such molecules. With Ewald the structure factors of the fixed sites are moreover stored
+  // once at the start ('PrecomputeFixedEwaldContributions') and left out of the full Fourier sum, so they no longer match the
+  // positions (energy drift, and a ghost charge after a deletion). Refused for the components whose molecules the Monte Carlo moves
+  // change; the hybrid MC/MD moves integrate with the fixed flags, and components without such moves are allowed.
+  if(MonteCarloMovesAreRun())
+  {
+    int sys,m,k,l,type,moved;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+    {
+      for(m=0;m<NumberOfAdsorbateMolecules[sys]+NumberOfCationMolecules[sys];m++)
+      {
+        int cation=(m>=NumberOfAdsorbateMolecules[sys]);
+        int mol=cation?m-NumberOfAdsorbateMolecules[sys]:m;
+        ATOM *atoms=cation?Cations[sys][mol].Atoms:Adsorbates[sys][mol].Atoms;
+        GROUP *groups=cation?Cations[sys][mol].Groups:Adsorbates[sys][mol].Groups;
+        int nr_atoms=cation?Cations[sys][mol].NumberOfAtoms:Adsorbates[sys][mol].NumberOfAtoms;
+        int fixed=FALSE;
+
+        type=cation?Cations[sys][mol].Type:Adsorbates[sys][mol].Type;
+        for(k=0;k<nr_atoms;k++)
+          if(atoms[k].Fixed.x||atoms[k].Fixed.y||atoms[k].Fixed.z) fixed=TRUE;
+        for(k=0;k<Components[type].NumberOfGroups;k++)
+          if(Components[type].Groups[k].Rigid&&
+             (groups[k].FixedCenterOfMass.x||groups[k].FixedCenterOfMass.y||groups[k].FixedCenterOfMass.z||
+              groups[k].FixedOrientation.x||groups[k].FixedOrientation.y||groups[k].FixedOrientation.z)) fixed=TRUE;
+        if(!fixed) continue;
+
+        moved=((Components[type].FractionOfTranslationMove>0.0)||(Components[type].FractionOfRandomTranslationMove>0.0)||
+               (Components[type].FractionOfRotationMove>0.0)||(Components[type].FractionOfRandomRotationMove>0.0)||
+               (Components[type].FractionOfPartialReinsertionMove>0.0)||(Components[type].FractionOfReinsertionMove>0.0)||
+               (Components[type].FractionOfReinsertionInPlaceMove>0.0)||(Components[type].FractionOfReinsertionInPlaneMove>0.0)||
+               (Components[type].FractionOfIdentityChangeMove>0.0)||(Components[type].FractionOfSwapMove>0.0)||
+               (Components[type].FractionOfCFSwapLambdaMove>0.0)||(Components[type].FractionOfCBCFSwapLambdaMove>0.0)||
+               (Components[type].FractionOfGibbsChangeMove>0.0)||(Components[type].FractionOfGibbsIdentityChangeMove>0.0)||
+               (Components[type].FractionOfCFGibbsChangeMove>0.0)||(Components[type].FractionOfCBCFGibbsChangeMove>0.0)||
+               (Components[type].FractionOfExchangeFractionalParticleMove>0.0)||
+               (Components[type].FractionOfCFGibbsSwapFractionalMoleculeToOtherBoxMove>0.0)||
+               (Components[type].FractionOfCFGibbsLambdaChangeMove>0.0)||(Components[type].FractionOfCFGibbsFractionalToIntegerMove>0.0)||
+               (Components[type].FractionOfCFCRXMCLambdaChangeMove>0.0)||
+               ((ProbabilityChiralInversionMove>0.0)&&((type==ParallelMolFractionComponentA)||(type==ParallelMolFractionComponentB)))||
+               ((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+                ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0))));
+        if((NumberOfReactions>0)&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+          for(l=0;l<NumberOfReactions;l++)
+            if((ReactantsStoichiometry[l][type]>0)||(ProductsStoichiometry[l][type]>0)) moved=TRUE;
+        if(moved)
+        {
+          fprintf(stderr, "ERROR: system %d: %s molecule %d of component '%s' has fixed atoms or groups ('Fixed%s...'/'Active%s...',\n",
+                  sys,cation?"cation":"adsorbate",mol,Components[type].Name,cation?"Cation":"Adsorbate",cation?"Cation":"Adsorbate");
+          fprintf(stderr, "       '%sFixedInitialization', or the restart file), but Monte Carlo moves act on this component and do not honour\n",
+                  cation?"Cation":"Adsorbate");
+          fprintf(stderr, "       the fixed flags (with Ewald the structure factors of the fixed sites are moreover pre-computed). Set the Monte\n");
+          fprintf(stderr, "       Carlo move probabilities of this component to zero, or remove the fixed keywords.\n");
+          exit(1);
+        }
+      }
+    }
+  }
+
+  // the in-plane bend 'MM3_IN_PLANE_BEND' is not implemented in the Hessian routines (minimization, numerical derivatives, spectra,
+  // phonon dispersion) and the Born-term routines (elastic constants): they abort with 'TO BE DONE'/'not implemented'
+  if((SimulationType==MINIMIZATION)||(SimulationType==GLOBAL_MINIMIZATION)||(SimulationType==NUMERICAL)||
+     (SimulationType==SPECTRA)||(SimulationType==PHONON_DISPERSION)||ComputeBornTerm)
+  {
+    int f1,sys,k;
+
+    for(sys=0;sys<NumberOfSystems;sys++)
+      for(f1=0;f1<Framework[sys].NumberOfFrameworks;f1++)
+        if(Framework[sys].FrameworkModels[f1]==FLEXIBLE)
+          for(k=0;k<Framework[sys].NumberOfBends[f1];k++)
+            if(Framework[sys].BendType[f1][k]==MM3_IN_PLANE_BEND)
+            {
+              fprintf(stderr, "ERROR: framework %d of system %d has an 'MM3_IN_PLANE_BEND' bend, which is not implemented in the second\n",f1,sys);
+              fprintf(stderr, "       derivatives (minimization, numerical derivatives, spectra, phonon dispersion) and the Born term (elastic constants).\n");
+              exit(1);
+            }
+    for(i=0;i<NumberOfComponents;i++)
+      for(k=0;k<Components[i].NumberOfBends;k++)
+        if(Components[i].BendType[k]==MM3_IN_PLANE_BEND)
+        {
+          fprintf(stderr, "ERROR: component '%s' has an 'MM3_IN_PLANE_BEND' bend, which is not implemented in the second derivatives\n",
+                  Components[i].Name);
+          fprintf(stderr, "       (minimization, numerical derivatives, spectra, phonon dispersion) and the Born term (elastic constants).\n");
+          exit(1);
+        }
   }
 
   // the in-plane reinsertion ('ReinsertionInPlaneAdsorbateMove/CationMove') only implements the Cartesian translation directions

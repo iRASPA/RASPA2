@@ -4951,8 +4951,8 @@ void CalculateAdsorbateBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
           if(Components[Type].BendType[i]==MM3_IN_PLANE_BEND)
           {
-            fprintf(stderr, "TO BE DONE!\n");
-            exit(0);
+            fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Hessian routines\n");
+            exit(1);
           }
           DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           if(SinTheta<1.0e-3) MM3AngleNearSingular(parms[0],parms[1],Theta-parms[1],&DF);
@@ -5411,8 +5411,8 @@ void CalculateCationBendHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX HessianM
           DF=parms[0]*RAD2DEG*(2.0-(3.0*0.014-(4.0*5.6e-5-(5.0*7.0e-7-6.0*2.2e-8*temp)*temp)*temp)*temp)*temp*DTDX;
           if(Components[Type].BendType[i]==MM3_IN_PLANE_BEND)
           {
-            fprintf(stderr, "TO BE DONE!\n");
-            exit(0);
+            fprintf(stderr, "ERROR: 'MM3_IN_PLANE_BEND' not implemented in the Hessian routines\n");
+            exit(1);
           }
           DDF=parms[0]*SQR(RAD2DEG)*(2.0-(6.0*0.014-(12.0*5.6e-5-(20.0*7.0e-7-30.0*2.2e-8*temp)*temp)*temp)*temp)*SQR(DTDX)+DF*CosTheta*SQR(DTDX);
           if(SinTheta<1.0e-3) MM3AngleNearSingular(parms[0],parms[1],Theta-parms[1],&DF);
@@ -5757,37 +5757,31 @@ void CalculateAdsorbateTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX He
       vec_u.x=posB.x-posC.x;
       vec_u.y=posB.y-posC.y;
       vec_u.z=posB.z-posC.z;
-      vec_u=ApplyBoundaryCondition(vec_u);
       u=sqrt(SQR(vec_u.x)+SQR(vec_u.y)+SQR(vec_u.z));
 
       vec_v.x=posD.x-posC.x;
       vec_v.y=posD.y-posC.y;
       vec_v.z=posD.z-posC.z;
-      vec_v=ApplyBoundaryCondition(vec_v);
       v=sqrt(SQR(vec_v.x)+SQR(vec_v.y)+SQR(vec_v.z));
 
       vec_w.x=posA.x-posB.x;
       vec_w.y=posA.y-posB.y;
       vec_w.z=posA.z-posB.z;
-      vec_w=ApplyBoundaryCondition(vec_w);
       w=sqrt(SQR(vec_w.x)+SQR(vec_w.y)+SQR(vec_w.z));
 
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
@@ -6584,37 +6578,31 @@ void CalculateCationTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATRIX Hessi
       vec_u.x=posB.x-posC.x;
       vec_u.y=posB.y-posC.y;
       vec_u.z=posB.z-posC.z;
-      vec_u=ApplyBoundaryCondition(vec_u);
       u=sqrt(SQR(vec_u.x)+SQR(vec_u.y)+SQR(vec_u.z));
 
       vec_v.x=posD.x-posC.x;
       vec_v.y=posD.y-posC.y;
       vec_v.z=posD.z-posC.z;
-      vec_v=ApplyBoundaryCondition(vec_v);
       v=sqrt(SQR(vec_v.x)+SQR(vec_v.y)+SQR(vec_v.z));
 
       vec_w.x=posA.x-posB.x;
       vec_w.y=posA.y-posB.y;
       vec_w.z=posA.z-posB.z;
-      vec_w=ApplyBoundaryCondition(vec_w);
       w=sqrt(SQR(vec_w.x)+SQR(vec_w.y)+SQR(vec_w.z));
 
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
@@ -7409,37 +7397,31 @@ void CalculateAdsorbateImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_M
       vec_u.x=posB.x-posC.x;
       vec_u.y=posB.y-posC.y;
       vec_u.z=posB.z-posC.z;
-      vec_u=ApplyBoundaryCondition(vec_u);
       u=sqrt(SQR(vec_u.x)+SQR(vec_u.y)+SQR(vec_u.z));
 
       vec_v.x=posD.x-posC.x;
       vec_v.y=posD.y-posC.y;
       vec_v.z=posD.z-posC.z;
-      vec_v=ApplyBoundaryCondition(vec_v);
       v=sqrt(SQR(vec_v.x)+SQR(vec_v.y)+SQR(vec_v.z));
 
       vec_w.x=posA.x-posB.x;
       vec_w.y=posA.y-posB.y;
       vec_w.z=posA.z-posB.z;
-      vec_w=ApplyBoundaryCondition(vec_w);
       w=sqrt(SQR(vec_w.x)+SQR(vec_w.y)+SQR(vec_w.z));
 
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
@@ -8194,37 +8176,31 @@ void CalculateCationImproperTorsionHessian(REAL *Energy,REAL* Gradient,REAL_MATR
       vec_u.x=posB.x-posC.x;
       vec_u.y=posB.y-posC.y;
       vec_u.z=posB.z-posC.z;
-      vec_u=ApplyBoundaryCondition(vec_u);
       u=sqrt(SQR(vec_u.x)+SQR(vec_u.y)+SQR(vec_u.z));
 
       vec_v.x=posD.x-posC.x;
       vec_v.y=posD.y-posC.y;
       vec_v.z=posD.z-posC.z;
-      vec_v=ApplyBoundaryCondition(vec_v);
       v=sqrt(SQR(vec_v.x)+SQR(vec_v.y)+SQR(vec_v.z));
 
       vec_w.x=posA.x-posB.x;
       vec_w.y=posA.y-posB.y;
       vec_w.z=posA.z-posB.z;
-      vec_w=ApplyBoundaryCondition(vec_w);
       w=sqrt(SQR(vec_w.x)+SQR(vec_w.y)+SQR(vec_w.z));
 
       Dab.x=posA.x-posB.x;
       Dab.y=posA.y-posB.y;
       Dab.z=posA.z-posB.z;
-      Dab=ApplyBoundaryCondition(Dab);
 
       Dcb.x=posC.x-posB.x;
       Dcb.y=posC.y-posB.y;
       Dcb.z=posC.z-posB.z;
-      Dcb=ApplyBoundaryCondition(Dcb);
       rbc=sqrt(SQR(Dcb.x)+SQR(Dcb.y)+SQR(Dcb.z));
       Dcb.x/=rbc; Dcb.y/=rbc; Dcb.z/=rbc;
 
       Ddc.x=posD.x-posC.x;
       Ddc.y=posD.y-posC.y;
       Ddc.z=posD.z-posC.z;
-      Ddc=ApplyBoundaryCondition(Ddc);
 
       dot_ab=Dab.x*Dcb.x+Dab.y*Dcb.y+Dab.z*Dcb.z;
       dot_cd=Ddc.x*Dcb.x+Ddc.y*Dcb.y+Ddc.z*Dcb.z;
@@ -10465,33 +10441,28 @@ void CalculateCationInversionBendForces(int m,int i,VECTOR posA,VECTOR posB,VECT
   Rab.x=posA.x-posB.x;
   Rab.y=posA.y-posB.y;
   Rab.z=posA.z-posB.z;
-  Rab=ApplyBoundaryCondition(Rab);
   rab2=Rab.x*Rab.x+Rab.y*Rab.y+Rab.z*Rab.z;
   rrab=sqrt(rab2);
 
   Rbc.x=posC.x-posB.x;
   Rbc.y=posC.y-posB.y;
   Rbc.z=posC.z-posB.z;
-  Rbc=ApplyBoundaryCondition(Rbc);
   rbc2=Rbc.x*Rbc.x+Rbc.y*Rbc.y+Rbc.z*Rbc.z;
   rrbc=sqrt(rbc2);
 
   Rbd.x=posD.x-posB.x;
   Rbd.y=posD.y-posB.y;
   Rbd.z=posD.z-posB.z;
-  Rbd=ApplyBoundaryCondition(Rbd);
   rbd2=Rbd.x*Rbd.x+Rbd.y*Rbd.y+Rbd.z*Rbd.z;
 
   Rac.x=posC.x-posA.x;
   Rac.y=posC.y-posA.y;
   Rac.z=posC.z-posA.z;
-  Rac=ApplyBoundaryCondition(Rac);
   rac2=Rac.x*Rac.x+Rac.y*Rac.y+Rac.z*Rac.z;
 
   Rad.x=posD.x-posA.x;
   Rad.y=posD.y-posA.y;
   Rad.z=posD.z-posA.z;
-  Rad=ApplyBoundaryCondition(Rad);
   rad2=Rad.x*Rad.x+Rad.y*Rad.y+Rad.z*Rad.z;
 
   switch(Components[Type].InversionBendType[i])

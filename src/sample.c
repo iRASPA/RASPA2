@@ -3059,6 +3059,9 @@ void SampleFreeEnergyProfile(int Switch)
 
             }
 
+            // relative to the ideal gas (as the Widom Henry coefficient): the profile is -ln(<W>/W_IG), with W_IG the
+            // Rosenbluth weight of the isolated chain ('IdealGasRosenbluthWeight', 1 by default)
+            value/=IdealGasRosenBluth;
 
             switch(FreeEnergyMappingType[CurrentSystem])
             {
