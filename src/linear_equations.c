@@ -216,13 +216,13 @@ int fzyfsz(int n,REAL *md,REAL *ud1,REAL *ud2,REAL *cmd,
 
   //  Factor A = C * B.
   cmd[1]=md[1];
-  if(!(cmd[1]>4.0*DBL_EPSILON)) return (1); // also catches NaN pivots
+  if(!(cmd[1]>4.0*DBL_EPSILON)||!isfinite(cmd[1])) return (1); // also catches NaN and infinite pivots
   bud_1[1]=ud1[1]/cmd[1];
   brs_2[1]=ud2[n-1]/cmd[1];
   brs_1[1]=ud1[n]/cmd[1];
   cld_1[2]=ud1[1];
   cmd[2]=md[2]-cld_1[2]*bud_1[1];
-  if(!(cmd[2]>4.0*DBL_EPSILON)) return (1); // also catches NaN pivots
+  if(!(cmd[2]>4.0*DBL_EPSILON)||!isfinite(cmd[2])) return (1); // also catches NaN and infinite pivots
   brs_2[2]=-(brs_2[1]*cld_1[2])/cmd[2];
   brs_1[2]=(ud2[n]-cld_1[2]*brs_1[1])/cmd[2];
 
@@ -235,7 +235,7 @@ int fzyfsz(int n,REAL *md,REAL *ud1,REAL *ud2,REAL *cmd,
     bud_1[k]=(ud1[k]-cld_1[k]*bud_2[j])/cmd[k];
     cld_1[i]=ud1[i-1]-cld_2[i]*bud_1[j];
     cmd[i]=md[i]-cld_1[i]*bud_1[k]-cld_2[i]*bud_2[j];
-    if(!(cmd[i]>4.0*DBL_EPSILON)) return (1); // also catches NaN pivots
+    if(!(cmd[i]>4.0*DBL_EPSILON)||!isfinite(cmd[i])) return (1); // also catches NaN and infinite pivots
   }
   for(i=3;i<=n-4;++i)
     brs_2[i]=-(cld_2[i]*brs_2[i-2]+cld_1[i]*brs_2[i-1])/cmd[i];
@@ -272,7 +272,7 @@ int fzyfsz(int n,REAL *md,REAL *ud1,REAL *ud2,REAL *cmd,
   cld_1[n]=ud1[n-1]-h_var_1-cld_l1[n-3]*bud_2[n-3]-cld_2[n]*bud_1[n-2];
 
   cmd[n-1]=md[n-1]-h_var_2-cld_2[n-1]*bud_2[n-3]-cld_1[n-1]*bud_1[n-2];
-  if(!(cmd[n-1]>4.0*DBL_EPSILON)) return (1); // also catches NaN pivots
+  if(!(cmd[n-1]>4.0*DBL_EPSILON)||!isfinite(cmd[n-1])) return (1); // also catches NaN and infinite pivots
 
   bud_1[n-1]=(ud1[n-1]-h_var_3-cld_2[n-1]*brs_1[n-3]
               -cld_1[n-1]*bud_2[n-2])/cmd[n-1];
@@ -280,7 +280,7 @@ int fzyfsz(int n,REAL *md,REAL *ud1,REAL *ud2,REAL *cmd,
   for(h_var_1=0.0,i=1;i<=n-3;++i)
     h_var_1+=cld_l1[i]*brs_1[i];
   cmd[n]=md[n]-h_var_1-cld_2[n]*bud_2[n-2]-cld_1[n]*bud_1[n-1];
-  if(!(cmd[n]>4.0*DBL_EPSILON)) return (1); // also catches NaN pivots
+  if(!(cmd[n]>4.0*DBL_EPSILON)||!isfinite(cmd[n])) return (1); // also catches NaN and infinite pivots
   return (0);
 }
 

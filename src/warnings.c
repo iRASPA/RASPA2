@@ -483,6 +483,24 @@ void CheckForErrors(void)
         fprintf(stderr, "       volume can change (volume- or box-shape moves), but system 0 and %d are different.\n",i);
         exit(1);
       }
+
+      // the configurations are exchanged without testing the blocked pockets of the destination system
+      for(j=0;j<NumberOfComponents;j++)
+      {
+        int different_pockets=(Components[j].BlockPockets[i]!=Components[j].BlockPockets[0]);
+        if(Components[j].BlockPockets[i]&&Components[j].BlockPockets[0])
+          different_pockets=different_pockets||
+            (Components[j].NumberOfBlockCenters[i]!=Components[j].NumberOfBlockCenters[0])||
+            (strcmp(Components[j].BlockPocketsFilename[i],Components[j].BlockPocketsFilename[0])!=0);
+        if(different_pockets)
+        {
+          fprintf(stderr, "ERROR: parallel tempering, hyper parallel tempering and parallel mol-fraction moves require identical blocked\n");
+          fprintf(stderr, "       pockets ('BlockPockets', 'BlockPocketsFilename') in all systems, but component '%s' differs between\n",
+                  Components[j].Name);
+          fprintf(stderr, "       system 0 and %d.\n",i);
+          exit(1);
+        }
+      }
     }
   }
 
@@ -555,6 +573,53 @@ void CheckForErrors(void)
         ComputePSDHistogram[i]=ComputeThermoDynamicFactor[i]=FALSE;
       }
     }
+  }
+
+  // the projected-angles sampler ('ComputeProjectedAngles') needs three atoms per component that define the orientation of the
+  // molecule, but no input sets them: every molecule is skipped and the output contains only zeros
+  for(j=0;j<NumberOfSystems;j++)
+    if(ComputeProjectedAngles[j])
+    {
+      fprintf(stderr, "ERROR: system %d: the projected-angles sampler ('ComputeProjectedAngles yes') is not available in this version\n",j);
+      fprintf(stderr, "       (the orientation atoms of the components can not be defined, and the histograms would only contain zeros).\n");
+      exit(1);
+    }
+
+  // the bend-angle, dihedral-angle and angle-between-planes histograms have no default number of bins and range (both 0):
+  // the bin index is computed as angle*size/range, and the histograms are allocated with this size
+  for(j=0;j<NumberOfSystems;j++)
+  {
+    if(ComputeBendAngleHistograms[j]&&((NumberOfElementsBendAngleHistogram<1)||(MaxRangeBendAngleHistogram<=0.0)))
+    {
+      fprintf(stderr, "ERROR: system %d: 'ComputeBendAngleHistograms yes' needs 'NumberOfElementsBendAngleHistogram' >= 1 (now %d) and\n",
+              j,NumberOfElementsBendAngleHistogram);
+      fprintf(stderr, "       'MaxRangeBendAngleHistogram' > 0 (now %g degrees); there are no default values.\n",(double)MaxRangeBendAngleHistogram);
+      exit(1);
+    }
+    if(ComputeDihedralAngleHistograms[j]&&((NumberOfElementsDihedralAngleHistogram<1)||(MaxRangeDihedralAngleHistogram<=0.0)))
+    {
+      fprintf(stderr, "ERROR: system %d: 'ComputeDihedralAngleHistograms yes' needs 'NumberOfElementsDihedralAngleHistogram' >= 1 (now %d) and\n",
+              j,NumberOfElementsDihedralAngleHistogram);
+      fprintf(stderr, "       'MaxRangeDihedralAngleHistogram' > 0 (now %g degrees); there are no default values.\n",(double)MaxRangeDihedralAngleHistogram);
+      exit(1);
+    }
+    if(ComputeAngleBetweenPlanesHistograms[j]&&((NumberOfElementsAngleBetweenPlanesHistogram<1)||(MaxRangeAngleBetweenPlanesHistogram<=0.0)))
+    {
+      fprintf(stderr, "ERROR: system %d: 'ComputeAngleBetweenPlanesHistograms yes' needs 'NumberOfElementsAngleBetweenPlanesHistogram' >= 1 (now %d)\n",
+              j,NumberOfElementsAngleBetweenPlanesHistogram);
+      fprintf(stderr, "       and 'MaxRangeAngleBetweenPlanesHistogram' > 0 (now %g degrees); there are no default values.\n",
+              (double)MaxRangeAngleBetweenPlanesHistogram);
+      exit(1);
+    }
+  }
+
+  // the CFC-RXMC lambda move bins the reaction lambdas in 'CFCRXMCLambdaHistogramSize' bins (index=(int)(size*lambda), and
+  // the biasing factors and the Wang-Landau histogram are allocated with this size): a size < 1 gives a zero-sized (or failed)
+  // allocation and the index -1 or 0 into it. A restart file can only change it to a value >= 1 ('ReadRestartFile')
+  if((NumberOfReactions>0)&&(RXMCLambdaHistogramSize<1))
+  {
+    fprintf(stderr, "ERROR: 'CFCRXMCLambdaHistogramSize' must be at least 1 (now %d) when reactions are defined\n",RXMCLambdaHistogramSize);
+    exit(1);
   }
 
   // the CFCMC moves bin lambda in 'CFLambdaHistogramSize' bins (index=(int)(size*lambda), and the biasing factors are
@@ -1459,12 +1524,34 @@ void CheckForErrors(void)
       }
     }
 
-    // the molecules that are created or inserted later (free, unless fixed in the component definition)
+    // the molecules that are created or inserted later (free, unless fixed in the component definition): created at start-up,
+    // inserted by swap/CFCMC moves, converted into by (Gibbs) identity changes, created by reactions (RXMC), or inserted as
+    // salt ions or solvent by the alchemical and Widom-osmostat moves (the indices are validated further below)
     for(i=0;i<NumberOfComponents;i++)
     {
       int present=Components[i].Swapable;
       for(sys=0;sys<NumberOfSystems;sys++)
-        if(Components[i].CreateNumberOfMolecules[sys]>0) present=TRUE;
+        if((Components[i].CreateNumberOfMolecules[sys]>0)||Components[i].CFMoleculePresent[sys]||
+           Components[i].RXMCMoleculesPresent[sys]) present=TRUE;
+      for(l=0;l<NumberOfComponents;l++)
+      {
+        if(Components[l].FractionOfIdentityChangeMove>0.0)
+          for(k=0;k<Components[l].NumberOfIdentityChanges;k++)
+            if(Components[l].IdentityChanges[k]==i) present=TRUE;
+        if(Components[l].FractionOfGibbsIdentityChangeMove>0.0)
+          for(k=0;k<Components[l].NumberOfGibbsIdentityChanges;k++)
+            if(Components[l].GibbsIdentityChanges[k]==i) present=TRUE;
+      }
+      if(MonteCarloMovesAreRun()&&(ProbabilityCFCRXMCLambdaChangeMove>0.0))
+        for(l=0;l<NumberOfReactions;l++)
+          if((ReactantsStoichiometry[l][i]>0)||(ProductsStoichiometry[l][i]>0)) present=TRUE;
+      if((SimulationType==MONTE_CARLO)&&(NumberAlchemicalReactions>0)&&
+         ((ProbabilityAlchemicalTransformationMove>0.0)||(ProbabilityWidomOsmostatCalculationMove>0.0)))
+      {
+        if(SolventIndex==i) present=TRUE;
+        for(l=0;l<NumberAlchemicalReactions;l++)
+          if((SaltIndex[l][0]==i)||(SaltIndex[l][1]==i)) present=TRUE;
+      }
       if(!present) continue;
       for(l=0;l<Components[i].NumberOfGroups;l++)
       {

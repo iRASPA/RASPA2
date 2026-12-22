@@ -50,6 +50,7 @@
 #include "rigid.h"
 #include "minimization.h"
 #include "strain_derivatives.h"
+#include "input.h"
 
 
 // an atom is 'fixed' for the Ewald summation (i.e. part of the pre-computed structure factors of
@@ -24088,7 +24089,8 @@ int CalculateEwaldFourierDerivatives(REAL *Energy,REAL* Gradient,REAL_MATRIX Hes
   return 0;
 }
 
-static int versionNumber=2;  // version 2: added the energies of the rigid frameworks ('U...FrameworkRigid')
+static int versionNumber=3;  // version 2: added the energies of the rigid frameworks ('U...FrameworkRigid')
+                             // version 3: added 'EwaldAutomatic' (alpha/k-vectors from EwaldPrecision or from EwaldParameters)
 
 void WriteRestartEwald(FILE *FilePtr)
 {
@@ -24149,6 +24151,9 @@ void WriteRestartEwald(FILE *FilePtr)
   fwrite(UChargeChargeFrameworkRigid,sizeof(REAL),NumberOfSystems,FilePtr);
   fwrite(UChargeBondDipoleFrameworkRigid,sizeof(REAL),NumberOfSystems,FilePtr);
   fwrite(UBondDipoleBondDipoleFrameworkRigid,sizeof(REAL),NumberOfSystems,FilePtr);
+
+  // added in version 3
+  fwrite(&EwaldAutomatic,sizeof(int),1,FilePtr);
 
   Check=123456789.0;
   fwrite(&Check,1,sizeof(REAL),FilePtr);
@@ -24229,6 +24234,11 @@ void ReadRestartEwald(FILE *FilePtr)
     fread(UChargeBondDipoleFrameworkRigid,sizeof(REAL),NumberOfSystems,FilePtr);
     fread(UBondDipoleBondDipoleFrameworkRigid,sizeof(REAL),NumberOfSystems,FilePtr);
   }
+
+  // whether alpha was computed from EwaldPrecision or given by EwaldParameters (not present in restart-files of
+  // version 1 and 2: then the value set by the input file is kept; the restored 'Alpha' is used in any case)
+  if(readversionNumber>=3)
+    fread(&EwaldAutomatic,sizeof(int),1,FilePtr);
 
   fread(&Check,1,sizeof(REAL),FilePtr);
   if(fabs(Check-123456789.0)>1e-10)

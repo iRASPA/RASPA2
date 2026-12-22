@@ -171,10 +171,16 @@ void InitializeFileAlchemicalWork(int Size)
 {	
 	int i;
 		
+	// the routine is called for every pressure of an isotherm (also after a crash-restart, where 'ContinueAfterCrash'
+	// stays TRUE for the following pressures and 'Size' is 0): close the previous file
+	if(OutputOsmostatFilePtr)
+	{
+		fclose(OutputOsmostatFilePtr);
+		OutputOsmostatFilePtr=NULL;
+	}
+
 	if(ContinueAfterCrash==FALSE) 
 	{
-		// (the routine is called for every pressure of an isotherm: close the previous file)
-		if(OutputOsmostatFilePtr) fclose(OutputOsmostatFilePtr);
 		OutputOsmostatFilePtr=fopen("AlchemicalWork.txt","w");
 		if(!OutputOsmostatFilePtr)
 		{
@@ -209,6 +215,7 @@ void InitializeFileAlchemicalWork(int Size)
 		if(!BufferOutputOsmostatFilePtr)
 		{
 		  fprintf(stderr,"Error: cannot open 'AlchemicalWorkbuffer.txt' for writing\n");
+		  fclose(ReadOutputOsmostatFilePtr);
 		  exit(-1);
 		}
 		
@@ -218,6 +225,9 @@ void InitializeFileAlchemicalWork(int Size)
 		  if(!fgets(line,1024,ReadOutputOsmostatFilePtr)) break;
 		  fprintf(BufferOutputOsmostatFilePtr,"%s",line);
 		}	
+		// an empty file of the crashed run: write the header
+		if(i==0)
+		  fprintf(BufferOutputOsmostatFilePtr,"Widom_step\t\tAlchemical_work(k)\t\tAlchemical_work(kJ/mol)\n");
 		
 		fclose(BufferOutputOsmostatFilePtr);
 		fclose(ReadOutputOsmostatFilePtr);

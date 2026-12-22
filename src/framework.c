@@ -3628,7 +3628,7 @@ void ReadFrameworkDefinitionCSSR(void)
 
 void WriteFrameworkDefinitionCSSR(char *string)
 {
-  int j;
+  int j,nr_written;
   REAL A,B,C;
   VECTOR pos;
   char buffer[256];
@@ -3679,9 +3679,13 @@ void WriteFrameworkDefinitionCSSR(char *string)
 
         if(SpaceGroupData[Framework[CurrentSystem].SpaceGroupIdentifier[CurrentFramework]].Number==1)
         {
-          fprintf(FilePtr,"%4d   %d %s\n",Framework[CurrentSystem].TotalNumberOfAtoms,0,"Created by Raspa-1.0");
-          fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[0],
-                  Framework[CurrentSystem].Name[0]);
+          // the header lists the number of atoms written to this file (this framework, 'PrintToPDB' atoms only)
+          nr_written=0;
+          for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
+            if(PseudoAtoms[Framework[CurrentSystem].Atoms[CurrentFramework][j].Type].PrintToPDB) nr_written++;
+          fprintf(FilePtr,"%4d   %d %s\n",nr_written,0,"Created by Raspa-1.0");
+          fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[CurrentFramework],
+                  Framework[CurrentSystem].Name[CurrentFramework]);
           SerialNumber=1;
           for(j=0;j<Framework[CurrentSystem].NumberOfAtoms[CurrentFramework];j++)
           {
@@ -3707,9 +3711,12 @@ void WriteFrameworkDefinitionCSSR(char *string)
         }
         else
         {
-          fprintf(FilePtr,"%4d   %d %s\n",Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework],0,"Created by Raspa-1.0");
-          fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[0],
-                  Framework[CurrentSystem].Name[0]);
+          nr_written=0;
+          for(j=0;j<Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework];j++)
+            if(PseudoAtoms[Framework[CurrentSystem].AtomsAsymmetric[CurrentFramework][j].Type].PrintToPDB) nr_written++;
+          fprintf(FilePtr,"%4d   %d %s\n",nr_written,0,"Created by Raspa-1.0");
+          fprintf(FilePtr,"     0 %s         : %s\n",Framework[CurrentSystem].Name[CurrentFramework],
+                  Framework[CurrentSystem].Name[CurrentFramework]);
           SerialNumber=1;
           for(j=0;j<Framework[CurrentSystem].NumberOfAsymmetricAtoms[CurrentFramework];j++)
           {
@@ -3874,7 +3881,7 @@ void WriteFrameworkDefinitionGulp(char *string)
         fprintf(FilePtr,"opti prop conp full nosymmetry phonon\n");
         fprintf(FilePtr,"gmax % g\n",MaxGradientTolerance);
         fprintf(FilePtr,"accuracy %g\n",-log10(EwaldPrecision));
-        fprintf(FilePtr,"pressure % g\n",1e9*therm_baro_stats.ExternalPressure[CurrentSystem][0]);
+        fprintf(FilePtr,"pressure % g\n",(double)(therm_baro_stats.ExternalPressure[CurrentSystem][CurrentIsothermPressure]*PRESSURE_CONVERSION_FACTOR*1e-9));  // GPa
         fprintf(FilePtr,"switch_min rfo gnorm 50.0\n\n");
         fprintf(FilePtr,"cell\n");
         fprintf(FilePtr,"%g %g %g %g %g %g\n",
@@ -4012,7 +4019,7 @@ void WriteFrameworkDefinitionVASP(char *string)
         snprintf(buffer,sizeof(buffer),"Movies/System_%d/Framework_%d_%s%s.vasp",CurrentSystem,CurrentFramework,string,FileNameAppend);
         FilePtr=fopen(buffer,"w");
 
-        fprintf(FilePtr,"# %s\n",Framework[CurrentSystem].Name[0]);
+        fprintf(FilePtr,"# %s\n",Framework[CurrentSystem].Name[CurrentFramework]);
 /*
         for(i=0;i<NumberOfPseudoAtoms;i++)
         {
@@ -5681,17 +5688,18 @@ void RecomputeFrameworkMass(void)
 
 void SubstituteAtoms(void)
 {
-  int i,j,k,nr,f1;
+  int i,j,k,nr,f1,NumberOfSingleSubstitutionsDone;
   int TypeSource,TypeDest;
   int index,index2,count;
 
   count=0;
   NumberOfRandomSubstitutions=0;
   for(i=0;i<NumberOfSubstitutionRules;i++)
-    NumberOfRandomSubstitutions+=atoi(SubstitutionFrameworkAtoms[i][0]);
+    NumberOfRandomSubstitutions+=MAX2(0,atoi(SubstitutionFrameworkAtoms[i][0]));
   NumberOfSubstitutions=NumberOfSingleSubstitutionRules+NumberOfRandomSubstitutions;
 
-  ListOfAtomSubstitutions=(int(*)[3])calloc(NumberOfSubstitutions,sizeof(int[3]));
+  ListOfAtomSubstitutions=(int(*)[3])calloc(MAX2(1,NumberOfSubstitutions),sizeof(int[3]));
+
 
   for(i=0;i<NumberOfSingleSubstitutionRules;i++)
   {
@@ -5713,7 +5721,9 @@ void SubstituteAtoms(void)
             Framework[CurrentSystem].Atoms[f1][j].Modified=TRUE;
             Framework[CurrentSystem].Atoms[f1][j].OriginalType=TypeSource;
             Framework[CurrentSystem].Atoms[f1][j].Charge=PseudoAtoms[TypeDest].Charge1;
+            NumberOfPseudoAtomsCount[CurrentSystem][TypeDest]++;
             NumberOfPseudoAtomsType[CurrentSystem][TypeDest]++;
+            NumberOfPseudoAtomsCount[CurrentSystem][TypeSource]--;
             NumberOfPseudoAtomsType[CurrentSystem][TypeSource]--;
 
             ListOfAtomSubstitutions[count][0]=index2;
@@ -5731,6 +5741,7 @@ void SubstituteAtoms(void)
     }
     done1:;
   }
+  NumberOfSingleSubstitutionsDone=count;
 
   // the remaining atoms can be randomly substituted
   for(i=0;i<NumberOfSubstitutionRules;i++)
@@ -5742,7 +5753,8 @@ void SubstituteAtoms(void)
     if(nr>NumberOfPseudoAtomsType[CurrentSystem][TypeSource])
       nr=NumberOfPseudoAtomsType[CurrentSystem][TypeSource];
 
-    do
+    // no substitution for 'RandomlySubstitute 0 ...' (the list has no entry for it)
+    while(nr>0)
     {
       // substitute the 'k-th' atom of type 'source' by type 'dest'
       k=RandomNumber()*NumberOfPseudoAtomsType[CurrentSystem][TypeSource];;
@@ -5761,7 +5773,9 @@ void SubstituteAtoms(void)
               Framework[CurrentSystem].Atoms[f1][j].Modified=TRUE;
               Framework[CurrentSystem].Atoms[f1][j].OriginalType=TypeSource;
               Framework[CurrentSystem].Atoms[f1][j].Charge=PseudoAtoms[TypeDest].Charge1;
+              NumberOfPseudoAtomsCount[CurrentSystem][TypeDest]++;
               NumberOfPseudoAtomsType[CurrentSystem][TypeDest]++;
+              NumberOfPseudoAtomsCount[CurrentSystem][TypeSource]--;
               NumberOfPseudoAtomsType[CurrentSystem][TypeSource]--;
               ListOfAtomSubstitutions[count][0]=index2;
               ListOfAtomSubstitutions[count][1]=TypeSource;
@@ -5778,8 +5792,11 @@ void SubstituteAtoms(void)
       }
       done: nr--;
     }
-    while(nr>0);
   }
+
+  // only the substitutions that were done are listed (a rule can ask for more atoms than there are)
+  NumberOfSubstitutions=count;
+  NumberOfRandomSubstitutions=count-NumberOfSingleSubstitutionsDone;
 }
 
 
@@ -6353,7 +6370,9 @@ void ReadBlockingPockets(void)
               vec.y=(tempr.y+k)/NumberOfUnitCells[CurrentSystem].y+Framework[CurrentSystem].ShiftUnitCell[0].y;
               vec.z=(tempr.z+l)/NumberOfUnitCells[CurrentSystem].z+Framework[CurrentSystem].ShiftUnitCell[0].z;
 
-              Components[CurrentComponent].BlockCenters[CurrentSystem][index]=ConvertFromABCtoXYZ(vec);
+              // stored as fractional coordinates of the simulation cell; converted with the current cell when used,
+              // so the pockets follow volume/box-shape changes and a deformed box read from a restart file
+              Components[CurrentComponent].BlockCenters[CurrentSystem][index]=vec;
               Components[CurrentComponent].BlockDistance[CurrentSystem][index]=temp;
 
               index++;
@@ -6376,7 +6395,7 @@ void ReadBlockingPockets(void)
 int BlockedPocket(VECTOR pos)
 {
   int i;
-  VECTOR dr;
+  VECTOR dr,center;
   REAL r;
 
   if(NumberOfComponents==0) return FALSE;
@@ -6388,9 +6407,10 @@ int BlockedPocket(VECTOR pos)
     {
       for(i=0;i<Components[CurrentComponent].NumberOfBlockCenters[CurrentSystem];i++)
       {
-        dr.x=Components[CurrentComponent].BlockCenters[CurrentSystem][i].x-pos.x;
-        dr.y=Components[CurrentComponent].BlockCenters[CurrentSystem][i].y-pos.y;
-        dr.z=Components[CurrentComponent].BlockCenters[CurrentSystem][i].z-pos.z;
+        center=ConvertFromABCtoXYZ(Components[CurrentComponent].BlockCenters[CurrentSystem][i]);
+        dr.x=center.x-pos.x;
+        dr.y=center.y-pos.y;
+        dr.z=center.z-pos.z;
         dr=ApplyBoundaryConditionUnitCell(dr);
         r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
@@ -6409,9 +6429,10 @@ int BlockedPocket(VECTOR pos)
       // molecules are blocked when inside any of the block-pockets
       for(i=0;i<Components[CurrentComponent].NumberOfBlockCenters[CurrentSystem];i++)
       {
-        dr.x=Components[CurrentComponent].BlockCenters[CurrentSystem][i].x-pos.x;
-        dr.y=Components[CurrentComponent].BlockCenters[CurrentSystem][i].y-pos.y;
-        dr.z=Components[CurrentComponent].BlockCenters[CurrentSystem][i].z-pos.z;
+        center=ConvertFromABCtoXYZ(Components[CurrentComponent].BlockCenters[CurrentSystem][i]);
+        dr.x=center.x-pos.x;
+        dr.y=center.y-pos.y;
+        dr.z=center.z-pos.z;
         dr=ApplyBoundaryConditionUnitCell(dr);
         r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
 
@@ -6432,14 +6453,15 @@ int BlockedPocket(VECTOR pos)
 int BlockedPocketGridTest(VECTOR pos)
 {
   int i;
-  VECTOR dr;
+  VECTOR dr,center;
   REAL r;
 
   for(i=0;i<Components[CurrentComponent].NumberOfBlockCenters[CurrentSystem];i++)
   {
-    dr.x=Components[CurrentComponent].BlockCenters[CurrentSystem][i].x-pos.x;
-    dr.y=Components[CurrentComponent].BlockCenters[CurrentSystem][i].y-pos.y;
-    dr.z=Components[CurrentComponent].BlockCenters[CurrentSystem][i].z-pos.z;
+    center=ConvertFromABCtoXYZ(Components[CurrentComponent].BlockCenters[CurrentSystem][i]);
+    dr.x=center.x-pos.x;
+    dr.y=center.y-pos.y;
+    dr.z=center.z-pos.z;
     dr=ApplyBoundaryConditionUnitCell(dr);
     r=sqrt(SQR(dr.x)+SQR(dr.y)+SQR(dr.z));
     if(r<Components[CurrentComponent].BlockDistance[CurrentSystem][i])
@@ -7729,14 +7751,24 @@ void WriteFrameworkDefinitionDLPOLY(void)
   int index;
   INT_VECTOR3 fixed;
   int m,k,l,Type;
+  char directory[256],buffer[512];
 
   // Don't make files and folders when streaming, dammit!
   if (STREAM)
     return;
 
   mkdir("DLPOLY",S_IRWXU);
+  // one directory per system when there are several systems
+  if(NumberOfSystems>1)
+  {
+    snprintf(directory,sizeof(directory),"DLPOLY/System_%d",CurrentSystem);
+    mkdir(directory,S_IRWXU);
+  }
+  else
+    snprintf(directory,sizeof(directory),"DLPOLY");
 
-  FilePtr=fopen("DLPOLY/CONTROL","w");
+  snprintf(buffer,sizeof(buffer),"%s/CONTROL",directory);
+  FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"%s\n",Framework[CurrentSystem].Name[0]);
   fprintf(FilePtr,"\n");
 
@@ -7777,12 +7809,13 @@ void WriteFrameworkDefinitionDLPOLY(void)
 
   fclose(FilePtr);
 
-  FilePtr=fopen("DLPOLY/CONFIG","w");
+  snprintf(buffer,sizeof(buffer),"%s/CONFIG",directory);
+  FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"Raspa-1.0: input files for dlpoly\n");
   fprintf(FilePtr,"%10d%10d\n",2,3);
-  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[0].ax,Box[0].ay,Box[0].az);
-  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[0].bx,Box[0].by,Box[0].bz);
-  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[0].cx,Box[0].cy,Box[0].cz);
+  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[CurrentSystem].ax,Box[CurrentSystem].ay,Box[CurrentSystem].az);
+  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[CurrentSystem].bx,Box[CurrentSystem].by,Box[CurrentSystem].bz);
+  fprintf(FilePtr,"%20.10f%20.10f%20.10f\n",Box[CurrentSystem].cx,Box[CurrentSystem].cy,Box[CurrentSystem].cz);
 
   index=1;
   for(f1=0;f1<Framework[CurrentSystem].NumberOfFrameworks;f1++)
@@ -7844,7 +7877,8 @@ void WriteFrameworkDefinitionDLPOLY(void)
 
 
 
-  FilePtr=fopen("DLPOLY/FIELD","w");
+  snprintf(buffer,sizeof(buffer),"%s/FIELD",directory);
+  FilePtr=fopen(buffer,"w");
   fprintf(FilePtr,"%s\n",Framework[CurrentSystem].Name[0]);
   fprintf(FilePtr,"UNITS Kelvin\n");
   fprintf(FilePtr,"MOLECULES %d\n",1+NumberOfComponents);
@@ -9102,7 +9136,7 @@ int ReadFrameworkDefinition(void)
                               Framework[CurrentSystem].BendArguments[CurrentFramework][index][1]=theta;
                               break;
                             default:
-                              fprintf(stderr, "Undefined Core-Shell Bend potential in routine 'ReadFrameworkDefinition' ('framework.c')\n");
+                              fprintf(stderr, "Undefined Core-Shell Bend potential in routine 'ReadFrameworkDefinition' ('framework.c'): bends on shell atoms must be of type CORE_SHELL_BEND\n");
                               exit(0);
                               break;
                           }
@@ -11200,7 +11234,6 @@ int ReadFrameworkDefinition(void)
     }
   }
 
-  fprintf(stderr, "Number of bonds: %d %d %d\n",Framework[0].NumberOfBonds[0],CurrentSystem,CurrentFramework);
   return 0;
 }
 

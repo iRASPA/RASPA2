@@ -5534,9 +5534,9 @@ void PrintPreSimulationStatusCurrentSystem(int system)
           Components[i].BlockPocketsFilename[system]);
         for(j=0;j<Components[i].NumberOfBlockCenters[system];j++)
           fprintf(FilePtr,"\t\tBlock center: %lf %lf %lf  distance: %lf\n",
-            (double)Components[i].BlockCenters[system][j].x,
-            (double)Components[i].BlockCenters[system][j].y,
-            (double)Components[i].BlockCenters[system][j].z,
+            (double)(Box[system].ax*Components[i].BlockCenters[system][j].x+Box[system].bx*Components[i].BlockCenters[system][j].y+Box[system].cx*Components[i].BlockCenters[system][j].z),
+            (double)(Box[system].ay*Components[i].BlockCenters[system][j].x+Box[system].by*Components[i].BlockCenters[system][j].y+Box[system].cy*Components[i].BlockCenters[system][j].z),
+            (double)(Box[system].az*Components[i].BlockCenters[system][j].x+Box[system].bz*Components[i].BlockCenters[system][j].y+Box[system].cz*Components[i].BlockCenters[system][j].z),
             (double)Components[i].BlockDistance[system][j]);
       }
       else
@@ -6228,7 +6228,7 @@ void PrintPreSimulationStatusCurrentSystem(int system)
 
   if(NumberOfSubstitutions>0)
   {
-    fprintf(FilePtr,"Numnber of Atom-substitutions: %d (%d fixed, then %d random)\n",NumberOfSubstitutions,NumberOfSingleSubstitutionRules,NumberOfRandomSubstitutions);
+    fprintf(FilePtr,"Numnber of Atom-substitutions: %d (%d fixed, then %d random)\n",NumberOfSubstitutions,NumberOfSubstitutions-NumberOfRandomSubstitutions,NumberOfRandomSubstitutions);
     for(i=0;i<NumberOfSubstitutions;i++)
       fprintf(FilePtr,"\tsubstitued the %d-th atom of type %s by type %s\n",ListOfAtomSubstitutions[i][0],
         PseudoAtoms[ListOfAtomSubstitutions[i][1]].Name,PseudoAtoms[ListOfAtomSubstitutions[i][2]].Name);

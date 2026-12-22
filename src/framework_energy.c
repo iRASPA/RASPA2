@@ -4052,7 +4052,7 @@ void CalculateFrameworkShiftEnergyDifferenceCationCharge(void)
 
 // The 1-4 (torsion end-atoms) non-bonded interactions of atom 'atom_id' of the current framework, scaled with
 // 'parms[6]' (VDW) or 'parms[7]' (charge-charge), as in 'CalculateFrameworkIntra[Replica]VDWEnergy' and
-// 'CalculateFrameworkIntra[Replica]ChargeChargeEnergy' (the same positions, exclusion-bit and cutoff-convention).
+// 'CalculateFrameworkIntra[Replica]ChargeChargeEnergy' (the same positions and exclusion-bit; the 1-4 pairs have no cutoff).
 // New=TRUE: current positions, New=FALSE: the reference positions (stored before a framework-change move).
 static REAL FrameworkMove14Energy(int atom_id,int New,int Coulomb)
 {
@@ -4106,14 +4106,12 @@ static REAL FrameworkMove14Energy(int atom_id,int New,int Coulomb)
 
     if(Coulomb)
     {
-      if((!UseReplicas[CurrentSystem])||(rr<CutOffChargeChargeSquared[CurrentSystem]))
-        energy+=parms[7]*COULOMBIC_CONVERSION_FACTOR*Framework[CurrentSystem].Atoms[f1][A].Charge*
+      energy+=parms[7]*COULOMBIC_CONVERSION_FACTOR*Framework[CurrentSystem].Atoms[f1][A].Charge*
                 Framework[CurrentSystem].Atoms[f1][B].Charge/sqrt(rr);
     }
     else
     {
-      if((!UseReplicas[CurrentSystem])||(rr<CutOffVDWSquared))
-        energy+=parms[6]*PotentialValue(Framework[CurrentSystem].Atoms[f1][A].Type,Framework[CurrentSystem].Atoms[f1][B].Type,rr,1.0);
+      energy+=parms[6]*PotentialValue(Framework[CurrentSystem].Atoms[f1][A].Type,Framework[CurrentSystem].Atoms[f1][B].Type,rr,1.0);
     }
   }
   return energy;
@@ -4871,10 +4869,8 @@ int CalculateFrameworkIntraReplicaVDWEnergy(void)
             dr=ApplyBoundaryCondition(dr);
             rr=SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffVDWSquared)
-            {
-              UHostHostVDW[CurrentSystem]+=parms[6]*PotentialValue(typeA,typeB,rr,1.0);
-            }
+            // the 1-4 pairs have no cutoff (as in 'CalculateFrameworkIntraVDWEnergy' and the force, Born and Hessian routines)
+            UHostHostVDW[CurrentSystem]+=parms[6]*PotentialValue(typeA,typeB,rr,1.0);
           }
         }
       }
@@ -4978,11 +4974,10 @@ int CalculateFrameworkIntraReplicaChargeChargeEnergy(void)
             dr=ApplyBoundaryCondition(dr);
             rr= SQR(dr.x)+SQR(dr.y)+SQR(dr.z);
 
-            if(rr<CutOffChargeChargeSquared[CurrentSystem])
-            {
-              r=sqrt(rr);
-              UHostHostChargeChargeReal[CurrentSystem]+=parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
-            }
+            // the 1-4 pairs have no cutoff (as in 'CalculateFrameworkIntraChargeChargeEnergy' and the force, Born and
+            // Hessian routines)
+            r=sqrt(rr);
+            UHostHostChargeChargeReal[CurrentSystem]+=parms[7]*COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB/r;
           }
         }
       }

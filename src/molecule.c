@@ -1041,6 +1041,7 @@ void ComputeInertiaTensorGroups(int comp)
   REAL_MATRIX3x3 eigenvectors,Q;
   VECTOR eigenvalues,dr;
   int atom_nr;
+  int Massless;
   
   for(j=0;j<Components[comp].NumberOfGroups;j++)
   {
@@ -1055,6 +1056,22 @@ void ComputeInertiaTensorGroups(int comp)
       com.y+=Mass*Components[comp].Positions[atom_nr].y;
       com.z+=Mass*Components[comp].Positions[atom_nr].z;
       TotalMass+=Mass;
+    }
+    // a group without mass (allowed in Monte Carlo): use unit weights for the center and the body frame
+    // (the same center as 'UpdateGroupCenterOfMassAdsorbate'/'UpdateGroupCenterOfMassCation')
+    Massless=(!(TotalMass>0.0));
+    if(Massless)
+    {
+      TotalMass=0.0;
+      com.x=com.y=com.z=0.0;
+      for(k=0;k<Components[comp].Groups[j].NumberOfGroupAtoms;k++)
+      {
+        atom_nr=Components[comp].Groups[j].Atoms[k];
+        com.x+=Components[comp].Positions[atom_nr].x;
+        com.y+=Components[comp].Positions[atom_nr].y;
+        com.z+=Components[comp].Positions[atom_nr].z;
+        TotalMass+=1.0;
+      }
     }
     com.x/=TotalMass;
     com.y/=TotalMass;
@@ -1076,7 +1093,7 @@ void ComputeInertiaTensorGroups(int comp)
       dr.y=Components[comp].Positions[atom_nr].y-com.y;
       dr.z=Components[comp].Positions[atom_nr].z-com.z;
 
-      Mass=PseudoAtoms[Components[comp].Type[atom_nr]].Mass;
+      Mass=Massless?1.0:PseudoAtoms[Components[comp].Type[atom_nr]].Mass;
       Components[comp].Groups[j].InertiaTensor.ax+=Mass*dr.x*dr.x;
       Components[comp].Groups[j].InertiaTensor.bx+=Mass*dr.y*dr.x;
       Components[comp].Groups[j].InertiaTensor.cx+=Mass*dr.z*dr.x;
@@ -1108,7 +1125,7 @@ void ComputeInertiaTensorGroups(int comp)
       if(fabs(pos.z)<1e-8) pos.z=0.0;
       Components[comp].Positions[atom_nr]=pos;
       atom_nr=Components[comp].Groups[j].Atoms[k];
-      Mass=PseudoAtoms[Components[comp].Type[atom_nr]].Mass;
+      Mass=Massless?1.0:PseudoAtoms[Components[comp].Type[atom_nr]].Mass;
       Components[comp].Groups[j].InertiaVector.x+=Mass*(SQR(pos.y)+SQR(pos.z));
       Components[comp].Groups[j].InertiaVector.y+=Mass*(SQR(pos.x)+SQR(pos.z));
       Components[comp].Groups[j].InertiaVector.z+=Mass*(SQR(pos.x)+SQR(pos.y));
@@ -4268,6 +4285,20 @@ void UpdateGroupCenterOfMassAdsorbate(int m)
         com.y+=Mass*Adsorbates[CurrentSystem][m].Atoms[A].Position.y;
         com.z+=Mass*Adsorbates[CurrentSystem][m].Atoms[A].Position.z;
       }
+      // a group without mass (allowed in Monte Carlo): the geometric center (as in 'ComputeInertiaTensorGroups')
+      if(!(TotalMass>0.0))
+      {
+        TotalMass=0.0;
+        com.x=com.y=com.z=0.0;
+        for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+        {
+          A=Components[Type].Groups[l].Atoms[i];
+          com.x+=Adsorbates[CurrentSystem][m].Atoms[A].Position.x;
+          com.y+=Adsorbates[CurrentSystem][m].Atoms[A].Position.y;
+          com.z+=Adsorbates[CurrentSystem][m].Atoms[A].Position.z;
+          TotalMass+=1.0;
+        }
+      }
       com.x/=TotalMass;
       com.y/=TotalMass;
       com.z/=TotalMass;
@@ -4299,6 +4330,20 @@ void UpdateGroupCenterOfMassCation(int m)
         com.x+=Mass*Cations[CurrentSystem][m].Atoms[A].Position.x;
         com.y+=Mass*Cations[CurrentSystem][m].Atoms[A].Position.y;
         com.z+=Mass*Cations[CurrentSystem][m].Atoms[A].Position.z;
+      }
+      // a group without mass (allowed in Monte Carlo): the geometric center (as in 'ComputeInertiaTensorGroups')
+      if(!(TotalMass>0.0))
+      {
+        TotalMass=0.0;
+        com.x=com.y=com.z=0.0;
+        for(i=0;i<Components[Type].Groups[l].NumberOfGroupAtoms;i++)
+        {
+          A=Components[Type].Groups[l].Atoms[i];
+          com.x+=Cations[CurrentSystem][m].Atoms[A].Position.x;
+          com.y+=Cations[CurrentSystem][m].Atoms[A].Position.y;
+          com.z+=Cations[CurrentSystem][m].Atoms[A].Position.z;
+          TotalMass+=1.0;
+        }
       }
       com.x/=TotalMass;
       com.y/=TotalMass;
@@ -4594,6 +4639,19 @@ VECTOR GetAdsorbateCenterOfMass(int m)
     }
   }
 
+  // a molecule without mass (allowed in Monte Carlo): the geometric center
+  if(!(TotalMass>0.0))
+  {
+    TotalMass=0.0;
+    com.x=com.y=com.z=0.0;
+    for(i=0;i<Components[Type].NumberOfAtoms;i++)
+    {
+      com.x+=Adsorbates[CurrentSystem][m].Atoms[i].Position.x;
+      com.y+=Adsorbates[CurrentSystem][m].Atoms[i].Position.y;
+      com.z+=Adsorbates[CurrentSystem][m].Atoms[i].Position.z;
+      TotalMass+=1.0;
+    }
+  }
   com.x/=TotalMass;
   com.y/=TotalMass;
   com.z/=TotalMass;
@@ -4771,6 +4829,19 @@ VECTOR GetCationCenterOfMass(int m)
     }
   }
 
+  // a molecule without mass (allowed in Monte Carlo): the geometric center
+  if(!(TotalMass>0.0))
+  {
+    TotalMass=0.0;
+    com.x=com.y=com.z=0.0;
+    for(i=0;i<Components[Type].NumberOfAtoms;i++)
+    {
+      com.x+=Cations[CurrentSystem][m].Atoms[i].Position.x;
+      com.y+=Cations[CurrentSystem][m].Atoms[i].Position.y;
+      com.z+=Cations[CurrentSystem][m].Atoms[i].Position.z;
+      TotalMass+=1.0;
+    }
+  }
   com.x/=TotalMass;
   com.y/=TotalMass;
   com.z/=TotalMass;
@@ -7837,7 +7908,8 @@ void CheckChiralityMolecules(void)
   }
 }
 
-static int versionNumberComponent=2;
+// version 3: 'BlockCenters' are stored in fractional coordinates of the simulation cell (Cartesian before)
+static int versionNumberComponent=3;
 
 void WriteRestartComponent(FILE *FilePtr)
 {
@@ -8384,6 +8456,18 @@ void ReadRestartComponent(FILE *FilePtr)
       Components[i].BlockCenters[j]=(VECTOR*)calloc(Components[i].NumberOfBlockCenters[j],sizeof(VECTOR));
       fread(Components[i].BlockDistance[j],sizeof(REAL),Components[i].NumberOfBlockCenters[j],FilePtr);
       fread(Components[i].BlockCenters[j],sizeof(VECTOR),Components[i].NumberOfBlockCenters[j],FilePtr);
+      // older crash-files store Cartesian block centers: convert to fractional coordinates ('Box' and 'InverseBox' of the
+      // crashed run are already read by 'ReadRestartSimulation')
+      if(readversionNumber<3)
+      {
+        for(k=0;k<Components[i].NumberOfBlockCenters[j];k++)
+        {
+          VECTOR t=Components[i].BlockCenters[j][k];
+          Components[i].BlockCenters[j][k].x=InverseBox[j].ax*t.x+InverseBox[j].bx*t.y+InverseBox[j].cx*t.z;
+          Components[i].BlockCenters[j][k].y=InverseBox[j].ay*t.x+InverseBox[j].by*t.y+InverseBox[j].cy*t.z;
+          Components[i].BlockCenters[j][k].z=InverseBox[j].az*t.x+InverseBox[j].bz*t.y+InverseBox[j].cz*t.z;
+        }
+      }
 
       Components[i].MaximumCBMCChangeBondLength[j]=(REAL*)calloc(Components[i].NumberOfAtoms,sizeof(REAL));
       Components[i].MaximumCBMCChangeBendAngle[j]=(REAL*)calloc(Components[i].NumberOfAtoms,sizeof(REAL));

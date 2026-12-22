@@ -835,9 +835,12 @@ int glsppe(int n,REAL *xn,REAL *fn,REAL *w,int rep,
     // the weights enter as 6/w[i]: they must be positive
     for(i=0;i<=n-1;++i)
       if(!(w[i]>0.0)) return 5;
-    // the knots must be strictly increasing (h[i] enters as 1/h[i], and 'Interval' uses a bisection search)
+    // the knots must be finite and strictly increasing (h[i] enters as 1/h[i], and 'Interval' uses a bisection search)
     for(i=0;i<=n-1;++i)
-      if(!(xn[i+1]>xn[i])) return 6;
+      if(!(xn[i+1]>xn[i])||!isfinite(xn[i])||!isfinite(xn[i+1])) return 6;
+    // the values must be finite (fn[n] is not used, see above)
+    for(i=0;i<=n-1;++i)
+      if(!isfinite(fn[i])) return 7;
 
     for(i=0;i<=n-1;++i)                         /*  aux variables  */
     {
@@ -1004,7 +1007,9 @@ CUBIC_SPLINE CreateCubicFittingSpline(int n,REAL *xn,REAL *fn,REAL *w,
     else if((marg_cond==PERIODIC_SPLINE)&&(error==5))
       fprintf(stderr,"ERROR: the periodic fitting spline needs positive weights\n");
     else if((marg_cond==PERIODIC_SPLINE)&&(error==6))
-      fprintf(stderr,"ERROR: the periodic fitting spline needs strictly increasing x-values (no duplicate points)\n");
+      fprintf(stderr,"ERROR: the periodic fitting spline needs finite, strictly increasing x-values (no duplicate points)\n");
+    else if((marg_cond==PERIODIC_SPLINE)&&(error==7))
+      fprintf(stderr,"ERROR: the periodic fitting spline needs finite y-values\n");
     else
       fprintf(stderr,"ERROR: the cubic fitting spline could not be computed (error code %d)\n",error);
     exit(1);

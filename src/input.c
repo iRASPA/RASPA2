@@ -962,6 +962,14 @@ int ReadInput(char *input)
    }   
 
   
+  // the reaction lambda histogram and biasing factors are allocated with 'CFCRXMCLambdaHistogramSize' bins below
+  // (and written to the restart-file before 'CheckForErrors' runs)
+  if((NumberOfReactions>0)&&(RXMCLambdaHistogramSize<1))
+  {
+    fprintf(stderr, "ERROR: 'CFCRXMCLambdaHistogramSize' must be at least 1 (%d given)\n",RXMCLambdaHistogramSize);
+    exit(1);
+  }
+
   // set units, either reduced or real units
   SetSimulationUnits();
 

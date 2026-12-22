@@ -1217,6 +1217,7 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
   int A,B,C;
   VECTOR dr1,dr2;
   REAL angle;
+  int index;
 
   switch(Switch)
   {
@@ -1284,20 +1285,20 @@ void SampleProjectedAnglesDistributionFunction(int Switch)
         v.y/=length;
         v.z/=length;
 
-        w.x=acos(v.x*1.0+v.y*0.0+v.z*0.0);
-        w.y=acos(v.x*0.0+v.y*1.0+v.z*0.0);
-        w.z=acos(v.x*0.0+v.y*0.0+v.z*1.0);
+        // (a unit vector can have a component of 1+1e-16 from rounding: clamp before 'acos', which returns [0,pi])
+        w.x=acos(MAX2(-1.0,MIN2(1.0,v.x)));
+        w.y=acos(MAX2(-1.0,MIN2(1.0,v.y)));
+        w.z=acos(MAX2(-1.0,MIN2(1.0,v.z)));
 
-        if(w.x<0.0) w.x+=2.0*M_PI;
-        if(w.y<0.0) w.y+=2.0*M_PI;
-        if(w.z<0.0) w.z+=2.0*M_PI;
-
-        if((int)(w.x*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
-          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.x*RAD2DEG/deltaR)].x+=1.0;
-        if((int)(w.y*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
-          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.y*RAD2DEG/deltaR)].y+=1.0;
-        if((int)(w.z*RAD2DEG/deltaR)<ProjectedAnglesHistogramSize[CurrentSystem])
-          ProjectedAnglesDistributionFunction[CurrentSystem][Type][(int)(w.z*RAD2DEG/deltaR)].z+=1.0;
+        index=(int)(w.x*RAD2DEG/deltaR);
+        if((index>=0)&&(index<ProjectedAnglesHistogramSize[CurrentSystem]))
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][index].x+=1.0;
+        index=(int)(w.y*RAD2DEG/deltaR);
+        if((index>=0)&&(index<ProjectedAnglesHistogramSize[CurrentSystem]))
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][index].y+=1.0;
+        index=(int)(w.z*RAD2DEG/deltaR);
+        if((index>=0)&&(index<ProjectedAnglesHistogramSize[CurrentSystem]))
+          ProjectedAnglesDistributionFunction[CurrentSystem][Type][index].z+=1.0;
         CountProjectedAngles[CurrentSystem][Type]++;
       }
       break;
@@ -5317,6 +5318,8 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
         cross_product1.y=Rba.z*Rca.x-Rba.x*Rca.z;
         cross_product1.z=Rba.x*Rca.y-Rba.y*Rca.x;
         length=sqrt(SQR(cross_product1.x)+SQR(cross_product1.y)+SQR(cross_product1.z));
+        // the plane is undefined for (nearly) collinear or coinciding atoms: skip the sample
+        if(!(length>1e-8)) continue;
         cross_product1.x/=length;
         cross_product1.y/=length;
         cross_product1.z/=length;
@@ -5333,6 +5336,8 @@ void SampleAngleBetweenPlanesHistogram(int Switch)
         cross_product2.y=Rba.z*Rca.x-Rba.x*Rca.z;
         cross_product2.z=Rba.x*Rca.y-Rba.y*Rca.x;
         length=sqrt(SQR(cross_product2.x)+SQR(cross_product2.y)+SQR(cross_product2.z));
+        // the plane is undefined for (nearly) collinear or coinciding atoms: skip the sample
+        if(!(length>1e-8)) continue;
         cross_product2.x/=length;
         cross_product2.y/=length;
         cross_product2.z/=length;
@@ -10585,6 +10590,19 @@ void SampleCOMDensityProfile3DVTKGrid(int Switch)
             }
           }
         }
+        // a molecule without mass (allowed in Monte Carlo): the geometric center
+        if(!(TotalMass>0.0))
+        {
+          TotalMass=0.0;
+          com.x=com.y=com.z=0.0;
+          for(k=0;k<Components[Type].NumberOfAtoms;k++)
+          {
+            com.x+=MoleculeAtoms[k].Position.x;
+            com.y+=MoleculeAtoms[k].Position.y;
+            com.z+=MoleculeAtoms[k].Position.z;
+            TotalMass+=1.0;
+          }
+        }
         com.x=com.x/TotalMass;
         com.y=com.y/TotalMass;
         com.z=com.z/TotalMass;
@@ -11383,6 +11401,19 @@ void MeasurePrincipleMomentsOfInertia(void)
       com.z+=Mass*Adsorbates[CurrentSystem][i].Atoms[j].Position.z;
       TotalMass+=Mass;
     }
+    // a molecule without mass (allowed in Monte Carlo): its moments of inertia are zero, use the geometric center
+    if(!(TotalMass>0.0))
+    {
+      TotalMass=0.0;
+      com.x=com.y=com.z=0.0;
+      for(j=0;j<Adsorbates[CurrentSystem][i].NumberOfAtoms;j++)
+      {
+        com.x+=Adsorbates[CurrentSystem][i].Atoms[j].Position.x;
+        com.y+=Adsorbates[CurrentSystem][i].Atoms[j].Position.y;
+        com.z+=Adsorbates[CurrentSystem][i].Atoms[j].Position.z;
+        TotalMass+=1.0;
+      }
+    }
     com.x/=TotalMass;
     com.y/=TotalMass;
     com.z/=TotalMass;
@@ -11490,6 +11521,19 @@ void MeasurePrincipleMomentsOfInertia(void)
       com.y+=Mass*Cations[CurrentSystem][i].Atoms[j].Position.y;
       com.z+=Mass*Cations[CurrentSystem][i].Atoms[j].Position.z;
       TotalMass+=Mass;
+    }
+    // a molecule without mass (allowed in Monte Carlo): its moments of inertia are zero, use the geometric center
+    if(!(TotalMass>0.0))
+    {
+      TotalMass=0.0;
+      com.x=com.y=com.z=0.0;
+      for(j=0;j<Cations[CurrentSystem][i].NumberOfAtoms;j++)
+      {
+        com.x+=Cations[CurrentSystem][i].Atoms[j].Position.x;
+        com.y+=Cations[CurrentSystem][i].Atoms[j].Position.y;
+        com.z+=Cations[CurrentSystem][i].Atoms[j].Position.z;
+        TotalMass+=1.0;
+      }
     }
     com.x/=TotalMass;
     com.y/=TotalMass;

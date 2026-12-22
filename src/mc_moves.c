@@ -199,6 +199,11 @@ static int RestrictedMoleculesInsideRegions(int system)
   return RestrictedMoleculesInsideRegionsSwapped(system,-1,-1);
 }
 
+// core-shell frameworks in the moves with an NVE integration (defined before 'HybridNVEMove')
+static int NumberOfFreeShellDegreesOfFreedom(int system);
+static void AddShellDegreesOfFreedom(int system,int nr_shell_free);
+static void InitializeShellVelocitiesMaxwellBoltzmann(void);
+
 // the biasing weight ('BiasingMethod umbrella/ruizmontero') of a molecule of component 'comp' with its starting bead at 'pos'
 // in system 'CurrentSystem' (unity without biasing); the translation and reinsertion moves sample with the product of these
 // weights over all molecules, so the insertion/deletion moves multiply by the weight of the inserted molecule and divide by
@@ -7198,6 +7203,11 @@ int AlchemicalChangeAdsorbateMove(void)
   // the drift is summed over all the steps of the transformation
   Drift=0.0;
 
+  // core-shell frameworks: the shells are integrated as free particles during the NVE relaxations (as in the hybrid moves),
+  // their free directions are counted (removed again in both branches below)
+  int NumberOfShellDegreesOfFreedom=NumberOfFreeShellDegreesOfFreedom(CurrentSystem);
+  AddShellDegreesOfFreedom(CurrentSystem,NumberOfShellDegreesOfFreedom);
+
   for(i=0;(i<=AlchReacLambda)&&(!TransientBlocked);i++)
   {	  
 	// get the energy before perturbation at i^th step.
@@ -7222,7 +7232,10 @@ int AlchemicalChangeAdsorbateMove(void)
 	}
 
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+	{
 		InitializeFrameworkVelocities();
+		InitializeShellVelocitiesMaxwellBoltzmann();
+	}
 
 	ProjectInitialVelocitiesOnConstraints();
 
@@ -7407,6 +7420,8 @@ int AlchemicalChangeAdsorbateMove(void)
 			HybridNVEAlchEndTemperatureCation[CurrentSystem]+=2.0*UCationKinetic[CurrentSystem]/(K_B*DegreesOfFreedomCations[CurrentSystem]);
 			HybridNVEAlchEndTemperatureCationCount[CurrentSystem]+=1.0;
 		}
+
+		AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
 		
 		// register the changes in the stored structure factors
 		if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
@@ -7420,6 +7435,8 @@ int AlchemicalChangeAdsorbateMove(void)
   }
   else
   {	  	  
+	  AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
+
 	  // restore all the energy to the Old state
 	  UHostBond[CurrentSystem]=StoredUHostBond;
       UHostUreyBradley[CurrentSystem]=StoredUHostUreyBradley;
@@ -8011,6 +8028,11 @@ int WidomOsmostatCalculation(void)
   Drift=0.0;
   if(TransientBlocked) AlchemicalWork=(REAL)1e30;
 
+  // core-shell frameworks: the shells are integrated as free particles during the NVE relaxations (as in the hybrid moves),
+  // their free directions are counted (removed again after the end temperatures are registered)
+  int NumberOfShellDegreesOfFreedom=NumberOfFreeShellDegreesOfFreedom(CurrentSystem);
+  AddShellDegreesOfFreedom(CurrentSystem,NumberOfShellDegreesOfFreedom);
+
   for(i=0;(i<=AlchReacLambda)&&(!TransientBlocked);i++)
   {	  
 	// get the energy before perturbation at i^th step.
@@ -8035,7 +8057,10 @@ int WidomOsmostatCalculation(void)
 	}
 
 	if(Framework[CurrentSystem].FrameworkModel==FLEXIBLE)
+	{
 		InitializeFrameworkVelocities();
+		InitializeShellVelocitiesMaxwellBoltzmann();
+	}
 
 	ProjectInitialVelocitiesOnConstraints();
 
@@ -8167,6 +8192,7 @@ int WidomOsmostatCalculation(void)
     	HybridNVEAlchEndTemperatureCationCount[CurrentSystem]+=1.0;
     }
   }
+  AddShellDegreesOfFreedom(CurrentSystem,-NumberOfShellDegreesOfFreedom);
 
   // restore all the energy to the Old state
   UHostBond[CurrentSystem]=StoredUHostBond;
@@ -16266,6 +16292,10 @@ int GibbsVolumeMove(void)
   NumberOfMoleculesA-=NumberOfNonIntegerMolecules(A);
   NumberOfMoleculesB-=NumberOfNonIntegerMolecules(B);
 
+  // the blocked-pocket test (and the region test) uses the unit cell of the new boxes
+  UpdateUnitCellFromBox(A);
+  UpdateUnitCellFromBox(B);
+
   if(RestrictedMoleculesInsideRegions(A)&&RestrictedMoleculesInsideRegions(B)&&RandomNumber()<exp(-Beta[A]*((UTotal[A]-StoredUTotal[A])+(UTotal[B]-StoredUTotal[B]))+
         ((NumberOfMoleculesA+1.0)*log(Volume[A]/StoredVolume[A]))+
         ((NumberOfMoleculesB+1.0)*log(Volume[B]/StoredVolume[B]))))
@@ -18786,7 +18816,8 @@ void HybridNPHMove(void)
   REAL StoredCellTemperature;
 
   REAL StoredVolume;
-  REAL_MATRIX3x3 StoredBox;
+  REAL_MATRIX3x3 StoredBox,StoredUnitCellBox,StoredInverseUnitCellBox;
+  VECTOR StoredUnitCellSize;
 
   HybridNPHAttempts[CurrentSystem]+=1.0;
 
@@ -18983,12 +19014,17 @@ void HybridNPHMove(void)
   }
 
   //if((RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy))*SQR(Volume[CurrentSystem]/StoredVolume))&&(finite(Drift)))
+  // the blocked-pocket test (and the region test) uses the unit cell of the new box (restored on rejection)
+  StoredUnitCellBox=UnitCellBox[CurrentSystem];
+  StoredInverseUnitCellBox=InverseUnitCellBox[CurrentSystem];
+  StoredUnitCellSize=UnitCellSize[CurrentSystem];
+  UpdateUnitCellFromBox(CurrentSystem);
+
   if(RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber()<exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHAccepted[CurrentSystem]+=1.0;
 
-    // the integration changed the box: update the unit cell
-    UpdateUnitCellFromBox(CurrentSystem);
+    // the integration changed the box: the unit cell was updated before the test
 
     CheckBoxSizeForCutOff();
 
@@ -19210,6 +19246,9 @@ void HybridNPHMove(void)
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
 
+    UnitCellBox[CurrentSystem]=StoredUnitCellBox;
+    InverseUnitCellBox[CurrentSystem]=StoredInverseUnitCellBox;
+    UnitCellSize[CurrentSystem]=StoredUnitCellSize;
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);
@@ -19385,7 +19424,8 @@ void HybridNPHPRMove(void)
   REAL StoredCellTemperature;
 
   REAL StoredVolume;
-  REAL_MATRIX3x3 StoredBox;
+  REAL_MATRIX3x3 StoredBox,StoredUnitCellBox,StoredInverseUnitCellBox;
+  VECTOR StoredUnitCellSize;
 
   HybridNPHPRAttempts[CurrentSystem]+=1.0;
 
@@ -19611,12 +19651,17 @@ void HybridNPHPRMove(void)
       break;
   }
 
+  // the blocked-pocket test (and the region test) uses the unit cell of the new box (restored on rejection)
+  StoredUnitCellBox=UnitCellBox[CurrentSystem];
+  StoredInverseUnitCellBox=InverseUnitCellBox[CurrentSystem];
+  StoredUnitCellSize=UnitCellSize[CurrentSystem];
+  UpdateUnitCellFromBox(CurrentSystem);
+
   if(RestrictedMoleculesInsideRegions(CurrentSystem)&&(RandomNumber()<CellFactor*exp(-Beta[CurrentSystem]*(ConservedEnergy[CurrentSystem]-ReferenceEnergy)))&&(isfinite(Drift)))
   {
     HybridNPHPRAccepted[CurrentSystem]+=1.0;
 
-    // the integration changed the box: update the unit cell
-    UpdateUnitCellFromBox(CurrentSystem);
+    // the integration changed the box: the unit cell was updated before the test
 
     CheckBoxSizeForCutOff();
 
@@ -19837,6 +19882,9 @@ void HybridNPHPRMove(void)
     UIon[CurrentSystem]=StoredUIon;
     UTailCorrection[CurrentSystem]=StoredUTailCorrection;
 
+    UnitCellBox[CurrentSystem]=StoredUnitCellBox;
+    InverseUnitCellBox[CurrentSystem]=StoredInverseUnitCellBox;
+    UnitCellSize[CurrentSystem]=StoredUnitCellSize;
     Box[CurrentSystem]=StoredBox;
     Volume[CurrentSystem]=StoredVolume;
     InverseBoxMatrix(&Box[CurrentSystem],&InverseBox[CurrentSystem]);

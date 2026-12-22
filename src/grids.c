@@ -623,12 +623,14 @@ static int FeynmanHibbsWithFramework(int typeA,int system)
   return FALSE;
 }
 
-// the Ewald alpha that system 'system' will use (the grids are read before 'InitializeEwald' sets 'Alpha'; same formula)
+// the Ewald alpha that system 'system' will use (the grids are read before 'InitializeEwald' sets 'Alpha'; same formula).
+// When continuing from a binary restart-file, 'Alpha' has already been restored (ReadRestartEwald is called before
+// ReadRestartGrids) and is the alpha the run uses, also for restart-files that do not store 'EwaldAutomatic'.
 static REAL GridEwaldAlpha(int system)
 {
   REAL eps,tol;
 
-  if(!EwaldAutomatic) return Alpha[system];
+  if((!EwaldAutomatic)||ContinueAfterCrash) return Alpha[system];
   eps=MIN2(fabs(EwaldPrecision),(REAL)0.5);
   tol=sqrt(fabs(log(eps*CutOffChargeCharge[system])));
   return sqrt(fabs(log(eps*CutOffChargeCharge[system]*tol)))/CutOffChargeCharge[system];
@@ -2133,9 +2135,42 @@ VECTOR ConvertGridIndexToXYZIndex(INT_VECTOR3 GridIndex)
   return pos;
 }
 
-// the grid spans the Cartesian bounding box of the unit cell: a neighbour outside the index range [0,N] is found through the
-// lattice translations of the unit cell (for a non-orthorhombic cell the bounding box is not periodic, so wrapping the
-// index modulo the grid size would connect points that are not neighbours)
+// the grid spans the Cartesian bounding box of the unit cell (indices 0..N, both ends included): the grid point that is the
+// periodic image inside the unit cell of grid point (x,y,z) (lattice translation to fractional coordinates in [0,1), rounded
+// to the nearest grid point). Fractional coordinates within 1e-8 of 1 are mapped to 0, so that the upper face N of an
+// orthorhombic grid maps onto its periodic duplicate 0.
+static INT_VECTOR3 GridPointImageInUnitCell(int x,int y,int z)
+{
+  INT_VECTOR3 t;
+  VECTOR pos,s;
+
+  t.x=x; t.y=y; t.z=z;
+  pos=ConvertGridIndexToXYZIndex(t);
+
+  s.x=InverseUnitCellBox[CurrentSystem].ax*pos.x+InverseUnitCellBox[CurrentSystem].bx*pos.y+InverseUnitCellBox[CurrentSystem].cx*pos.z;
+  s.y=InverseUnitCellBox[CurrentSystem].ay*pos.x+InverseUnitCellBox[CurrentSystem].by*pos.y+InverseUnitCellBox[CurrentSystem].cy*pos.z;
+  s.z=InverseUnitCellBox[CurrentSystem].az*pos.x+InverseUnitCellBox[CurrentSystem].bz*pos.y+InverseUnitCellBox[CurrentSystem].cz*pos.z;
+
+  s.x-=floor(s.x+1e-8);
+  s.y-=floor(s.y+1e-8);
+  s.z-=floor(s.z+1e-8);
+
+  pos.x=UnitCellBox[CurrentSystem].ax*s.x+UnitCellBox[CurrentSystem].bx*s.y+UnitCellBox[CurrentSystem].cx*s.z;
+  pos.y=UnitCellBox[CurrentSystem].ay*s.x+UnitCellBox[CurrentSystem].by*s.y+UnitCellBox[CurrentSystem].cy*s.z;
+  pos.z=UnitCellBox[CurrentSystem].az*s.x+UnitCellBox[CurrentSystem].bz*s.y+UnitCellBox[CurrentSystem].cz*s.z;
+
+  t.x=(int)rint(((pos.x-ShiftGrid.x)/SizeGrid.x)*(REAL)(NumberOfVDWGridPoints.x));
+  t.y=(int)rint(((pos.y-ShiftGrid.y)/SizeGrid.y)*(REAL)(NumberOfVDWGridPoints.y));
+  t.z=(int)rint(((pos.z-ShiftGrid.z)/SizeGrid.z)*(REAL)(NumberOfVDWGridPoints.z));
+  t.x=MAX2(0,MIN2(t.x,NumberOfVDWGridPoints.x));
+  t.y=MAX2(0,MIN2(t.y,NumberOfVDWGridPoints.y));
+  t.z=MAX2(0,MIN2(t.z,NumberOfVDWGridPoints.z));
+  return t;
+}
+
+// a neighbour outside the index range [0,N] is found through the lattice translations of the unit cell (for a
+// non-orthorhombic cell the bounding box is not periodic, so wrapping the index modulo the grid size would connect points
+// that are not neighbours)
 static INT_VECTOR3 PeriodicGridNeighbour(int x,int y,int z)
 {
   INT_VECTOR3 t;
@@ -2144,14 +2179,15 @@ static INT_VECTOR3 PeriodicGridNeighbour(int x,int y,int z)
   if((x>=0)&&(x<=NumberOfVDWGridPoints.x)&&(y>=0)&&(y<=NumberOfVDWGridPoints.y)&&(z>=0)&&(z<=NumberOfVDWGridPoints.z))
     return t;
 
-  t=ConvertXYZPositionToGridIndex(ConvertGridIndexToXYZIndex(t));
-  t.x=MAX2(0,MIN2(t.x,NumberOfVDWGridPoints.x));
-  t.y=MAX2(0,MIN2(t.y,NumberOfVDWGridPoints.y));
-  t.z=MAX2(0,MIN2(t.z,NumberOfVDWGridPoints.z));
-  return t;
+  return GridPointImageInUnitCell(x,y,z);
 }
 
-void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
+// scan-line flood fill of the connected open region (BlockingGrid==0) that contains the seed. Besides its box neighbours,
+// every filled grid point is connected to its periodic image inside the unit cell; afterwards, open grid points whose image
+// was filled are filled as well (repeated until nothing changes). This makes the fill periodic across all faces of the
+// unit cell, also across the oblique faces of a non-orthorhombic cell (which lie inside the bounding box) and between
+// the duplicate faces 0 and N of an orthorhombic grid.
+static void FloodFillNonRecursiveFromSeed(int seedx,int seedy,int seedz,int BlockingValue)
 {
   int i,j,k;
   int w,e;
@@ -2180,6 +2216,9 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
       {
         BlockingGrid[i][j][k]=BlockingValue;
 
+        t=GridPointImageInUnitCell(i,j,k);
+        if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
+
         t=PeriodicGridNeighbour(i,j+1,k);
         if(BlockingGrid[t.x][t.y][t.z]==0) PushQueue(t.x,t.y,t.z);
         t=PeriodicGridNeighbour(i,j-1,k);
@@ -2204,6 +2243,36 @@ void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
     }
   }
   while(QueueSize>0);
+}
+
+void FloodFillNonRecursive(int seedx,int seedy,int seedz,int BlockingValue)
+{
+  int i,j,k;
+  int changed;
+  INT_VECTOR3 t;
+
+  FloodFillNonRecursiveFromSeed(seedx,seedy,seedz,BlockingValue);
+
+  // open grid points that are periodic images of filled points, but not connected to them inside the bounding box
+  do
+  {
+    changed=FALSE;
+    for(i=0;i<=NumberOfVDWGridPoints.x;i++)
+      for(j=0;j<=NumberOfVDWGridPoints.y;j++)
+        for(k=0;k<=NumberOfVDWGridPoints.z;k++)
+        {
+          if(BlockingGrid[i][j][k]==0)
+          {
+            t=GridPointImageInUnitCell(i,j,k);
+            if(BlockingGrid[t.x][t.y][t.z]==BlockingValue)
+            {
+              FloodFillNonRecursiveFromSeed(i,j,k,BlockingValue);
+              changed=TRUE;
+            }
+          }
+        }
+  }
+  while(changed);
 }
 
 int CheckNumber(VECTOR SeedPoint,int ID)
@@ -2786,6 +2855,20 @@ void BlockingVDWGrid(void)
            exit(0);
          }
          FloodFillNonRecursive(GridSeeds[i].x,GridSeeds[i].y,GridSeeds[i].z,2);
+       }
+
+       {
+         int npocket=0,npore=0,noverlap=0;
+         for(i=0;i<=NumberOfVDWGridPoints.x;i++)
+           for(j=0;j<=NumberOfVDWGridPoints.y;j++)
+             for(k=0;k<=NumberOfVDWGridPoints.z;k++)
+             {
+               if(BlockingGrid[i][j][k]==0) npocket++;
+               else if(BlockingGrid[i][j][k]==1) noverlap++;
+               else npore++;
+             }
+         fprintf(stderr, "Grid blocking [%s]: %d grid points in pores (connected to the seeds), %d in pockets, %d overlap\n",
+                 PseudoAtoms[l].Name,npore,npocket,noverlap);
        }
 
        for(i=0;i<=NumberOfVDWGridPoints.x;i++)

@@ -4072,7 +4072,8 @@ static const char *BornTermNotAvailable(void)
   int f1,HasRigid,HasFlexible;
 
   // the harmonic constraints contribute to the strain derivative ('CalculateForce'), but not to the Born term (the RATTLE
-  // constraints are not part of 'CalculateForce' and are absent on both sides)
+  // constraints are not part of 'CalculateForce' and are absent on both sides; the excluded non-bonded interaction of the
+  // pair of a distance constraint is subtracted from both, see 'CalculateConstraintsExclusionForce')
   if((NumberOfHarmonicDistanceConstraints[CurrentSystem]>0)||(NumberOfHarmonicAngleConstraints[CurrentSystem]>0)||
      (NumberOfHarmonicDihedralConstraints[CurrentSystem]>0))
     return "the harmonic-constraint contributions to the Born term are not computed";

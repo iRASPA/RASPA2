@@ -2858,19 +2858,20 @@ REAL ReturnConstraintInversionBendAngle(VECTOR posA,VECTOR posB,VECTOR posC,VECT
   cross_product_dc.y=Rbd.z*Rbc.x-Rbd.x*Rbc.z;
   cross_product_dc.z=Rbd.x*Rbc.y-Rbd.y*Rbc.x;
   dot_product=cross_product_dc.x*Rba.x+cross_product_dc.y*Rba.y+cross_product_dc.z*Rba.z;
-  SinChiA=dot_product/sin(ReturnBendAngle(posC,posB,posD));
+  // a sub-angle of 0 or pi: the plane is undefined, avoid the division by zero (as in the Wilson vectors)
+  SinChiA=dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posC,posB,posD)));
 
   cross_product_ad.x=Rba.y*Rbd.z-Rba.z*Rbd.y;
   cross_product_ad.y=Rba.z*Rbd.x-Rba.x*Rbd.z;
   cross_product_ad.z=Rba.x*Rbd.y-Rba.y*Rbd.x;
   dot_product=cross_product_ad.x*Rbc.x+cross_product_ad.y*Rbc.y+cross_product_ad.z*Rbc.z;
-  SinChiC=dot_product/sin(ReturnBendAngle(posA,posB,posD));
+  SinChiC=dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posD)));
 
   cross_product_ca.x=Rbc.y*Rba.z-Rbc.z*Rba.y;
   cross_product_ca.y=Rbc.z*Rba.x-Rbc.x*Rba.z;
   cross_product_ca.z=Rbc.x*Rba.y-Rbc.y*Rba.x;
   dot_product=cross_product_ca.x*Rbd.x+cross_product_ca.y*Rbd.y+cross_product_ca.z*Rbd.z;
-  SinChiD=dot_product/sin(ReturnBendAngle(posA,posB,posC));
+  SinChiD=dot_product/MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posC)));
 
   switch(InversionBendConstraintType)
   {
@@ -2924,16 +2925,17 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   Rbd.z/=rbd;
 
   ThetaA=ReturnBendAngle(posC,posB,posD);
+  // a sub-angle of 0 or pi: the plane is undefined, avoid the division by zero (as in 'ReturnWilsonVectorsInversionBend')
   CosThetaA=cos(ReturnBendAngle(posC,posB,posD));
-  SinThetaA=sin(ReturnBendAngle(posC,posB,posD));
+  SinThetaA=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posC,posB,posD)));
 
   ThetaC=ReturnBendAngle(posA,posB,posD);
   CosThetaC=cos(ReturnBendAngle(posA,posB,posD));
-  SinThetaC=sin(ReturnBendAngle(posA,posB,posD));
+  SinThetaC=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posD)));
 
   ThetaD=ReturnBendAngle(posA,posB,posC);
   CosThetaD=cos(ReturnBendAngle(posA,posB,posC));
-  SinThetaD=sin(ReturnBendAngle(posA,posB,posC));
+  SinThetaD=MAX2((REAL)1.0e-8,sin(ReturnBendAngle(posA,posB,posC)));
 
   cross_product_dc.x=Rbd.y*Rbc.z-Rbd.z*Rbc.y;
   cross_product_dc.y=Rbd.z*Rbc.x-Rbd.x*Rbc.z;
@@ -2949,7 +2951,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ad.y=Rba.z*Rbd.x-Rba.x*Rbd.z;
   cross_product_ad.z=Rba.x*Rbd.y-Rba.y*Rbd.x;
   dot_product=cross_product_ad.x*Rbc.x+cross_product_ad.y*Rbc.y+cross_product_ad.z*Rbc.z;
-  ArgC=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posD))));
+  ArgC=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaC));
   ChiC=asin(ArgC);
   CosChiC=cos(ChiC);
   SinChiC=sin(ChiC);
@@ -2959,7 +2961,7 @@ REAL ReturnWilsonVectorsInversionBendRATTLE(VECTOR posA,VECTOR posB,VECTOR posC,
   cross_product_ca.y=Rbc.z*Rba.x-Rbc.x*Rba.z;
   cross_product_ca.z=Rbc.x*Rba.y-Rbc.y*Rba.x;
   dot_product=cross_product_ca.x*Rbd.x+cross_product_ca.y*Rbd.y+cross_product_ca.z*Rbd.z;
-  ArgD=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/sin(ReturnBendAngle(posA,posB,posC))));
+  ArgD=MAX2((REAL)-1.0,MIN2((REAL)1.0,dot_product/SinThetaD));
   ChiD=asin(ArgD);
   CosChiD=cos(ChiD);
   SinChiD=sin(ChiD);
@@ -3132,9 +3134,10 @@ REAL ReturnInversionBendConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Rbd,VEC
   CosThetaCBD=(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbc*LengthRbd);
   CosThetaDBA=(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbd*LengthRba);
 
-  SinThetaABC=sqrt(MAX2((REAL)0.0,1.0-SQR(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(LengthRbaSquared*LengthRbcSquared)));
-  SinThetaCBD=sqrt(MAX2((REAL)0.0,1.0-SQR(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbcSquared*LengthRbdSquared)));
-  SinThetaDBA=sqrt(MAX2((REAL)0.0,1.0-SQR(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbdSquared*LengthRbaSquared)));
+  // a sub-angle of 0 or pi: the plane is undefined, avoid the division by zero (as in 'ReturnWilsonVectorsInversionBendRATTLE')
+  SinThetaABC=MAX2((REAL)1.0e-8,sqrt(MAX2((REAL)0.0,1.0-SQR(Rba.x*Rbc.x+Rba.y*Rbc.y+Rba.z*Rbc.z)/(LengthRbaSquared*LengthRbcSquared))));
+  SinThetaCBD=MAX2((REAL)1.0e-8,sqrt(MAX2((REAL)0.0,1.0-SQR(Rbc.x*Rbd.x+Rbc.y*Rbd.y+Rbc.z*Rbd.z)/(LengthRbcSquared*LengthRbdSquared))));
+  SinThetaDBA=MAX2((REAL)1.0e-8,sqrt(MAX2((REAL)0.0,1.0-SQR(Rbd.x*Rba.x+Rbd.y*Rba.y+Rbd.z*Rba.z)/(LengthRbdSquared*LengthRbaSquared))));
 
   SinChiA=(Rba.x*(Rbd.y*Rbc.z-Rbd.z*Rbc.y)+Rba.y*(Rbd.z*Rbc.x-Rbd.x*Rbc.z)+Rba.z*(Rbd.x*Rbc.y-Rbd.y*Rbc.x))/(LengthRba*SinThetaCBD*LengthRbc*LengthRbd);
   SinChiC=(Rbc.x*(Rba.y*Rbd.z-Rba.z*Rbd.y)+Rbc.y*(Rba.z*Rbd.x-Rba.x*Rbd.z)+Rbc.z*(Rba.x*Rbd.y-Rba.y*Rbd.x))/(LengthRba*SinThetaDBA*LengthRbc*LengthRbd);
@@ -3193,7 +3196,9 @@ REAL ReturnInversionBendConstrainDerivative(VECTOR Rba,VECTOR Rbc,VECTOR Rbd,VEC
       return (deriv1+deriv2+deriv3)/3.0;
     default:
     case CHI:
-      return (deriv1/CosChiA+deriv2/CosChiC+deriv3/CosChiD)/3.0;
+      // chi=+-pi/2 (cos(chi)=0) is a cone point of that angle: it contributes 0, as in the Wilson vectors
+      // ('ReturnWilsonVectorsInversionBendRATTLE')
+      return (((CosChiA>0.0)?deriv1/CosChiA:0.0)+((CosChiC>0.0)?deriv2/CosChiC:0.0)+((CosChiD>0.0)?deriv3/CosChiD:0.0))/3.0;
   }
 
 }
@@ -7442,6 +7447,7 @@ void CalculateConstraintsExclusionForce(void)
   REAL rr,r;
   REAL energy,force_factor;
   REAL chargeA,chargeB;
+  REAL DF,DDF,ExpTerm,DummyEnergy;
   VECTOR posA,posB,f,dr;
 
 
@@ -7489,6 +7495,13 @@ void CalculateConstraintsExclusionForce(void)
       StrainDerivativeTensor[CurrentSystem].az-=f.x*dr.z;
       StrainDerivativeTensor[CurrentSystem].bz-=f.y*dr.z;
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
+
+      // the excluded pair is also part of the Born term
+      if(ComputeBornTerm)
+      {
+        PotentialSecondDerivative(typeA,typeB,rr,&DummyEnergy,&DF,&DDF,1.0);
+        AddContributionToBornTerm(-DDF,-DF,dr);
+      }
     }
   }
 
@@ -7515,14 +7528,29 @@ void CalculateConstraintsExclusionForce(void)
     // the real-space part (all charge-methods, e.g. also Wolf) is only present within the cutoff,
     // the Fourier part of the Ewald summation contains the pair at any distance
     energy=force_factor=0.0;
+    DF=DDF=0.0;
     if((ChargeMethod!=NONE)&&(rr<CutOffChargeChargeSquared[CurrentSystem]))
+    {
       PotentialGradientCoulombic(chargeA,chargeB,rr,&energy,&force_factor);
+      if(ComputeBornTerm)
+        PotentialSecondDerivativeCoulombic(chargeA,chargeB,rr,&DummyEnergy,&DF,&DDF);
+    }
     if((ChargeMethod==EWALD)&&(!OmitEwaldFourier))
     {
       energy+=COULOMBIC_CONVERSION_FACTOR*erf(Alpha[CurrentSystem]*r)*chargeA*chargeB/r;
       force_factor-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
           (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI))/
          (r*rr);
+      if(ComputeBornTerm)
+      {
+        // first and second derivative ((1/r)d/dr) of the Fourier pair term q_A q_B erf(alpha r)/r
+        ExpTerm=exp(-SQR(Alpha[CurrentSystem])*rr)/sqrt(M_PI);
+        DF-=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+            (erf(Alpha[CurrentSystem]*r)-2.0*Alpha[CurrentSystem]*r*ExpTerm)/(r*rr);
+        DDF+=COULOMBIC_CONVERSION_FACTOR*chargeA*chargeB*
+            (3.0*erf(Alpha[CurrentSystem]*r)/(r*SQR(rr))-6.0*Alpha[CurrentSystem]*ExpTerm/SQR(rr)
+             -4.0*CUBE(Alpha[CurrentSystem])*ExpTerm/rr);
+      }
     }
 
     {
@@ -7552,8 +7580,16 @@ void CalculateConstraintsExclusionForce(void)
       StrainDerivativeTensor[CurrentSystem].az-=f.x*dr.z;
       StrainDerivativeTensor[CurrentSystem].bz-=f.y*dr.z;
       StrainDerivativeTensor[CurrentSystem].cz-=f.z*dr.z;
+
+      // the excluded pair is also part of the Born term
+      if(ComputeBornTerm)
+        AddContributionToBornTerm(-DDF,-DF,dr);
     }
   }
+
+  // the Born term is completed by symmetry in 'CalculateForce' before this routine is called: redo it
+  if(ComputeBornTerm&&(NumberOfDistanceConstraints[CurrentSystem]>0))
+    FillInRemainingTermsInBornTerm();
 }
 
 
