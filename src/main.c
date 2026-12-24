@@ -100,7 +100,7 @@ int main(int argc, char **argv)
         input_crystal = strdup(optarg);
         break;
       case 'v':
-        fprintf(stderr, "RASPA 2.0.51 (2026)\n");
+        fprintf(stderr, "RASPA 2.1.0 (2026)\n");
         return 0;
       default:
         return 1;
